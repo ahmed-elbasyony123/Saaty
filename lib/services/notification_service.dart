@@ -1,0 +1,204 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest.dart' as tz;
+import 'package:timezone/timezone.dart' as tz;
+import '../models/app_models.dart';
+import 'database_service.dart';
+import 'widget_service.dart';
+
+const String kQuickReplyActionId = 'quick_reply_hour';
+
+@pragma('vm:entry-point')
+Future<void> notificationTapBackground(NotificationResponse response) async {
+  try {
+    WidgetsFlutterBinding.ensureInitialized();
+    if (response.actionId == kQuickReplyActionId &&
+        (response.input?.trim().isNotEmpty ?? false)) {
+      final hour = _parseHourFromPayload(response.payload);
+      final entry = JournalEntry(
+        id: 'e_${DateTime.now().millisecondsSinceEpoch}',
+        date: formatDateKey(DateTime.now()),
+        hour: hour,
+        text: response.input!.trim(),
+        category: 'عمل',
+        mood: '😊',
+      );
+      await DatabaseService.instance.upsertEntry(entry);
+      final all = await DatabaseService.instance.getAllEntries();
+      await WidgetService.updateHomeWidget(entries: all, focusMinutesToday: 0);
+    }
+  } catch (_) {}
+}
+
+int _parseHourFromPayload(String? payload) {
+  if (payload != null && payload.startsWith('hourly_checkin:')) {
+    final parsed = int.tryParse(payload.split(':').last);
+    if (parsed != null && parsed >= 0 && parsed <= 23) return parsed;
+  }
+  final h = DateTime.now().hour;
+  return h == 0 ? 23 : h - 1;
+}
+
+class NotificationService {
+  NotificationService._();
+  static final NotificationService instance = NotificationService._();
+
+  final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
+  bool _initialized = false;
+
+  void Function(int hour)? onOpenCheckinRequested;
+  Future<void> Function(int hour, String replyText)? onInlineReplySaved;
+
+  Future<void> initialize({
+    void Function(int hour)? onOpenCheckin,
+    Future<void> Function(int hour, String replyText)? onInlineReply,
+  }) async {
+    onOpenCheckinRequested = onOpenCheckin;
+    onInlineReplySaved = onInlineReply;
+    try {
+      tz.initializeTimeZones();
+
+      const androidSettings =
+          AndroidInitializationSettings('@mipmap/ic_launcher');
+      const initSettings = InitializationSettings(android: androidSettings);
+
+      await _plugin.initialize(
+        initSettings,
+        onDidReceiveNotificationResponse: (NotificationResponse response) async {
+          final hour = _parseHourFromPayload(response.payload);
+          if (response.actionId == kQuickReplyActionId &&
+              (response.input?.trim().isNotEmpty ?? false)) {
+            await onInlineReplySaved?.call(hour, response.input!.trim());
+          } else {
+            onOpenCheckinRequested?.call(hour);
+          }
+        },
+        onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
+      );
+
+      final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      try {
+        await androidImpl?.requestNotificationsPermission();
+      } catch (_) {}
+      _initialized = true;
+    } catch (_) {
+      _initialized = false;
+    }
+  }
+
+  NotificationDetails _buildDetails(ReminderMode mode) {
+    final isAlarm = mode == ReminderMode.alarm;
+    final androidDetails = AndroidNotificationDetails(
+      isAlarm ? 'saaty_alarm_channel_v2' : 'saaty_notif_channel_v2',
+      isAlarm ? 'منبّه ساعتي كل ساعة' : 'إشعارات ساعتي الهادئة',
+      channelDescription: isAlarm
+          ? 'منبّه بصوت واضح مع رد سريع لتسجيل إنجاز الساعة الماضية'
+          : 'إشعار هادئ مع رد سريع لتسجيل الساعة بدون فتح التطبيق',
+      importance: isAlarm ? Importance.max : Importance.defaultImportance,
+      priority: isAlarm ? Priority.max : Priority.defaultPriority,
+      fullScreenIntent: isAlarm,
+      category: isAlarm
+          ? AndroidNotificationCategory.alarm
+          : AndroidNotificationCategory.reminder,
+      audioAttributesUsage: isAlarm
+          ? AudioAttributesUsage.alarm
+          : AudioAttributesUsage.notification,
+      playSound: true,
+      enableVibration: true,
+      actions: const <AndroidNotificationAction>[
+        AndroidNotificationAction(
+          kQuickReplyActionId,
+          'سجّل بسرعة',
+          allowGeneratedReplies: true,
+          showsUserInterface: false,
+          inputs: <AndroidNotificationActionInput>[
+            AndroidNotificationActionInput(
+              label: 'ماذا عملت في الساعة الماضية؟',
+            ),
+          ],
+        ),
+      ],
+    );
+    return NotificationDetails(android: androidDetails);
+  }
+
+  Future<void> scheduleHourlyReminders(
+    AppSettings settings, {
+    Set<int> busyHours = const {},
+  }) async {
+    if (!_initialized) return;
+    try {
+      await _plugin.cancelAll();
+      if (!settings.hourlyEnabled) return;
+
+      // Check if exact alarms are allowed on Android 12+; fall back safely to inexact if not.
+      AndroidScheduleMode scheduleMode =
+          AndroidScheduleMode.inexactAllowWhileIdle;
+      try {
+        final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        final canExact = await androidImpl?.canScheduleExactNotifications();
+        if (canExact == true) {
+          scheduleMode = AndroidScheduleMode.exactAllowWhileIdle;
+        }
+      } catch (_) {}
+
+      final nowLocal = DateTime.now();
+      final details = _buildDetails(settings.reminderMode);
+
+      int id = 100;
+      for (int h = settings.startHour; h <= settings.endHour; h++) {
+        if (settings.smartDndEnabled && busyHours.contains(h)) {
+          continue;
+        }
+        var targetLocal =
+            DateTime(nowLocal.year, nowLocal.month, nowLocal.day, h, 0);
+        if (!targetLocal.isAfter(nowLocal)) {
+          targetLocal = targetLocal.add(const Duration(days: 1));
+        }
+        // Convert phone's real local wall-clock time to exact UTC TZDateTime
+        final scheduled = tz.TZDateTime.from(targetLocal, tz.UTC);
+        final prevHour = h == 0 ? 23 : h - 1;
+        try {
+          await _plugin.zonedSchedule(
+            id++,
+            settings.reminderMode == ReminderMode.alarm
+                ? '⏰ حان وقت تسجيل الساعة!'
+                : '📝 سجّل إنجاز ساعة ${formatHourArabic(prevHour)}',
+            'رد مباشرة من الإشعار أو اضغط لفتح جورنال ساعتي.',
+            scheduled,
+            details,
+            androidScheduleMode: scheduleMode,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+            matchDateTimeComponents: DateTimeComponents.time,
+            payload: 'hourly_checkin:$prevHour',
+          );
+        } catch (_) {
+          // Never crash scheduling loop
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> showTestReminder(ReminderMode mode) async {
+    if (!_initialized) {
+      await initialize();
+    }
+    try {
+      final prevHour =
+          (DateTime.now().hour - 1) < 0 ? 23 : DateTime.now().hour - 1;
+      await _plugin.show(
+        999,
+        mode == ReminderMode.alarm
+            ? '⏰ تجربة منبّه ساعتي!'
+            : '📝 تجربة إشعار ساعتي (مع رد سريع)',
+        'اسحب الإشعار للأسفل واضغط "سجّل بسرعة" للكتابة مباشرة بدون فتح التطبيق!',
+        _buildDetails(mode),
+        payload: 'hourly_checkin:$prevHour',
+      );
+    } catch (_) {}
+  }
+}

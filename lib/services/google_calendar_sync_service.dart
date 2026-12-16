@@ -1,0 +1,165 @@
+import 'dart:convert';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
+import '../models/app_models.dart';
+
+class GoogleCalendarSyncService {
+  GoogleCalendarSyncService._();
+  static final GoogleCalendarSyncService instance =
+      GoogleCalendarSyncService._();
+
+  final GoogleSignIn _googleSignIn = GoogleSignIn(
+    scopes: const [
+      'email',
+      'https://www.googleapis.com/auth/calendar.events',
+    ],
+  );
+
+  GoogleSignInAccount? get currentUser => _googleSignIn.currentUser;
+  bool get isSignedIn => _googleSignIn.currentUser != null;
+
+  Future<GoogleSignInAccount?> trySilentSignIn() async {
+    try {
+      return await _googleSignIn.signInSilently();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<GoogleSignInAccount?> signIn() async {
+    try {
+      return await _googleSignIn.signIn();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> signOut() async {
+    try {
+      await _googleSignIn.signOut();
+    } catch (_) {}
+  }
+
+  Future<List<CalendarEventItem>> fetchEventsForDate(DateTime date) async {
+    final user = _googleSignIn.currentUser;
+    if (user == null) return [];
+    final headers = await user.authHeaders;
+    final startOfDay = DateTime(date.year, date.month, date.day).toUtc();
+    final endOfDay = startOfDay.add(const Duration(days: 1));
+
+    final uri = Uri.https(
+      'www.googleapis.com',
+      '/calendar/v3/calendars/primary/events',
+      {
+        'timeMin': startOfDay.toIso8601String(),
+        'timeMax': endOfDay.toIso8601String(),
+        'singleEvents': 'true',
+        'orderBy': 'startTime',
+      },
+    );
+
+    final res = await http.get(uri, headers: headers);
+    if (res.statusCode != 200) return [];
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    final items = (data['items'] as List<dynamic>? ?? []);
+    final dateKey = formatDateKey(date);
+    final result = <CalendarEventItem>[];
+
+    for (final raw in items) {
+      final item = raw as Map<String, dynamic>;
+      final startStr = item['start']?['dateTime'] as String?;
+      final endStr = item['end']?['dateTime'] as String?;
+      if (startStr == null) continue;
+      final startDt = DateTime.tryParse(startStr)?.toLocal();
+      final endDt = endStr != null ? DateTime.tryParse(endStr)?.toLocal() : null;
+      if (startDt == null) continue;
+      result.add(
+        CalendarEventItem(
+          id: item['id'] as String? ?? 'ev_${startDt.millisecondsSinceEpoch}',
+          date: dateKey,
+          startHour: startDt.hour,
+          endHour: endDt?.hour ?? (startDt.hour + 1).clamp(0, 23),
+          title: item['summary'] as String? ?? 'اجتماع في جوجل كالندر',
+        ),
+      );
+    }
+    return result;
+  }
+
+  Future<bool> pushEntryToCalendar(JournalEntry entry) async {
+    final user = _googleSignIn.currentUser;
+    if (user == null) {
+      return openEntryInGoogleCalendar(entry);
+    }
+    try {
+      final headers = await user.authHeaders;
+      final parts = entry.date.split('-').map(int.parse).toList();
+      final startDt = DateTime(parts[0], parts[1], parts[2], entry.hour, 0);
+      final endDt = startDt.add(const Duration(hours: 1));
+
+      final uri = Uri.https(
+        'www.googleapis.com',
+        '/calendar/v3/calendars/primary/events',
+      );
+      final body = jsonEncode({
+        'summary': '[ساعتي - ${entry.category}] ${entry.text.length > 50 ? entry.text.substring(0, 50) : entry.text}',
+        'description': '${entry.text}\nمستوى التركيز: ${entry.mood}',
+        'start': {'dateTime': startDt.toUtc().toIso8601String()},
+        'end': {'dateTime': endDt.toUtc().toIso8601String()},
+      });
+
+      final res = await http.post(
+        uri,
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json',
+        },
+        body: body,
+      );
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {
+      return openEntryInGoogleCalendar(entry);
+    }
+  }
+
+  static Future<bool> openEntryInGoogleCalendar(JournalEntry entry) async {
+    final parts = entry.date.split('-');
+    if (parts.length != 3) return false;
+    final y = parts[0];
+    final m = parts[1];
+    final d = parts[2];
+    final startH = entry.hour.toString().padLeft(2, '0');
+    final endH = ((entry.hour + 1) % 24).toString().padLeft(2, '0');
+    final dates = '${y}${m}${d}T${startH}0000/${y}${m}${d}T${endH}0000';
+
+    final uri = Uri.https('calendar.google.com', '/calendar/render', {
+      'action': 'TEMPLATE',
+      'text': '[ساعتي - ${entry.category}] ${entry.text.length > 45 ? entry.text.substring(0, 45) : entry.text}',
+      'details': '${entry.text}\nالمزاج: ${entry.mood}',
+      'dates': dates,
+    });
+
+    if (await canLaunchUrl(uri)) {
+      return launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+    return false;
+  }
+
+  static Future<bool> openGoalInGoogleCalendar(Goal goal) async {
+    final deadline =
+        (goal.deadline ?? formatDateKey(DateTime.now())).replaceAll('-', '');
+    final uri = Uri.https('calendar.google.com', '/calendar/render', {
+      'action': 'TEMPLATE',
+      'text': '🎯 موعد هدف: ${goal.title}',
+      'details':
+          'التصنيف: ${goal.category}\nالساعات المنجزة: ${goal.loggedHours} / ${goal.targetHours}',
+      'dates': '$deadline/$deadline',
+    });
+
+    if (await canLaunchUrl(uri)) {
+      return launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+    return false;
+  }
+}

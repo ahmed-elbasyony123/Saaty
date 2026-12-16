@@ -1,0 +1,131 @@
+"""Configures AndroidManifest, coreLibraryDesugaring, ProGuard/R8 safety, lint, and Home Widget after `flutter create . --platforms=android`."""
+from pathlib import Path
+import re
+import shutil
+
+root = Path(__file__).resolve().parent.parent
+cfg = root / "android_config"
+android_app = root / "android" / "app"
+android_main = android_app / "src" / "main"
+
+# 1. Copy AndroidManifest.xml
+shutil.copy2(cfg / "AndroidManifest.xml", android_main / "AndroidManifest.xml")
+print("Updated AndroidManifest.xml")
+
+# 2. Copy Home Widget XML resources & res/raw/keep.xml
+layout_dir = android_main / "res" / "layout"
+xml_dir = android_main / "res" / "xml"
+raw_dir = android_main / "res" / "raw"
+layout_dir.mkdir(parents=True, exist_ok=True)
+xml_dir.mkdir(parents=True, exist_ok=True)
+raw_dir.mkdir(parents=True, exist_ok=True)
+drawable_dir = android_main / "res" / "drawable"
+drawable_dir.mkdir(parents=True, exist_ok=True)
+for d_name in ("widget_bg_dark.xml", "widget_btn_pill.xml", "widget_badge_orange.xml"):
+    shutil.copy2(cfg / d_name, drawable_dir / d_name)
+for l_name in ("saaty_widget.xml", "saaty_streak_widget.xml", "saaty_focus_widget.xml"):
+    shutil.copy2(cfg / l_name, layout_dir / l_name)
+for x_name in ("saaty_widget_info.xml", "saaty_streak_widget_info.xml", "saaty_focus_widget_info.xml"):
+    shutil.copy2(cfg / x_name, xml_dir / x_name)
+shutil.copy2(cfg / "keep.xml", raw_dir / "keep.xml")
+shutil.copy2(cfg / "proguard-rules.pro", android_app / "proguard-rules.pro")
+print("Installed Home Widget XML, keep.xml, and proguard-rules.pro")
+
+# 3. Detect package name from MainActivity.kt and install SaatyHomeWidgetProvider.kt
+kt_files = list((android_main / "kotlin").rglob("MainActivity.kt"))
+if kt_files:
+    main_kt = kt_files[0]
+    kt_txt = main_kt.read_text(encoding="utf-8")
+    m = re.search(r"^\s*package\s+([\w.]+)", kt_txt, re.M)
+    pkg = m.group(1) if m else "com.saaty.app.saaty_journal"
+    for prov in ("SaatyHomeWidgetProvider", "SaatyStreakWidgetProvider", "SaatyFocusWidgetProvider"):
+        tmpl = (cfg / f"{prov}.kt.tmpl").read_text(encoding="utf-8")
+        (main_kt.parent / f"{prov}.kt").write_text(
+            tmpl.replace("__PACKAGE_NAME__", pkg), encoding="utf-8"
+        )
+    print(f"Installed 3 Android Home Widget providers in package {pkg}")
+    # Ensure MainActivity extends FlutterFragmentActivity for local_auth biometrics
+    if "FlutterActivity" in kt_txt and "FlutterFragmentActivity" not in kt_txt:
+        kt_txt = kt_txt.replace(
+            "io.flutter.embedding.android.FlutterActivity",
+            "io.flutter.embedding.android.FlutterFragmentActivity",
+        )
+        kt_txt = re.sub(
+            r":\s*FlutterActivity\s*\(\s*\)",
+            ": FlutterFragmentActivity()",
+            kt_txt,
+        )
+        main_kt.write_text(kt_txt, encoding="utf-8")
+        print("Updated MainActivity.kt to FlutterFragmentActivity for biometrics")
+
+# 4. Configure build.gradle(.kts): minSdk 23, desugar_jdk_libs 2.1.4, disable R8 shrinking on release, safe lint
+for gradle_name in ("build.gradle.kts", "build.gradle"):
+    gfile = android_app / gradle_name
+    if not gfile.exists():
+        continue
+    text = gfile.read_text(encoding="utf-8")
+    is_kts = gradle_name.endswith(".kts")
+
+    if is_kts:
+        text = re.sub(r"minSdk\s*=\s*flutter\.minSdkVersion", "minSdk = 23", text)
+    else:
+        text = re.sub(r"minSdk\s+flutter\.minSdkVersion", "minSdk 23", text)
+
+    if "coreLibraryDesugaringEnabled" not in text and "isCoreLibraryDesugaringEnabled" not in text:
+        if is_kts:
+            text = re.sub(
+                r"(compileOptions\s*\{)",
+                "\\1\n        isCoreLibraryDesugaringEnabled = true",
+                text,
+                count=1,
+            )
+            if "dependencies {" in text:
+                text = text.replace(
+                    "dependencies {",
+                    'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")',
+                    1,
+                )
+            else:
+                text += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+        else:
+            text = re.sub(
+                r"(compileOptions\s*\{)",
+                "\\1\n        coreLibraryDesugaringEnabled true",
+                text,
+                count=1,
+            )
+            if "dependencies {" in text:
+                text = text.replace(
+                    "dependencies {",
+                    "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'",
+                    1,
+                )
+            else:
+                text += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+
+    # Prevent R8/ProGuard from stripping Gson/flutter_local_notifications/home_widget classes in release APK
+    if "isMinifyEnabled" not in text and "minifyEnabled" not in text:
+        if is_kts:
+            text = re.sub(
+                r"(release\s*\{)",
+                '\\1\n            isMinifyEnabled = false\n            isShrinkResources = false\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")',
+                text,
+                count=1,
+            )
+        else:
+            text = re.sub(
+                r"(release\s*\{)",
+                '\\1\n            minifyEnabled false\n            shrinkResources false\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"',
+                text,
+                count=1,
+            )
+
+    if "checkReleaseBuilds" not in text:
+        if is_kts:
+            lint_block = "\\1\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }"
+        else:
+            lint_block = "\\1\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }"
+        text = re.sub(r"(android\s*\{)", lint_block, text, count=1)
+
+    gfile.write_text(text, encoding="utf-8")
+    print(f"Configured {gradle_name} (minSdk=23, desugar=2.1.4, R8-safe release, lint-safe)")

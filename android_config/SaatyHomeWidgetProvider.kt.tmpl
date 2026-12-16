@@ -1,0 +1,38 @@
+package __PACKAGE_NAME__
+
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.Uri
+import android.widget.RemoteViews
+import es.antonborri.home_widget.HomeWidgetLaunchIntent
+import es.antonborri.home_widget.HomeWidgetProvider
+
+class SaatyHomeWidgetProvider : HomeWidgetProvider() {
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+        widgetData: SharedPreferences
+    ) {
+        try {
+            val openAppIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
+            val quickLogIntent = HomeWidgetLaunchIntent.getActivity(
+                context,
+                MainActivity::class.java,
+                Uri.parse("saaty://checkin")
+            )
+            appWidgetIds.forEach { widgetId ->
+                val views = RemoteViews(context.packageName, R.layout.saaty_widget).apply {
+                    setTextViewText(R.id.widget_streak, widgetData.getString("saaty_streak", "🔥 0 يوم"))
+                    setTextViewText(R.id.widget_count, widgetData.getString("saaty_count", "0 ساعات مسجّلة اليوم"))
+                    setTextViewText(R.id.widget_last_log, widgetData.getString("saaty_last_log", "اضغط لتسجيل إنجاز الساعة"))
+                    setTextViewText(R.id.widget_next_checkin, widgetData.getString("saaty_next_checkin", "التنبيه القادم قريباً"))
+                    setOnClickPendingIntent(R.id.widget_root, openAppIntent)
+                    setOnClickPendingIntent(R.id.widget_btn_log, quickLogIntent)
+                }
+                appWidgetManager.updateAppWidget(widgetId, views)
+            }
+        } catch (_: Exception) {}
+    }
+}

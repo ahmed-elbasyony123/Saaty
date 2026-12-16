@@ -1,0 +1,64 @@
+name: Build & Publish Saaty Official Release APK
+
+on:
+  push:
+    branches: [ main, master ]
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build_android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+      - name: Initialize Android project files
+        run: flutter create . --platforms=android --org com.saaty.app
+      - name: Configure Android manifest, 3 widgets, R8 safety & desugaring
+        run: python3 scripts/setup_android.py
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Build Lightweight Split-ABI Release APKs
+        run: flutter build apk --release --split-per-abi
+      - name: Rename APKs cleanly for Release
+        run: |
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/app/outputs/flutter-apk/Saaty-Android-arm64.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk build/app/outputs/flutter-apk/Saaty-Android-armv7.apk
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: saaty-v10.0-android-apks
+          path: build/app/outputs/flutter-apk/Saaty-Android-*.apk
+      - name: Create Official GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "ساعتي ${{ github.ref_name }} — الإصدار الرسمي الأول 🚀"
+          body: |
+            ## ⏱️ تطبيق ساعتي (Saaty) — الإصدار الرسمي
+            
+            ### أبرز المزايا في هذا الإصدار:
+            - 🎬 **وضع السينما للبومودورو (Cinema Mode):** تعتيم تلقائي للواجهة وقت التركيز لتقليل التشتت.
+            - 🤖 **شخصية "ساعو" بتصميم عصري ناضج + إكسسوارات Vector مدمجة (Lottie).**
+            - 📱 **3 ويدجتس أندرويد تفاعلية على الشاشة الرئيسية:** (التسجيل السريع، السلسلة اليومية، ومؤقت البومودورو).
+            - 🔐 **لوحة أرقام PIN مدمجة داخل التطبيق + فتح بالبصمة وتشفير AES-256.**
+            - 📊 **كاشف إرهاق رياضي حقيقي:** يحسب منحنى هبوط تركيزك وتأثير النوم لاقتراح أفضل مدة بومودورو.
+            - 📅 **ملخص يومي وأسبوعي قابل للمشاركة + متجر XP وثيمات + نسخ احتياطي JSON.**
+            
+            ### 📥 أي ملف تختار؟
+            - **`Saaty-Android-arm64.apk`** ← لمعظم موبايلات أندرويد الحديثة (الأخف والأسرع).
+            - **`Saaty-Android-armv7.apk`** ← للموبايلات القديمة (32-bit).
+          files: |
+            build/app/outputs/flutter-apk/Saaty-Android-arm64.apk
+            build/app/outputs/flutter-apk/Saaty-Android-armv7.apk

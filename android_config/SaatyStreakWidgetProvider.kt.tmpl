@@ -1,0 +1,29 @@
+package __PACKAGE_NAME__
+
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.SharedPreferences
+import android.widget.RemoteViews
+import es.antonborri.home_widget.HomeWidgetLaunchIntent
+import es.antonborri.home_widget.HomeWidgetProvider
+
+class SaatyStreakWidgetProvider : HomeWidgetProvider() {
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+        widgetData: SharedPreferences
+    ) {
+        try {
+            val openAppIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
+            appWidgetIds.forEach { widgetId ->
+                val views = RemoteViews(context.packageName, R.layout.saaty_streak_widget).apply {
+                    setTextViewText(R.id.streak_big_num, widgetData.getString("saaty_streak_short", "🔥 0"))
+                    setTextViewText(R.id.streak_hours_today, widgetData.getString("saaty_hours_short", "0 ساعات اليوم"))
+                    setOnClickPendingIntent(R.id.streak_widget_root, openAppIntent)
+                }
+                appWidgetManager.updateAppWidget(widgetId, views)
+            }
+        } catch (_: Exception) {}
+    }
+}

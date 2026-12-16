@@ -1,0 +1,536 @@
+import 'dart:convert';
+
+class JournalEntry {
+  final String id;
+  final String date; // YYYY-MM-DD
+  final int hour; // 0..23
+  final String text;
+  final String category;
+  final String mood;
+  final String? goalId;
+  final bool syncedToCalendar;
+  final int updatedAt;
+
+  JournalEntry({
+    required this.id,
+    required this.date,
+    required this.hour,
+    required this.text,
+    required this.category,
+    required this.mood,
+    this.goalId,
+    this.syncedToCalendar = false,
+    int? updatedAt,
+  }) : updatedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
+
+  int get focusScore {
+    switch (mood) {
+      case '🔥':
+        return 4;
+      case '😊':
+        return 3;
+      case '😐':
+        return 2;
+      case '😴':
+        return 1;
+      default:
+        return 3;
+    }
+  }
+
+  JournalEntry copyWith({
+    String? id,
+    String? date,
+    int? hour,
+    String? text,
+    String? category,
+    String? mood,
+    String? goalId,
+    bool? syncedToCalendar,
+    int? updatedAt,
+  }) {
+    return JournalEntry(
+      id: id ?? this.id,
+      date: date ?? this.date,
+      hour: hour ?? this.hour,
+      text: text ?? this.text,
+      category: category ?? this.category,
+      mood: mood ?? this.mood,
+      goalId: goalId ?? this.goalId,
+      syncedToCalendar: syncedToCalendar ?? this.syncedToCalendar,
+      updatedAt: updatedAt ?? DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  Map<String, dynamic> toDbMap() => {
+        'id': id,
+        'date': date,
+        'hour': hour,
+        'text': text,
+        'category': category,
+        'mood': mood,
+        'goal_id': goalId,
+        'synced_to_calendar': syncedToCalendar ? 1 : 0,
+        'updated_at': updatedAt,
+      };
+
+  factory JournalEntry.fromDbMap(Map<String, dynamic> map) => JournalEntry(
+        id: map['id'] as String,
+        date: map['date'] as String,
+        hour: (map['hour'] as num).toInt(),
+        text: map['text'] as String,
+        category: map['category'] as String? ?? 'عمل',
+        mood: map['mood'] as String? ?? '😊',
+        goalId: map['goal_id'] as String?,
+        syncedToCalendar: (map['synced_to_calendar'] as num? ?? 0) == 1,
+        updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toCloudJson() => {
+        'id': id,
+        'date': date,
+        'hour': hour,
+        'text': text,
+        'category': category,
+        'mood': mood,
+        'goal_id': goalId,
+        'updated_at': updatedAt,
+      };
+}
+
+class GoalMilestone {
+  final String id;
+  final String goalId;
+  final String text;
+  final bool done;
+
+  GoalMilestone({
+    required this.id,
+    required this.goalId,
+    required this.text,
+    this.done = false,
+  });
+
+  GoalMilestone copyWith({
+    String? id,
+    String? goalId,
+    String? text,
+    bool? done,
+  }) {
+    return GoalMilestone(
+      id: id ?? this.id,
+      goalId: goalId ?? this.goalId,
+      text: text ?? this.text,
+      done: done ?? this.done,
+    );
+  }
+
+  Map<String, dynamic> toDbMap() => {
+        'id': id,
+        'goal_id': goalId,
+        'text': text,
+        'done': done ? 1 : 0,
+      };
+
+  factory GoalMilestone.fromDbMap(Map<String, dynamic> map) => GoalMilestone(
+        id: map['id'] as String,
+        goalId: map['goal_id'] as String,
+        text: map['text'] as String,
+        done: (map['done'] as num? ?? 0) == 1,
+      );
+}
+
+class Goal {
+  final String id;
+  final String title;
+  final String category;
+  final int targetHours;
+  final int loggedHours;
+  final String? deadline;
+  final String? lastWorkedDate;
+  final List<GoalMilestone> milestones;
+
+  Goal({
+    required this.id,
+    required this.title,
+    required this.category,
+    required this.targetHours,
+    this.loggedHours = 0,
+    this.deadline,
+    this.lastWorkedDate,
+    this.milestones = const [],
+  });
+
+  double get hoursProgress {
+    if (targetHours <= 0) return 0;
+    return (loggedHours / targetHours).clamp(0.0, 1.0);
+  }
+
+  double get progress {
+    if (targetHours > 0) {
+      return hoursProgress;
+    }
+    if (milestones.isNotEmpty) {
+      final completed = milestones.where((m) => m.done).length;
+      return completed / milestones.length;
+    }
+    return 0;
+  }
+
+  int get progressPercent => (progress * 100).round();
+
+  int get staleDays {
+    if (lastWorkedDate == null || lastWorkedDate!.isEmpty) return 3;
+    final dt = DateTime.tryParse(lastWorkedDate!);
+    if (dt == null) return 0;
+    return DateTime.now().difference(dt).inDays.clamp(0, 999);
+  }
+
+  bool get isStale {
+    if (progressPercent >= 100) return false;
+    return staleDays >= 3;
+  }
+
+  Goal copyWith({
+    String? id,
+    String? title,
+    String? category,
+    int? targetHours,
+    int? loggedHours,
+    String? deadline,
+    String? lastWorkedDate,
+    List<GoalMilestone>? milestones,
+  }) {
+    return Goal(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      category: category ?? this.category,
+      targetHours: targetHours ?? this.targetHours,
+      loggedHours: loggedHours ?? this.loggedHours,
+      deadline: deadline ?? this.deadline,
+      lastWorkedDate: lastWorkedDate ?? this.lastWorkedDate,
+      milestones: milestones ?? this.milestones,
+    );
+  }
+
+  Map<String, dynamic> toDbMap() => {
+        'id': id,
+        'title': title,
+        'category': category,
+        'target_hours': targetHours,
+        'logged_hours': loggedHours,
+        'deadline': deadline,
+        'last_worked_date': lastWorkedDate,
+      };
+
+  factory Goal.fromDbMap(
+    Map<String, dynamic> map, {
+    List<GoalMilestone> milestones = const [],
+  }) =>
+      Goal(
+        id: map['id'] as String,
+        title: map['title'] as String,
+        category: map['category'] as String? ?? 'عمل',
+        targetHours: (map['target_hours'] as num?)?.toInt() ?? 10,
+        loggedHours: (map['logged_hours'] as num?)?.toInt() ?? 0,
+        deadline: map['deadline'] as String?,
+        lastWorkedDate: map['last_worked_date'] as String?,
+        milestones: milestones,
+      );
+}
+
+class CalendarEventItem {
+  final String id;
+  final String date;
+  final int startHour;
+  final int endHour;
+  final String title;
+
+  CalendarEventItem({
+    required this.id,
+    required this.date,
+    required this.startHour,
+    required this.endHour,
+    required this.title,
+  });
+
+  Map<String, dynamic> toDbMap() => {
+        'id': id,
+        'date': date,
+        'start_hour': startHour,
+        'end_hour': endHour,
+        'title': title,
+      };
+
+  factory CalendarEventItem.fromDbMap(Map<String, dynamic> map) =>
+      CalendarEventItem(
+        id: map['id'] as String,
+        date: map['date'] as String,
+        startHour: (map['start_hour'] as num).toInt(),
+        endHour: (map['end_hour'] as num).toInt(),
+        title: map['title'] as String,
+      );
+}
+
+class LeaderboardPlayer {
+  final String id;
+  final String name;
+  final String avatarEmoji;
+  final int xp;
+  final int streakDays;
+  final bool isCurrentUser;
+
+  LeaderboardPlayer({
+    required this.id,
+    required this.name,
+    required this.avatarEmoji,
+    required this.xp,
+    required this.streakDays,
+    this.isCurrentUser = false,
+  });
+}
+
+enum ReminderMode { alarm, notification }
+
+class AppSettings {
+  final ReminderMode reminderMode;
+  final int startHour;
+  final int endHour;
+  final bool hourlyEnabled;
+  final bool smartDndEnabled;
+  final bool autoPushToCalendar;
+  final int focusMinutes;
+  final int shortBreakMinutes;
+  final int longBreakMinutes;
+  final bool darkMode;
+  final String supabaseUrl;
+  final String supabaseAnonKey;
+  final String syncUserId;
+  final String displayName;
+  final int streakFreezes;
+  final int bonusXp;
+  final String notionToken;
+  final String notionDatabaseId;
+  final bool onboardingDone;
+  final String avatarEmoji;
+  final String friendQuestCode;
+  final String friendQuestPartner;
+  final int friendQuestTargetHours;
+  final bool autoPilotEnabled;
+  final bool appLockEnabled;
+  final String appPin;
+  final bool e2eeEnabled;
+  final String e2eePassphrase;
+  final String themeColorKey;
+  final String mascotAccessory;
+
+  AppSettings({
+    this.reminderMode = ReminderMode.alarm,
+    this.startHour = 8,
+    this.endHour = 23,
+    this.hourlyEnabled = true,
+    this.smartDndEnabled = true,
+    this.autoPushToCalendar = false,
+    this.focusMinutes = 25,
+    this.shortBreakMinutes = 5,
+    this.longBreakMinutes = 15,
+    this.darkMode = false,
+    this.supabaseUrl = '',
+    this.supabaseAnonKey = '',
+    this.syncUserId = 'default_user',
+    this.displayName = 'أنت',
+    this.streakFreezes = 2,
+    this.bonusXp = 0,
+    this.notionToken = '',
+    this.notionDatabaseId = '',
+    this.onboardingDone = false,
+    this.avatarEmoji = '🔥',
+    this.friendQuestCode = 'SAATY-2027',
+    this.friendQuestPartner = 'عمر خالد',
+    this.friendQuestTargetHours = 12,
+    this.autoPilotEnabled = true,
+    this.appLockEnabled = false,
+    this.appPin = '1234',
+    this.e2eeEnabled = false,
+    this.e2eePassphrase = '',
+    this.themeColorKey = 'teal',
+    this.mascotAccessory = '',
+  });
+
+  AppSettings copyWith({
+    ReminderMode? reminderMode,
+    int? startHour,
+    int? endHour,
+    bool? hourlyEnabled,
+    bool? smartDndEnabled,
+    bool? autoPushToCalendar,
+    int? focusMinutes,
+    int? shortBreakMinutes,
+    int? longBreakMinutes,
+    bool? darkMode,
+    String? supabaseUrl,
+    String? supabaseAnonKey,
+    String? syncUserId,
+    String? displayName,
+    int? streakFreezes,
+    int? bonusXp,
+    String? notionToken,
+    String? notionDatabaseId,
+    bool? onboardingDone,
+    String? avatarEmoji,
+    String? friendQuestCode,
+    String? friendQuestPartner,
+    int? friendQuestTargetHours,
+    bool? autoPilotEnabled,
+    bool? appLockEnabled,
+    String? appPin,
+    bool? e2eeEnabled,
+    String? e2eePassphrase,
+    String? themeColorKey,
+    String? mascotAccessory,
+  }) {
+    return AppSettings(
+      reminderMode: reminderMode ?? this.reminderMode,
+      startHour: startHour ?? this.startHour,
+      endHour: endHour ?? this.endHour,
+      hourlyEnabled: hourlyEnabled ?? this.hourlyEnabled,
+      smartDndEnabled: smartDndEnabled ?? this.smartDndEnabled,
+      autoPushToCalendar: autoPushToCalendar ?? this.autoPushToCalendar,
+      focusMinutes: focusMinutes ?? this.focusMinutes,
+      shortBreakMinutes: shortBreakMinutes ?? this.shortBreakMinutes,
+      longBreakMinutes: longBreakMinutes ?? this.longBreakMinutes,
+      darkMode: darkMode ?? this.darkMode,
+      supabaseUrl: supabaseUrl ?? this.supabaseUrl,
+      supabaseAnonKey: supabaseAnonKey ?? this.supabaseAnonKey,
+      syncUserId: syncUserId ?? this.syncUserId,
+      displayName: displayName ?? this.displayName,
+      streakFreezes: streakFreezes ?? this.streakFreezes,
+      bonusXp: bonusXp ?? this.bonusXp,
+      notionToken: notionToken ?? this.notionToken,
+      notionDatabaseId: notionDatabaseId ?? this.notionDatabaseId,
+      onboardingDone: onboardingDone ?? this.onboardingDone,
+      avatarEmoji: avatarEmoji ?? this.avatarEmoji,
+      friendQuestCode: friendQuestCode ?? this.friendQuestCode,
+      friendQuestPartner: friendQuestPartner ?? this.friendQuestPartner,
+      friendQuestTargetHours: friendQuestTargetHours ?? this.friendQuestTargetHours,
+      autoPilotEnabled: autoPilotEnabled ?? this.autoPilotEnabled,
+      appLockEnabled: appLockEnabled ?? this.appLockEnabled,
+      appPin: appPin ?? this.appPin,
+      e2eeEnabled: e2eeEnabled ?? this.e2eeEnabled,
+      e2eePassphrase: e2eePassphrase ?? this.e2eePassphrase,
+      themeColorKey: themeColorKey ?? this.themeColorKey,
+      mascotAccessory: mascotAccessory ?? this.mascotAccessory,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'reminderMode': reminderMode.name,
+        'startHour': startHour,
+        'endHour': endHour,
+        'hourlyEnabled': hourlyEnabled,
+        'smartDndEnabled': smartDndEnabled,
+        'autoPushToCalendar': autoPushToCalendar,
+        'focusMinutes': focusMinutes,
+        'shortBreakMinutes': shortBreakMinutes,
+        'longBreakMinutes': longBreakMinutes,
+        'darkMode': darkMode,
+        'supabaseUrl': supabaseUrl,
+        'supabaseAnonKey': supabaseAnonKey,
+        'syncUserId': syncUserId,
+        'displayName': displayName,
+        'streakFreezes': streakFreezes,
+        'bonusXp': bonusXp,
+        'notionToken': notionToken,
+        'notionDatabaseId': notionDatabaseId,
+        'onboardingDone': onboardingDone,
+        'avatarEmoji': avatarEmoji,
+        'friendQuestCode': friendQuestCode,
+        'friendQuestPartner': friendQuestPartner,
+        'friendQuestTargetHours': friendQuestTargetHours,
+        'autoPilotEnabled': autoPilotEnabled,
+        'appLockEnabled': appLockEnabled,
+        'appPin': appPin,
+        'e2eeEnabled': e2eeEnabled,
+        'e2eePassphrase': e2eePassphrase,
+        'themeColorKey': themeColorKey,
+        'mascotAccessory': mascotAccessory,
+      };
+
+  factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
+        reminderMode: json['reminderMode'] == 'notification'
+            ? ReminderMode.notification
+            : ReminderMode.alarm,
+        startHour: (json['startHour'] as num?)?.toInt() ?? 8,
+        endHour: (json['endHour'] as num?)?.toInt() ?? 23,
+        hourlyEnabled: json['hourlyEnabled'] as bool? ?? true,
+        smartDndEnabled: json['smartDndEnabled'] as bool? ?? true,
+        autoPushToCalendar: json['autoPushToCalendar'] as bool? ?? false,
+        focusMinutes: (json['focusMinutes'] as num?)?.toInt() ?? 25,
+        shortBreakMinutes: (json['shortBreakMinutes'] as num?)?.toInt() ?? 5,
+        longBreakMinutes: (json['longBreakMinutes'] as num?)?.toInt() ?? 15,
+        darkMode: json['darkMode'] as bool? ?? false,
+        supabaseUrl: json['supabaseUrl'] as String? ?? '',
+        supabaseAnonKey: json['supabaseAnonKey'] as String? ?? '',
+        syncUserId: json['syncUserId'] as String? ?? 'default_user',
+        displayName: json['displayName'] as String? ?? 'أنت',
+        streakFreezes: (json['streakFreezes'] as num?)?.toInt() ?? 2,
+        bonusXp: (json['bonusXp'] as num?)?.toInt() ?? 0,
+        notionToken: json['notionToken'] as String? ?? '',
+        notionDatabaseId: json['notionDatabaseId'] as String? ?? '',
+        onboardingDone: json['onboardingDone'] as bool? ?? false,
+        avatarEmoji: json['avatarEmoji'] as String? ?? '🔥',
+        friendQuestCode: json['friendQuestCode'] as String? ?? 'SAATY-2027',
+        friendQuestPartner: json['friendQuestPartner'] as String? ?? 'عمر خالد',
+        friendQuestTargetHours: (json['friendQuestTargetHours'] as num?)?.toInt() ?? 12,
+        autoPilotEnabled: json['autoPilotEnabled'] as bool? ?? true,
+        appLockEnabled: json['appLockEnabled'] as bool? ?? false,
+        appPin: json['appPin'] as String? ?? '1234',
+        e2eeEnabled: json['e2eeEnabled'] as bool? ?? false,
+        e2eePassphrase: json['e2eePassphrase'] as String? ?? '',
+        themeColorKey: json['themeColorKey'] as String? ?? 'teal',
+        mascotAccessory: json['mascotAccessory'] as String? ?? '',
+      );
+
+  String encode() => jsonEncode(toJson());
+}
+
+String formatDateKey(DateTime dt) {
+  final y = dt.year.toString().padLeft(4, '0');
+  final m = dt.month.toString().padLeft(2, '0');
+  final d = dt.day.toString().padLeft(2, '0');
+  return '$y-$m-$d';
+}
+
+String formatHourArabic(int hour24) {
+  final suffix = hour24 >= 12 ? 'م' : 'ص';
+  final h12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
+  return '$h12:00 $suffix';
+}
+
+class HealthLog {
+  final String date; // YYYY-MM-DD (primary key)
+  final double sleepHours;
+  final int steps;
+  final int activityMinutes;
+
+  HealthLog({
+    required this.date,
+    required this.sleepHours,
+    required this.steps,
+    required this.activityMinutes,
+  });
+
+  Map<String, dynamic> toDbMap() => {
+        'date': date,
+        'sleep_hours': sleepHours,
+        'steps': steps,
+        'activity_minutes': activityMinutes,
+      };
+
+  factory HealthLog.fromDbMap(Map<String, dynamic> map) => HealthLog(
+        date: map['date'] as String,
+        sleepHours: (map['sleep_hours'] as num?)?.toDouble() ?? 7.0,
+        steps: (map['steps'] as num?)?.toInt() ?? 0,
+        activityMinutes: (map['activity_minutes'] as num?)?.toInt() ?? 0,
+      );
+}

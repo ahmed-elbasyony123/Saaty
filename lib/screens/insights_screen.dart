@@ -1,0 +1,551 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+import '../models/app_models.dart';
+import '../services/ai_autopilot_service.dart';
+import '../services/ai_reflection_service.dart';
+
+class InsightsScreen extends StatefulWidget {
+  final List<JournalEntry> entries;
+  final List<Goal> goals;
+  final List<HealthLog> healthLogs;
+  final AppSettings settings;
+  final ValueChanged<Goal> onFocusStaleGoal;
+  final void Function(int focusMin, int breakMin) onApplyAdaptivePomodoro;
+
+  const InsightsScreen({
+    super.key,
+    required this.entries,
+    required this.goals,
+    this.healthLogs = const [],
+    required this.settings,
+    required this.onFocusStaleGoal,
+    required this.onApplyAdaptivePomodoro,
+  });
+
+  @override
+  State<InsightsScreen> createState() => _InsightsScreenState();
+}
+
+class _InsightsScreenState extends State<InsightsScreen> {
+  int _rangeDays = 7;
+  WeeklyReflection? _reflection;
+  bool _loadingAi = false;
+
+  static const _catColors = <String, Color>{
+    'عمل': Color(0xFF0F766E),
+    'دراسة': Color(0xFF4F46E5),
+    'شخصي': Color(0xFFD97706),
+    'صحة': Color(0xFF16A34A),
+    'راحة': Color(0xFF78716C),
+    'تشتت': Color(0xFFEF4444),
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _loadReflection();
+  }
+
+  Future<void> _loadReflection() async {
+    setState(() => _loadingAi = true);
+    final res = await AiReflectionService.generate(
+      entries: widget.entries,
+      goals: widget.goals,
+      settings: widget.settings,
+    );
+    if (mounted) {
+      setState(() {
+        _reflection = res;
+        _loadingAi = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final cutoff = DateTime.now().subtract(Duration(days: _rangeDays));
+    final filtered = widget.entries.where((e) {
+      final dt = DateTime.tryParse(e.date);
+      return dt != null && !dt.isBefore(cutoff);
+    }).toList();
+
+    final catCounts = <String, int>{};
+    for (final e in filtered) {
+      catCounts[e.category] = (catCounts[e.category] ?? 0) + 1;
+    }
+
+    final staleGoals = widget.goals.where((g) => g.isStale).toList();
+    final burnout = AiAutoPilotService.analyzeBurnout(widget.entries, healthLogs: widget.healthLogs);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+      children: [
+        // Range Switcher
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'تحليلات الإنتاجية والطاقة',
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+            ),
+            const SizedBox(height: 10),
+            SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 7, label: Text('آخر 7 أيام')),
+                ButtonSegment(value: 30, label: Text('آخر 30 يوم')),
+              ],
+              selected: {_rangeDays},
+              onSelectionChanged: (s) => setState(() => _rangeDays = s.first),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+
+        // Smart Goal Nudge (if any goal is stale 3+ days)
+        if (staleGoals.isNotEmpty) ...[
+          Card(
+            elevation: 0,
+            color: Colors.amber.shade50,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: Colors.amber.shade300),
+            ),
+            child: ListTile(
+              leading: Icon(Icons.bolt_rounded, color: Colors.amber.shade800),
+              title: Text(
+                'تنبيه ذكي: "${staleGoals.first.title}" متوقف منذ ${staleGoals.first.staleDays} أيام',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: Colors.amber.shade900,
+                ),
+              ),
+              subtitle: Text(
+                'ابدأ بجلسة بومودورو واحدة (25 د) لإعادة الزخم.',
+                style: TextStyle(fontSize: 12, color: Colors.amber.shade800),
+              ),
+              trailing: FilledButton(
+                onPressed: () => widget.onFocusStaleGoal(staleGoals.first),
+                child: const Text('ابدأ'),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+
+        // v6.5 Burnout Radar & Adaptive Pomodoro Card
+        Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(
+              color: burnout.riskScore >= 65
+                  ? Colors.red.shade300
+                  : burnout.riskScore >= 40
+                      ? Colors.amber.shade400
+                      : Colors.teal.shade300,
+              width: 1.5,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.monitor_heart_outlined,
+                      color: burnout.riskScore >= 65
+                          ? Colors.red
+                          : burnout.riskScore >= 40
+                              ? Colors.amber.shade800
+                              : Colors.teal,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'كاشف الإرهاق المبكر: ${burnout.level} (${burnout.riskScore}%)',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                LinearProgressIndicator(
+                  value: burnout.riskScore / 100,
+                  minHeight: 7,
+                  borderRadius: BorderRadius.circular(8),
+                  color: burnout.riskScore >= 65
+                      ? Colors.red
+                      : burnout.riskScore >= 40
+                          ? Colors.amber
+                          : Colors.teal,
+                ),
+                const SizedBox(height: 8),
+                Text(burnout.explanation, style: const TextStyle(fontSize: 13)),
+                if (burnout.mathBreakdown.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest.withOpacity(0.45),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'تفاصيل الحساب الإحصائي الفعلي:',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 4),
+                        ...burnout.mathBreakdown.map(
+                          (line) => Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: Text('• $line', style: const TextStyle(fontSize: 11)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.tonalIcon(
+                    onPressed: () {
+                      widget.onApplyAdaptivePomodoro(
+                        burnout.recommendedFocusMin,
+                        burnout.recommendedBreakMin,
+                      );
+                    },
+                    icon: const Icon(Icons.auto_fix_high, size: 18),
+                    label: Text(
+                      'تطبيق ${burnout.recommendedFocusMin} د تركيز / ${burnout.recommendedBreakMin} د راحة',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // v9.5 Distraction Radar Card
+        Builder(
+          builder: (context) {
+            final distractions = filtered.where((e) => e.category == 'تشتت').toList();
+            final byHour = <int, int>{};
+            for (final d in distractions) {
+              byHour[d.hour] = (byHour[d.hour] ?? 0) + 1;
+            }
+            int? worstHour;
+            if (byHour.isNotEmpty) {
+              final s = byHour.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+              worstHour = s.first.key;
+            }
+            return Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: Colors.red.shade200),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: Colors.red.shade50,
+                      child: Icon(Icons.warning_amber_rounded, color: Colors.red.shade600),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'رادار التشتت (${distractions.length} ساعات)',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            distractions.isEmpty
+                                ? 'ممتاز! لم تُسجّل أي ساعة تشتت في هذه الفترة 🎯'
+                                : 'أكتر وقت بيحصل فيه تشتت: ${formatHourArabic(worstHour!)} — جرّب تفعيل وضع Zen فيه.',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 14),
+        // AI Weekly Reflection Card
+        Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: cs.primary.withOpacity(0.4), width: 1.5),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.auto_awesome, color: cs.primary),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'المراجعة الأسبوعية الذكية',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'تحديث التحليل',
+                      onPressed: _loadingAi ? null : _loadReflection,
+                      icon: const Icon(Icons.refresh, size: 20),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (_loadingAi || _reflection == null)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else ...[
+                  Text(
+                    _reflection!.headline,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ..._reflection!.highlights.map(
+                    (h) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text('• $h', style: const TextStyle(fontSize: 13)),
+                    ),
+                  ),
+                  const Divider(height: 18),
+                  Text(
+                    '⚡ ${_reflection!.peakInsight}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: cs.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '💡 ${_reflection!.nextWeekTip}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Category Distribution Donut Chart (fl_chart)
+        Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: cs.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'توزيع ساعاتك حسب التصنيف',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+                const SizedBox(height: 16),
+                if (catCounts.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Center(child: Text('لا توجد بيانات كافية في هذه الفترة.')),
+                  )
+                else
+                  SizedBox(
+                    height: 190,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: PieChart(
+                            PieChartData(
+                              centerSpaceRadius: 38,
+                              sectionsSpace: 3,
+                              sections: catCounts.entries.map((entry) {
+                                final pct = ((entry.value / filtered.length) * 100)
+                                    .round();
+                                return PieChartSectionData(
+                                  value: entry.value.toDouble(),
+                                  title: '$pct%',
+                                  radius: 46,
+                                  color: _catColors[entry.key] ?? cs.primary,
+                                  titleStyle: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: catCounts.entries.map((entry) {
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 12,
+                                    height: 12,
+                                    decoration: BoxDecoration(
+                                      color: _catColors[entry.key] ?? cs.primary,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '${entry.key} (${entry.value} س)',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Energy & Focus Heatmap (Time-of-day x Last 7 Days)
+        Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: cs.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'خريطة الطاقة والتركيز',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'كلما كان اللون أغمق، كان تركيزك أعلى في تلك الفترة',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 14),
+                _buildEnergyHeatmap(context),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEnergyHeatmap(BuildContext context) {
+    final now = DateTime.now();
+    final buckets = [
+      {'label': 'صباحاً (6-11)', 'min': 6, 'max': 11},
+      {'label': 'ظهراً (12-15)', 'min': 12, 'max': 15},
+      {'label': 'عصراً (16-19)', 'min': 16, 'max': 19},
+      {'label': 'مساءً (20-23)', 'min': 20, 'max': 23},
+    ];
+
+    final days = List.generate(
+      7,
+      (i) => now.subtract(Duration(days: 6 - i)),
+    );
+
+    Color scoreColor(double? avg) {
+      if (avg == null) return Theme.of(context).colorScheme.surfaceContainerHighest;
+      if (avg >= 3.5) return const Color(0xFF0F766E);
+      if (avg >= 2.5) return const Color(0xFF14B8A6);
+      if (avg >= 1.5) return const Color(0xFFF59E0B);
+      return const Color(0xFFEF4444).withOpacity(0.65);
+    }
+
+    return Column(
+      children: buckets.map((b) {
+        final minH = b['min'] as int;
+        final maxH = b['max'] as int;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 92,
+                child: Text(
+                  b['label'] as String,
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+              ),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: days.map((d) {
+                    final key = formatDateKey(d);
+                    final matches = widget.entries
+                        .where((e) => e.date == key && e.hour >= minH && e.hour <= maxH)
+                        .toList();
+                    final double? avg = matches.isEmpty
+                        ? null
+                        : matches.fold<int>(0, (s, e) => s + e.focusScore) /
+                            matches.length;
+                    return Expanded(
+                      child: Container(
+                        height: 26,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: BoxDecoration(
+                          color: scoreColor(avg),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+}
