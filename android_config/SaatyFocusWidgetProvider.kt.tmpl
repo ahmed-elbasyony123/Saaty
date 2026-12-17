@@ -21,8 +21,15 @@ class SaatyFocusWidgetProvider : HomeWidgetProvider() {
                 MainActivity::class.java,
                 Uri.parse("saaty://focus")
             )
+            val mood = widgetData.getString("saaty_mood", "happy")
+            val moodRes = when (mood) {
+                "worried" -> R.drawable.widget_mascot_worried
+                "sad" -> R.drawable.widget_mascot_sad
+                else -> R.drawable.widget_mascot_happy
+            }
             appWidgetIds.forEach { widgetId ->
                 val views = RemoteViews(context.packageName, R.layout.saaty_focus_widget).apply {
+                    setImageViewResource(R.id.focus_mascot, moodRes)
                     setTextViewText(R.id.focus_task_title, widgetData.getString("saaty_current_task", "العمل على أهم مهمة اليوم"))
                     setOnClickPendingIntent(R.id.focus_widget_root, startFocusIntent)
                     setOnClickPendingIntent(R.id.focus_btn_start, startFocusIntent)

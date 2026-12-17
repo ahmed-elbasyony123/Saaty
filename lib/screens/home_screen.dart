@@ -1,10 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'dart:ui' show FontFeature;
-import 'package:flutter/services.dart';
 import '../models/app_models.dart';
 import '../widgets/saaty_lottie.dart';
-import '../widgets/tactile_button.dart';
 
 class HomeScreen extends StatefulWidget {
   final AppSettings settings;
@@ -60,46 +58,17 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  bool _isPomodoro = true;
   int _phaseIndex = 0;
   int _remainingSec = 25 * 60;
-  int _elapsedSec = 0;
   bool _running = false;
   Timer? _ticker;
-  Timer? _clockTicker;
-  String _nextHourCountdown = '--:--';
   late TextEditingController _taskCtrl;
-  bool _mascotBouncing = false;
-  int _quipIndex = -1;
-  static const _mascotQuips = [
-    'يا بطل! ساعة كمان وتكسر رقمك 🔥',
-    'أنا صاحي معاك.. ركّز وورّيني الإنجاز! 👀',
-    'اشرب مية وخد نفس عميق 💧',
-    'سلسلتك مولّعة النهاردة! ⚡',
-    'اضغط عليّ تاني لما تخلص المهمة 🎉',
-  ];
-
-  void _pokeMascot() {
-    HapticFeedback.lightImpact();
-    setState(() {
-      _mascotBouncing = true;
-      _quipIndex = (_quipIndex + 1) % _mascotQuips.length;
-    });
-    Future.delayed(const Duration(milliseconds: 220), () {
-      if (mounted) setState(() => _mascotBouncing = false);
-    });
-  }
 
   @override
   void initState() {
     super.initState();
     _remainingSec = widget.settings.focusMinutes * 60;
     _taskCtrl = TextEditingController(text: widget.currentTask);
-    _updateCountdown();
-    _clockTicker = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => _updateCountdown(),
-    );
   }
 
   @override
@@ -110,7 +79,6 @@ class _HomeScreenState extends State<HomeScreen> {
       _taskCtrl.text = widget.currentTask;
     }
     if (!_running &&
-        _isPomodoro &&
         oldWidget.settings.focusMinutes != widget.settings.focusMinutes &&
         _phaseIndex == 0) {
       _remainingSec = widget.settings.focusMinutes * 60;
@@ -120,20 +88,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
-    _clockTicker?.cancel();
     _taskCtrl.dispose();
     super.dispose();
-  }
-
-  void _updateCountdown() {
-    final now = DateTime.now();
-    final nextHour = DateTime(now.year, now.month, now.day, now.hour + 1);
-    final diff = nextHour.difference(now);
-    final m = diff.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final s = diff.inSeconds.remainder(60).toString().padLeft(2, '0');
-    if (mounted) {
-      setState(() => _nextHourCountdown = '$m:$s');
-    }
   }
 
   int _phaseTotalSec() {
@@ -153,27 +109,20 @@ class _HomeScreenState extends State<HomeScreen> {
     widget.onCinemaModeChanged?.call(true);
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      if (_isPomodoro) {
-        if (_remainingSec > 0) {
-          setState(() => _remainingSec--);
-          if (_phaseIndex == 0 && _remainingSec % 60 == 0) {
-            widget.onStatsUpdated(1, false);
-          }
-        } else {
-          _ticker?.cancel();
-          setState(() => _running = false);
-          widget.onCinemaModeChanged?.call(false);
-          if (_phaseIndex == 0) {
-            widget.onStatsUpdated(0, true);
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('أحسنت! انتهت جلسة البومودورو 🎉')),
-            );
-          }
+      if (_remainingSec > 0) {
+        setState(() => _remainingSec--);
+        if (_phaseIndex == 0 && _remainingSec % 60 == 0) {
+          widget.onStatsUpdated(1, false);
         }
       } else {
-        setState(() => _elapsedSec++);
-        if (_elapsedSec % 60 == 0) {
-          widget.onStatsUpdated(1, false);
+        _ticker?.cancel();
+        setState(() => _running = false);
+        widget.onCinemaModeChanged?.call(false);
+        if (_phaseIndex == 0) {
+          widget.onStatsUpdated(0, true);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('أحسنت! انتهت جلسة البومودورو 🎉')),
+          );
         }
       }
     });
@@ -184,23 +133,27 @@ class _HomeScreenState extends State<HomeScreen> {
     widget.onCinemaModeChanged?.call(false);
     setState(() {
       _running = false;
-      if (_isPomodoro) {
-        _remainingSec = _phaseTotalSec();
-      } else {
-        _elapsedSec = 0;
-      }
+      _remainingSec = _phaseTotalSec();
     });
+  }
+
+  /// One-tap start: begins a focus Pomodoro session right away.
+  void _startPomodoroNow() {
+    _ticker?.cancel();
+    setState(() {
+      _running = false;
+      _phaseIndex = 0;
+      _remainingSec = widget.settings.focusMinutes * 60;
+    });
+    _toggleStartPause();
   }
 
   /// Full-screen, calm focus view shown while a focus session runs.
   Widget _buildCinemaView(BuildContext context) {
     const teal = Color(0xFF14B8A6);
-    final total = _isPomodoro ? _phaseTotalSec() : 3600;
-    final current = _isPomodoro ? _remainingSec : _elapsedSec;
-    final progress = total > 0 ? (current / total).clamp(0.0, 1.0) : 0.0;
-    final label = _isPomodoro
-        ? (_phaseIndex == 0 ? 'جلسة تركيز' : 'استراحة')
-        : 'تايمر مهمة';
+    final total = _phaseTotalSec();
+    final progress = total > 0 ? (_remainingSec / total).clamp(0.0, 1.0) : 0.0;
+    final label = _phaseIndex == 0 ? 'جلسة تركيز' : 'استراحة';
     final task = _taskCtrl.text.trim();
     return Container(
       decoration: const BoxDecoration(
@@ -261,8 +214,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const Spacer(),
                   SaatyLottie(
-                    assetName:
-                        _running ? 'mascot_focus_zen.json' : 'mascot_welcome.json',
+                    assetName: _running
+                        ? 'mascot_focus_zen.json'
+                        : 'mascot_welcome.json',
                     size: 120,
                     animate: true,
                     accessoryEmoji: widget.settings.mascotAccessory,
@@ -306,7 +260,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: Directionality(
                             textDirection: TextDirection.ltr,
                             child: Text(
-                              _formatSec(current),
+                              _formatSec(_remainingSec),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 56,
@@ -388,10 +342,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _saveSessionToJournal() {
-    final workedMin = _isPomodoro
-        ? ((_phaseTotalSec() - _remainingSec) ~/ 60)
-            .clamp(1, widget.settings.focusMinutes)
-        : (_elapsedSec ~/ 60).clamp(1, 600);
+    final workedMin =
+        ((_phaseTotalSec() - _remainingSec) ~/ 60).clamp(1, widget.settings.focusMinutes);
     final task = _taskCtrl.text.trim();
     final text = task.isNotEmpty
         ? '$task ($workedMin دقيقة)'
@@ -407,565 +359,397 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  int _currentStreak(List<JournalEntry> entries) {
+    final dates = entries.map((e) => e.date).toSet();
+    final now = DateTime.now();
+    var cursor = DateTime(now.year, now.month, now.day);
+    if (!dates.contains(formatDateKey(cursor))) {
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    var streak = 0;
+    while (dates.contains(formatDateKey(cursor))) {
+      streak++;
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    return streak;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.cinemaMode) return _buildCinemaView(context);
     final cs = Theme.of(context).colorScheme;
-    final today = formatDateKey(DateTime.now());
-    final todayLogs = widget.entries.where((e) => e.date == today).toList()
+    final now = DateTime.now();
+    final todayKey = formatDateKey(now);
+    final todayLogs = widget.entries.where((e) => e.date == todayKey).toList()
       ..sort((a, b) => b.hour.compareTo(a.hour));
 
-    final progress = _isPomodoro
-        ? (_phaseTotalSec() > 0 ? _remainingSec / _phaseTotalSec() : 1.0)
-        : ((_elapsedSec % 3600) / 3600);
+    final interval =
+        normalizeCheckinInterval(widget.settings.checkinIntervalHours);
+    final slotStarts = buildDaySlotStarts(
+      widget.settings.startHour,
+      widget.settings.endHour,
+      interval,
+    );
+    final currentSlot = slotStartForHour(
+      now.hour,
+      widget.settings.startHour,
+      interval,
+    );
+    final loggedSlots = slotStarts
+        .where((slot) => todayLogs.any(
+              (e) => e.hour >= slot && e.hour < slot + interval,
+            ))
+        .length;
+    final totalSlots = slotStarts.isEmpty ? 1 : slotStarts.length;
+    final progress = (loggedSlots / totalSlots).clamp(0.0, 1.0);
+    final streak = _currentStreak(widget.entries);
+    final loggedToday = todayLogs.isNotEmpty;
+
+    // Saaty mood: happy, worried or sad.
+    final String moodText;
+    final String mascotAsset;
+    final Color moodColor;
+    if (loggedToday) {
+      moodText = 'عاش! سلسلتك $streak ${streak == 1 ? 'يوم' : 'أيام'} مستمرة 🔥';
+      mascotAsset = 'mascot_welcome.json';
+      moodColor = const Color(0xFF16A34A);
+    } else if (streak > 0) {
+      moodText = 'سلسلتك $streak ${streak == 1 ? 'يوم' : 'أيام'} في خطر! سجّل دلوقتي ⏳';
+      mascotAsset = 'mascot_hourly_nudge.json';
+      moodColor = const Color(0xFFEA580C);
+    } else if (widget.entries.isNotEmpty) {
+      moodText = 'وحشتني.. ارجع ابدأ سلسلة جديدة اليوم';
+      mascotAsset = 'mascot_empty_state.json';
+      moodColor = const Color(0xFF2563EB);
+    } else {
+      moodText = 'ابدأ سلسلتك الأولى اليوم 🔥';
+      mascotAsset = 'mascot_welcome.json';
+      moodColor = cs.primary;
+    }
+
+    final currentEntry = todayLogs
+        .where((e) => e.hour >= currentSlot && e.hour < currentSlot + interval)
+        .toList();
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // v10.0 Cinema Mode Active Pill (when Pomodoro is running)
-        if (_running)
-          Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0F172A),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF14B8A6).withOpacity(0.5)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.movie_filter_rounded, color: Color(0xFF14B8A6), size: 18),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    'وضع السينما مُفعّل — ركّز على مهمتك الحالية فقط',
-                    style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                TextButton(
-                  onPressed: _toggleStartPause,
-                  child: const Text('إيقاف', style: TextStyle(color: Color(0xFF14B8A6))),
-                ),
-              ],
-            ),
+        // 1) Compact top summary: progress + streak + Saaty state
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: cs.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: cs.outlineVariant),
           ),
-        // v9.0 Smart Hourly Nudge Card with Mascot 'ساعو'
-        Builder(
-          builder: (context) {
-            final now = DateTime.now();
-            final interval = normalizeCheckinInterval(
-              widget.settings.checkinIntervalHours,
-            );
-            final currentSlot = slotStartForHour(
-              now.hour,
-              widget.settings.startHour,
-              interval,
-            );
-            final prevHour = currentSlot - interval;
-            if (prevHour < widget.settings.startHour) {
-              return const SizedBox.shrink();
-            }
-            final todayKey = formatDateKey(now);
-            final hasPrev = widget.entries.any(
-              (e) =>
-                  e.date == todayKey &&
-                  e.hour >= prevHour &&
-                  e.hour < prevHour + interval,
-            );
-            if (hasPrev) return const SizedBox.shrink();
-            return Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primaryContainer.withOpacity(0.55),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: Theme.of(context).colorScheme.primary.withOpacity(0.25),
+          child: Row(
+            children: [
+              SaatyLottie(
+                assetName: mascotAsset,
+                size: 56,
+                animate: true,
+                accessoryEmoji: widget.settings.mascotAccessory,
+                fallbackIcon: Icons.mood_rounded,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      moodText,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        color: moodColor,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 8,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'تقدّم اليوم: $loggedSlots من $totalSlots فترة',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                 ),
               ),
-              child: Row(
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF9600).withOpacity(0.14),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  children: [
+                    const Icon(
+                      Icons.local_fire_department_rounded,
+                      color: Color(0xFFFF9600),
+                      size: 20,
+                    ),
+                    Text(
+                      '$streak',
+                      style: const TextStyle(
+                        color: Color(0xFFFF9600),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 2) Hero card for the current period
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [cs.primary, cs.primary.withOpacity(0.82)],
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+            ),
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'الفترة الحالية',
+                style: TextStyle(
+                  color: cs.onPrimary.withOpacity(0.85),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Row(
                 children: [
-                  const SaatyLottie(
-                    assetName: 'mascot_hourly_nudge.json',
-                    size: 64,
-                    fallbackIcon: Icons.access_time_filled_rounded,
+                  Expanded(
+                    child: Text(
+                      formatSlotRangeArabic(currentSlot, interval),
+                      style: TextStyle(
+                        color: cs.onPrimary,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    currentEntry.isNotEmpty
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked,
+                    color: cs.onPrimary,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                currentEntry.isNotEmpty
+                    ? 'مسجّلة ✓ ${currentEntry.first.text}'
+                    : 'لسه متسجّلتش — دقيقة واحدة وتخلص',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: cs.onPrimary.withOpacity(0.9),
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _taskCtrl,
+                onChanged: widget.onTaskChanged,
+                style: TextStyle(color: cs.onPrimary),
+                decoration: InputDecoration(
+                  labelText: 'المهمة التي تعمل عليها الآن',
+                  labelStyle: TextStyle(color: cs.onPrimary.withOpacity(0.85)),
+                  isDense: true,
+                  filled: true,
+                  fillColor: Colors.white.withOpacity(0.14),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => widget.onOpenCheckin(hour: currentSlot),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: cs.onPrimary,
+                        foregroundColor: cs.primary,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      icon: const Icon(Icons.edit_rounded, size: 18),
+                      label: const Text(
+                        'سجّل الآن',
+                        style: TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'فترة ${formatSlotRangeArabic(prevHour, interval)} لسه متسجلتش!',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'سجّلها في 5 ثواني عشان تحافظ على سلسلتك.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+                    child: OutlinedButton.icon(
+                      onPressed: _startPomodoroNow,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: cs.onPrimary,
+                        side: BorderSide(color: cs.onPrimary.withOpacity(0.7)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                      label: const Text(
+                        'ابدأ بومودورو',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  TactileButton(
-                    label: 'سجّل',
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    borderRadius: 12,
-                    onPressed: () => widget.onOpenCheckin(hour: prevHour),
                   ),
                 ],
               ),
-            );
-          },
-        ),
-        // v9.0 Quick Access Chips (moved out of crowded AppBar)
-        if (widget.onOpenFocusRooms != null ||
-            widget.onOpenHealthCoach != null ||
-            widget.onOpenWatchMode != null)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(
-              children: [
-                if (widget.onOpenSummary != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: ActionChip(
-                      avatar: const Icon(Icons.dashboard_customize_rounded, size: 18),
-                      label: const Text('ملخص اليوم'),
-                      onPressed: () {
-                        HapticFeedback.selectionClick();
-                        widget.onOpenSummary!();
-                      },
-                    ),
-                  ),
-                if (widget.onOpenShop != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: ActionChip(
-                      avatar: const Icon(Icons.storefront_rounded, size: 18),
-                      label: const Text('متجر XP'),
-                      onPressed: () {
-                        HapticFeedback.selectionClick();
-                        widget.onOpenShop!();
-                      },
-                    ),
-                  ),
-                if (widget.onOpenFocusRooms != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: ActionChip(
-                      avatar: const Icon(Icons.groups_rounded, size: 18),
-                      label: const Text('غرف التركيز'),
-                      onPressed: () {
-                        HapticFeedback.selectionClick();
-                        widget.onOpenFocusRooms!();
-                      },
-                    ),
-                  ),
-                if (widget.onOpenHealthCoach != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: ActionChip(
-                      avatar: const Icon(Icons.psychology_alt_rounded, size: 18),
-                      label: const Text('المدرب الصحي'),
-                      onPressed: () {
-                        HapticFeedback.selectionClick();
-                        widget.onOpenHealthCoach!();
-                      },
-                    ),
-                  ),
-
-              ],
-            ),
-          ),
-        // v9.5 Interactive Tap-to-Play Mascot 'ساعو'
-        Center(
-          child: GestureDetector(
-            onTap: _pokeMascot,
-            child: Column(
-              children: [
-                if (_quipIndex >= 0)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Text(
-                      _mascotQuips[_quipIndex],
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                AnimatedScale(
-                  scale: _mascotBouncing ? 1.18 : 1.0,
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.elasticOut,
-                  child: SaatyLottie(
-                    assetName: _running ? 'mascot_focus_zen.json' : 'mascot_welcome.json',
-                    size: 104,
-                    animate: true,
-                    accessoryEmoji: widget.settings.mascotAccessory,
-                    fallbackIcon: Icons.timer_rounded,
-                  ),
-                ),
-              ],
-            ),
+            ],
           ),
         ),
-        const SizedBox(height: 6),
-        // Hourly Check-in Banner
-        Card(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: cs.outlineVariant),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    CircleAvatar(
-                      backgroundColor: Colors.amber.shade100,
-                      foregroundColor: Colors.amber.shade900,
-                      child: Icon(
-                        widget.settings.reminderMode == ReminderMode.alarm
-                            ? Icons.alarm
-                            : Icons.notifications_active_outlined,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.settings.reminderMode == ReminderMode.alarm
-                                ? 'التنبيه الساعي (منبّه + رد سريع)'
-                                : 'التنبيه الساعي (إشعار + رد سريع)',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          Text(
-                            widget.settings.checkinIntervalHours <= 1
-                                ? 'متبقي $_nextHourCountdown لتسجيل إنجاز الساعة'
-                                : 'متبقي $_nextHourCountdown لتسجيل إنجاز الفترة',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () => widget.onOpenCheckin(
-                          hour: slotStartForHour(
-                            DateTime.now().hour,
-                            widget.settings.startHour,
-                            widget.settings.checkinIntervalHours,
-                          ),
-                        ),
-                        icon: const Icon(Icons.mic_none, size: 18),
-                        label: const Text('سجّل الساعة 🎙️'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed: widget.onTestReminder,
-                      icon: const Icon(Icons.notifications_outlined, size: 18),
-                      label: const Text('جرّب'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // Focus Timer Card
-        Card(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-            side: BorderSide(color: cs.outlineVariant),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              children: [
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('بومودورو')),
-                    ButtonSegment(value: false, label: Text('تايمر مهمة')),
-                  ],
-                  selected: {_isPomodoro},
-                  onSelectionChanged: (sel) {
-                    _ticker?.cancel();
-                    widget.onCinemaModeChanged?.call(false);
-                    setState(() {
-                      _running = false;
-                      _isPomodoro = sel.first;
-                    });
-                  },
-                ),
-                if (_isPomodoro) ...[
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('تركيز'),
-                        selected: _phaseIndex == 0,
-                        onSelected: (_) {
-                          _ticker?.cancel();
-                          widget.onCinemaModeChanged?.call(false);
-                          setState(() {
-                            _running = false;
-                            _phaseIndex = 0;
-                            _remainingSec = _phaseTotalSec();
-                          });
-                        },
-                      ),
-                      ChoiceChip(
-                        label: const Text('راحة قصيرة'),
-                        selected: _phaseIndex == 1,
-                        onSelected: (_) {
-                          _ticker?.cancel();
-                          widget.onCinemaModeChanged?.call(false);
-                          setState(() {
-                            _running = false;
-                            _phaseIndex = 1;
-                            _remainingSec = _phaseTotalSec();
-                          });
-                        },
-                      ),
-                      ChoiceChip(
-                        label: const Text('راحة طويلة'),
-                        selected: _phaseIndex == 2,
-                        onSelected: (_) {
-                          _ticker?.cancel();
-                          widget.onCinemaModeChanged?.call(false);
-                          setState(() {
-                            _running = false;
-                            _phaseIndex = 2;
-                            _remainingSec = _phaseTotalSec();
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _taskCtrl,
-                  onChanged: widget.onTaskChanged,
-                  decoration: const InputDecoration(
-                    labelText: 'المهمة التي تعمل عليها الآن',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String?>(
-                    isExpanded: true,
-                  value: widget.goals.any((g) => g.id == widget.currentGoalId)
-                      ? widget.currentGoalId
-                      : null,
-                  decoration: const InputDecoration(
-                    labelText: 'الهدف المرتبط',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('بدون هدف محدد'),
-                    ),
-                    ...widget.goals.map(
-                      (g) => DropdownMenuItem<String?>(
-                        value: g.id,
-                        child: Text(g.title, overflow: TextOverflow.ellipsis),
-                      ),
-                    ),
-                  ],
-                  onChanged: widget.onGoalChanged,
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: 185,
-                  height: 185,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CircularProgressIndicator(
-                        value: progress.clamp(0.0, 1.0),
-                        strokeWidth: 9,
-                        backgroundColor: cs.surfaceContainerHighest,
-                      ),
-                      Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _isPomodoro
-                                  ? (_phaseIndex == 0 ? 'جلسة تركيز' : 'استراحة')
-                                  : 'تايمر مهمة',
-                              style: TextStyle(
-                                color: cs.primary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: Text(
-                                _formatSec(
-                                  _isPomodoro ? _remainingSec : _elapsedSec,
-                                ),
-                                style: const TextStyle(
-                                  fontSize: 36,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton.outlined(
-                      onPressed: _resetTimer,
-                      icon: const Icon(Icons.refresh),
-                      tooltip: 'إعادة ضبط',
-                    ),
-                    const SizedBox(width: 12),
-                    FilledButton.icon(
-                      onPressed: _toggleStartPause,
-                      icon: Icon(_running ? Icons.pause : Icons.play_arrow),
-                      label: Text(_running ? 'إيقاف مؤقت' : 'ابدأ'),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 26,
-                          vertical: 12,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    IconButton.filledTonal(
-                      onPressed: _saveSessionToJournal,
-                      icon: const Icon(Icons.bookmark_add_outlined),
-                      tooltip: 'حفظ في الجورنال',
-                    ),
-                  ],
-                ),
-                const Divider(height: 26),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _StatPill(
-                      label: 'تركيز اليوم',
-                      value: '${widget.focusMinutesToday} د',
-                    ),
-                    _StatPill(
-                      label: 'بومودورو',
-                      value: '${widget.pomodorosToday}',
-                    ),
-                    _StatPill(
-                      label: 'ساعات مسجّلة',
-                      value: '${todayLogs.length}',
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        if (widget.todayCalendarEvents.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text(
-            'اجتماعات جوجل كالندر اليوم',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-          ),
-          const SizedBox(height: 6),
-          ...widget.todayCalendarEvents.map(
-            (ev) => Card(
-              elevation: 0,
-              color: cs.secondaryContainer.withOpacity(0.45),
-              margin: const EdgeInsets.only(bottom: 6),
-              child: ListTile(
-                dense: true,
-                leading: const Icon(Icons.event, size: 18),
-                title: Text(ev.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text(
-                  '${formatHourArabic(ev.startHour)} - ${formatHourArabic(ev.endHour)}',
-                ),
-              ),
-            ),
-          ),
-        ],
         const SizedBox(height: 16),
+
+        // 3) Today's periods list
         Text(
-          'أحدث ساعات اليوم',
+          'فترات اليوم',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
         ),
         const SizedBox(height: 8),
-        if (todayLogs.isEmpty)
-          const Card(
+        ...slotStarts.map((slot) {
+          final entries = todayLogs
+              .where((e) => e.hour >= slot && e.hour < slot + interval)
+              .toList()
+            ..sort((a, b) => a.hour.compareTo(b.hour));
+          final isCurrent = now.hour >= slot &&
+              now.hour < slot + interval &&
+              todayKey == formatDateKey(now);
+          return Card(
             elevation: 0,
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: Center(child: Text('لم تسجّل أي ساعة اليوم بعد.')),
+            margin: const EdgeInsets.only(bottom: 8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                color: isCurrent ? cs.primary : cs.outlineVariant,
+                width: isCurrent ? 1.5 : 1,
+              ),
             ),
-          )
-        else
-          ...todayLogs.take(4).map(
-                (entry) => Card(
-                  elevation: 0,
-                  margin: const EdgeInsets.only(bottom: 8),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(color: cs.outlineVariant),
-                  ),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      child: Text(entry.mood, style: const TextStyle(fontSize: 18)),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () {
+                if (entries.isNotEmpty) {
+                  widget.onOpenCheckin(hour: entries.first.hour);
+                } else {
+                  widget.onOpenCheckin(hour: slot);
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Icon(
+                      entries.isNotEmpty
+                          ? Icons.check_circle_rounded
+                          : Icons.circle_outlined,
+                      color: entries.isNotEmpty ? cs.primary : cs.outline,
+                      size: 20,
                     ),
-                    title: Text(
-                      '${formatHourArabic(entry.hour)} • ${entry.category}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            formatSlotRangeArabic(slot, interval),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          if (entries.isNotEmpty)
+                            Text(
+                              entries
+                                  .map((e) => e.text)
+                                  .join(' • '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            )
+                          else
+                            Text(
+                              'فترة فارغة',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                        ],
                       ),
                     ),
-                    subtitle: Text(entry.text),
+                    if (entries.isNotEmpty)
+                      Text(
+                        entries.first.mood,
+                        style: const TextStyle(fontSize: 18),
+                      )
+                    else
+                      Icon(Icons.add, size: 20, color: cs.primary),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _StatPill(
+              label: 'تركيز اليوم',
+              value: '${widget.focusMinutesToday} د',
+            ),
+            _StatPill(
+              label: 'بومودورو',
+              value: '${widget.pomodorosToday}',
+            ),
+            _StatPill(
+              label: 'ساعات مسجّلة',
+              value: '${todayLogs.length}',
+            ),
+          ],
+        ),
+        if (widget.todayCalendarEvents.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          ...widget.todayCalendarEvents.take(3).map(
+                (ev) => Card(
+                  elevation: 0,
+                  color: cs.secondaryContainer.withOpacity(0.4),
+                  margin: const EdgeInsets.only(bottom: 6),
+                  child: ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.event, size: 18),
+                    title: Text(
+                      ev.title,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      '${formatHourArabic(ev.startHour)} - ${formatHourArabic(ev.endHour)}',
+                    ),
                   ),
                 ),
               ),
+        ],
       ],
     );
   }

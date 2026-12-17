@@ -1,8 +1,10 @@
+import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../services/backup_service.dart';
 import '../services/clerk_auth_service.dart';
 import '../services/google_calendar_sync_service.dart';
+import '../services/quiet_window_service.dart';
 import '../services/security_service.dart';
 import '../widgets/clerk_account_card.dart';
 
@@ -16,6 +18,14 @@ class SettingsScreen extends StatefulWidget {
   final Future<void> Function() onExportObsidian;
   final Future<void> Function() onPublishNotion;
   final VoidCallback onOpenPro;
+  final VoidCallback? onOpenSummary;
+  final VoidCallback? onOpenShop;
+  final VoidCallback? onOpenFocusRooms;
+  final VoidCallback? onOpenHealthCoach;
+  final VoidCallback? onOpenWatchMode;
+  final Future<void> Function() onRescheduleReminders;
+  final Future<void> Function({required bool onboardingDone}) onClearLocalData;
+  final Future<void> Function() onResetCloudAccount;
 
   const SettingsScreen({
     super.key,
@@ -28,6 +38,14 @@ class SettingsScreen extends StatefulWidget {
     required this.onExportObsidian,
     required this.onPublishNotion,
     required this.onOpenPro,
+    this.onOpenSummary,
+    this.onOpenShop,
+    this.onOpenFocusRooms,
+    this.onOpenHealthCoach,
+    this.onOpenWatchMode,
+    required this.onRescheduleReminders,
+    required this.onClearLocalData,
+    required this.onResetCloudAccount,
   });
 
   @override
@@ -35,24 +53,18 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  late TextEditingController _supaUrlCtrl;
-  late TextEditingController _supaKeyCtrl;
-  late TextEditingController _syncUserCtrl;
-  late TextEditingController _nameCtrl;
   late TextEditingController _notionTokenCtrl;
   late TextEditingController _notionDbCtrl;
   late TextEditingController _pinCtrl;
   late TextEditingController _e2eeCtrl;
   late String _savedPinHash;
   late bool _localLockEnabled;
+  List<QuietWindow> _quietWindows = [];
 
   @override
   void initState() {
     super.initState();
-    _supaUrlCtrl = TextEditingController(text: widget.settings.supabaseUrl);
-    _supaKeyCtrl = TextEditingController(text: widget.settings.supabaseAnonKey);
-    _syncUserCtrl = TextEditingController(text: widget.settings.syncUserId);
-    _nameCtrl = TextEditingController(text: widget.settings.displayName);
+    _loadQuietWindows();
     _notionTokenCtrl = TextEditingController(text: widget.settings.notionToken);
     _notionDbCtrl = TextEditingController(text: widget.settings.notionDatabaseId);
     _pinCtrl = TextEditingController();
@@ -61,12 +73,172 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _localLockEnabled = widget.settings.appLockEnabled;
   }
 
+  Future<void> _loadQuietWindows() async {
+    final list = await QuietWindowService.instance.load();
+    if (!mounted) return;
+    setState(() => _quietWindows = list);
+  }
+
+  Future<void> _saveQuietWindows(List<QuietWindow> list) async {
+    setState(() => _quietWindows = list);
+    await QuietWindowService.instance.save(list);
+    await widget.onRescheduleReminders();
+  }
+
+  static String _fmtMinute(int totalMinutes) {
+    final h = (totalMinutes ~/ 60) % 24;
+    final m = totalMinutes % 60;
+    final suffix = h >= 12 ? 'م' : 'ص';
+    final h12 = h % 12 == 0 ? 12 : h % 12;
+    return '$h12:${m.toString().padLeft(2, '0')} $suffix';
+  }
+
+  static const _weekdayNames = {
+    1: 'اثنين',
+    2: 'ثلاثاء',
+    3: 'أربعاء',
+    4: 'خميس',
+    5: 'جمعة',
+    6: 'سبت',
+    7: 'أحد',
+  };
+
+  String _quietDaysLabel(QuietWindow w) {
+    if (w.weekdays.isEmpty) return 'كل الأيام';
+    final sorted = List<int>.of(w.weekdays)..sort();
+    return sorted.map((d) => _weekdayNames[d] ?? '').join('، ');
+  }
+
+  Future<void> _addQuietWindow() async {
+    final nameCtrl = TextEditingController();
+    var start = 8 * 60;
+    var end = 14 * 60;
+    final days = <int>{};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (dCtx, setDlg) {
+          Future<void> pickTime(bool isStart) async {
+            final initial = isStart ? start : end;
+            final picked = await showTimePicker(
+              context: dCtx,
+              initialTime: TimeOfDay(
+                hour: (initial ~/ 60) % 24,
+                minute: initial % 60,
+              ),
+            );
+            if (picked == null) return;
+            setDlg(() {
+              final mins = picked.hour * 60 + picked.minute;
+              if (isStart) {
+                start = mins;
+              } else {
+                end = mins;
+              }
+            });
+          }
+
+          return AlertDialog(
+            title: const Text('إضافة وقت صمت'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'الاسم (مثلاً: الجامعة، الشغل)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => pickTime(true),
+                          icon: const Icon(Icons.schedule, size: 18),
+                          label: Text('من ${_fmtMinute(start)}'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => pickTime(false),
+                          icon: const Icon(Icons.schedule, size: 18),
+                          label: Text('إلى ${_fmtMinute(end)}'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'الأيام (بدون اختيار = كل الأيام)',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: _weekdayNames.entries.map((e) {
+                      final selected = days.contains(e.key);
+                      return FilterChip(
+                        label: Text(e.value),
+                        selected: selected,
+                        onSelected: (v) => setDlg(() {
+                          if (v) {
+                            days.add(e.key);
+                          } else {
+                            days.remove(e.key);
+                          }
+                        }),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dCtx).pop(false),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dCtx).pop(true),
+                child: const Text('حفظ'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (ok != true) return;
+    final name = nameCtrl.text.trim().isEmpty
+        ? 'وقت الصمت'
+        : nameCtrl.text.trim();
+    if (start == end) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('وقت البداية لازم يختلف عن وقت النهاية')),
+        );
+      }
+      return;
+    }
+    final w = QuietWindow(
+      id: 'qw_${DateTime.now().millisecondsSinceEpoch}',
+      name: name,
+      startMinute: start,
+      endMinute: end,
+      weekdays: days.toList()..sort(),
+    );
+    await _saveQuietWindows([..._quietWindows, w]);
+  }
+
   @override
   void dispose() {
-    _supaUrlCtrl.dispose();
-    _supaKeyCtrl.dispose();
-    _syncUserCtrl.dispose();
-    _nameCtrl.dispose();
     _notionTokenCtrl.dispose();
     _notionDbCtrl.dispose();
     _pinCtrl.dispose();
@@ -74,640 +246,942 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.dispose();
   }
 
+  BoxDecoration _cardDeco(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return BoxDecoration(
+      color: cs.surface,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: cs.outlineVariant),
+    );
+  }
+
+  Widget _sectionTitle(BuildContext context, String title, IconData icon) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 8, right: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: cs.primary),
+          const SizedBox(width: 8),
+          Text(
+            title,
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 15,
+              color: cs.primary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatLastSync(int ms) {
+    if (ms <= 0) return 'لم تتم مزامنة بعد';
+    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+    final two = (int v) => v.toString().padLeft(2, '0');
+    return '${dt.year}-${two(dt.month)}-${two(dt.day)} ${two(dt.hour)}:${two(dt.minute)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final gUser = GoogleCalendarSyncService.instance.currentUser;
+    final s = widget.settings;
+    final clerkAuth =
+        ClerkAuthService.isConfigured ? ClerkAuth.of(context) : null;
+    final syncEnabled = !ClerkAuthService.isConfigured ||
+        (clerkAuth?.user != null);
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Hourly Reminder & Smart DND
-        Card(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: cs.outlineVariant),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'تنبيه الجورنال كل ساعة',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('تفعيل التذكير الساعي'),
-                  value: widget.settings.hourlyEnabled,
-                  onChanged: (v) => widget.onSettingsChanged(
-                    widget.settings.copyWith(hourlyEnabled: v),
+        // ================= 1) الحساب والمزامنة =================
+        _sectionTitle(context, 'الحساب والمزامنة', Icons.cloud_outlined),
+
+        // Cloud Sync card (simple, no technical details)
+        Container(
+          decoration: _cardDeco(context),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    syncEnabled
+                        ? Icons.cloud_done_rounded
+                        : Icons.cloud_off_rounded,
+                    color: syncEnabled ? const Color(0xFF16A34A) : cs.outline,
                   ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('عدم الإزعاج الذكي أثناء الاجتماعات'),
-                  subtitle: const Text(
-                    'إيقاف التنبيه الساعي تلقائياً وقت اجتماعات جوجل كالندر',
-                  ),
-                  value: widget.settings.smartDndEnabled,
-                  onChanged: (v) => widget.onSettingsChanged(
-                    widget.settings.copyWith(smartDndEnabled: v),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SegmentedButton<ReminderMode>(
-                  segments: const [
-                    ButtonSegment(
-                      value: ReminderMode.alarm,
-                      icon: Icon(Icons.alarm),
-                      label: Text('منبّه (Alarm)'),
-                    ),
-                    ButtonSegment(
-                      value: ReminderMode.notification,
-                      icon: Icon(Icons.notifications_none),
-                      label: Text('إشعار فقط'),
-                    ),
-                  ],
-                  selected: {widget.settings.reminderMode},
-                  onSelectionChanged: (sel) => widget.onSettingsChanged(
-                    widget.settings.copyWith(reminderMode: sel.first),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'تكرار التذكير واليوميات',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: kCheckinIntervalOptions.map((v) {
-                    final label = switch (v) {
-                      1 => 'كل ساعة',
-                      2 => 'كل ساعتين',
-                      3 => 'كل 3 ساعات',
-                      4 => 'كل 4 ساعات',
-                      _ => 'كل $v ساعات',
-                    };
-                    return ChoiceChip(
-                      label: Text(label),
-                      selected:
-                          widget.settings.checkinIntervalHours == v,
-                      onSelected: (_) => widget.onSettingsChanged(
-                        widget.settings.copyWith(checkinIntervalHours: v),
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        value: widget.settings.startHour,
-                        decoration: const InputDecoration(
-                          labelText: 'بداية اليوم',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: List.generate(
-                          24,
-                          (h) => DropdownMenuItem(
-                            value: h,
-                            child: Text(formatHourArabic(h)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'المزامنة السحابية',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
                           ),
                         ),
-                        onChanged: (v) {
-                          if (v != null) {
-                            widget.onSettingsChanged(
-                              widget.settings.copyWith(startHour: v),
-                            );
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        value: widget.settings.endHour,
-                        decoration: const InputDecoration(
-                          labelText: 'نهاية اليوم',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: List.generate(
-                          24,
-                          (h) => DropdownMenuItem(
-                            value: h,
-                            child: Text(formatHourArabic(h)),
+                        const SizedBox(height: 2),
+                        Text(
+                          syncEnabled
+                              ? 'مفعّلة'
+                              : 'سجّل الدخول لتفعيل المزامنة',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: syncEnabled
+                                ? const Color(0xFF16A34A)
+                                : cs.onSurfaceVariant,
                           ),
                         ),
-                        onChanged: (v) {
-                          if (v != null) {
-                            widget.onSettingsChanged(
-                              widget.settings.copyWith(endHour: v),
-                            );
-                          }
-                        },
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: (syncEnabled
+                              ? const Color(0xFF16A34A)
+                              : cs.outline)
+                          .withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      syncEnabled ? 'مفعّلة' : 'غير مفعّلة',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: syncEnabled
+                            ? const Color(0xFF16A34A)
+                            : cs.onSurfaceVariant,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: widget.onTestReminder,
-                    icon: const Icon(Icons.notifications_active_outlined),
-                    label: const Text('جرّب إشعار الرد السريع الآن'),
                   ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'آخر مزامنة: ${_formatLastSync(s.lastCloudSyncAt)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: widget.onCloudSyncNow,
+                  icon: const Icon(Icons.sync_rounded),
+                  label: const Text('مزامنة الآن'),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 14),
 
-        // Google Calendar Two-Way Sync Card
-        Card(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: cs.outlineVariant),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'مزامنة Google Calendar الثنائية',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  gUser != null
-                      ? 'متصل بحساب: ${gUser.email}'
-                      : 'سجّل الدخول بحساب جوجل لسحب اجتماعاتك ورفع ساعاتك تلقائياً.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 10),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('رفع كل ساعة مسجّلة تلقائياً للتقويم'),
-                  value: widget.settings.autoPushToCalendar,
-                  onChanged: (v) => widget.onSettingsChanged(
-                    widget.settings.copyWith(autoPushToCalendar: v),
-                  ),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: widget.onGoogleSignInToggle,
-                        icon: Icon(gUser != null ? Icons.logout : Icons.login),
-                        label: Text(
-                          gUser != null ? 'فصل الحساب' : 'ربط حساب Google',
-                        ),
-                      ),
-                    ),
-                    if (gUser != null) ...[
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: widget.onSyncCalendarNow,
-                        icon: const Icon(Icons.sync),
-                        label: const Text('مزامنة'),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // Clerk login (only when CLERK_PUBLISHABLE_KEY is set at build time)
         if (ClerkAuthService.isConfigured) ...[
           const ClerkAccountCard(),
           const SizedBox(height: 14),
         ],
 
-        // Cloud Sync (Supabase)
-        Card(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: cs.outlineVariant),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'النسخ السحابي (Supabase)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        // Google Calendar Two-Way Sync Card
+        Container(
+          decoration: _cardDeco(context),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'مزامنة Google Calendar الثنائية',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                gUser != null
+                    ? 'متصل بحساب: ${gUser.email}'
+                    : 'سجّل الدخول بحساب جوجل لسحب اجتماعاتك ورفع ساعاتك تلقائياً.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 10),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('رفع كل ساعة مسجّلة تلقائياً للتقويم'),
+                value: s.autoPushToCalendar,
+                onChanged: (v) => widget.onSettingsChanged(
+                  s.copyWith(autoPushToCalendar: v),
                 ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _supaUrlCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Supabase Project URL',
-                    hintText: 'https://xxxx.supabase.co',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _supaKeyCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Supabase Anon Key',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _syncUserCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'معرّف المزامنة الخاص بك',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          final clerkId = ClerkAuthService.instance.userId;
-                          final typedId = _syncUserCtrl.text.trim();
-                          widget.onSettingsChanged(
-                            widget.settings.copyWith(
-                              supabaseUrl: _supaUrlCtrl.text.trim(),
-                              supabaseAnonKey: _supaKeyCtrl.text.trim(),
-                              syncUserId:
-                                  (clerkId != null && clerkId.isNotEmpty)
-                                      ? clerkId
-                                      : (typedId.isEmpty
-                                          ? 'default_user'
-                                          : typedId),
-                            ),
-                          );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('تم حفظ بيانات السحابة')),
-                          );
-                        },
-                        child: const Text('حفظ الإعدادات'),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: widget.onGoogleSignInToggle,
+                      icon: Icon(gUser != null ? Icons.logout : Icons.login),
+                      label: Text(
+                        gUser != null ? 'فصل الحساب' : 'ربط حساب Google',
                       ),
                     ),
+                  ),
+                  if (gUser != null) ...[
                     const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: widget.onCloudSyncNow,
-                        icon: const Icon(Icons.cloud_sync_outlined),
-                        label: const Text('مزامنة الآن'),
-                      ),
+                    OutlinedButton.icon(
+                      onPressed: widget.onSyncCalendarNow,
+                      icon: const Icon(Icons.sync),
+                      label: const Text('مزامنة'),
                     ),
                   ],
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 20),
 
-        // Obsidian & Notion Integrations (Phase 4)
-        Card(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: cs.outlineVariant),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'تكاملات الإنتاجية (Obsidian & Notion)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        // ================= 2) التذكيرات واليوميات =================
+        _sectionTitle(context, 'التذكيرات واليوميات', Icons.notifications_active_outlined),
+        Container(
+          decoration: _cardDeco(context),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('تفعيل التذكير الدوري'),
+                value: s.hourlyEnabled,
+                onChanged: (v) => widget.onSettingsChanged(
+                  s.copyWith(hourlyEnabled: v),
                 ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: widget.onExportObsidian,
-                    icon: const Icon(Icons.description_outlined),
-                    label: const Text('تصدير يوميات اليوم (Markdown)'),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('عدم الإزعاج الذكي أثناء الاجتماعات'),
+                subtitle: const Text(
+                  'إيقاف التنبيه تلقائياً وقت اجتماعات جوجل كالندر',
+                ),
+                value: s.smartDndEnabled,
+                onChanged: (v) => widget.onSettingsChanged(
+                  s.copyWith(smartDndEnabled: v),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<ReminderMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: ReminderMode.alarm,
+                    icon: Icon(Icons.alarm),
+                    label: Text('منبّه (Alarm)'),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _notionTokenCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Notion Integration Token',
-                    border: OutlineInputBorder(),
-                    isDense: true,
+                  ButtonSegment(
+                    value: ReminderMode.notification,
+                    icon: Icon(Icons.notifications_none),
+                    label: Text('إشعار فقط'),
                   ),
+                ],
+                selected: {s.reminderMode},
+                onSelectionChanged: (sel) => widget.onSettingsChanged(
+                  s.copyWith(reminderMode: sel.first),
                 ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _notionDbCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Notion Database ID',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          widget.onSettingsChanged(
-                            widget.settings.copyWith(
-                              displayName: _nameCtrl.text.trim().isEmpty
-                                  ? 'أنت'
-                                  : _nameCtrl.text.trim(),
-                              notionToken: _notionTokenCtrl.text.trim(),
-                              notionDatabaseId: _notionDbCtrl.text.trim(),
-                            ),
-                          );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('تم حفظ بيانات Notion')),
-                          );
-                        },
-                        child: const Text('حفظ Notion'),
-                      ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'تكرار التذكير واليوميات',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: kCheckinIntervalOptions.map((v) {
+                  final label = switch (v) {
+                    1 => 'كل ساعة',
+                    2 => 'كل ساعتين',
+                    3 => 'كل 3 ساعات',
+                    4 => 'كل 4 ساعات',
+                    _ => 'كل $v ساعات',
+                  };
+                  return ChoiceChip(
+                    label: Text(label),
+                    selected: s.checkinIntervalHours == v,
+                    onSelected: (_) => widget.onSettingsChanged(
+                      s.copyWith(checkinIntervalHours: v),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: widget.onPublishNotion,
-                        icon: const Icon(Icons.send_outlined, size: 18),
-                        label: const Text('إرسال اليوم'),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      value: s.startHour,
+                      decoration: const InputDecoration(
+                        labelText: 'بداية اليوم',
+                        border: OutlineInputBorder(),
+                        isDense: true,
                       ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // v7.5 Privacy & Security (Biometric Lock + AES-256 E2EE)
-        Card(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: cs.outlineVariant),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'الأمان والخصوصية (البصمة + التشفير E2EE)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('قفل التطبيق بالبصمة / PIN'),
-                  value: _localLockEnabled,
-                  onChanged: (v) {
-                    final hasPin = _savedPinHash.isNotEmpty ||
-                        SecurityService.isValidPin(_pinCtrl.text);
-                    if (v && !hasPin) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('أدخل رمز PIN من 4 أرقام أولاً ثم فعّل القفل'),
+                      items: List.generate(
+                        24,
+                        (h) => DropdownMenuItem(
+                          value: h,
+                          child: Text(formatHourArabic(h)),
                         ),
-                      );
-                      return;
+                      ),
+                      onChanged: (v) {
+                        if (v != null) {
+                          widget.onSettingsChanged(
+                            s.copyWith(startHour: v),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      value: s.endHour,
+                      decoration: const InputDecoration(
+                        labelText: 'نهاية اليوم',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      items: List.generate(
+                        24,
+                        (h) => DropdownMenuItem(
+                          value: h,
+                          child: Text(formatHourArabic(h)),
+                        ),
+                      ),
+                      onChanged: (v) {
+                        if (v != null) {
+                          widget.onSettingsChanged(
+                            s.copyWith(endHour: v),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: widget.onTestReminder,
+                  icon: const Icon(Icons.notifications_active_outlined),
+                  label: const Text('جرّب إشعار الرد السريع الآن'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Quiet windows (silent schedules)
+        Container(
+          decoration: _cardDeco(context),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.do_not_disturb_on_outlined, size: 20),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'أوقات الصمت (بدون إشعارات)',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'في الفترات دي التذكيرات مش هتوصلك. لو الفترة بتعدي منتصف الليل زي 11 م – 7 ص، هتتطبق صح.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              if (_quietWindows.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'مفيش أوقات صمت مضافة.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ..._quietWindows.map((w) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest.withOpacity(0.4),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              w.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                            Text(
+                              '${_fmtMinute(w.startMinute)} – ${_fmtMinute(w.endMinute)} • ${_quietDaysLabel(w)}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        value: w.enabled,
+                        onChanged: (v) => _saveQuietWindows(
+                          _quietWindows
+                              .map((x) => x.id == w.id ? x.copyWith(enabled: v) : x)
+                              .toList(),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'حذف وقت الصمت',
+                        onPressed: () => _saveQuietWindows(
+                          _quietWindows.where((x) => x.id != w.id).toList(),
+                        ),
+                        icon: const Icon(Icons.delete_outline, size: 20),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+              const SizedBox(height: 4),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _addQuietWindow,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('+ إضافة وقت صمت'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // ================= 3) الخصوصية =================
+        _sectionTitle(context, 'الخصوصية', Icons.lock_outline_rounded),
+        Container(
+          decoration: _cardDeco(context),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'قفل التطبيق والتشفير',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('قفل التطبيق بالبصمة / PIN'),
+                value: _localLockEnabled,
+                onChanged: (v) {
+                  final hasPin = _savedPinHash.isNotEmpty ||
+                      SecurityService.isValidPin(_pinCtrl.text);
+                  if (v && !hasPin) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('أدخل رمز PIN من 4 أرقام أولاً ثم فعّل القفل'),
+                      ),
+                    );
+                    return;
+                  }
+                  setState(() => _localLockEnabled = v);
+                  widget.onSettingsChanged(
+                    s.copyWith(appLockEnabled: v),
+                  );
+                },
+              ),
+              TextField(
+                controller: _pinCtrl,
+                keyboardType: TextInputType.number,
+                maxLength: 4,
+                decoration: InputDecoration(
+                  labelText: _savedPinHash.isEmpty
+                      ? 'رمز PIN (4 أرقام)'
+                      : 'تغيير رمز PIN (اتركه فارغاً للإبقاء على الحالي)',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 10),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('تشفير AES-256 قبل الرفع للسحابة'),
+                subtitle: const Text('لا أحد غيرك يمكنه قراءة يومياتك في السحابة'),
+                value: s.e2eeEnabled,
+                onChanged: (v) => widget.onSettingsChanged(
+                  s.copyWith(e2eeEnabled: v),
+                ),
+              ),
+              TextField(
+                controller: _e2eeCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'كلمة مرور التشفير الخاصة بك',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () {
+                    final pinText = _pinCtrl.text.trim();
+                    var hash = _savedPinHash;
+                    if (pinText.isNotEmpty) {
+                      if (!SecurityService.isValidPin(pinText)) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('رمز PIN يجب أن يكون 4 أرقام'),
+                          ),
+                        );
+                        return;
+                      }
+                      hash = SecurityService.hashPin(pinText);
+                      _savedPinHash = hash;
+                      _pinCtrl.clear();
                     }
-                    setState(() => _localLockEnabled = v);
+                    final lockEnabled = _localLockEnabled && hash.isNotEmpty;
+                    setState(() => _localLockEnabled = lockEnabled);
                     widget.onSettingsChanged(
-                      widget.settings.copyWith(appLockEnabled: v),
+                      s.copyWith(
+                        appLockEnabled: lockEnabled,
+                        pinHash: hash,
+                        e2eePassphrase: _e2eeCtrl.text.trim(),
+                      ),
+                    );
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('تم حفظ إعدادات الأمان والتشفير 🔒')),
                     );
                   },
+                  child: const Text('حفظ إعدادات الأمان'),
                 ),
-                TextField(
-                  controller: _pinCtrl,
-                  keyboardType: TextInputType.number,
-                  maxLength: 4,
-                  decoration: InputDecoration(
-                    labelText: _savedPinHash.isEmpty
-                        ? 'رمز PIN (4 أرقام)'
-                        : 'تغيير رمز PIN (اتركه فارغاً للإبقاء على الحالي)',
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                    counterText: '',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Data management (danger zone)
+        Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFFDC2626).withOpacity(0.06),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFDC2626).withOpacity(0.5)),
+          ),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 20),
+                  SizedBox(width: 8),
+                  Text(
+                    'إدارة البيانات',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: Color(0xFFDC2626),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'المسح بيرجع التطبيق زي الجديد. الإجراء ده مش بيتراجع عنه.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    var reopenOnboarding = true;
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (dCtx) => StatefulBuilder(
+                        builder: (dCtx, setDlg) => AlertDialog(
+                          title: const Text('مسح بيانات هذا الجهاز؟'),
+                          content: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'هيتم مسح كل السجلات والأهداف وسجلات النوم والـ XP والسلسلة من الموبايل فقط. حساب السحابة وتسجيل الدخول مش هيتأثروا.',
+                              ),
+                              const SizedBox(height: 8),
+                              CheckboxListTile(
+                                contentPadding: EdgeInsets.zero,
+                                value: reopenOnboarding,
+                                onChanged: (v) => setDlg(
+                                  () => reopenOnboarding = v ?? true,
+                                ),
+                                title: const Text('إعادة فتح شاشة البداية'),
+                                subtitle: const Text('لو مش مختار هيبدأ من الشاشة الرئيسية'),
+                              ),
+                            ],
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.of(dCtx).pop(false),
+                              child: const Text('إلغاء'),
+                            ),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFFDC2626),
+                              ),
+                              onPressed: () => Navigator.of(dCtx).pop(true),
+                              child: const Text('مسح البيانات'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                    if (ok != true) return;
+                    await widget.onClearLocalData(
+                      onboardingDone: !reopenOnboarding,
+                    );
+                    await _loadQuietWindows();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('تم مسح بيانات هذا الجهاز ✓')),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.delete_sweep_outlined),
+                  label: const Text('مسح بيانات هذا الجهاز'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFDC2626),
+                    side: const BorderSide(color: Color(0xFFDC2626)),
                   ),
                 ),
-                const SizedBox(height: 10),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('تشفير AES-256 قبل الرفع للسحابة'),
-                  subtitle: const Text('لا أحد غيرك يمكنه قراءة يومياتك في Supabase'),
-                  value: widget.settings.e2eeEnabled,
-                  onChanged: (v) => widget.onSettingsChanged(
-                    widget.settings.copyWith(e2eeEnabled: v),
-                  ),
-                ),
-                TextField(
-                  controller: _e2eeCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'كلمة مرور التشفير الخاصة بك',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
+              ),
+              if (clerkAuth?.user != null) ...[
                 const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: () {
-                      final pinText = _pinCtrl.text.trim();
-                      var hash = _savedPinHash;
-                      if (pinText.isNotEmpty) {
-                        if (!SecurityService.isValidPin(pinText)) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('رمز PIN يجب أن يكون 4 أرقام'),
+                  child: FilledButton.icon(
+                    onPressed: () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (dCtx) => AlertDialog(
+                          title: const Text('إعادة ضبط الحساب بالكامل؟'),
+                          content: const Text(
+                            'تحذير: هيتم حذف كل سجلاتك من السحابة ومن الدوري، ومسح كل البيانات من الجهاز، وتصفير الـ XP والسلسلة فوراً.\n\nالحذف نهائي ولا يمكن التراجع عنه.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.of(dCtx).pop(false),
+                              child: const Text('إلغاء'),
                             ),
-                          );
-                          return;
-                        }
-                        hash = SecurityService.hashPin(pinText);
-                        _savedPinHash = hash;
-                        _pinCtrl.clear();
-                      }
-                      final lockEnabled = _localLockEnabled && hash.isNotEmpty;
-                      setState(() => _localLockEnabled = lockEnabled);
-                      widget.onSettingsChanged(
-                        widget.settings.copyWith(
-                          appLockEnabled: lockEnabled,
-                          pinHash: hash,
-                          e2eePassphrase: _e2eeCtrl.text.trim(),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFFDC2626),
+                              ),
+                              onPressed: () => Navigator.of(dCtx).pop(true),
+                              child: const Text('حذف نهائي'),
+                            ),
+                          ],
                         ),
                       );
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('تم حفظ إعدادات الأمان والتشفير 🔒')),
-                      );
+                      if (ok != true) return;
+                      await widget.onResetCloudAccount();
+                      await _loadQuietWindows();
                     },
-                    child: const Text('حفظ إعدادات الأمان'),
+                    icon: const Icon(Icons.delete_forever),
+                    label: const Text('إعادة ضبط الحساب بالكامل (الجهاز + السحابة)'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFDC2626),
+                    ),
                   ),
                 ),
               ],
-            ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // ================= 4) متقدم =================
+        _sectionTitle(context, 'متقدم', Icons.tune_rounded),
+
+        // Secondary tools
+        Container(
+          decoration: _cardDeco(context),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'أدوات إضافية',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (widget.onOpenSummary != null)
+                    ActionChip(
+                      avatar: const Icon(Icons.dashboard_customize_rounded, size: 18),
+                      label: const Text('ملخص اليوم'),
+                      onPressed: widget.onOpenSummary,
+                    ),
+                  if (widget.onOpenShop != null)
+                    ActionChip(
+                      avatar: const Icon(Icons.storefront_rounded, size: 18),
+                      label: const Text('متجر XP'),
+                      onPressed: widget.onOpenShop,
+                    ),
+                  if (widget.onOpenFocusRooms != null)
+                    ActionChip(
+                      avatar: const Icon(Icons.groups_rounded, size: 18),
+                      label: const Text('غرف التركيز'),
+                      onPressed: widget.onOpenFocusRooms,
+                    ),
+                  if (widget.onOpenHealthCoach != null)
+                    ActionChip(
+                      avatar: const Icon(Icons.psychology_alt_rounded, size: 18),
+                      label: const Text('المدرب الصحي'),
+                      onPressed: widget.onOpenHealthCoach,
+                    ),
+                  if (widget.onOpenWatchMode != null)
+                    ActionChip(
+                      avatar: const Icon(Icons.watch_rounded, size: 18),
+                      label: const Text('وضع الساعة'),
+                      onPressed: widget.onOpenWatchMode,
+                    ),
+                ],
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 14),
 
         // Pro Banner
-        Card(
-          elevation: 0,
-          color: cs.primaryContainer.withOpacity(0.5),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        Container(
+          decoration: _cardDeco(context),
           child: ListTile(
             leading: const Icon(Icons.workspace_premium_rounded),
             title: const Text('ساعتي Pro', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('استعرض مزايا الباقة الاحترافية الجاهزة للمتاجر'),
+            subtitle: const Text('استعرض مزايا الباقة الاحترافية'),
             trailing: const Icon(Icons.chevron_left),
             onTap: widget.onOpenPro,
           ),
         ),
         const SizedBox(height: 14),
 
-        // Pomodoro & Dark Mode
-        Card(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: cs.outlineVariant),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'البومودورو والمظهر',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        // Obsidian & Notion
+        Container(
+          decoration: _cardDeco(context),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'التصدير (Obsidian & Notion)',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: widget.onExportObsidian,
+                  icon: const Icon(Icons.description_outlined),
+                  label: const Text('تصدير يوميات اليوم (Markdown)'),
                 ),
-                const SizedBox(height: 10),
-                Text('مدة جلسة البومودورو: ${widget.settings.focusMinutes} دقيقة', style: const TextStyle(fontWeight: FontWeight.w600)),
-                Slider(
-                  value: widget.settings.focusMinutes.toDouble().clamp(10, 60),
-                  min: 10,
-                  max: 60,
-                  divisions: 10,
-                  label: '${widget.settings.focusMinutes} د',
-                  onChanged: (v) => widget.onSettingsChanged(
-                    widget.settings.copyWith(focusMinutes: v.round()),
-                  ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _notionTokenCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Notion Integration Token',
+                  border: OutlineInputBorder(),
+                  isDense: true,
                 ),
-                Text('مدة الراحة القصيرة: ${widget.settings.shortBreakMinutes} دقيقة', style: const TextStyle(fontWeight: FontWeight.w600)),
-                Slider(
-                  value: widget.settings.shortBreakMinutes.toDouble().clamp(3, 15),
-                  min: 3,
-                  max: 15,
-                  divisions: 12,
-                  label: '${widget.settings.shortBreakMinutes} د',
-                  onChanged: (v) => widget.onSettingsChanged(
-                    widget.settings.copyWith(shortBreakMinutes: v.round()),
-                  ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _notionDbCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Notion Database ID',
+                  border: OutlineInputBorder(),
+                  isDense: true,
                 ),
-                const Divider(),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          await BackupService.shareBackup(widget.settings);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('تم نسخ ومشاركة النسخة الاحتياطية (JSON) ✓')),
-                            );
-                          }
-                        },
-                        icon: const Icon(Icons.download_rounded, size: 18),
-                        label: const Text('نسخة احتياطية'),
-                      ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () {
+                        widget.onSettingsChanged(
+                          s.copyWith(
+                            notionToken: _notionTokenCtrl.text.trim(),
+                            notionDatabaseId: _notionDbCtrl.text.trim(),
+                          ),
+                        );
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('تم حفظ بيانات Notion')),
+                        );
+                      },
+                      child: const Text('حفظ Notion'),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          final ctrl = TextEditingController();
-                          showDialog(
-                            context: context,
-                            builder: (dCtx) => AlertDialog(
-                              title: const Text('استرجاع نسخة احتياطية'),
-                              content: TextField(
-                                controller: ctrl,
-                                maxLines: 5,
-                                decoration: const InputDecoration(
-                                  hintText: 'الصق كود JSON هنا...',
-                                  border: OutlineInputBorder(),
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.of(dCtx).pop(),
-                                  child: const Text('إلغاء'),
-                                ),
-                                FilledButton(
-                                  onPressed: () async {
-                                    final res = await BackupService.restoreFromJson(ctrl.text);
-                                    if (res.settings != null) {
-                                      widget.onSettingsChanged(res.settings!);
-                                    }
-                                    if (dCtx.mounted) Navigator.of(dCtx).pop();
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(content: Text(res.message)),
-                                      );
-                                    }
-                                  },
-                                  child: const Text('استرجاع'),
-                                ),
-                              ],
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: widget.onPublishNotion,
+                      icon: const Icon(Icons.send_outlined, size: 18),
+                      label: const Text('إرسال اليوم'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Pomodoro, backup & dark mode
+        Container(
+          decoration: _cardDeco(context),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'البومودورو والمظهر والنسخ الاحتياطي',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'مدة جلسة البومودورو: ${s.focusMinutes} دقيقة',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Slider(
+                value: s.focusMinutes.toDouble().clamp(10, 60),
+                min: 10,
+                max: 60,
+                divisions: 10,
+                label: '${s.focusMinutes} د',
+                onChanged: (v) => widget.onSettingsChanged(
+                  s.copyWith(focusMinutes: v.round()),
+                ),
+              ),
+              Text(
+                'مدة الراحة القصيرة: ${s.shortBreakMinutes} دقيقة',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Slider(
+                value: s.shortBreakMinutes.toDouble().clamp(3, 15),
+                min: 3,
+                max: 15,
+                divisions: 12,
+                label: '${s.shortBreakMinutes} د',
+                onChanged: (v) => widget.onSettingsChanged(
+                  s.copyWith(shortBreakMinutes: v.round()),
+                ),
+              ),
+              const Divider(),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        await BackupService.shareBackup(s);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('تم نسخ ومشاركة النسخة الاحتياطية (JSON) ✓'),
                             ),
                           );
-                        },
-                        icon: const Icon(Icons.restore_rounded, size: 18),
-                        label: const Text('استرجاع JSON'),
-                      ),
+                        }
+                      },
+                      icon: const Icon(Icons.download_rounded, size: 18),
+                      label: const Text('نسخة احتياطية'),
                     ),
-                  ],
-                ),
-                const Divider(),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('الوضع الليلي (Dark Mode)'),
-                  value: widget.settings.darkMode,
-                  onChanged: (v) => widget.onSettingsChanged(
-                    widget.settings.copyWith(darkMode: v),
                   ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        final ctrl = TextEditingController();
+                        showDialog(
+                          context: context,
+                          builder: (dCtx) => AlertDialog(
+                            title: const Text('استرجاع نسخة احتياطية'),
+                            content: TextField(
+                              controller: ctrl,
+                              maxLines: 5,
+                              decoration: const InputDecoration(
+                                hintText: 'الصق كود JSON هنا...',
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.of(dCtx).pop(),
+                                child: const Text('إلغاء'),
+                              ),
+                              FilledButton(
+                                onPressed: () async {
+                                  final res = await BackupService.restoreFromJson(ctrl.text);
+                                  if (res.settings != null) {
+                                    widget.onSettingsChanged(res.settings!);
+                                  }
+                                  if (dCtx.mounted) Navigator.of(dCtx).pop();
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(res.message)),
+                                    );
+                                  }
+                                },
+                                child: const Text('استرجاع'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.restore_rounded, size: 18),
+                      label: const Text('استرجاع JSON'),
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('الوضع الليلي (Dark Mode)'),
+                value: s.darkMode,
+                onChanged: (v) => widget.onSettingsChanged(
+                  s.copyWith(darkMode: v),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ],

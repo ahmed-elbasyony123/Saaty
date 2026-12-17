@@ -1,7 +1,7 @@
 name: saaty_journal
 description: تطبيق ساعتي (الإصدار 9.0) — تصميم مطوّر بخط عربي احترافي، أنميشنات Lottie تفاعلية لشخصية ساعو، أزرار ثلاثية الأبعاد، والخط الزمني البصري.
 publish_to: 'none'
-version: 10.0.0+11
+version: 1.1.0+12
 
 environment:
   sdk: '>=3.6.2 <4.0.0'
@@ -36,6 +36,13 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.3
+
+flutter_launcher_icons:
+  android: true
+  image_path: "assets/icon/app_icon.jpeg"
+  adaptive_icon_background: "#1B9CE5"
+  adaptive_icon_foreground: "assets/icon/app_icon.jpeg"
 
 flutter:
   uses-material-design: true

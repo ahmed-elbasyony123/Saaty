@@ -358,14 +358,7 @@ class AppController extends ChangeNotifier {
     settings = updated;
     _notify();
     await _settingsService.saveSettings(updated);
-    try {
-      await NotificationService.instance.scheduleHourlyReminders(
-        updated,
-        busyHours: computeBusyHours(todayCalendarEvents),
-      );
-    } catch (e, st) {
-      logError('scheduleReminders', e, st);
-    }
+    await rescheduleRemindersNow();
   }
 
   Future<void> claimBonusXp(int xp) async {
@@ -421,10 +414,84 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  Future<void> rescheduleRemindersNow() async {
+    try {
+      await NotificationService.instance.scheduleHourlyReminders(
+        settings,
+        busyHours: computeBusyHours(todayCalendarEvents),
+      );
+    } catch (e, st) {
+      logError('rescheduleReminders', e, st);
+    }
+  }
+
+  /// Wipes all local data (SQLite + Saaty preferences) and returns the app
+  /// to a fresh state. Clerk sign-in is kept because Clerk has its own storage.
+  Future<void> resetLocalData({
+    required bool onboardingDone,
+    String? keepSyncUserId,
+  }) async {
+    try {
+      await DatabaseService.instance.clearAllData();
+      await _settingsService.resetLocalPrefs();
+    } catch (e, st) {
+      logError('resetLocalData', e, st);
+    }
+    final uid = keepSyncUserId?.trim() ?? '';
+    final fresh = AppSettings(
+      syncUserId: uid.isEmpty ? SettingsService.newSyncId() : uid,
+      onboardingDone: onboardingDone,
+    );
+    settings = fresh;
+    await _settingsService.saveSettings(fresh);
+    entries = [];
+    goals = [];
+    healthLogs = [];
+    todayCalendarEvents = [];
+    focusMinutesToday = 0;
+    pomodorosToday = 0;
+    currentGoalId = null;
+    tabIndex = 0;
+    cinemaMode = false;
+    unlocked = true;
+    _notify();
+    await rescheduleRemindersNow();
+    try {
+      await WidgetService.updateHomeWidget(
+        entries: entries,
+        focusMinutesToday: 0,
+        streakDays: 0,
+        currentTask: currentTask,
+        startHour: settings.startHour,
+        checkinIntervalHours: settings.checkinIntervalHours,
+      );
+    } catch (e, st) {
+      logError('resetLocalDataWidget', e, st);
+    }
+  }
+
+  /// Deletes the signed-in user's cloud rows, then wipes local data.
+  Future<void> resetCloudAccount() async {
+    final res = await CloudSyncService.deleteAllForUser(settings);
+    if (!res.ok) {
+      showSnack(res.message);
+      return;
+    }
+    await resetLocalData(
+      onboardingDone: true,
+      keepSyncUserId: settings.syncUserId,
+    );
+    showSnack('تم إعادة ضبط الحساب بالكامل (الجهاز + السحابة)');
+  }
+
   Future<void> handleCloudSyncNow() async {
     final res = await CloudSyncService.syncWithSupabase(settings);
     if (res.ok) {
       entries = await DatabaseService.instance.getAllEntries();
+      settings = settings.copyWith(
+        lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
+      );
+      await _settingsService.saveSettings(settings);
       _notify();
     }
     showSnack(res.message);

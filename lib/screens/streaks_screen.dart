@@ -445,7 +445,7 @@ class _StreaksScreenState extends State<StreaksScreen>
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                'الدوري الجماعي يحتاج ربط Supabase من الإعدادات. حالياً يظهر حسابك فقط.',
+                'سجّل الدخول من الإعدادات عشان تنضم للدوري الجماعي. حالياً يظهر حسابك فقط.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),

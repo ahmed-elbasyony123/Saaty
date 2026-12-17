@@ -13,15 +13,40 @@
         android:orientation="horizontal"
         android:gravity="center_vertical">
 
-        <TextView
-            android:id="@+id/widget_title"
+        <ImageView
+            android:id="@+id/widget_mascot"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:src="@drawable/widget_mascot_happy"
+            android:contentDescription="ساعو" />
+
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"
-            android:text="ساعتي"
-            android:textColor="#FFFFFFFF"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:layout_marginStart="10dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_mood_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:text="عاش! سلسلتك 0 أيام مستمرة 🔥"
+                android:textColor="#FFFFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="0 ساعات مسجّلة • 0 د تركيز"
+                android:textColor="#FF94A3B8"
+                android:textSize="11sp" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/widget_streak"
@@ -29,8 +54,8 @@
             android:layout_height="wrap_content"
             android:paddingLeft="8dp"
             android:paddingRight="8dp"
-            android:paddingTop="3dp"
-            android:paddingBottom="3dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
             android:background="@drawable/widget_badge_orange"
             android:text="🔥 0 يوم"
             android:textColor="#FFFFB020"
@@ -39,19 +64,10 @@
     </LinearLayout>
 
     <TextView
-        android:id="@+id/widget_count"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="0 ساعات مسجّلة • 0 د تركيز"
-        android:textColor="#FF94A3B8"
-        android:textSize="11sp" />
-
-    <TextView
         android:id="@+id/widget_last_log"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="10dp"
         android:maxLines="2"
         android:ellipsize="end"
         android:text="اضغط لتسجيل إنجاز الساعة الماضية"
@@ -78,14 +94,14 @@
             android:id="@+id/widget_btn_log"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingLeft="12dp"
-            android:paddingRight="12dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:paddingTop="7dp"
+            android:paddingBottom="7dp"
             android:background="@drawable/widget_btn_pill"
             android:text="+ سجّل الساعة"
-            android:textColor="#FF0F172A"
-            android:textSize="11sp"
+            android:textColor="#FFFFFFFF"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

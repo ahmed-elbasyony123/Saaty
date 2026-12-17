@@ -260,4 +260,17 @@ class DatabaseService {
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
+
+  /// Deletes every local row: journal entries, goals, calendar cache and
+  /// health logs. Used by "clear data" and "reset account".
+  Future<void> clearAllData() async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('journal_entries');
+      await txn.delete('goal_milestones');
+      await txn.delete('goals');
+      await txn.delete('calendar_events');
+      await txn.delete('health_logs');
+    });
+  }
 }

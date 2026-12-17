@@ -21,8 +21,8 @@ xml_dir.mkdir(parents=True, exist_ok=True)
 raw_dir.mkdir(parents=True, exist_ok=True)
 drawable_dir = android_main / "res" / "drawable"
 drawable_dir.mkdir(parents=True, exist_ok=True)
-for d_name in ("widget_bg_dark.xml", "widget_btn_pill.xml", "widget_badge_orange.xml"):
-    shutil.copy2(cfg / d_name, drawable_dir / d_name)
+for d_file in sorted(cfg.glob("widget_*.xml")):
+    shutil.copy2(d_file, drawable_dir / d_file.name)
 for l_name in ("saaty_widget.xml", "saaty_streak_widget.xml", "saaty_focus_widget.xml"):
     shutil.copy2(cfg / l_name, layout_dir / l_name)
 for x_name in ("saaty_widget_info.xml", "saaty_streak_widget_info.xml", "saaty_focus_widget_info.xml"):

@@ -5,6 +5,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../models/app_models.dart';
 import 'app_log.dart';
 import 'database_service.dart';
+import 'quiet_window_service.dart';
 import 'widget_service.dart';
 
 const String kQuickReplyActionId = 'quick_reply_hour';
@@ -162,6 +163,8 @@ class NotificationService {
 
       final nowLocal = DateTime.now();
       final details = _buildDetails(settings.reminderMode);
+      final quietWindows = await QuietWindowService.instance.load();
+      final title = _reminderTitleFor(interval);
 
       int id = 100;
       for (int h = settings.startHour; h <= settings.endHour; h += interval) {
@@ -175,41 +178,50 @@ class NotificationService {
           }
           if (busy) continue;
         }
-        var targetLocal =
-            DateTime(nowLocal.year, nowLocal.month, nowLocal.day, h, 0);
-        if (!targetLocal.isAfter(nowLocal)) {
-          targetLocal = targetLocal.add(const Duration(days: 1));
-        }
-        // Convert phone's real local wall-clock time to exact UTC TZDateTime
-        final scheduled = tz.TZDateTime.from(targetLocal, tz.UTC);
         // The reminder at [h] asks about the slot that started [interval]
         // hours before it (clamped to the day start).
         final slotStart = (h - interval >= settings.startHour)
             ? h - interval
             : settings.startHour;
-        final title = _reminderTitleFor(interval);
-        try {
-          await _plugin.zonedSchedule(
-            id++,
-            settings.reminderMode == ReminderMode.alarm
-                ? '⏰ $title'
-                : '📝 $title',
-            'رد مباشرة من الإشعار أو اضغط لفتح جورنال ساعتي.',
-            scheduled,
-            details,
-            androidScheduleMode: scheduleMode,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-            matchDateTimeComponents: DateTimeComponents.time,
-            payload: 'hourly_checkin:$slotStart',
-          );
-        } catch (e, st) {
-          logError('scheduleHourlyReminders', e, st);
+        // Schedule one repeating alarm per weekday so quiet windows can mute
+        // only the chosen days.
+        for (int wd = 1; wd <= 7; wd++) {
+          if (quietWindows.any((w) => w.blocksSlot(wd, h))) continue;
+          final targetLocal = _nextWeekdayHour(nowLocal, wd, h);
+          // Convert phone's real local wall-clock time to exact UTC TZDateTime
+          final scheduled = tz.TZDateTime.from(targetLocal, tz.UTC);
+          try {
+            await _plugin.zonedSchedule(
+              id++,
+              settings.reminderMode == ReminderMode.alarm
+                  ? '⏰ $title'
+                  : '📝 $title',
+              'رد مباشرة من الإشعار أو اضغط لفتح جورنال ساعتي.',
+              scheduled,
+              details,
+              androidScheduleMode: scheduleMode,
+              uiLocalNotificationDateInterpretation:
+                  UILocalNotificationDateInterpretation.absoluteTime,
+              matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+              payload: 'hourly_checkin:$slotStart',
+            );
+          } catch (e, st) {
+            logError('scheduleHourlyReminders', e, st);
+          }
         }
       }
     } catch (e, st) {
       logError('scheduleHourlyReminders', e, st);
     }
+  }
+
+  /// Next future date/time whose weekday is [weekday] (1..7) at [hour]:00.
+  DateTime _nextWeekdayHour(DateTime now, int weekday, int hour) {
+    var target = DateTime(now.year, now.month, now.day, hour, 0);
+    final delta = (weekday - now.weekday + 7) % 7;
+    target = target.add(Duration(days: delta));
+    if (!target.isAfter(now)) target = target.add(const Duration(days: 7));
+    return target;
   }
 
   Future<void> showTestReminder(ReminderMode mode) async {

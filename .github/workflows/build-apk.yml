@@ -19,6 +19,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
@@ -31,6 +32,8 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
           CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           missing=0
           for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD GOOGLE_SERVER_CLIENT_ID CLERK_PUBLISHABLE_KEY; do
@@ -40,7 +43,10 @@ jobs:
             fi
           done
           if [ "$missing" -ne 0 ]; then exit 1; fi
-          echo "All 6 release secrets are set."
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::warning::SUPABASE_URL / SUPABASE_ANON_KEY secrets are not set; the app will use its built-in defaults."
+          fi
+          echo "All required release secrets are set."
       - name: Prepare Android project files
         run: bash scripts/prepare_android.sh
       - name: Configure release signing
@@ -68,7 +74,14 @@ jobs:
         env:
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
           CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
-        run: flutter build apk --release --split-per-abi --dart-define="GOOGLE_SERVER_CLIENT_ID=$GOOGLE_SERVER_CLIENT_ID" --dart-define="CLERK_PUBLISHABLE_KEY=$CLERK_PUBLISHABLE_KEY"
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: >-
+          flutter build apk --release --split-per-abi
+          --dart-define="GOOGLE_SERVER_CLIENT_ID=$GOOGLE_SERVER_CLIENT_ID"
+          --dart-define="CLERK_PUBLISHABLE_KEY=$CLERK_PUBLISHABLE_KEY"
+          --dart-define="SUPABASE_URL=${SUPABASE_URL:-https://pwmbpzgxhdyupkntfzue.supabase.co}"
+          --dart-define="SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-sb_publishable_mny6Sx7puhqBI9PoO-nt4g_z1SWuSug}"
       - name: Rename APKs cleanly for Release
         run: |
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/app/outputs/flutter-apk/Saaty-Android-arm64.apk
@@ -76,24 +89,26 @@ jobs:
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: saaty-v10.0-android-apks
+          name: saaty-v1.1-android-apks
           path: build/app/outputs/flutter-apk/Saaty-Android-*.apk
       - name: Create Official GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: "ساعتي ${{ github.ref_name }} — الإصدار الرسمي الأول 🚀"
+          name: "ساعتي ${{ github.ref_name }} — إصدار 1.1 🚀"
           body: |
-            ## ⏱️ تطبيق ساعتي (Saaty) — الإصدار الرسمي
-            
+            ## ⏱️ تطبيق ساعتي (Saaty) — الإصدار 1.1
+
             ### أبرز المزايا في هذا الإصدار:
-            - 🎬 **وضع السينما للبومودورو (Cinema Mode):** تعتيم تلقائي للواجهة وقت التركيز لتقليل التشتت.
-            - 🤖 **شخصية "ساعو" بتصميم عصري ناضج + إكسسوارات Vector مدمجة (Lottie).**
-            - 📱 **3 ويدجتس أندرويد تفاعلية على الشاشة الرئيسية:** (التسجيل السريع، السلسلة اليومية، ومؤقت البومودورو).
-            - 🔐 **لوحة أرقام PIN مدمجة داخل التطبيق + فتح بالبصمة وتشفير AES-256.**
-            - 📊 **كاشف إرهاق رياضي حقيقي:** يحسب منحنى هبوط تركيزك وتأثير النوم لاقتراح أفضل مدة بومودورو.
-            - 📅 **ملخص يومي وأسبوعي قابل للمشاركة + متجر XP وثيمات + نسخ احتياطي JSON.**
-            
+            - 🎨 **أيقونة تطبيق جديدة** بتصميم عصري.
+            - 🔐 **إصلاح تسجيل الدخول بـ Google و GitHub (Clerk OAuth)** والرجوع للتطبيق تلقائياً.
+            - ☁️ **مزامنة سحابية أبسط:** كارت «المزامنة السحابية» بحالة المزامنة وآخر وقت وزر «مزامنة الآن».
+            - 🚀 **تجهيز أوضح للتطبيق (Onboarding):** اختيار فترة التذكير وساعات اليوم، ثم خطوات اختيارية لتسجيل الدخول وقفل التطبيق.
+            - 🏷️ **تصنيفات وتاجات قابلة للتخصيص:** أضف واحذف تصنيفاتك وتاجاتك بحرية.
+            - 📱 **ويدجتس جديدة بأسلوب Duolingo:** شخصية «ساعو» تتغير حسب حالة سلسلتك (سعيدة / قلقة / حزينة).
+            - 🧭 **واجهة رئيسية أبسط:** ملخص اليوم، كارت واحد للتسجيل أو بدء البومودورو، وقائمة فترات اليوم.
+            - ⚡ **بناء أسرع** مع كاش Gradle و Flutter.
+
             ### 📥 أي ملف تختار؟
             - **`Saaty-Android-arm64.apk`** ← لمعظم موبايلات أندرويد الحديثة (الأخف والأسرع).
             - **`Saaty-Android-armv7.apk`** ← للموبايلات القديمة (32-bit).

@@ -16,10 +16,18 @@ class SaatyStreakWidgetProvider : HomeWidgetProvider() {
     ) {
         try {
             val openAppIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
+            val mood = widgetData.getString("saaty_mood", "happy")
+            val moodRes = when (mood) {
+                "worried" -> R.drawable.widget_mascot_worried
+                "sad" -> R.drawable.widget_mascot_sad
+                else -> R.drawable.widget_mascot_happy
+            }
             appWidgetIds.forEach { widgetId ->
                 val views = RemoteViews(context.packageName, R.layout.saaty_streak_widget).apply {
+                    setImageViewResource(R.id.streak_mascot, moodRes)
                     setTextViewText(R.id.streak_big_num, widgetData.getString("saaty_streak_short", "🔥 0"))
                     setTextViewText(R.id.streak_hours_today, widgetData.getString("saaty_hours_short", "0 ساعات اليوم"))
+                    setTextViewText(R.id.streak_mood_text, widgetData.getString("saaty_mood_text", "عاش! سلسلتك مستمرة 🔥"))
                     setOnClickPendingIntent(R.id.streak_widget_root, openAppIntent)
                 }
                 appWidgetManager.updateAppWidget(widgetId, views)

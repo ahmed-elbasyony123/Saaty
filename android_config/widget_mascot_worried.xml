@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Saaty worried: blue anxious clock face with a wavy mouth -->
+    <path
+        android:fillColor="#FF1B9CE5"
+        android:pathData="M54,6 A48,48 0 1,0 54,102 A48,48 0 1,0 54,6 Z" />
+    <path
+        android:fillColor="#FF7DD3FC"
+        android:pathData="M30,24 A30,18 0 1,1 29.9,24 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M37,42 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
+    <path
+        android:fillColor="#FF0F172A"
+        android:pathData="M37,43 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M71,42 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
+    <path
+        android:fillColor="#FF0F172A"
+        android:pathData="M71,43 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path
+        android:strokeColor="#FF0F172A"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M34,70 Q44,60 54,70 Q64,80 74,70" />
+    <path
+        android:strokeColor="#FFB91C1C"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M30,26 L44,32 M78,26 L64,32" />
+</vector>

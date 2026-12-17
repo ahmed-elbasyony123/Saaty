@@ -11,10 +11,18 @@
     android:paddingBottom="10dp"
     android:background="@drawable/widget_bg_dark">
 
+    <ImageView
+        android:id="@+id/focus_mascot"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:src="@drawable/widget_mascot_happy"
+        android:contentDescription="ساعو" />
+
     <LinearLayout
         android:layout_width="0dp"
         android:layout_weight="1"
         android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
         android:orientation="vertical">
 
         <TextView
@@ -40,13 +48,14 @@
         android:id="@+id/focus_btn_start"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
         android:paddingLeft="14dp"
         android:paddingRight="14dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp"
         android:background="@drawable/widget_btn_pill"
         android:text="▶ ابدأ بومودورو"
-        android:textColor="#FF0F172A"
+        android:textColor="#FFFFFFFF"
         android:textSize="11sp"
         android:textStyle="bold" />
 </LinearLayout>

@@ -44,7 +44,7 @@ class ProScreen extends StatelessWidget {
           _FeatureRow(
             icon: Icons.cloud_sync_rounded,
             title: 'مزامنة سحابية لحظية بين الموبايل والويب',
-            subtitle: 'بياناتك محفوظة دائماً عبر Supabase حتى عند تغيير جهازك.',
+            subtitle: 'بياناتك محفوظة دائماً في المزامنة السحابية حتى عند تغيير جهازك.',
           ),
           _FeatureRow(
             icon: Icons.auto_awesome,

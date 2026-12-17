@@ -170,4 +170,48 @@ class CloudSyncService {
       return CloudSyncResult(false, 'تعذر الاتصال بالسحابة: $e');
     }
   }
+
+  /// Deletes all cloud rows of the signed-in user (journal entries +
+  /// leaderboard row). RLS allows a user to delete only their own rows.
+  static Future<CloudSyncResult> deleteAllForUser(AppSettings settings) async {
+    final baseUrl = settings.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
+    final anonKey = settings.supabaseAnonKey.trim();
+    if (baseUrl.isEmpty || anonKey.isEmpty) {
+      return CloudSyncResult(false, 'تعذر الاتصال بالسحابة حالياً.');
+    }
+    final accessToken = await ClerkAuthService.instance.sessionToken();
+    if (ClerkAuthService.isConfigured && accessToken == null) {
+      return CloudSyncResult(false, 'سجّل الدخول أولاً لإعادة ضبط الحساب.');
+    }
+    try {
+      final headers = Map<String, String>.from(
+        settings.supabaseHeaders(accessToken: accessToken),
+      )..remove('Prefer');
+      final userId = Uri.encodeComponent(settings.syncUserId);
+      final entriesRes = await http.delete(
+        Uri.parse('$baseUrl/rest/v1/saaty_entries?user_id=eq.$userId'),
+        headers: headers,
+      );
+      if (entriesRes.statusCode >= 300) {
+        return CloudSyncResult(
+          false,
+          'فشل حذف سجلات السحابة (${entriesRes.statusCode}).',
+        );
+      }
+      final leagueRes = await http.delete(
+        Uri.parse('$baseUrl/rest/v1/saaty_leaderboard?user_id=eq.$userId'),
+        headers: headers,
+      );
+      if (leagueRes.statusCode >= 300) {
+        return CloudSyncResult(
+          false,
+          'فشل حذف بيانات الدوري (${leagueRes.statusCode}).',
+        );
+      }
+      return CloudSyncResult(true, 'تم حذف بيانات السحابة بنجاح.');
+    } catch (e, st) {
+      logError('cloudDeleteAccount', e, st);
+      return CloudSyncResult(false, 'تعذر الاتصال بالسحابة: $e');
+    }
+  }
 }

@@ -85,6 +85,8 @@ class SaatyApp extends StatefulWidget {
 class _SaatyAppState extends State<SaatyApp> {
   late final AppController _controller;
   final AppLinks _appLinks = AppLinks();
+  StreamController<Uri?>? _clerkDeepLinks;
+  ClerkAuthConfig? _clerkConfig;
 
   /// OAuth redirect URI for Google/GitHub sign-in. It matches the AndroidManifest
   /// intent filter and the Clerk allowlist: saaty://oauth-callback
@@ -100,15 +102,51 @@ class _SaatyAppState extends State<SaatyApp> {
     return null;
   }
 
+  static bool _isOAuthCallback(Uri? uri) =>
+      uri != null && uri.scheme == 'saaty' && uri.host == 'oauth-callback';
+
+  /// Collects OAuth callback links from both the initial link (when Android
+  /// restarts the Activity and reopens the app from the browser) and from
+  /// links that arrive while the app is already running.
+  void _initClerkDeepLinks() {
+    if (!ClerkAuthService.isConfigured) return;
+    final ctrl = StreamController<Uri?>.broadcast();
+    _clerkDeepLinks = ctrl;
+
+    Future<void> listen() async {
+      try {
+        final initial = await _appLinks.getInitialLink();
+        if (_isOAuthCallback(initial)) ctrl.add(initial);
+      } catch (_) {}
+      _appLinks.uriLinkStream.listen(
+        (uri) {
+          if (_isOAuthCallback(uri)) ctrl.add(uri);
+        },
+        onError: (_) {},
+      );
+    }
+
+    listen();
+    _clerkConfig = ClerkAuthConfig(
+      publishableKey: ClerkAuthService.publishableKey,
+      redirectionGenerator: _clerkOAuthRedirect,
+      // Only the OAuth callback link goes to Clerk; other saaty:// links
+      // (like the home widget) are handled by their own handlers.
+      deepLinkStream: ctrl.stream,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     _controller = AppController();
     _controller.init();
+    _initClerkDeepLinks();
   }
 
   @override
   void dispose() {
+    _clerkDeepLinks?.close();
     _controller.dispose();
     super.dispose();
   }
@@ -151,6 +189,80 @@ class _SaatyAppState extends State<SaatyApp> {
               onOpenPro: () {
                 Navigator.of(ctx).push(
                   MaterialPageRoute(builder: (_) => const ProScreen()),
+                );
+              },
+              onRescheduleReminders: c.rescheduleRemindersNow,
+              onClearLocalData: ({required bool onboardingDone}) =>
+                  c.resetLocalData(
+                onboardingDone: onboardingDone,
+                keepSyncUserId: ClerkAuthService.instance.userId,
+              ),
+              onResetCloudAccount: c.resetCloudAccount,
+              onOpenSummary: () {
+                Navigator.of(ctx).push(
+                  MaterialPageRoute(
+                    builder: (_) => SummaryDashboardScreen(
+                      entries: c.entries,
+                      goals: c.goals,
+                      streakDays: c.streakSummary.currentStreak,
+                      focusMinutesToday: c.focusMinutesToday,
+                      mascotAccessory: c.settings.mascotAccessory,
+                      startHour: c.settings.startHour,
+                      endHour: c.settings.endHour,
+                      checkinIntervalHours: c.settings.checkinIntervalHours,
+                    ),
+                  ),
+                );
+              },
+              onOpenShop: () {
+                Navigator.of(ctx).push(
+                  MaterialPageRoute(
+                    builder: (_) => ShopScreen(
+                      availableXp: c.streakSummary.totalXp,
+                      settings: c.settings,
+                      onUpdateSettings: c.updateSettings,
+                    ),
+                  ),
+                );
+              },
+              onOpenFocusRooms: () {
+                Navigator.of(ctx).push(
+                  MaterialPageRoute(
+                    builder: (_) => FocusRoomsScreen(
+                      userName: c.settings.displayName,
+                      userAvatar: c.settings.avatarEmoji,
+                      onCompleteRoomSessionXp: (xp) {
+                        c.claimBonusXp(xp);
+                      },
+                    ),
+                  ),
+                );
+              },
+              onOpenHealthCoach: () {
+                Navigator.of(ctx).push(
+                  MaterialPageRoute(
+                    builder: (_) => HealthCoachScreen(
+                      entries: c.entries,
+                      goals: c.goals,
+                      healthLogs: c.healthLogs,
+                      onSaveHealthLog: (log) async {
+                        await c.saveHealthLog(log);
+                      },
+                    ),
+                  ),
+                );
+              },
+              onOpenWatchMode: () {
+                Navigator.of(ctx).push(
+                  MaterialPageRoute(
+                    builder: (_) => WatchScreen(
+                      focusMinutes: c.settings.focusMinutes,
+                      streakDays: c.streakSummary.currentStreak,
+                      goals: c.goals,
+                      onQuickLog: (entry) => c.saveEntry(entry),
+                      onExitWatchPreview: () => Navigator.of(ctx).pop(),
+                    ),
+                  ),
                 );
               },
             ),
@@ -438,12 +550,18 @@ class _SaatyAppState extends State<SaatyApp> {
                                       entries: c.entries,
                                       goals: c.goals,
                                       todayCalendarEvents: c.todayCalendarEvents,
-                                      onOpenCheckin: ({hour, existing, dateKey}) =>
+                                      onOpenCheckin: ({
+                                        hour,
+                                        existing,
+                                        dateKey,
+                                        prefillText,
+                                      }) =>
                                           c.openCheckinSheet(
                                         ctx,
                                         hour: hour,
                                         existing: existing,
                                         dateKey: dateKey,
+                                        prefillText: prefillText,
                                       ),
                                       onDeleteEntry: (id) async {
                                         await c.deleteEntry(id);
@@ -582,18 +700,10 @@ class _SaatyAppState extends State<SaatyApp> {
                         ),
         );
 
-        if (!ClerkAuthService.isConfigured) return app;
+        final clerkConfig = _clerkConfig;
+        if (clerkConfig == null) return app;
         return ClerkAuth(
-          config: ClerkAuthConfig(
-            publishableKey: ClerkAuthService.publishableKey,
-            redirectionGenerator: _clerkOAuthRedirect,
-            // Only pass the OAuth callback link to Clerk; other saaty:// links
-            // (like the home widget) are handled by their own handlers.
-            deepLinkStream: _appLinks.uriLinkStream.where(
-              (uri) =>
-                  uri.scheme == 'saaty' && uri.host == 'oauth-callback',
-            ),
-          ),
+          config: clerkConfig,
           child: app,
         );
       },

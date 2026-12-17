@@ -18,4 +18,7 @@ fi
 echo "==> Fetching Flutter dependencies"
 flutter pub get
 
+echo "==> Generating app icons from assets/icon/app_icon.jpeg"
+dart run flutter_launcher_icons
+
 echo "Android is ready. Next: flutter run   or   flutter build apk --release --split-per-abi"

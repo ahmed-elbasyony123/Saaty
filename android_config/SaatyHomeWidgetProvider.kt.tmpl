@@ -22,8 +22,16 @@ class SaatyHomeWidgetProvider : HomeWidgetProvider() {
                 MainActivity::class.java,
                 Uri.parse("saaty://checkin")
             )
+            val mood = widgetData.getString("saaty_mood", "happy")
+            val moodRes = when (mood) {
+                "worried" -> R.drawable.widget_mascot_worried
+                "sad" -> R.drawable.widget_mascot_sad
+                else -> R.drawable.widget_mascot_happy
+            }
             appWidgetIds.forEach { widgetId ->
                 val views = RemoteViews(context.packageName, R.layout.saaty_widget).apply {
+                    setImageViewResource(R.id.widget_mascot, moodRes)
+                    setTextViewText(R.id.widget_mood_text, widgetData.getString("saaty_mood_text", "عاش! سلسلتك مستمرة 🔥"))
                     setTextViewText(R.id.widget_streak, widgetData.getString("saaty_streak", "🔥 0 يوم"))
                     setTextViewText(R.id.widget_count, widgetData.getString("saaty_count", "0 ساعات مسجّلة اليوم"))
                     setTextViewText(R.id.widget_last_log, widgetData.getString("saaty_last_log", "اضغط لتسجيل إنجاز الساعة"))

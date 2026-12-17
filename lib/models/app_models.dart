@@ -346,6 +346,7 @@ class AppSettings {
   final String e2eePassphrase;
   final String themeColorKey;
   final String mascotAccessory;
+  final int lastCloudSyncAt;
 
   AppSettings({
     this.reminderMode = ReminderMode.alarm,
@@ -379,6 +380,7 @@ class AppSettings {
     this.e2eePassphrase = '',
     this.themeColorKey = 'teal',
     this.mascotAccessory = '',
+    this.lastCloudSyncAt = 0,
   });
 
   /// Headers for Supabase REST calls.
@@ -434,6 +436,7 @@ class AppSettings {
     String? e2eePassphrase,
     String? themeColorKey,
     String? mascotAccessory,
+    int? lastCloudSyncAt,
   }) {
     return AppSettings(
       reminderMode: reminderMode ?? this.reminderMode,
@@ -468,6 +471,7 @@ class AppSettings {
       e2eePassphrase: e2eePassphrase ?? this.e2eePassphrase,
       themeColorKey: themeColorKey ?? this.themeColorKey,
       mascotAccessory: mascotAccessory ?? this.mascotAccessory,
+      lastCloudSyncAt: lastCloudSyncAt ?? this.lastCloudSyncAt,
     );
   }
 
@@ -503,6 +507,7 @@ class AppSettings {
         'e2eePassphrase': e2eePassphrase,
         'themeColorKey': themeColorKey,
         'mascotAccessory': mascotAccessory,
+        'lastCloudSyncAt': lastCloudSyncAt,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
@@ -542,6 +547,7 @@ class AppSettings {
         e2eePassphrase: json['e2eePassphrase'] as String? ?? '',
         themeColorKey: json['themeColorKey'] as String? ?? 'teal',
         mascotAccessory: json['mascotAccessory'] as String? ?? '',
+        lastCloudSyncAt: (json['lastCloudSyncAt'] as num?)?.toInt() ?? 0,
       );
 
   String encode() => jsonEncode(toJson());

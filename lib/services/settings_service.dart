@@ -64,6 +64,25 @@ class SettingsService {
     return 'u_${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
   }
 
+  /// Removes Saaty's own SharedPreferences keys (leaves the Clerk session
+  /// storage untouched so the user stays signed in).
+  Future<void> resetLocalPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in const [
+        _settingsKey,
+        _statsKey,
+        'saaty_categories_v1',
+        'saaty_tags_v1',
+        'saaty_quiet_windows_v1',
+      ]) {
+        await prefs.remove(key);
+      }
+    } catch (e, st) {
+      logError('resetLocalPrefs', e, st);
+    }
+  }
+
   Future<void> saveSettings(AppSettings settings) async {
     try {
       final prefs = await SharedPreferences.getInstance();

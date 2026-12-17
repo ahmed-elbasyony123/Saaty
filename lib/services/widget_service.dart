@@ -25,6 +25,28 @@ class WidgetService {
       var nextHour = currentSlot + interval;
       if (nextHour > 23) nextHour = startHour;
 
+      // Saaty mood for the Duolingo-style widgets.
+      final String mood;
+      final String moodText;
+      final String daysWord = streakDays == 1 ? 'يوم' : 'أيام';
+      if (todayEntries.isNotEmpty) {
+        mood = 'happy';
+        moodText = streakDays > 0
+            ? 'عاش! سلسلتك $streakDays $daysWord مستمرة 🔥'
+            : 'عاش! سجّلت أول فترة اليوم 🔥';
+      } else if (streakDays > 0) {
+        mood = 'worried';
+        moodText = 'سلسلتك $streakDays $daysWord في خطر! سجّل دلوقتي ⏳';
+      } else if (entries.isNotEmpty) {
+        mood = 'sad';
+        moodText = 'وحشتني.. ارجع ابدأ سلسلة جديدة اليوم';
+      } else {
+        mood = 'happy';
+        moodText = 'أهلاً بيك! ابدأ سلسلتك الأولى اليوم 🔥';
+      }
+
+      await HomeWidget.saveWidgetData<String>('saaty_mood', mood);
+      await HomeWidget.saveWidgetData<String>('saaty_mood_text', moodText);
       await HomeWidget.saveWidgetData<String>('saaty_streak', '🔥 $streakDays يوم');
       await HomeWidget.saveWidgetData<String>('saaty_streak_short', '🔥 $streakDays');
       await HomeWidget.saveWidgetData<String>('saaty_hours_short', '${todayEntries.length} ساعات اليوم');

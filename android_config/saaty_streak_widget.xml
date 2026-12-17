@@ -4,33 +4,72 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:gravity="center"
-    android:padding="12dp"
+    android:gravity="center_vertical"
+    android:padding="14dp"
     android:background="@drawable/widget_bg_dark">
 
-    <TextView
-        android:id="@+id/streak_big_num"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="🔥 0"
-        android:textColor="#FFFF9600"
-        android:textSize="26sp"
-        android:textStyle="bold" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:id="@+id/streak_mascot"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:src="@drawable/widget_mascot_happy"
+            android:contentDescription="ساعو" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/streak_big_num"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🔥 0"
+                android:textColor="#FFFF9600"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="أيام سلسلة"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/streak_hours_today"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp"
+            android:background="@drawable/widget_badge_orange"
+            android:text="0 ساعات اليوم"
+            android:textColor="#FF5EEAD4"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <TextView
-        android:layout_width="wrap_content"
+        android:id="@+id/streak_mood_text"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="أيام سلسلة"
+        android:layout_marginTop="8dp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:text="عاش! سلسلتك 0 أيام مستمرة 🔥"
         android:textColor="#FFFFFFFF"
         android:textSize="12sp"
         android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/streak_hours_today"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:text="0 ساعات اليوم"
-        android:textColor="#FF5EEAD4"
-        android:textSize="11sp" />
 </LinearLayout>
