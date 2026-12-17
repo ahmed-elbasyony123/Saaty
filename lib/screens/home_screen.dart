@@ -390,11 +390,14 @@ class _HomeScreenState extends State<HomeScreen> {
       widget.settings.endHour,
       interval,
     );
-    final currentSlot = slotStartForHour(
-      now.hour,
-      widget.settings.startHour,
-      interval,
-    );
+    final outsideDayRange = now.hour < widget.settings.startHour ||
+        now.hour > widget.settings.endHour;
+    final currentSpan = outsideDayRange ? 1 : interval;
+    // Outside the configured day hours, show the real current hour instead
+    // of clamping to the day start hour.
+    final currentSlot = outsideDayRange
+        ? now.hour
+        : slotStartForHour(now.hour, widget.settings.startHour, interval);
     final loggedSlots = slotStarts
         .where((slot) => todayLogs.any(
               (e) => e.hour >= slot && e.hour < slot + interval,
@@ -428,8 +431,15 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final currentEntry = todayLogs
-        .where((e) => e.hour >= currentSlot && e.hour < currentSlot + interval)
+        .where((e) => e.hour >= currentSlot && e.hour < currentSlot + currentSpan)
         .toList();
+    final displaySlots = [...slotStarts];
+    if (outsideDayRange &&
+        currentEntry.isNotEmpty &&
+        !displaySlots.contains(currentSlot)) {
+      displaySlots.add(currentSlot);
+      displaySlots.sort();
+    }
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -480,31 +490,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF9600).withOpacity(0.14),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  children: [
-                    const Icon(
-                      Icons.local_fire_department_rounded,
-                      color: Color(0xFFFF9600),
-                      size: 20,
-                    ),
-                    Text(
-                      '$streak',
-                      style: const TextStyle(
-                        color: Color(0xFFFF9600),
-                        fontWeight: FontWeight.w900,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
@@ -537,7 +522,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      formatSlotRangeArabic(currentSlot, interval),
+                      formatSlotRangeArabic(currentSlot, currentSpan),
                       style: TextStyle(
                         color: cs.onPrimary,
                         fontSize: 22,
@@ -566,16 +551,32 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+              Text(
+                'المهمة التي تعمل عليها الآن',
+                style: TextStyle(
+                  color: cs.onPrimary.withOpacity(0.9),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
               TextField(
                 controller: _taskCtrl,
                 onChanged: widget.onTaskChanged,
                 style: TextStyle(color: cs.onPrimary),
                 decoration: InputDecoration(
-                  labelText: 'المهمة التي تعمل عليها الآن',
-                  labelStyle: TextStyle(color: cs.onPrimary.withOpacity(0.85)),
+                  hintText: 'اكتب مهمتك الحالية...',
+                  hintStyle: TextStyle(
+                    color: cs.onPrimary.withOpacity(0.6),
+                    fontSize: 13,
+                  ),
                   isDense: true,
                   filled: true,
                   fillColor: Colors.white.withOpacity(0.14),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
@@ -631,13 +632,15 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
         ),
         const SizedBox(height: 8),
-        ...slotStarts.map((slot) {
+        ...displaySlots.map((slot) {
+          final slotSpan =
+              (outsideDayRange && slot == currentSlot) ? 1 : interval;
           final entries = todayLogs
-              .where((e) => e.hour >= slot && e.hour < slot + interval)
+              .where((e) => e.hour >= slot && e.hour < slot + slotSpan)
               .toList()
             ..sort((a, b) => a.hour.compareTo(b.hour));
           final isCurrent = now.hour >= slot &&
-              now.hour < slot + interval &&
+              now.hour < slot + slotSpan &&
               todayKey == formatDateKey(now);
           return Card(
             elevation: 0,
@@ -675,7 +678,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            formatSlotRangeArabic(slot, interval),
+                            formatSlotRangeArabic(slot, slotSpan),
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
