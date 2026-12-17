@@ -132,6 +132,8 @@ class AppController extends ChangeNotifier {
         focusMinutesToday: focusMinutesToday,
         streakDays: sum.currentStreak,
         currentTask: currentTask,
+        startHour: settings.startHour,
+        checkinIntervalHours: settings.checkinIntervalHours,
       );
       final initialUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
       if (initialUri != null) handleWidgetUri(initialUri);
@@ -148,7 +150,14 @@ class AppController extends ChangeNotifier {
     if (uri.host == 'checkin') {
       final ctx = navigatorKey.currentContext;
       if (ctx != null) {
-        openCheckinSheet(ctx, hour: DateTime.now().hour);
+        openCheckinSheet(
+          ctx,
+          hour: slotStartForHour(
+            DateTime.now().hour,
+            settings.startHour,
+            settings.checkinIntervalHours,
+          ),
+        );
       }
     } else if (uri.host == 'focus') {
       setTab(0);
@@ -202,6 +211,8 @@ class AppController extends ChangeNotifier {
       await WidgetService.updateHomeWidget(
         entries: entries,
         focusMinutesToday: focusMinutesToday,
+        startHour: settings.startHour,
+        checkinIntervalHours: settings.checkinIntervalHours,
       );
     } catch (e, st) {
       logError('updateWidget', e, st);
@@ -250,6 +261,8 @@ class AppController extends ChangeNotifier {
       await WidgetService.updateHomeWidget(
         entries: entries,
         focusMinutesToday: focusMinutesToday,
+        startHour: settings.startHour,
+        checkinIntervalHours: settings.checkinIntervalHours,
       );
     } catch (e, st) {
       logError('updateWidget', e, st);
@@ -286,6 +299,8 @@ class AppController extends ChangeNotifier {
       await WidgetService.updateHomeWidget(
         entries: entries,
         focusMinutesToday: focusMinutesToday,
+        startHour: settings.startHour,
+        checkinIntervalHours: settings.checkinIntervalHours,
       );
     } catch (e, st) {
       logError('updateWidget', e, st);
@@ -321,7 +336,12 @@ class AppController extends ChangeNotifier {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => CheckinSheet(
-        initialHour: hour ?? DateTime.now().hour,
+        initialHour: hour ??
+            slotStartForHour(
+              DateTime.now().hour,
+              settings.startHour,
+              settings.checkinIntervalHours,
+            ),
         dateKey: dateKey ?? formatDateKey(DateTime.now()),
         goals: goals,
         existingEntry: existing,

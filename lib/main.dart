@@ -102,38 +102,41 @@ class _SaatyAppState extends State<SaatyApp> {
       MaterialPageRoute(
         builder: (_) => Scaffold(
           appBar: AppBar(title: const Text('الإعدادات والمزامنة')),
-          body: SettingsScreen(
-            settings: c.settings,
-            onSettingsChanged: (s) async {
-              await c.updateSettings(s);
-            },
-            onTestReminder: () => NotificationService.instance
-                .showTestReminder(c.settings.reminderMode),
-            onGoogleSignInToggle: c.handleGoogleSignInToggle,
-            onSyncCalendarNow: c.syncCalendarNow,
-            onCloudSyncNow: c.handleCloudSyncNow,
-            onExportObsidian: () async {
-              final sum = c.streakSummary;
-              await ExportService.shareObsidianMarkdown(
-                dateKey: formatDateKey(DateTime.now()),
-                entries: c.entries,
-                goals: c.goals,
-                streakDays: sum.currentStreak,
-              );
-            },
-            onPublishNotion: () async {
-              final res = await NotionService.publishDayToNotion(
-                settings: c.settings,
-                dateKey: formatDateKey(DateTime.now()),
-                entries: c.entries,
-              );
-              c.showSnack(res.message);
-            },
-            onOpenPro: () {
-              Navigator.of(ctx).push(
-                MaterialPageRoute(builder: (_) => const ProScreen()),
-              );
-            },
+          body: ListenableBuilder(
+            listenable: c,
+            builder: (context, _) => SettingsScreen(
+              settings: c.settings,
+              onSettingsChanged: (s) async {
+                await c.updateSettings(s);
+              },
+              onTestReminder: () => NotificationService.instance
+                  .showTestReminder(c.settings.reminderMode),
+              onGoogleSignInToggle: c.handleGoogleSignInToggle,
+              onSyncCalendarNow: c.syncCalendarNow,
+              onCloudSyncNow: c.handleCloudSyncNow,
+              onExportObsidian: () async {
+                final sum = c.streakSummary;
+                await ExportService.shareObsidianMarkdown(
+                  dateKey: formatDateKey(DateTime.now()),
+                  entries: c.entries,
+                  goals: c.goals,
+                  streakDays: sum.currentStreak,
+                );
+              },
+              onPublishNotion: () async {
+                final res = await NotionService.publishDayToNotion(
+                  settings: c.settings,
+                  dateKey: formatDateKey(DateTime.now()),
+                  entries: c.entries,
+                );
+                c.showSnack(res.message);
+              },
+              onOpenPro: () {
+                Navigator.of(ctx).push(
+                  MaterialPageRoute(builder: (_) => const ProScreen()),
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -262,7 +265,11 @@ class _SaatyAppState extends State<SaatyApp> {
                                         tooltip: 'سجّل الساعة الحالية',
                                         onPressed: () => c.openCheckinSheet(
                                           ctx,
-                                          hour: DateTime.now().hour,
+                                          hour: slotStartForHour(
+                                            DateTime.now().hour,
+                                            c.settings.startHour,
+                                            c.settings.checkinIntervalHours,
+                                          ),
                                         ),
                                         icon: const Icon(Icons.add_circle_outline),
                                       ),
@@ -368,6 +375,11 @@ class _SaatyAppState extends State<SaatyApp> {
                                               focusMinutesToday: c.focusMinutesToday,
                                               mascotAccessory:
                                                   c.settings.mascotAccessory,
+                                              startHour:
+                                                  c.settings.startHour,
+                                              endHour: c.settings.endHour,
+                                              checkinIntervalHours:
+                                                  c.settings.checkinIntervalHours,
                                             ),
                                           ),
                                         );

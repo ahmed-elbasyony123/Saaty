@@ -10,6 +10,9 @@ class SummaryDashboardScreen extends StatefulWidget {
   final int streakDays;
   final int focusMinutesToday;
   final String mascotAccessory;
+  final int startHour;
+  final int endHour;
+  final int checkinIntervalHours;
 
   const SummaryDashboardScreen({
     super.key,
@@ -18,6 +21,9 @@ class SummaryDashboardScreen extends StatefulWidget {
     required this.streakDays,
     required this.focusMinutesToday,
     this.mascotAccessory = '',
+    this.startHour = 8,
+    this.endHour = 23,
+    this.checkinIntervalHours = 1,
   });
 
   @override
@@ -66,6 +72,15 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
     }
     final sortedCats = catCounts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
+
+    final interval =
+        normalizeCheckinInterval(widget.checkinIntervalHours);
+    final expectedToday =
+        expectedSlotsPerDay(widget.startHour, widget.endHour, interval);
+    final dailyCompletion = expectedToday > 0
+        ? (totalHours / expectedToday).clamp(0.0, 1.0)
+        : 0.0;
+    final dailyCompletionPct = (dailyCompletion * 100).round();
 
     final titleLabel = _isWeekly ? 'ملخص الأسبوع (آخر 7 أيام)' : 'ملخص نهاية اليوم';
 
@@ -134,6 +149,16 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
                               fontSize: 13,
                             ),
                           ),
+                          if (!_isWeekly) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'نسبة الإنجاز اليومي: $dailyCompletionPct% ($totalHours من $expectedToday فترة)',
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.85),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

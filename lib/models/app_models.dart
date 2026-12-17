@@ -319,6 +319,7 @@ class AppSettings {
   final int startHour;
   final int endHour;
   final bool hourlyEnabled;
+  final int checkinIntervalHours;
   final bool smartDndEnabled;
   final bool autoPushToCalendar;
   final int focusMinutes;
@@ -351,6 +352,7 @@ class AppSettings {
     this.startHour = 8,
     this.endHour = 23,
     this.hourlyEnabled = true,
+    this.checkinIntervalHours = 1,
     this.smartDndEnabled = true,
     this.autoPushToCalendar = false,
     this.focusMinutes = 25,
@@ -405,6 +407,7 @@ class AppSettings {
     int? startHour,
     int? endHour,
     bool? hourlyEnabled,
+    int? checkinIntervalHours,
     bool? smartDndEnabled,
     bool? autoPushToCalendar,
     int? focusMinutes,
@@ -437,6 +440,8 @@ class AppSettings {
       startHour: startHour ?? this.startHour,
       endHour: endHour ?? this.endHour,
       hourlyEnabled: hourlyEnabled ?? this.hourlyEnabled,
+      checkinIntervalHours:
+          checkinIntervalHours ?? this.checkinIntervalHours,
       smartDndEnabled: smartDndEnabled ?? this.smartDndEnabled,
       autoPushToCalendar: autoPushToCalendar ?? this.autoPushToCalendar,
       focusMinutes: focusMinutes ?? this.focusMinutes,
@@ -471,6 +476,7 @@ class AppSettings {
         'startHour': startHour,
         'endHour': endHour,
         'hourlyEnabled': hourlyEnabled,
+        'checkinIntervalHours': checkinIntervalHours,
         'smartDndEnabled': smartDndEnabled,
         'autoPushToCalendar': autoPushToCalendar,
         'focusMinutes': focusMinutes,
@@ -506,6 +512,9 @@ class AppSettings {
         startHour: (json['startHour'] as num?)?.toInt() ?? 8,
         endHour: (json['endHour'] as num?)?.toInt() ?? 23,
         hourlyEnabled: json['hourlyEnabled'] as bool? ?? true,
+        checkinIntervalHours: normalizeCheckinInterval(
+          (json['checkinIntervalHours'] as num?)?.toInt() ?? 1,
+        ),
         smartDndEnabled: json['smartDndEnabled'] as bool? ?? true,
         autoPushToCalendar: json['autoPushToCalendar'] as bool? ?? false,
         focusMinutes: (json['focusMinutes'] as num?)?.toInt() ?? 25,
@@ -549,6 +558,40 @@ String formatHourArabic(int hour24) {
   final suffix = hour24 >= 12 ? 'م' : 'ص';
   final h12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
   return '$h12:00 $suffix';
+}
+
+/// Allowed reminder/journal interval hours.
+const List<int> kCheckinIntervalOptions = [1, 2, 3, 4, 6];
+
+int normalizeCheckinInterval(int value) =>
+    kCheckinIntervalOptions.contains(value) ? value : 1;
+
+/// Start hours of the day slots (e.g. 8, 10, 12 ... for a 2 hour step).
+List<int> buildDaySlotStarts(int startHour, int endHour, int interval) {
+  final step = normalizeCheckinInterval(interval);
+  final slots = <int>[];
+  for (int h = startHour; h <= endHour; h += step) {
+    slots.add(h);
+  }
+  if (slots.isEmpty) slots.add(startHour);
+  return slots;
+}
+
+/// Start hour of the slot that contains [hour].
+int slotStartForHour(int hour, int startHour, int interval) {
+  final step = normalizeCheckinInterval(interval);
+  final diff = hour - startHour;
+  if (diff <= 0) return startHour;
+  return startHour + (diff ~/ step) * step;
+}
+
+int expectedSlotsPerDay(int startHour, int endHour, int interval) =>
+    buildDaySlotStarts(startHour, endHour, interval).length;
+
+String formatSlotRangeArabic(int startHour, int interval) {
+  if (interval <= 1) return formatHourArabic(startHour);
+  final end = (startHour + interval) % 24;
+  return '${formatHourArabic(startHour)} – ${formatHourArabic(end)}';
 }
 
 class HealthLog {

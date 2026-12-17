@@ -37,13 +37,21 @@ if not (android_app / store_file).exists():
     raise SystemExit(0)
 
 
+def build_imports(is_kts):
+    """Kotlin DSL reserves `java` as a Gradle extension, so the imports are
+    required at the very top of build.gradle.kts."""
+    if not is_kts:
+        return ''
+    return 'import java.io.FileInputStream\nimport java.util.Properties\n'
+
+
 def build_header(is_kts):
     if is_kts:
         return (
-            'val keystoreProperties = java.util.Properties()\n'
+            'val keystoreProperties = Properties()\n'
             'val keystorePropertiesFile = rootProject.file("key.properties")\n'
             'if (keystorePropertiesFile.exists()) {\n'
-            '    keystoreProperties.load(java.io.FileInputStream(keystorePropertiesFile))\n'
+            '    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n'
             '}\n\n'
         )
     return (
@@ -91,12 +99,30 @@ for gradle_name in ("build.gradle.kts", "build.gradle"):
     if re.search(r"signingConfigs\s*\{", text) is None:
         # Gradle requires the plugins {} block to come first, so put the
         # keystore properties right after it (not at the top of the file).
+        # Add the imports at the very top (before plugins {}), but never
+        # duplicate an import that is already there.
+        imports = ''
+        for imp in ("import java.io.FileInputStream", "import java.util.Properties"):
+            if imp not in text:
+                imports += imp + "\n"
+        if imports:
+            text = imports + text
+
         header = build_header(is_kts)
         plugins = re.search(r"plugins\s*\{[^}]*\}\s*\n?", text)
         if plugins:
             text = text[: plugins.end()] + "\n" + header + text[plugins.end():]
         else:
             text = header + text
+        if is_kts:
+            # Never use the java.* prefix inside the script body.
+            text = text.replace(
+                'keystoreProperties = java.util.Properties()',
+                'keystoreProperties = Properties()',
+            ).replace(
+                'keystoreProperties.load(java.io.FileInputStream(',
+                'keystoreProperties.load(FileInputStream(',
+            )
 
         # Put signingConfigs { create("release") { ... } } inside android { ... }
         # and before buildTypes { ... } so getByName("release") always finds it.

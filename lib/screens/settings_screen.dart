@@ -138,6 +138,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 14),
+                const Text(
+                  'تكرار التذكير واليوميات',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: kCheckinIntervalOptions.map((v) {
+                    final label = switch (v) {
+                      1 => 'كل ساعة',
+                      2 => 'كل ساعتين',
+                      3 => 'كل 3 ساعات',
+                      4 => 'كل 4 ساعات',
+                      _ => 'كل $v ساعات',
+                    };
+                    return ChoiceChip(
+                      label: Text(label),
+                      selected:
+                          widget.settings.checkinIntervalHours == v,
+                      onSelected: (_) => widget.onSettingsChanged(
+                        widget.settings.copyWith(checkinIntervalHours: v),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
                 Row(
                   children: [
                     Expanded(

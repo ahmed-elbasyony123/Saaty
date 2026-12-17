@@ -8,6 +8,8 @@ class WidgetService {
     required int focusMinutesToday,
     int streakDays = 0,
     String currentTask = 'العمل على أهم مهمة اليوم',
+    int startHour = 8,
+    int checkinIntervalHours = 1,
   }) async {
     try {
       final today = formatDateKey(DateTime.now());
@@ -17,7 +19,11 @@ class WidgetService {
       final lastSummary = todayEntries.isNotEmpty
           ? '${formatHourArabic(todayEntries.first.hour)}: ${todayEntries.first.text}'
           : 'لم تسجّل أي ساعة اليوم بعد — اضغط للتسجيل';
-      final nextHour = (DateTime.now().hour + 1) % 24;
+      final interval = normalizeCheckinInterval(checkinIntervalHours);
+      final currentSlot =
+          slotStartForHour(DateTime.now().hour, startHour, interval);
+      var nextHour = currentSlot + interval;
+      if (nextHour > 23) nextHour = startHour;
 
       await HomeWidget.saveWidgetData<String>('saaty_streak', '🔥 $streakDays يوم');
       await HomeWidget.saveWidgetData<String>('saaty_streak_short', '🔥 $streakDays');

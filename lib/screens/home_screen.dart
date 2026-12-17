@@ -397,7 +397,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ? '$task ($workedMin دقيقة)'
         : 'جلسة تركيز لمدة $workedMin دقيقة';
     widget.onOpenCheckin(
-      hour: DateTime.now().hour,
+      hour: slotStartForHour(
+        DateTime.now().hour,
+        widget.settings.startHour,
+        widget.settings.checkinIntervalHours,
+      ),
       prefillText: text,
       prefillGoalId: widget.currentGoalId,
     );
@@ -449,10 +453,24 @@ class _HomeScreenState extends State<HomeScreen> {
         Builder(
           builder: (context) {
             final now = DateTime.now();
-            final prevHour = now.hour == 0 ? 23 : now.hour - 1;
+            final interval = normalizeCheckinInterval(
+              widget.settings.checkinIntervalHours,
+            );
+            final currentSlot = slotStartForHour(
+              now.hour,
+              widget.settings.startHour,
+              interval,
+            );
+            final prevHour = currentSlot - interval;
+            if (prevHour < widget.settings.startHour) {
+              return const SizedBox.shrink();
+            }
             final todayKey = formatDateKey(now);
             final hasPrev = widget.entries.any(
-              (e) => e.date == todayKey && e.hour == prevHour,
+              (e) =>
+                  e.date == todayKey &&
+                  e.hour >= prevHour &&
+                  e.hour < prevHour + interval,
             );
             if (hasPrev) return const SizedBox.shrink();
             return Container(
@@ -478,7 +496,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'الساعة ${formatHourArabic(prevHour)} لسه متسجلتش!',
+                          'فترة ${formatSlotRangeArabic(prevHour, interval)} لسه متسجلتش!',
                           style: const TextStyle(
                             fontWeight: FontWeight.w800,
                             fontSize: 14,
@@ -639,7 +657,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           Text(
-                            'متبقي $_nextHourCountdown لتسجيل إنجاز الساعة',
+                            widget.settings.checkinIntervalHours <= 1
+                                ? 'متبقي $_nextHourCountdown لتسجيل إنجاز الساعة'
+                                : 'متبقي $_nextHourCountdown لتسجيل إنجاز الفترة',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -652,8 +672,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: () =>
-                            widget.onOpenCheckin(hour: DateTime.now().hour),
+                        onPressed: () => widget.onOpenCheckin(
+                          hour: slotStartForHour(
+                            DateTime.now().hour,
+                            widget.settings.startHour,
+                            widget.settings.checkinIntervalHours,
+                          ),
+                        ),
                         icon: const Icon(Icons.mic_none, size: 18),
                         label: const Text('سجّل الساعة 🎙️'),
                       ),

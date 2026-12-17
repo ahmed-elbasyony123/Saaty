@@ -130,6 +130,12 @@ class NotificationService {
     return NotificationDetails(android: androidDetails);
   }
 
+  String _reminderTitleFor(int interval) {
+    if (interval == 1) return 'مرّت ساعة — ماذا أنجزت؟';
+    if (interval == 2) return 'مرّت ساعتين — ماذا أنجزت؟';
+    return 'مرّت $interval ساعات — سجّل إنجازك';
+  }
+
   Future<void> scheduleHourlyReminders(
     AppSettings settings, {
     Set<int> busyHours = const {},
@@ -138,6 +144,7 @@ class NotificationService {
     try {
       await _plugin.cancelAll();
       if (!settings.hourlyEnabled) return;
+      final interval = normalizeCheckinInterval(settings.checkinIntervalHours);
 
       // Check if exact alarms are allowed on Android 12+; fall back safely to inexact if not.
       AndroidScheduleMode scheduleMode =
@@ -157,9 +164,16 @@ class NotificationService {
       final details = _buildDetails(settings.reminderMode);
 
       int id = 100;
-      for (int h = settings.startHour; h <= settings.endHour; h++) {
-        if (settings.smartDndEnabled && busyHours.contains(h)) {
-          continue;
+      for (int h = settings.startHour; h <= settings.endHour; h += interval) {
+        if (settings.smartDndEnabled) {
+          var busy = false;
+          for (int x = h; x < h + interval && x <= settings.endHour; x++) {
+            if (busyHours.contains(x)) {
+              busy = true;
+              break;
+            }
+          }
+          if (busy) continue;
         }
         var targetLocal =
             DateTime(nowLocal.year, nowLocal.month, nowLocal.day, h, 0);
@@ -168,13 +182,18 @@ class NotificationService {
         }
         // Convert phone's real local wall-clock time to exact UTC TZDateTime
         final scheduled = tz.TZDateTime.from(targetLocal, tz.UTC);
-        final prevHour = h == 0 ? 23 : h - 1;
+        // The reminder at [h] asks about the slot that started [interval]
+        // hours before it (clamped to the day start).
+        final slotStart = (h - interval >= settings.startHour)
+            ? h - interval
+            : settings.startHour;
+        final title = _reminderTitleFor(interval);
         try {
           await _plugin.zonedSchedule(
             id++,
             settings.reminderMode == ReminderMode.alarm
-                ? '⏰ حان وقت تسجيل الساعة!'
-                : '📝 سجّل إنجاز ساعة ${formatHourArabic(prevHour)}',
+                ? '⏰ $title'
+                : '📝 $title',
             'رد مباشرة من الإشعار أو اضغط لفتح جورنال ساعتي.',
             scheduled,
             details,
@@ -182,7 +201,7 @@ class NotificationService {
             uiLocalNotificationDateInterpretation:
                 UILocalNotificationDateInterpretation.absoluteTime,
             matchDateTimeComponents: DateTimeComponents.time,
-            payload: 'hourly_checkin:$prevHour',
+            payload: 'hourly_checkin:$slotStart',
           );
         } catch (e, st) {
           logError('scheduleHourlyReminders', e, st);

@@ -60,10 +60,39 @@ class _JournalScreenState extends State<JournalScreen> {
     final isToday = dateKey == formatDateKey(DateTime.now());
     final nowHour = DateTime.now().hour;
 
-    final hours = <int>[];
-    for (int h = widget.settings.startHour; h <= widget.settings.endHour; h++) {
-      hours.add(h);
+    final interval =
+        normalizeCheckinInterval(widget.settings.checkinIntervalHours);
+    final slotStarts = buildDaySlotStarts(
+      widget.settings.startHour,
+      widget.settings.endHour,
+      interval,
+    );
+    final rows = <_JournalRow>[];
+    final usedEntryIds = <String>{};
+    for (final slotStart in slotStarts) {
+      final matches = dayEntries
+          .where((e) =>
+              e.hour >= slotStart &&
+              e.hour < slotStart + interval &&
+              !usedEntryIds.contains(e.id))
+          .toList()
+        ..sort((a, b) => a.hour.compareTo(b.hour));
+      final entry = matches.isNotEmpty ? matches.first : null;
+      if (entry != null) usedEntryIds.add(entry.id);
+      rows.add(_JournalRow(
+        startHour: slotStart,
+        interval: interval,
+        entry: entry,
+      ));
     }
+    // Keep old entries that do not fit the new slot grid visible.
+    for (final e in dayEntries) {
+      if (!usedEntryIds.contains(e.id)) {
+        usedEntryIds.add(e.id);
+        rows.add(_JournalRow(startHour: e.hour, interval: 1, entry: e));
+      }
+    }
+    rows.sort((a, b) => a.startHour.compareTo(b.startHour));
 
     return Column(
       children: [
@@ -189,14 +218,17 @@ class _JournalScreenState extends State<JournalScreen> {
           Expanded(
             child: ListView.builder(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              itemCount: hours.length,
+              itemCount: rows.length,
               itemBuilder: (context, index) {
-                final h = hours[index];
-                final match = dayEntries.where((e) => e.hour == h).toList();
-                final entry = match.isNotEmpty ? match.first : null;
+                final row = rows[index];
+                final slotStart = row.startHour;
+                final slotInterval = row.interval;
+                final entry = row.entry;
                 final calEvents = isToday
                     ? widget.todayCalendarEvents
-                        .where((ev) => h >= ev.startHour && h < ev.endHour)
+                        .where((ev) =>
+                            ev.startHour < slotStart + slotInterval &&
+                            ev.endHour > slotStart)
                         .toList()
                     : <CalendarEventItem>[];
 
@@ -205,7 +237,9 @@ class _JournalScreenState extends State<JournalScreen> {
                   return const SizedBox.shrink();
                 }
 
-                final isCurrent = isToday && h == nowHour;
+                final isCurrent = isToday &&
+                    nowHour >= slotStart &&
+                    nowHour < slotStart + slotInterval;
 
                 if (entry == null) {
                   return Card(
@@ -219,17 +253,17 @@ class _JournalScreenState extends State<JournalScreen> {
                     ),
                     child: ListTile(
                       title: Text(
-                        formatHourArabic(h),
+                        formatSlotRangeArabic(slotStart, slotInterval),
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       subtitle: Text(
                         calEvents.isNotEmpty
                             ? '📅 ${calEvents.first.title}'
-                            : 'ساعة فارغة — لم يتم التسجيل',
+                            : 'فترة فارغة — لم يتم التسجيل',
                       ),
                       trailing: TextButton.icon(
                         onPressed: () => widget.onOpenCheckin(
-                          hour: h,
+                          hour: slotStart,
                           dateKey: dateKey,
                         ),
                         icon: const Icon(Icons.add, size: 18),
@@ -264,7 +298,7 @@ class _JournalScreenState extends State<JournalScreen> {
                         Row(
                           children: [
                             Text(
-                              formatHourArabic(h),
+                              formatSlotRangeArabic(slotStart, slotInterval),
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
@@ -344,4 +378,16 @@ class _JournalScreenState extends State<JournalScreen> {
       ],
     );
   }
+}
+
+class _JournalRow {
+  final int startHour;
+  final int interval;
+  final JournalEntry? entry;
+
+  _JournalRow({
+    required this.startHour,
+    required this.interval,
+    this.entry,
+  });
 }
