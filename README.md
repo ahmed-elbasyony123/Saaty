@@ -46,7 +46,7 @@ flutter test
    - في GitHub: **Settings → Secrets and variables → Actions** أضف `CLERK_PUBLISHABLE_KEY`.
 3. افتح `https://dashboard.clerk.com/setup/supabase` واختار تطبيقك واضغط **Activate Supabase integration**. انسخ **Clerk domain**.
 4. في Supabase: **Authentication → Sign In / Providers → Add provider → Clerk** والصق الـ Clerk domain.
-5. شغّل آخر جزء من `supabase_schema.sql` في SQL Editor (بيفعّل RLS وسياسات `auth.jwt() ->> 'sub'`).
+5. شغّل آخر جزء من `supabase_schema.sql` في SQL Editor (بيفعّل RLS وسياسات `(select auth.jwt() ->> 'sub')`).
 6. ابنِ التطبيق بـ `--dart-define=CLERK_PUBLISHABLE_KEY=pk_...` (سكربت GitHub بيعمل ده تلقائياً من الـ Secret).
 7. في التطبيق: **الإعدادات → تسجيل الدخول (Clerk)** سجّل الدخول. معرّف المزامنة يتحول تلقائياً لمعرّف حساب Clerk، وبعدها اضغط **مزامنة الآن**.
 
