@@ -53,6 +53,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  static final ChangeNotifier _settingsFallback = ChangeNotifier();
   late TextEditingController _notionTokenCtrl;
   late TextEditingController _notionDbCtrl;
   late TextEditingController _pinCtrl;
@@ -290,8 +291,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final s = widget.settings;
     final clerkAuth =
         ClerkAuthService.isConfigured ? ClerkAuth.of(context) : null;
-    final syncEnabled = !ClerkAuthService.isConfigured ||
-        (clerkAuth?.user != null);
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -300,11 +299,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _sectionTitle(context, 'الحساب والمزامنة', Icons.cloud_outlined),
 
         // Cloud Sync card (simple, no technical details)
-        Container(
-          decoration: _cardDeco(context),
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        ListenableBuilder(
+          listenable: clerkAuth ?? _settingsFallback,
+          builder: (context, _) {
+            final syncEnabled = !ClerkAuthService.isConfigured ||
+                (clerkAuth?.user != null);
+            return Container(
+              decoration: _cardDeco(context),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
@@ -383,7 +387,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
-        ),
+        );
+      },
         const SizedBox(height: 14),
 
         if (ClerkAuthService.isConfigured) ...[

@@ -345,7 +345,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         const SizedBox(height: 14),
         if (showClerk)
-          const ClerkAccountCard()
+          ClerkAccountCard(onSignedIn: _next)
         else
           Card(
             elevation: 0,

@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 /// Login card shown in Settings/Onboarding when sign-in is configured.
 class ClerkAccountCard extends StatelessWidget {
-  const ClerkAccountCard({super.key});
+  final VoidCallback? onSignedIn;
+
+  const ClerkAccountCard({super.key, this.onSignedIn});
 
   Future<void> _openLogin(BuildContext context) async {
     final ok = await Navigator.of(context).push<bool>(
@@ -12,67 +14,105 @@ class ClerkAccountCard extends StatelessWidget {
     );
     if (ok == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: Color(0xFF58CC02),
-          content: Text('تم تسجيل الدخول بنجاح ✅'),
+        SnackBar(
+          backgroundColor: const Color(0xFF0F766E),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.only(top: 24, bottom: 24, left: 16, right: 16),
+          duration: const Duration(seconds: 2),
+          content: const Text(
+            'تم تسجيل الدخول بنجاح ✅',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          ),
         ),
       );
+      onSignedIn?.call();
     }
+  }
+
+  static String _userLabel(dynamic user) {
+    try {
+      final email = user.email;
+      if (email is String && email.trim().isNotEmpty) return email.trim();
+    } catch (_) {}
+    try {
+      final primary = user.primaryEmailAddress;
+      if (primary is String && primary.trim().isNotEmpty) return primary.trim();
+      if (primary != null) {
+        final addr = (primary as dynamic).emailAddress;
+        if (addr is String && addr.trim().isNotEmpty) return addr.trim();
+      }
+    } catch (_) {}
+    try {
+      final name = user.name;
+      if (name is String && name.trim().isNotEmpty) return name.trim();
+    } catch (_) {}
+    try {
+      final first = user.firstName;
+      if (first is String && first.trim().isNotEmpty) return first.trim();
+    } catch (_) {}
+    return '';
   }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final auth = ClerkAuth.of(context);
-    final user = auth.user;
 
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: cs.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'تسجيل الدخول',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+    return ListenableBuilder(
+      listenable: auth,
+      builder: (context, _) {
+        final user = auth.user;
+        final label = user == null ? '' : _userLabel(user);
+
+        return Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: cs.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'تسجيل الدخول',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  user != null
+                      ? 'أنت مسجّل الدخول.${label.isNotEmpty ? '\n$label' : ''}'
+                      : 'سجّل الدخول أو أنشئ حساباً لمزامنة يومياتك باسم حسابك.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: user != null
+                      ? OutlinedButton.icon(
+                          onPressed: () async {
+                            await auth.signOut();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('تم تسجيل الخروج')),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.logout),
+                          label: const Text('تسجيل الخروج'),
+                        )
+                      : FilledButton.icon(
+                          onPressed: () => _openLogin(context),
+                          icon: const Icon(Icons.login),
+                          label: const Text('تسجيل الدخول / إنشاء حساب'),
+                        ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              user != null
-                  ? 'أنت مسجّل الدخول.'
-                  : 'سجّل الدخول أو أنشئ حساباً لمزامنة يومياتك باسم حسابك.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: user != null
-                  ? OutlinedButton.icon(
-                      onPressed: () async {
-                        await auth.signOut();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('تم تسجيل الخروج')),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.logout),
-                      label: const Text('تسجيل الخروج'),
-                    )
-                  : FilledButton.icon(
-                      onPressed: () => _openLogin(context),
-                      icon: const Icon(Icons.login),
-                      label: const Text('تسجيل الدخول / إنشاء حساب'),
-                    ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -127,7 +167,9 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _confirmLogin();
+      Future.delayed(const Duration(milliseconds: 400), () {
+        if (mounted && !_finished) _confirmLogin();
+      });
     }
   }
 

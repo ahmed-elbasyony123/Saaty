@@ -18,17 +18,10 @@ class ClerkSessionBridge extends StatefulWidget {
   State<ClerkSessionBridge> createState() => _ClerkSessionBridgeState();
 }
 
-class _ClerkSessionBridgeState extends State<ClerkSessionBridge>
-    with WidgetsBindingObserver {
+class _ClerkSessionBridgeState extends State<ClerkSessionBridge> {
   ClerkAuthState? _auth;
   String? _lastUserId;
   bool _hasLast = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
 
   @override
   void didChangeDependencies() {
@@ -60,24 +53,8 @@ class _ClerkSessionBridgeState extends State<ClerkSessionBridge>
     }
   }
 
-  Future<void> _refreshOnResume() async {
-    final auth = _auth;
-    if (auth == null) return;
-    try {
-      await auth.refreshClient();
-    } catch (_) {}
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _refreshOnResume();
-    }
-  }
-
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _auth?.removeListener(_handleAuthChanged);
     final auth = ClerkAuthService.instance.authState;
     if (auth != null) ClerkAuthService.instance.detach(auth);
