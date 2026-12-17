@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:app_links/app_links.dart';
+import 'package:clerk_auth/clerk_auth.dart' as clerk;
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'models/app_models.dart';
 import 'screens/goals_screen.dart';
@@ -82,6 +84,21 @@ class SaatyApp extends StatefulWidget {
 
 class _SaatyAppState extends State<SaatyApp> {
   late final AppController _controller;
+  final AppLinks _appLinks = AppLinks();
+
+  /// OAuth redirect URI for Google/GitHub sign-in. It matches the AndroidManifest
+  /// intent filter and the Clerk allowlist: saaty://oauth-callback
+  static const String _oauthRedirect = 'saaty://oauth-callback';
+
+  static Uri? _clerkOAuthRedirect(
+    BuildContext context,
+    clerk.Strategy strategy,
+  ) {
+    if (strategy.isOauth) {
+      return Uri.parse(_oauthRedirect);
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -569,6 +586,13 @@ class _SaatyAppState extends State<SaatyApp> {
         return ClerkAuth(
           config: ClerkAuthConfig(
             publishableKey: ClerkAuthService.publishableKey,
+            redirectionGenerator: _clerkOAuthRedirect,
+            // Only pass the OAuth callback link to Clerk; other saaty:// links
+            // (like the home widget) are handled by their own handlers.
+            deepLinkStream: _appLinks.uriLinkStream.where(
+              (uri) =>
+                  uri.scheme == 'saaty' && uri.host == 'oauth-callback',
+            ),
           ),
           child: app,
         );
