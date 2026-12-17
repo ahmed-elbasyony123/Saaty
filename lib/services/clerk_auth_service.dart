@@ -1,0 +1,46 @@
+import 'package:clerk_flutter/clerk_flutter.dart';
+
+/// Holds the current Clerk session so services can read the user id and token.
+class ClerkAuthService {
+  ClerkAuthService._();
+
+  static final ClerkAuthService instance = ClerkAuthService._();
+
+  /// Clerk publishable key set with --dart-define=CLERK_PUBLISHABLE_KEY=...
+  static const String publishableKey = String.fromEnvironment(
+    'CLERK_PUBLISHABLE_KEY',
+    defaultValue: '',
+  );
+
+  /// Clerk login is active only when a publishable key is set.
+  static bool get isConfigured => publishableKey.trim().isNotEmpty;
+
+  ClerkAuthState? _auth;
+
+  ClerkAuthState? get authState => _auth;
+
+  bool get isSignedIn => _auth?.user != null;
+
+  String? get userId => _auth?.user?.id;
+
+  void attach(ClerkAuthState auth) {
+    _auth = auth;
+  }
+
+  void detach(ClerkAuthState auth) {
+    if (identical(_auth, auth)) _auth = null;
+  }
+
+  /// Returns the Clerk session token for Supabase, or null when signed out.
+  Future<String?> sessionToken() async {
+    final auth = _auth;
+    if (auth == null || auth.user == null) return null;
+    try {
+      final token = await auth.sessionToken();
+      final jwt = token.jwt.trim();
+      return jwt.isEmpty ? null : jwt;
+    } catch (_) {
+      return null;
+    }
+  }
+}

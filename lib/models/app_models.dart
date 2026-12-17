@@ -10,6 +10,7 @@ class JournalEntry {
   final String? goalId;
   final bool syncedToCalendar;
   final int updatedAt;
+  final int? deletedAt;
 
   JournalEntry({
     required this.id,
@@ -21,7 +22,10 @@ class JournalEntry {
     this.goalId,
     this.syncedToCalendar = false,
     int? updatedAt,
+    this.deletedAt,
   }) : updatedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
+
+  bool get isDeleted => deletedAt != null;
 
   int get focusScore {
     switch (mood) {
@@ -48,6 +52,7 @@ class JournalEntry {
     String? goalId,
     bool? syncedToCalendar,
     int? updatedAt,
+    int? deletedAt,
   }) {
     return JournalEntry(
       id: id ?? this.id,
@@ -59,6 +64,7 @@ class JournalEntry {
       goalId: goalId ?? this.goalId,
       syncedToCalendar: syncedToCalendar ?? this.syncedToCalendar,
       updatedAt: updatedAt ?? DateTime.now().millisecondsSinceEpoch,
+      deletedAt: deletedAt ?? this.deletedAt,
     );
   }
 
@@ -72,6 +78,7 @@ class JournalEntry {
         'goal_id': goalId,
         'synced_to_calendar': syncedToCalendar ? 1 : 0,
         'updated_at': updatedAt,
+        'deleted_at': deletedAt,
       };
 
   factory JournalEntry.fromDbMap(Map<String, dynamic> map) => JournalEntry(
@@ -84,6 +91,7 @@ class JournalEntry {
         goalId: map['goal_id'] as String?,
         syncedToCalendar: (map['synced_to_calendar'] as num? ?? 0) == 1,
         updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
+        deletedAt: (map['deleted_at'] as num?)?.toInt(),
       );
 
   Map<String, dynamic> toCloudJson() => {
@@ -292,6 +300,20 @@ class LeaderboardPlayer {
 
 enum ReminderMode { alarm, notification }
 
+/// Default Supabase project of the Saaty app.
+/// Can be overridden at build time with --dart-define=SUPABASE_URL=...
+const String kDefaultSupabaseUrl = String.fromEnvironment(
+  'SUPABASE_URL',
+  defaultValue: 'https://pwmbpzgxhdyupkntfzue.supabase.co',
+);
+
+/// Public anon key of the same project (safe to ship in the app).
+/// Can be overridden at build time with --dart-define=SUPABASE_ANON_KEY=...
+const String kDefaultSupabaseAnonKey = String.fromEnvironment(
+  'SUPABASE_ANON_KEY',
+  defaultValue: 'sb_publishable_mny6Sx7puhqBI9PoO-nt4g_z1SWuSug',
+);
+
 class AppSettings {
   final ReminderMode reminderMode;
   final int startHour;
@@ -318,7 +340,7 @@ class AppSettings {
   final int friendQuestTargetHours;
   final bool autoPilotEnabled;
   final bool appLockEnabled;
-  final String appPin;
+  final String pinHash;
   final bool e2eeEnabled;
   final String e2eePassphrase;
   final String themeColorKey;
@@ -335,8 +357,8 @@ class AppSettings {
     this.shortBreakMinutes = 5,
     this.longBreakMinutes = 15,
     this.darkMode = false,
-    this.supabaseUrl = '',
-    this.supabaseAnonKey = '',
+    this.supabaseUrl = kDefaultSupabaseUrl,
+    this.supabaseAnonKey = kDefaultSupabaseAnonKey,
     this.syncUserId = 'default_user',
     this.displayName = 'أنت',
     this.streakFreezes = 2,
@@ -346,16 +368,37 @@ class AppSettings {
     this.onboardingDone = false,
     this.avatarEmoji = '🔥',
     this.friendQuestCode = 'SAATY-2027',
-    this.friendQuestPartner = 'عمر خالد',
+    this.friendQuestPartner = '',
     this.friendQuestTargetHours = 12,
     this.autoPilotEnabled = true,
     this.appLockEnabled = false,
-    this.appPin = '1234',
+    this.pinHash = '',
     this.e2eeEnabled = false,
     this.e2eePassphrase = '',
     this.themeColorKey = 'teal',
     this.mascotAccessory = '',
   });
+
+  /// Headers for Supabase REST calls.
+  /// New publishable keys (sb_publishable_...) are not JWTs, so they must go
+  /// only in `apikey`. When a Clerk [accessToken] is given it is sent as the
+  /// Bearer token so Supabase uses the `authenticated` role for RLS.
+  /// Legacy anon keys go in both `apikey` and `Authorization`.
+  Map<String, String> supabaseHeaders({String? accessToken}) {
+    final key = supabaseAnonKey.trim();
+    final token = accessToken?.trim() ?? '';
+    final isLegacyJwt =
+        !key.startsWith('sb_publishable_') && !key.startsWith('sb_secret_');
+    return {
+      'apikey': key,
+      if (token.isNotEmpty)
+        'Authorization': 'Bearer $token'
+      else if (isLegacyJwt)
+        'Authorization': 'Bearer $key',
+      'Content-Type': 'application/json',
+      'Prefer': 'resolution=merge-duplicates',
+    };
+  }
 
   AppSettings copyWith({
     ReminderMode? reminderMode,
@@ -383,7 +426,7 @@ class AppSettings {
     int? friendQuestTargetHours,
     bool? autoPilotEnabled,
     bool? appLockEnabled,
-    String? appPin,
+    String? pinHash,
     bool? e2eeEnabled,
     String? e2eePassphrase,
     String? themeColorKey,
@@ -415,7 +458,7 @@ class AppSettings {
       friendQuestTargetHours: friendQuestTargetHours ?? this.friendQuestTargetHours,
       autoPilotEnabled: autoPilotEnabled ?? this.autoPilotEnabled,
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
-      appPin: appPin ?? this.appPin,
+      pinHash: pinHash ?? this.pinHash,
       e2eeEnabled: e2eeEnabled ?? this.e2eeEnabled,
       e2eePassphrase: e2eePassphrase ?? this.e2eePassphrase,
       themeColorKey: themeColorKey ?? this.themeColorKey,
@@ -449,7 +492,7 @@ class AppSettings {
         'friendQuestTargetHours': friendQuestTargetHours,
         'autoPilotEnabled': autoPilotEnabled,
         'appLockEnabled': appLockEnabled,
-        'appPin': appPin,
+        'pinHash': pinHash,
         'e2eeEnabled': e2eeEnabled,
         'e2eePassphrase': e2eePassphrase,
         'themeColorKey': themeColorKey,
@@ -469,8 +512,9 @@ class AppSettings {
         shortBreakMinutes: (json['shortBreakMinutes'] as num?)?.toInt() ?? 5,
         longBreakMinutes: (json['longBreakMinutes'] as num?)?.toInt() ?? 15,
         darkMode: json['darkMode'] as bool? ?? false,
-        supabaseUrl: json['supabaseUrl'] as String? ?? '',
-        supabaseAnonKey: json['supabaseAnonKey'] as String? ?? '',
+        supabaseUrl: json['supabaseUrl'] as String? ?? kDefaultSupabaseUrl,
+        supabaseAnonKey: json['supabaseAnonKey'] as String? ??
+            kDefaultSupabaseAnonKey,
         syncUserId: json['syncUserId'] as String? ?? 'default_user',
         displayName: json['displayName'] as String? ?? 'أنت',
         streakFreezes: (json['streakFreezes'] as num?)?.toInt() ?? 2,
@@ -480,11 +524,11 @@ class AppSettings {
         onboardingDone: json['onboardingDone'] as bool? ?? false,
         avatarEmoji: json['avatarEmoji'] as String? ?? '🔥',
         friendQuestCode: json['friendQuestCode'] as String? ?? 'SAATY-2027',
-        friendQuestPartner: json['friendQuestPartner'] as String? ?? 'عمر خالد',
+        friendQuestPartner: json['friendQuestPartner'] as String? ?? '',
         friendQuestTargetHours: (json['friendQuestTargetHours'] as num?)?.toInt() ?? 12,
         autoPilotEnabled: json['autoPilotEnabled'] as bool? ?? true,
         appLockEnabled: json['appLockEnabled'] as bool? ?? false,
-        appPin: json['appPin'] as String? ?? '1234',
+        pinHash: json['pinHash'] as String? ?? '',
         e2eeEnabled: json['e2eeEnabled'] as bool? ?? false,
         e2eePassphrase: json['e2eePassphrase'] as String? ?? '',
         themeColorKey: json['themeColorKey'] as String? ?? 'teal',

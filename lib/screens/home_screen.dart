@@ -15,6 +15,7 @@ class HomeScreen extends StatefulWidget {
   final String? currentGoalId;
   final int focusMinutesToday;
   final int pomodorosToday;
+  final bool cinemaMode;
   final ValueChanged<String> onTaskChanged;
   final ValueChanged<String?> onGoalChanged;
   final void Function(int addMinutes, bool completedPomodoro) onStatsUpdated;
@@ -39,6 +40,7 @@ class HomeScreen extends StatefulWidget {
     required this.currentGoalId,
     required this.focusMinutesToday,
     required this.pomodorosToday,
+    this.cinemaMode = false,
     required this.onTaskChanged,
     required this.onGoalChanged,
     required this.onStatsUpdated,
@@ -160,6 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
         } else {
           _ticker?.cancel();
           setState(() => _running = false);
+          widget.onCinemaModeChanged?.call(false);
           if (_phaseIndex == 0) {
             widget.onStatsUpdated(0, true);
             ScaffoldMessenger.of(context).showSnackBar(
@@ -178,6 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _resetTimer() {
     _ticker?.cancel();
+    widget.onCinemaModeChanged?.call(false);
     setState(() {
       _running = false;
       if (_isPomodoro) {
@@ -186,6 +190,191 @@ class _HomeScreenState extends State<HomeScreen> {
         _elapsedSec = 0;
       }
     });
+  }
+
+  /// Full-screen, calm focus view shown while a focus session runs.
+  Widget _buildCinemaView(BuildContext context) {
+    const teal = Color(0xFF14B8A6);
+    final total = _isPomodoro ? _phaseTotalSec() : 3600;
+    final current = _isPomodoro ? _remainingSec : _elapsedSec;
+    final progress = total > 0 ? (current / total).clamp(0.0, 1.0) : 0.0;
+    final label = _isPomodoro
+        ? (_phaseIndex == 0 ? 'جلسة تركيز' : 'استراحة')
+        : 'تايمر مهمة';
+    final task = _taskCtrl.text.trim();
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF0B1120), Color(0xFF13223D), Color(0xFF0B1120)],
+        ),
+      ),
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: teal.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: teal.withOpacity(0.4)),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.movie_filter_rounded,
+                                color: teal, size: 16),
+                            SizedBox(width: 6),
+                            Text(
+                              'وضع السينما',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Spacer(),
+                      TextButton.icon(
+                        onPressed: _toggleStartPause,
+                        icon: const Icon(Icons.close_rounded,
+                            color: Colors.white70, size: 18),
+                        label: const Text(
+                          'إنهاء الجلسة',
+                          style: TextStyle(color: Colors.white70),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  SaatyLottie(
+                    assetName:
+                        _running ? 'mascot_focus_zen.json' : 'mascot_welcome.json',
+                    size: 120,
+                    animate: true,
+                    accessoryEmoji: widget.settings.mascotAccessory,
+                    fallbackIcon: Icons.timer_rounded,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    task.isEmpty ? 'ركّز على مهمتك الحالية' : task,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.6),
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  SizedBox(
+                    width: 240,
+                    height: 240,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        CircularProgressIndicator(
+                          value: progress,
+                          strokeWidth: 10,
+                          backgroundColor: Colors.white.withOpacity(0.08),
+                          valueColor:
+                              const AlwaysStoppedAnimation<Color>(teal),
+                        ),
+                        Center(
+                          child: Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              _formatSec(current),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 56,
+                                fontWeight: FontWeight.w800,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      IconButton.outlined(
+                        onPressed: _resetTimer,
+                        icon: const Icon(Icons.refresh, color: Colors.white70),
+                        tooltip: 'إعادة ضبط',
+                        style: IconButton.styleFrom(
+                          side: BorderSide(
+                            color: Colors.white.withOpacity(0.25),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 18),
+                      FilledButton.icon(
+                        onPressed: _toggleStartPause,
+                        icon: Icon(_running
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded),
+                        label: Text(_running ? 'إيقاف مؤقت' : 'متابعة'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: teal,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 28,
+                            vertical: 14,
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 18),
+                      IconButton.outlined(
+                        onPressed: _saveSessionToJournal,
+                        icon: const Icon(Icons.bookmark_add_outlined,
+                            color: Colors.white70),
+                        tooltip: 'حفظ في الجورنال',
+                        style: IconButton.styleFrom(
+                          side: BorderSide(
+                            color: Colors.white.withOpacity(0.25),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   String _formatSec(int totalSec) {
@@ -216,6 +405,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.cinemaMode) return _buildCinemaView(context);
     final cs = Theme.of(context).colorScheme;
     final today = formatDateKey(DateTime.now());
     final todayLogs = widget.entries.where((e) => e.date == today).toList()
@@ -501,6 +691,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   selected: {_isPomodoro},
                   onSelectionChanged: (sel) {
                     _ticker?.cancel();
+                    widget.onCinemaModeChanged?.call(false);
                     setState(() {
                       _running = false;
                       _isPomodoro = sel.first;
@@ -517,6 +708,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         selected: _phaseIndex == 0,
                         onSelected: (_) {
                           _ticker?.cancel();
+                          widget.onCinemaModeChanged?.call(false);
                           setState(() {
                             _running = false;
                             _phaseIndex = 0;
@@ -529,6 +721,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         selected: _phaseIndex == 1,
                         onSelected: (_) {
                           _ticker?.cancel();
+                          widget.onCinemaModeChanged?.call(false);
                           setState(() {
                             _running = false;
                             _phaseIndex = 1;
@@ -541,6 +734,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         selected: _phaseIndex == 2,
                         onSelected: (_) {
                           _ticker?.cancel();
+                          widget.onCinemaModeChanged?.call(false);
                           setState(() {
                             _running = false;
                             _phaseIndex = 2;

@@ -1,10 +1,23 @@
 import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:local_auth/local_auth.dart';
+import 'app_log.dart';
 
 class SecurityService {
   static final LocalAuthentication _auth = LocalAuthentication();
-  static const _encPrefix = 'ENC::';
+
+  // Old format from v7.x: fixed IV and a padded passphrase key. Read-only now.
+  static const _legacyPrefix = 'ENC::';
+  // New format: random salt + random IV per text, key from PBKDF2.
+  static const _v2Prefix = 'ENC2::';
+  static const _failedDecryptMessage = '🔒 [نص مشفّر — تأكد من كلمة مرور التشفير]';
+
+  static const _pinScheme = 'pbkdf2-sha256';
+  static const _pinIterations = 12000;
+  static const _encryptIterations = 8000;
 
   static Future<bool> authenticateWithBiometrics() async {
     try {
@@ -18,43 +31,163 @@ class SecurityService {
           stickyAuth: true,
         ),
       );
-    } catch (_) {
+    } catch (e, st) {
+      logError('biometrics', e, st);
       return false;
     }
   }
 
-  static enc.Key _deriveKey(String passphrase) {
-    final padded = passphrase.padRight(32, '#').substring(0, 32);
-    return enc.Key(utf8.encode(padded));
+  // ---------- PIN hashing ----------
+
+  static bool isValidPin(String pin) => RegExp(r'^\d{4}$').hasMatch(pin.trim());
+
+  /// Returns a salted PBKDF2 hash string. The PIN itself is never stored.
+  static String hashPin(String pin) {
+    final salt = _randomBytes(16);
+    final hash = _pbkdf2(
+      password: pin.trim(),
+      salt: salt,
+      iterations: _pinIterations,
+    );
+    return '$_pinScheme\$$_pinIterations\$${base64.encode(salt)}\$${base64.encode(hash)}';
   }
 
+  static bool verifyPin(String pin, String stored) {
+    try {
+      final parts = stored.split(r'$');
+      if (parts.length != 4 || parts[0] != _pinScheme) return false;
+      final iterations = int.tryParse(parts[1]) ?? 0;
+      if (iterations <= 0) return false;
+      final salt = base64.decode(parts[2]);
+      final expected = base64.decode(parts[3]);
+      final actual = _pbkdf2(
+        password: pin.trim(),
+        salt: salt,
+        iterations: iterations,
+        length: expected.length,
+      );
+      if (actual.length != expected.length) return false;
+      var diff = 0;
+      for (var i = 0; i < actual.length; i++) {
+        diff |= actual[i] ^ expected[i];
+      }
+      return diff == 0;
+    } catch (e, st) {
+      logError('verifyPin', e, st);
+      return false;
+    }
+  }
+
+  // ---------- Text encryption (E2EE) ----------
+
   static String encryptText(String plainText, String passphrase) {
-    if (passphrase.trim().isEmpty || plainText.startsWith(_encPrefix)) {
+    final pass = passphrase.trim();
+    if (pass.isEmpty ||
+        plainText.startsWith(_v2Prefix) ||
+        plainText.startsWith(_legacyPrefix)) {
       return plainText;
     }
     try {
-      final key = _deriveKey(passphrase.trim());
-      final iv = enc.IV.fromLength(16);
-      final encrypter = enc.Encrypter(enc.AES(key));
-      final encrypted = encrypter.encrypt(plainText, iv: iv);
-      return '$_encPrefix${encrypted.base64}';
-    } catch (_) {
+      final salt = _randomBytes(16);
+      final iv = _randomBytes(16);
+      final keyBytes = _pbkdf2(
+        password: pass,
+        salt: salt,
+        iterations: _encryptIterations,
+      );
+      final encrypter = enc.Encrypter(
+        enc.AES(enc.Key(keyBytes), mode: enc.AESMode.cbc, padding: 'PKCS7'),
+      );
+      final encrypted = encrypter.encrypt(plainText, iv: enc.IV(iv));
+      return '$_v2Prefix${base64.encode(salt)}:${base64.encode(iv)}:${encrypted.base64}';
+    } catch (e, st) {
+      logError('encrypt', e, st);
       return plainText;
     }
   }
 
   static String decryptText(String cipherOrPlain, String passphrase) {
-    if (!cipherOrPlain.startsWith(_encPrefix) || passphrase.trim().isEmpty) {
-      return cipherOrPlain;
+    final pass = passphrase.trim();
+    if (pass.isEmpty) return cipherOrPlain;
+
+    if (cipherOrPlain.startsWith(_v2Prefix)) {
+      try {
+        final parts = cipherOrPlain.substring(_v2Prefix.length).split(':');
+        if (parts.length != 3) return _failedDecryptMessage;
+        final salt = base64.decode(parts[0]);
+        final iv = base64.decode(parts[1]);
+        final keyBytes = _pbkdf2(
+          password: pass,
+          salt: salt,
+          iterations: _encryptIterations,
+        );
+        final encrypter = enc.Encrypter(
+          enc.AES(enc.Key(keyBytes), mode: enc.AESMode.cbc, padding: 'PKCS7'),
+        );
+        return encrypter.decrypt64(parts[2], iv: enc.IV(iv));
+      } catch (e, st) {
+        logError('decrypt', e, st);
+        return _failedDecryptMessage;
+      }
     }
-    try {
-      final key = _deriveKey(passphrase.trim());
-      final iv = enc.IV.fromLength(16);
-      final encrypter = enc.Encrypter(enc.AES(key));
-      final b64 = cipherOrPlain.substring(_encPrefix.length);
-      return encrypter.decrypt64(b64, iv: iv);
-    } catch (_) {
-      return '🔒 [نص مشفّر — تأكد من كلمة مرور التشفير]';
+
+    if (cipherOrPlain.startsWith(_legacyPrefix)) {
+      // Backward compatibility for texts encrypted by older versions.
+      try {
+        final key = _legacyKey(pass);
+        final iv = enc.IV.fromLength(16);
+        final encrypter = enc.Encrypter(enc.AES(key));
+        final b64 = cipherOrPlain.substring(_legacyPrefix.length);
+        return encrypter.decrypt64(b64, iv: iv);
+      } catch (e, st) {
+        logError('decrypt-legacy', e, st);
+        return _failedDecryptMessage;
+      }
     }
+
+    return cipherOrPlain;
+  }
+
+  // ---------- Helpers ----------
+
+  static enc.Key _legacyKey(String passphrase) {
+    final padded = passphrase.padRight(32, '#').substring(0, 32);
+    return enc.Key(utf8.encode(padded));
+  }
+
+  /// PBKDF2-HMAC-SHA256, implemented with the small `crypto` package.
+  static Uint8List _pbkdf2({
+    required String password,
+    required List<int> salt,
+    required int iterations,
+    int length = 32,
+  }) {
+    final hmac = crypto.Hmac(crypto.sha256, utf8.encode(password));
+    final out = <int>[];
+    var block = 1;
+    while (out.length < length) {
+      final blockIndex = [
+        (block >> 24) & 0xff,
+        (block >> 16) & 0xff,
+        (block >> 8) & 0xff,
+        block & 0xff,
+      ];
+      var u = hmac.convert([...salt, ...blockIndex]).bytes;
+      final t = List<int>.from(u);
+      for (var i = 1; i < iterations; i++) {
+        u = hmac.convert(u).bytes;
+        for (var j = 0; j < t.length; j++) {
+          t[j] ^= u[j];
+        }
+      }
+      out.addAll(t);
+      block++;
+    }
+    return Uint8List.fromList(out.sublist(0, length));
+  }
+
+  static Uint8List _randomBytes(int length) {
+    final rng = Random.secure();
+    return Uint8List.fromList(List<int>.generate(length, (_) => rng.nextInt(256)));
   }
 }

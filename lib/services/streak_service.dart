@@ -4,6 +4,7 @@ class StreakSummary {
   final int currentStreak;
   final int longestStreak;
   final int totalXp;
+  final int weeklyXp;
   final String leagueName;
   final String leagueEmoji;
   final List<bool> last7DaysCompleted; // index 0 = 6 days ago .. index 6 = today
@@ -13,6 +14,7 @@ class StreakSummary {
     required this.currentStreak,
     required this.longestStreak,
     required this.totalXp,
+    required this.weeklyXp,
     required this.leagueName,
     required this.leagueEmoji,
     required this.last7DaysCompleted,
@@ -82,6 +84,14 @@ class StreakService {
       0,
       (sum, g) => sum + g.milestones.where((m) => m.done).length,
     );
+    // Weekly XP: 15 XP for each entry logged since Monday of this week.
+    final weekStart = DateTime(now.year, now.month, now.day)
+        .subtract(Duration(days: now.weekday - 1));
+    final weekStartKey = formatDateKey(weekStart);
+    final weeklyEntries =
+        entries.where((e) => e.date.compareTo(weekStartKey) >= 0).length;
+    final weeklyXp = weeklyEntries * 15;
+
     final totalXp = (entries.length * 15) +
         (pomodorosToday * 25) +
         (completedMilestones * 50) +
@@ -107,6 +117,7 @@ class StreakService {
       currentStreak: current,
       longestStreak: longest,
       totalXp: totalXp,
+      weeklyXp: weeklyXp,
       leagueName: league,
       leagueEmoji: emoji,
       last7DaysCompleted: last7Done,
@@ -114,64 +125,23 @@ class StreakService {
     );
   }
 
+  /// Offline leaderboard: shows only the current user. Real other players
+  /// come from Supabase through SocialLeagueService.
   static List<LeaderboardPlayer> buildWeeklyLeaderboard({
     required String userName,
     required int userXp,
     required int userStreak,
+    String avatarEmoji = '🔥',
   }) {
-    final peers = <LeaderboardPlayer>[
-      LeaderboardPlayer(
-        id: 'p1',
-        name: 'عمر خالد',
-        avatarEmoji: '🦁',
-        xp: 420,
-        streakDays: 12,
-      ),
-      LeaderboardPlayer(
-        id: 'p2',
-        name: 'سارة محمود',
-        avatarEmoji: '🦊',
-        xp: 345,
-        streakDays: 9,
-      ),
-      LeaderboardPlayer(
-        id: 'p3',
-        name: 'يوسف طارق',
-        avatarEmoji: '🦉',
-        xp: 260,
-        streakDays: 7,
-      ),
-      LeaderboardPlayer(
-        id: 'p4',
-        name: 'مريم أحمد',
-        avatarEmoji: '🐼',
-        xp: 185,
-        streakDays: 5,
-      ),
-      LeaderboardPlayer(
-        id: 'p5',
-        name: 'كريم حسن',
-        avatarEmoji: '🐯',
-        xp: 120,
-        streakDays: 4,
-      ),
-      LeaderboardPlayer(
-        id: 'p6',
-        name: 'نور علي',
-        avatarEmoji: '🐨',
-        xp: 75,
-        streakDays: 2,
-      ),
+    return [
       LeaderboardPlayer(
         id: 'me',
         name: userName.trim().isEmpty ? 'أنت' : userName.trim(),
-        avatarEmoji: '🔥',
+        avatarEmoji: avatarEmoji,
         xp: userXp,
         streakDays: userStreak,
         isCurrentUser: true,
       ),
     ];
-    peers.sort((a, b) => b.xp.compareTo(a.xp));
-    return peers;
   }
 }

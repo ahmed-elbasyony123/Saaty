@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import '../models/app_models.dart';
+import 'app_log.dart';
 
 class DatabaseService {
   DatabaseService._();
@@ -14,7 +15,7 @@ class DatabaseService {
     final fullPath = p.join(dbPath, 'saaty_v2.db');
     _db = await openDatabase(
       fullPath,
-      version: 3,
+      version: 5,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE journal_entries (
@@ -26,7 +27,8 @@ class DatabaseService {
             mood TEXT NOT NULL,
             goal_id TEXT,
             synced_to_calendar INTEGER DEFAULT 0,
-            updated_at INTEGER NOT NULL
+            updated_at INTEGER NOT NULL,
+            deleted_at INTEGER
           )
         ''');
         await db.execute(
@@ -68,13 +70,14 @@ class DatabaseService {
             activity_minutes INTEGER NOT NULL
           )
         ''');
-        await _seedInitialData(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           try {
             await db.execute('ALTER TABLE goals ADD COLUMN last_worked_date TEXT');
-          } catch (_) {}
+          } catch (e, st) {
+            logError('dbUpgrade<2', e, st);
+          }
         }
         if (oldVersion < 3) {
           try {
@@ -86,148 +89,51 @@ class DatabaseService {
                 activity_minutes INTEGER NOT NULL
               )
             ''');
-          } catch (_) {}
+          } catch (e, st) {
+            logError('dbUpgrade<3', e, st);
+          }
+        }
+        if (oldVersion < 4) {
+          // Remove the demo rows that older versions inserted on first launch.
+          try {
+            await db.delete('journal_entries', where: "id LIKE 'e_seed_%'");
+            await db.delete(
+              'goal_milestones',
+              where: "goal_id IN ('g1', 'g2')",
+            );
+            await db.delete('goals', where: "id IN ('g1', 'g2')");
+          } catch (e, st) {
+            logError('dbUpgrade<4', e, st);
+          }
+        }
+        if (oldVersion < 5) {
+          try {
+            await db.execute(
+              'ALTER TABLE journal_entries ADD COLUMN deleted_at INTEGER',
+            );
+          } catch (e, st) {
+            logError('dbUpgrade<5', e, st);
+          }
         }
       },
     );
     return _db!;
   }
 
-  Future<void> _seedInitialData(Database db) async {
-    final now = DateTime.now();
-    final today = formatDateKey(now);
-    final yesterday = formatDateKey(now.subtract(const Duration(days: 1)));
-    final twoDaysAgo = formatDateKey(now.subtract(const Duration(days: 2)));
-    final fourDaysAgo = formatDateKey(now.subtract(const Duration(days: 4)));
-    final deadline = formatDateKey(now.add(const Duration(days: 14)));
-    final nowH = now.hour;
-    final h1 = (nowH - 2).clamp(8, 21);
-    final h2 = (nowH - 1).clamp(8, 22);
-
-    await db.insert('goals', {
-      'id': 'g1',
-      'title': 'إطلاق النسخة الأولى من مشروعي الشخصي',
-      'category': 'عمل',
-      'target_hours': 20,
-      'logged_hours': 8,
-      'deadline': deadline,
-      'last_worked_date': today,
-    });
-    await db.insert('goal_milestones', {
-      'id': 'm1',
-      'goal_id': 'g1',
-      'text': 'تحديد الميزات الأساسية وتصميم الواجهة',
-      'done': 1,
-    });
-    await db.insert('goal_milestones', {
-      'id': 'm2',
-      'goal_id': 'g1',
-      'text': 'إضافة التحليلات ونظام السلاسل',
-      'done': 0,
-    });
-
-    await db.insert('goals', {
-      'id': 'g2',
-      'title': 'قراءة كتاب العادات الذرية وتلخيصه',
-      'category': 'دراسة',
-      'target_hours': 10,
-      'logged_hours': 4,
-      'deadline': deadline,
-      'last_worked_date': fourDaysAgo,
-    });
-    await db.insert('goal_milestones', {
-      'id': 'm3',
-      'goal_id': 'g2',
-      'text': 'قراءة النصف الأول',
-      'done': 1,
-    });
-    await db.insert('goal_milestones', {
-      'id': 'm4',
-      'goal_id': 'g2',
-      'text': 'تدوين أهم القواعد العملية',
-      'done': 0,
-    });
-
-    final seedEntries = [
-      {
-        'id': 'e_seed_1',
-        'date': today,
-        'hour': h1,
-        'text': 'تخطيط أولويات اليوم ومراجعة جدول المهام الأساسية.',
-        'category': 'عمل',
-        'mood': '🔥',
-        'goal_id': 'g1',
-      },
-      if (h2 != h1)
-        {
-          'id': 'e_seed_2',
-          'date': today,
-          'hour': h2,
-          'text': 'جلسة تركيز عميق على تطوير التطبيق.',
-          'category': 'عمل',
-          'mood': '🔥',
-          'goal_id': 'g1',
-        },
-      {
-        'id': 'e_seed_3',
-        'date': yesterday,
-        'hour': 10,
-        'text': 'جلسة برمجة صباحية بدون تشتت.',
-        'category': 'عمل',
-        'mood': '🔥',
-        'goal_id': 'g1',
-      },
-      {
-        'id': 'e_seed_4',
-        'date': yesterday,
-        'hour': 15,
-        'text': 'قراءة 20 صفحة ومراجعة الملاحظات.',
-        'category': 'دراسة',
-        'mood': '😊',
-        'goal_id': 'g2',
-      },
-      {
-        'id': 'e_seed_5',
-        'date': twoDaysAgo,
-        'hour': 11,
-        'text': 'مراجعة خطة المشروع الأسبوعية ومشي 30 دقيقة.',
-        'category': 'صحة',
-        'mood': '😊',
-        'goal_id': null,
-      },
-    ];
-
-    await db.insert('health_logs', {
-      'date': today,
-      'sleep_hours': 7.5,
-      'steps': 6400,
-      'activity_minutes': 35,
-    });
-    await db.insert('health_logs', {
-      'date': yesterday,
-      'sleep_hours': 6.0,
-      'steps': 4200,
-      'activity_minutes': 20,
-    });
-    await db.insert('health_logs', {
-      'date': twoDaysAgo,
-      'sleep_hours': 8.0,
-      'steps': 8100,
-      'activity_minutes': 45,
-    });
-
-    for (final e in seedEntries) {
-      await db.insert('journal_entries', {
-        ...e,
-        'synced_to_calendar': 0,
-        'updated_at': now.millisecondsSinceEpoch,
-      });
-    }
-  }
-
   Future<List<JournalEntry>> getAllEntries() async {
     final db = await database;
-    final rows = await db.query('journal_entries', orderBy: 'date DESC, hour DESC');
+    final rows = await db.query(
+      'journal_entries',
+      where: 'deleted_at IS NULL',
+      orderBy: 'date DESC, hour DESC',
+    );
+    return rows.map(JournalEntry.fromDbMap).toList();
+  }
+
+  /// All rows, including soft-deleted ones. Used by cloud sync.
+  Future<List<JournalEntry>> getAllEntriesForSync() async {
+    final db = await database;
+    final rows = await db.query('journal_entries');
     return rows.map(JournalEntry.fromDbMap).toList();
   }
 
@@ -236,7 +142,7 @@ class DatabaseService {
     final q = '%${query.trim()}%';
     final rows = await db.query(
       'journal_entries',
-      where: 'text LIKE ? OR category LIKE ?',
+      where: '(deleted_at IS NULL) AND (text LIKE ? OR category LIKE ?)',
       whereArgs: [q, q],
       orderBy: 'date DESC, hour DESC',
     );
@@ -245,11 +151,13 @@ class DatabaseService {
 
   Future<void> upsertEntry(JournalEntry entry) async {
     final db = await database;
-    await db.delete(
-      'journal_entries',
-      where: '(date = ? AND hour = ?) AND id != ?',
-      whereArgs: [entry.date, entry.hour, entry.id],
-    );
+    if (entry.deletedAt == null) {
+      await db.delete(
+        'journal_entries',
+        where: '(date = ? AND hour = ?) AND id != ? AND deleted_at IS NULL',
+        whereArgs: [entry.date, entry.hour, entry.id],
+      );
+    }
     await db.insert(
       'journal_entries',
       entry.toDbMap(),
@@ -257,9 +165,16 @@ class DatabaseService {
     );
   }
 
+  /// Soft delete. The row stays as a tombstone so other devices get the delete.
   Future<void> deleteEntry(String id) async {
     final db = await database;
-    await db.delete('journal_entries', where: 'id = ?', whereArgs: [id]);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.update(
+      'journal_entries',
+      {'deleted_at': now, 'updated_at': now},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<List<Goal>> getAllGoals() async {

@@ -23,14 +23,25 @@ jobs:
         with:
           channel: 'stable'
           cache: true
-      - name: Initialize Android project files
-        run: flutter create . --platforms=android --org com.saaty.app
-      - name: Configure Android manifest, 3 widgets, R8 safety & desugaring
-        run: python3 scripts/setup_android.py
-      - name: Get dependencies
-        run: flutter pub get
+      - name: Prepare Android project files
+        run: bash scripts/prepare_android.sh
+      - name: Configure release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n' \
+              "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+            python3 scripts/setup_signing.py
+          else
+            echo "No KEYSTORE_BASE64 secret; release APK will be signed with the debug key."
+          fi
       - name: Build Lightweight Split-ABI Release APKs
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release --split-per-abi --dart-define=GOOGLE_SERVER_CLIENT_ID=${{ secrets.GOOGLE_SERVER_CLIENT_ID }} --dart-define=CLERK_PUBLISHABLE_KEY=${{ secrets.CLERK_PUBLISHABLE_KEY }}
       - name: Rename APKs cleanly for Release
         run: |
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/app/outputs/flutter-apk/Saaty-Android-arm64.apk

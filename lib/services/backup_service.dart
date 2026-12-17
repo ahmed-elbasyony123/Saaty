@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import '../models/app_models.dart';
+import 'app_log.dart';
 import 'database_service.dart';
 import 'settings_service.dart';
 
@@ -90,7 +91,8 @@ class BackupService {
         message: 'تم استرجاع $entryCount ساعة و$goalCount أهداف بنجاح ✓',
         settings: restoredSettings,
       );
-    } catch (_) {
+    } catch (e, st) {
+      logError('restoreBackup', e, st);
       return (ok: false, message: 'تعذر قراءة النسخة الاحتياطية — تأكد من لصق كود JSON كامل', settings: null);
     }
   }

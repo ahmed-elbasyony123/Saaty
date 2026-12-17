@@ -4,12 +4,12 @@ import '../services/security_service.dart';
 import '../widgets/saaty_lottie.dart';
 
 class LockScreen extends StatefulWidget {
-  final String expectedPin;
+  final String expectedPinHash;
   final VoidCallback onUnlocked;
 
   const LockScreen({
     super.key,
-    required this.expectedPin,
+    required this.expectedPinHash,
     required this.onUnlocked,
   });
 
@@ -55,7 +55,7 @@ class _LockScreenState extends State<LockScreen>
       _entered += d;
     });
     if (_entered.length == 4) {
-      if (_entered == widget.expectedPin.trim()) {
+      if (SecurityService.verifyPin(_entered, widget.expectedPinHash)) {
         HapticFeedback.mediumImpact();
         widget.onUnlocked();
       } else {

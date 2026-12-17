@@ -1,5 +1,6 @@
 import 'package:home_widget/home_widget.dart';
 import '../models/app_models.dart';
+import 'app_log.dart';
 
 class WidgetService {
   static Future<void> updateHomeWidget({
@@ -35,6 +36,8 @@ class WidgetService {
       await HomeWidget.updateWidget(androidName: 'SaatyHomeWidgetProvider');
       await HomeWidget.updateWidget(androidName: 'SaatyStreakWidgetProvider');
       await HomeWidget.updateWidget(androidName: 'SaatyFocusWidgetProvider');
-    } catch (_) {}
+    } catch (e, st) {
+      logError('updateHomeWidget', e, st);
+    }
   }
 }

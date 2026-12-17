@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../models/app_models.dart';
 import '../services/ai_autopilot_service.dart';
+import '../services/app_log.dart';
 
 class CheckinSheet extends StatefulWidget {
   final int initialHour;
@@ -77,7 +78,8 @@ class _CheckinSheetState extends State<CheckinSheet> {
         },
       );
       if (mounted) setState(() => _speechAvailable = ok);
-    } catch (_) {
+    } catch (e, st) {
+      logError('speechInit', e, st);
       if (mounted) setState(() => _speechAvailable = false);
     }
   }

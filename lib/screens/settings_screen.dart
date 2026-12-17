@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../services/backup_service.dart';
+import '../services/clerk_auth_service.dart';
 import '../services/google_calendar_sync_service.dart';
+import '../services/security_service.dart';
+import '../widgets/clerk_account_card.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppSettings settings;
@@ -40,6 +43,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late TextEditingController _notionDbCtrl;
   late TextEditingController _pinCtrl;
   late TextEditingController _e2eeCtrl;
+  late String _savedPinHash;
+  late bool _localLockEnabled;
 
   @override
   void initState() {
@@ -50,8 +55,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _nameCtrl = TextEditingController(text: widget.settings.displayName);
     _notionTokenCtrl = TextEditingController(text: widget.settings.notionToken);
     _notionDbCtrl = TextEditingController(text: widget.settings.notionDatabaseId);
-    _pinCtrl = TextEditingController(text: widget.settings.appPin);
+    _pinCtrl = TextEditingController();
     _e2eeCtrl = TextEditingController(text: widget.settings.e2eePassphrase);
+    _savedPinHash = widget.settings.pinHash;
+    _localLockEnabled = widget.settings.appLockEnabled;
   }
 
   @override
@@ -258,6 +265,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: 14),
 
+        // Clerk login (only when CLERK_PUBLISHABLE_KEY is set at build time)
+        if (ClerkAuthService.isConfigured) ...[
+          const ClerkAccountCard(),
+          const SizedBox(height: 14),
+        ],
+
         // Cloud Sync (Supabase)
         Card(
           elevation: 0,
@@ -309,13 +322,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () {
+                          final clerkId = ClerkAuthService.instance.userId;
+                          final typedId = _syncUserCtrl.text.trim();
                           widget.onSettingsChanged(
                             widget.settings.copyWith(
                               supabaseUrl: _supaUrlCtrl.text.trim(),
                               supabaseAnonKey: _supaKeyCtrl.text.trim(),
-                              syncUserId: _syncUserCtrl.text.trim().isEmpty
-                                  ? 'default_user'
-                                  : _syncUserCtrl.text.trim(),
+                              syncUserId:
+                                  (clerkId != null && clerkId.isNotEmpty)
+                                      ? clerkId
+                                      : (typedId.isEmpty
+                                          ? 'default_user'
+                                          : typedId),
                             ),
                           );
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -442,18 +460,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('قفل التطبيق بالبصمة / PIN'),
-                  value: widget.settings.appLockEnabled,
-                  onChanged: (v) => widget.onSettingsChanged(
-                    widget.settings.copyWith(appLockEnabled: v),
-                  ),
+                  value: _localLockEnabled,
+                  onChanged: (v) {
+                    final hasPin = _savedPinHash.isNotEmpty ||
+                        SecurityService.isValidPin(_pinCtrl.text);
+                    if (v && !hasPin) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('أدخل رمز PIN من 4 أرقام أولاً ثم فعّل القفل'),
+                        ),
+                      );
+                      return;
+                    }
+                    setState(() => _localLockEnabled = v);
+                    widget.onSettingsChanged(
+                      widget.settings.copyWith(appLockEnabled: v),
+                    );
+                  },
                 ),
                 TextField(
                   controller: _pinCtrl,
                   keyboardType: TextInputType.number,
                   maxLength: 4,
-                  decoration: const InputDecoration(
-                    labelText: 'رمز PIN الاحتياطي (4 أرقام)',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: _savedPinHash.isEmpty
+                        ? 'رمز PIN (4 أرقام)'
+                        : 'تغيير رمز PIN (اتركه فارغاً للإبقاء على الحالي)',
+                    border: const OutlineInputBorder(),
                     isDense: true,
                     counterText: '',
                   ),
@@ -482,12 +515,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   width: double.infinity,
                   child: OutlinedButton(
                     onPressed: () {
-                      final pin = _pinCtrl.text.trim().length == 4
-                          ? _pinCtrl.text.trim()
-                          : widget.settings.appPin;
+                      final pinText = _pinCtrl.text.trim();
+                      var hash = _savedPinHash;
+                      if (pinText.isNotEmpty) {
+                        if (!SecurityService.isValidPin(pinText)) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('رمز PIN يجب أن يكون 4 أرقام'),
+                            ),
+                          );
+                          return;
+                        }
+                        hash = SecurityService.hashPin(pinText);
+                        _savedPinHash = hash;
+                        _pinCtrl.clear();
+                      }
+                      final lockEnabled = _localLockEnabled && hash.isNotEmpty;
+                      setState(() => _localLockEnabled = lockEnabled);
                       widget.onSettingsChanged(
                         widget.settings.copyWith(
-                          appPin: pin,
+                          appLockEnabled: lockEnabled,
+                          pinHash: hash,
                           e2eePassphrase: _e2eeCtrl.text.trim(),
                         ),
                       );

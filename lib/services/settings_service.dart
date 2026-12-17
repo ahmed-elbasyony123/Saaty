@@ -1,48 +1,111 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
+import 'app_log.dart';
+import 'security_service.dart';
 
 class SettingsService {
   static const _settingsKey = 'saaty_settings_v2';
   static const _statsKey = 'saaty_stats_v2';
 
   Future<AppSettings> loadSettings() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_settingsKey);
-    if (raw == null) return AppSettings();
-    return AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_settingsKey);
+      if (raw == null) {
+        final fresh = AppSettings(syncUserId: newSyncId());
+        await prefs.setString(_settingsKey, fresh.encode());
+        return fresh;
+      }
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+
+      // Migration from older versions that stored the PIN as plain text.
+      final legacyPin = map.remove('appPin');
+      final hasPinHash = ((map['pinHash'] as String?) ?? '').isNotEmpty;
+      if (!hasPinHash &&
+          legacyPin is String &&
+          SecurityService.isValidPin(legacyPin)) {
+        map['pinHash'] = SecurityService.hashPin(legacyPin);
+        await prefs.setString(_settingsKey, jsonEncode(map));
+      }
+
+      var loaded = AppSettings.fromJson(map);
+      // Every install needs its own sync id, otherwise all users share one
+      // cloud row and one leaderboard row.
+      if (loaded.syncUserId.trim().isEmpty ||
+          loaded.syncUserId.trim() == 'default_user') {
+        loaded = loaded.copyWith(syncUserId: newSyncId());
+        await prefs.setString(_settingsKey, loaded.encode());
+      }
+      // Fill the built-in Supabase project when the saved settings are empty.
+      if (loaded.supabaseUrl.trim().isEmpty ||
+          loaded.supabaseAnonKey.trim().isEmpty) {
+        loaded = loaded.copyWith(
+          supabaseUrl: loaded.supabaseUrl.trim().isEmpty
+              ? kDefaultSupabaseUrl
+              : loaded.supabaseUrl,
+          supabaseAnonKey: loaded.supabaseAnonKey.trim().isEmpty
+              ? kDefaultSupabaseAnonKey
+              : loaded.supabaseAnonKey,
+        );
+        await prefs.setString(_settingsKey, loaded.encode());
+      }
+      return loaded;
+    } catch (e, st) {
+      logError('loadSettings', e, st);
+      return AppSettings();
+    }
+  }
+
+  static String newSyncId() {
+    final rnd = Random.secure();
+    final bytes = List<int>.generate(12, (_) => rnd.nextInt(256));
+    return 'u_${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
   }
 
   Future<void> saveSettings(AppSettings settings) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_settingsKey, settings.encode());
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_settingsKey, settings.encode());
+    } catch (e, st) {
+      logError('saveSettings', e, st);
+    }
   }
 
   Future<Map<String, int>> loadTodayStats() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_statsKey);
-    final today = formatDateKey(DateTime.now());
-    if (raw != null) {
-      final map = jsonDecode(raw) as Map<String, dynamic>;
-      if (map['date'] == today) {
-        return {
-          'focusMinutes': (map['focusMinutes'] as num?)?.toInt() ?? 0,
-          'pomodoros': (map['pomodoros'] as num?)?.toInt() ?? 0,
-        };
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_statsKey);
+      final today = formatDateKey(DateTime.now());
+      if (raw != null) {
+        final map = jsonDecode(raw) as Map<String, dynamic>;
+        if (map['date'] == today) {
+          return {
+            'focusMinutes': (map['focusMinutes'] as num?)?.toInt() ?? 0,
+            'pomodoros': (map['pomodoros'] as num?)?.toInt() ?? 0,
+          };
+        }
       }
+    } catch (e, st) {
+      logError('loadTodayStats', e, st);
     }
     return {'focusMinutes': 0, 'pomodoros': 0};
   }
 
   Future<void> saveTodayStats(int focusMinutes, int pomodoros) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _statsKey,
-      jsonEncode({
-        'date': formatDateKey(DateTime.now()),
-        'focusMinutes': focusMinutes,
-        'pomodoros': pomodoros,
-      }),
-    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _statsKey,
+        jsonEncode({
+          'date': formatDateKey(DateTime.now()),
+          'focusMinutes': focusMinutes,
+          'pomodoros': pomodoros,
+        }),
+      );
+    } catch (e, st) {
+      logError('saveTodayStats', e, st);
+    }
   }
 }

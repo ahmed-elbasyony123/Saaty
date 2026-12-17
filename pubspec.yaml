@@ -4,7 +4,7 @@ publish_to: 'none'
 version: 10.0.0+11
 
 environment:
-  sdk: '>=3.3.0 <4.0.0'
+  sdk: '>=3.6.2 <4.0.0'
 
 dependencies:
   flutter:
@@ -25,8 +25,11 @@ dependencies:
   share_plus: ^10.1.2
   local_auth: ^2.3.0
   encrypt: ^5.0.3
+  crypto: ^3.0.3
   lottie: ^3.1.2
   google_fonts: ^6.2.1
+  clerk_flutter: ^0.0.18-beta
+  clerk_auth: ^0.0.18-beta
 
 dev_dependencies:
   flutter_test:

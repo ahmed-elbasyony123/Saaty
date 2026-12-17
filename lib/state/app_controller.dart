@@ -1,0 +1,498 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:home_widget/home_widget.dart';
+import '../models/app_models.dart';
+import '../services/app_log.dart';
+import '../services/cloud_sync_service.dart';
+import '../services/database_service.dart';
+import '../services/google_calendar_sync_service.dart';
+import '../services/notification_service.dart';
+import '../services/settings_service.dart';
+import '../services/streak_service.dart';
+import '../services/widget_service.dart';
+import '../widgets/checkin_sheet.dart';
+import '../widgets/streak_celebration_dialog.dart';
+
+/// Holds all app state and actions. The UI listens to this object.
+class AppController extends ChangeNotifier {
+  final SettingsService _settingsService = SettingsService();
+  final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+  final GlobalKey<ScaffoldMessengerState> messengerKey =
+      GlobalKey<ScaffoldMessengerState>();
+
+  int tabIndex = 0;
+  bool loading = true;
+  bool unlocked = true;
+  List<HealthLog> healthLogs = [];
+  AppSettings settings = AppSettings();
+  List<JournalEntry> entries = [];
+  List<Goal> goals = [];
+  List<CalendarEventItem> todayCalendarEvents = [];
+  String currentTask = 'العمل على أهم مهمة اليوم';
+  String? currentGoalId;
+  int focusMinutesToday = 0;
+  int pomodorosToday = 0;
+  bool cinemaMode = false;
+
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  StreakSummary get streakSummary => StreakService.compute(
+        entries: entries,
+        goals: goals,
+        pomodorosToday: pomodorosToday,
+        bonusXp: settings.bonusXp,
+      );
+
+  bool get lockActive => settings.appLockEnabled && settings.pinHash.isNotEmpty;
+
+  // ---------- Startup ----------
+
+  Future<void> init() async {
+    try {
+      final loadedSettings = await _settingsService.loadSettings();
+      final loadedEntries = await DatabaseService.instance.getAllEntries();
+      final loadedGoals = await DatabaseService.instance.getAllGoals();
+      final stats = await _settingsService.loadTodayStats();
+      final todayKey = formatDateKey(DateTime.now());
+      final calEvents =
+          await DatabaseService.instance.getCalendarEventsForDate(todayKey);
+      final loadedHealthLogs =
+          await DatabaseService.instance.getAllHealthLogs();
+
+      settings = loadedSettings;
+      entries = loadedEntries;
+      goals = loadedGoals;
+      todayCalendarEvents = calEvents;
+      healthLogs = loadedHealthLogs;
+      unlocked = !(loadedSettings.appLockEnabled &&
+          loadedSettings.pinHash.isNotEmpty);
+      currentGoalId = loadedGoals.isNotEmpty ? loadedGoals.first.id : null;
+      focusMinutesToday = stats['focusMinutes'] ?? 0;
+      pomodorosToday = stats['pomodoros'] ?? 0;
+    } catch (e, st) {
+      logError('initApp', e, st);
+    } finally {
+      loading = false;
+      _notify();
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future.delayed(const Duration(milliseconds: 900), () {
+        if (!_disposed) initBackgroundServices();
+      });
+    });
+  }
+
+  Future<void> initBackgroundServices() async {
+    try {
+      await NotificationService.instance.initialize(
+        onOpenCheckin: (hour) {
+          final ctx = navigatorKey.currentContext;
+          if (ctx != null) openCheckinSheet(ctx, hour: hour);
+        },
+        onInlineReply: (hour, text) async {
+          final entry = JournalEntry(
+            id: 'e_${DateTime.now().millisecondsSinceEpoch}',
+            date: formatDateKey(DateTime.now()),
+            hour: hour,
+            text: text,
+            category: 'عمل',
+            mood: '😊',
+          );
+          await saveEntry(entry, celebrateIfFirstToday: false);
+        },
+      );
+      await NotificationService.instance.scheduleHourlyReminders(
+        settings,
+        busyHours: computeBusyHours(todayCalendarEvents),
+      );
+    } catch (e, st) {
+      logError('initNotifications', e, st);
+    }
+
+    try {
+      final sum = StreakService.compute(
+        entries: entries,
+        goals: goals,
+        pomodorosToday: pomodorosToday,
+        bonusXp: settings.bonusXp,
+      );
+      await WidgetService.updateHomeWidget(
+        entries: entries,
+        focusMinutesToday: focusMinutesToday,
+        streakDays: sum.currentStreak,
+        currentTask: currentTask,
+      );
+      final initialUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
+      if (initialUri != null) handleWidgetUri(initialUri);
+      HomeWidget.widgetClicked.listen((uri) {
+        if (uri != null) handleWidgetUri(uri);
+      });
+    } catch (e, st) {
+      logError('initWidgets', e, st);
+    }
+  }
+
+  void handleWidgetUri(Uri uri) {
+    if (_disposed) return;
+    if (uri.host == 'checkin') {
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null) {
+        openCheckinSheet(ctx, hour: DateTime.now().hour);
+      }
+    } else if (uri.host == 'focus') {
+      setTab(0);
+    }
+  }
+
+  Set<int> computeBusyHours(List<CalendarEventItem> events) {
+    final set = <int>{};
+    for (final ev in events) {
+      for (int h = ev.startHour; h < ev.endHour; h++) {
+        set.add(h);
+      }
+    }
+    return set;
+  }
+
+  // ---------- Simple state setters ----------
+
+  void setTab(int index) {
+    tabIndex = index;
+    _notify();
+  }
+
+  void setTask(String task) {
+    currentTask = task;
+    _notify();
+  }
+
+  void setGoal(String? goalId) {
+    currentGoalId = goalId;
+    _notify();
+  }
+
+  void setCinemaMode(bool active) {
+    if (cinemaMode == active) return;
+    cinemaMode = active;
+    _notify();
+  }
+
+  void markUnlocked() {
+    unlocked = true;
+    _notify();
+  }
+
+  Future<void> addFocusStats(int addMinutes, bool completedPomodoro) async {
+    focusMinutesToday += addMinutes;
+    if (completedPomodoro) pomodorosToday += 1;
+    _notify();
+    await _settingsService.saveTodayStats(focusMinutesToday, pomodorosToday);
+    try {
+      await WidgetService.updateHomeWidget(
+        entries: entries,
+        focusMinutesToday: focusMinutesToday,
+      );
+    } catch (e, st) {
+      logError('updateWidget', e, st);
+    }
+  }
+
+  // ---------- Journal entries ----------
+
+  Future<void> saveEntry(
+    JournalEntry saved, {
+    bool celebrateIfFirstToday = true,
+  }) async {
+    final todayKey = formatDateKey(DateTime.now());
+    final hadEntryTodayBefore = entries.any((e) => e.date == todayKey);
+
+    var entryToStore = saved;
+    if (settings.autoPushToCalendar &&
+        GoogleCalendarSyncService.instance.isSignedIn &&
+        !saved.syncedToCalendar) {
+      try {
+        final pushed =
+            await GoogleCalendarSyncService.instance.pushEntryToCalendar(saved);
+        if (pushed) {
+          entryToStore = saved.copyWith(syncedToCalendar: true);
+        }
+      } catch (e, st) {
+        logError('pushEntryToCalendar', e, st);
+      }
+    }
+
+    await DatabaseService.instance.upsertEntry(entryToStore);
+    if (entryToStore.goalId != null) {
+      final gIdx = goals.indexWhere((g) => g.id == entryToStore.goalId);
+      if (gIdx >= 0) {
+        final updatedGoal = goals[gIdx].copyWith(
+          loggedHours: goals[gIdx].loggedHours + 1,
+          lastWorkedDate: todayKey,
+        );
+        await DatabaseService.instance.upsertGoal(updatedGoal);
+      }
+    }
+
+    entries = await DatabaseService.instance.getAllEntries();
+    goals = await DatabaseService.instance.getAllGoals();
+    try {
+      await WidgetService.updateHomeWidget(
+        entries: entries,
+        focusMinutesToday: focusMinutesToday,
+      );
+    } catch (e, st) {
+      logError('updateWidget', e, st);
+    }
+    _notify();
+
+    // Celebrate the first logged hour of the day.
+    if (celebrateIfFirstToday &&
+        !hadEntryTodayBefore &&
+        entryToStore.date == todayKey) {
+      final summary = StreakService.compute(
+        entries: entries,
+        goals: goals,
+        pomodorosToday: pomodorosToday,
+        bonusXp: settings.bonusXp,
+      );
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null) {
+        showDialog(
+          context: ctx,
+          builder: (_) => StreakCelebrationDialog(
+            streakDays: summary.currentStreak,
+            xpEarned: 15,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> deleteEntry(String id) async {
+    await DatabaseService.instance.deleteEntry(id);
+    entries = await DatabaseService.instance.getAllEntries();
+    try {
+      await WidgetService.updateHomeWidget(
+        entries: entries,
+        focusMinutesToday: focusMinutesToday,
+      );
+    } catch (e, st) {
+      logError('updateWidget', e, st);
+    }
+    _notify();
+  }
+
+  Future<void> syncEntryToCalendar(JournalEntry entry) async {
+    final ok =
+        await GoogleCalendarSyncService.instance.pushEntryToCalendar(entry);
+    if (ok) {
+      await DatabaseService.instance
+          .upsertEntry(entry.copyWith(syncedToCalendar: true));
+      entries = await DatabaseService.instance.getAllEntries();
+      _notify();
+      showSnack('تمت الإضافة إلى Google Calendar ✓');
+    }
+  }
+
+  void openCheckinSheet(
+    BuildContext context, {
+    int? hour,
+    JournalEntry? existing,
+    String? dateKey,
+    String? prefillText,
+    String? prefillGoalId,
+  }) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => CheckinSheet(
+        initialHour: hour ?? DateTime.now().hour,
+        dateKey: dateKey ?? formatDateKey(DateTime.now()),
+        goals: goals,
+        existingEntry: existing,
+        prefillText: prefillText,
+        prefillGoalId: prefillGoalId,
+        onSave: (saved) => saveEntry(saved),
+      ),
+    );
+  }
+
+  // ---------- Settings & connections ----------
+
+  Future<void> updateSettings(AppSettings updated) async {
+    settings = updated;
+    _notify();
+    await _settingsService.saveSettings(updated);
+    try {
+      await NotificationService.instance.scheduleHourlyReminders(
+        updated,
+        busyHours: computeBusyHours(todayCalendarEvents),
+      );
+    } catch (e, st) {
+      logError('scheduleReminders', e, st);
+    }
+  }
+
+  Future<void> claimBonusXp(int xp) async {
+    await updateSettings(settings.copyWith(bonusXp: settings.bonusXp + xp));
+  }
+
+  Future<void> applyAdaptivePomodoro(int focusMin, int breakMin) async {
+    await updateSettings(
+      settings.copyWith(
+        focusMinutes: focusMin,
+        shortBreakMinutes: breakMin,
+      ),
+    );
+    showSnack('تم تعديل البومودورو تلقائياً: $focusMin د تركيز / $breakMin د راحة ✓');
+  }
+
+  Future<void> handleGoogleSignInToggle() async {
+    if (GoogleCalendarSyncService.instance.isSignedIn) {
+      await GoogleCalendarSyncService.instance.signOut();
+      _notify();
+      showSnack('تم فصل حساب Google Calendar');
+      return;
+    }
+    final user = await GoogleCalendarSyncService.instance.signIn();
+    if (user != null) {
+      await syncCalendarNow();
+      showSnack('تم الربط بحساب ${user.email}');
+    } else {
+      showSnack(
+        'تعذر تسجيل الدخول — تأكد من إعداد OAuth SHA-1 في Google Cloud',
+      );
+    }
+    _notify();
+  }
+
+  Future<void> syncCalendarNow() async {
+    try {
+      final todayKey = formatDateKey(DateTime.now());
+      final events = await GoogleCalendarSyncService.instance
+          .fetchEventsForDate(DateTime.now());
+      await DatabaseService.instance
+          .replaceCalendarEventsForDate(todayKey, events);
+      await NotificationService.instance.scheduleHourlyReminders(
+        settings,
+        busyHours: computeBusyHours(events),
+      );
+      todayCalendarEvents = events;
+      _notify();
+      showSnack('تمت مزامنة ${events.length} موعد من Google Calendar');
+    } catch (e, st) {
+      logError('syncCalendar', e, st);
+      showSnack('تعذرت مزامنة Google Calendar');
+    }
+  }
+
+  Future<void> handleCloudSyncNow() async {
+    final res = await CloudSyncService.syncWithSupabase(settings);
+    if (res.ok) {
+      entries = await DatabaseService.instance.getAllEntries();
+      _notify();
+    }
+    showSnack(res.message);
+  }
+
+  bool _clerkWasSignedIn = false;
+
+  /// Called when the Clerk signed-in user changes.
+  /// Signed in: the Clerk user id becomes the cloud sync id, so RLS can match
+  /// it to the token "sub" claim. Signed out: go back to a private local id.
+  Future<void> handleClerkUserChanged(String? clerkUserId) async {
+    final uid = clerkUserId?.trim() ?? '';
+    if (uid.isNotEmpty) {
+      _clerkWasSignedIn = true;
+      if (settings.syncUserId == uid) return;
+      await updateSettings(settings.copyWith(syncUserId: uid));
+      return;
+    }
+    // Only replace the id when a Clerk user was signed in before.
+    if (_clerkWasSignedIn) {
+      _clerkWasSignedIn = false;
+      await updateSettings(
+        settings.copyWith(syncUserId: SettingsService.newSyncId()),
+      );
+    }
+  }
+
+  void showSnack(String msg) {
+    messengerKey.currentState?.showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  // ---------- Goals ----------
+
+  Future<void> saveGoal(Goal goal) async {
+    await DatabaseService.instance.upsertGoal(goal);
+    goals = await DatabaseService.instance.getAllGoals();
+    _notify();
+  }
+
+  Future<void> deleteGoal(String id) async {
+    await DatabaseService.instance.deleteGoal(id);
+    goals = await DatabaseService.instance.getAllGoals();
+    if (currentGoalId == id) currentGoalId = null;
+    _notify();
+  }
+
+  Future<void> toggleMilestone(String goalId, String milestoneId, bool done) async {
+    final idx = goals.indexWhere((g) => g.id == goalId);
+    if (idx < 0) return;
+    final updatedMs = goals[idx]
+        .milestones
+        .map((m) => m.id == milestoneId ? m.copyWith(done: done) : m)
+        .toList();
+    await DatabaseService.instance.upsertGoal(
+      goals[idx].copyWith(
+        milestones: updatedMs,
+        lastWorkedDate: formatDateKey(DateTime.now()),
+      ),
+    );
+    goals = await DatabaseService.instance.getAllGoals();
+    _notify();
+  }
+
+  Future<void> addHourToGoal(String goalId) async {
+    final idx = goals.indexWhere((g) => g.id == goalId);
+    if (idx < 0) return;
+    await DatabaseService.instance.upsertGoal(
+      goals[idx].copyWith(
+        loggedHours: goals[idx].loggedHours + 1,
+        lastWorkedDate: formatDateKey(DateTime.now()),
+      ),
+    );
+    goals = await DatabaseService.instance.getAllGoals();
+    _notify();
+  }
+
+  void focusGoal(Goal goal) {
+    currentTask = goal.title;
+    currentGoalId = goal.id;
+    tabIndex = 0;
+    _notify();
+  }
+
+  // ---------- Health logs ----------
+
+  Future<void> saveHealthLog(HealthLog log) async {
+    await DatabaseService.instance.upsertHealthLog(log);
+    healthLogs = await DatabaseService.instance.getAllHealthLogs();
+    _notify();
+  }
+}

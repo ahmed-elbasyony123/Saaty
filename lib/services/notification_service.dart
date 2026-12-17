@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/app_models.dart';
+import 'app_log.dart';
 import 'database_service.dart';
 import 'widget_service.dart';
 
@@ -27,7 +28,9 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
       final all = await DatabaseService.instance.getAllEntries();
       await WidgetService.updateHomeWidget(entries: all, focusMinutesToday: 0);
     }
-  } catch (_) {}
+  } catch (e, st) {
+    logError('notificationTapBackground', e, st);
+  }
 }
 
 int _parseHourFromPayload(String? payload) {
@@ -81,9 +84,12 @@ class NotificationService {
           AndroidFlutterLocalNotificationsPlugin>();
       try {
         await androidImpl?.requestNotificationsPermission();
-      } catch (_) {}
+      } catch (e, st) {
+        logError('requestNotificationsPermission', e, st);
+      }
       _initialized = true;
-    } catch (_) {
+    } catch (e, st) {
+      logError('notificationInit', e, st);
       _initialized = false;
     }
   }
@@ -143,7 +149,9 @@ class NotificationService {
         if (canExact == true) {
           scheduleMode = AndroidScheduleMode.exactAllowWhileIdle;
         }
-      } catch (_) {}
+      } catch (e, st) {
+        logError('canScheduleExact', e, st);
+      }
 
       final nowLocal = DateTime.now();
       final details = _buildDetails(settings.reminderMode);
@@ -176,11 +184,13 @@ class NotificationService {
             matchDateTimeComponents: DateTimeComponents.time,
             payload: 'hourly_checkin:$prevHour',
           );
-        } catch (_) {
-          // Never crash scheduling loop
+        } catch (e, st) {
+          logError('scheduleHourlyReminders', e, st);
         }
       }
-    } catch (_) {}
+    } catch (e, st) {
+      logError('scheduleHourlyReminders', e, st);
+    }
   }
 
   Future<void> showTestReminder(ReminderMode mode) async {
@@ -199,6 +209,8 @@ class NotificationService {
         _buildDetails(mode),
         payload: 'hourly_checkin:$prevHour',
       );
-    } catch (_) {}
+    } catch (e, st) {
+      logError('showTestReminder', e, st);
+    }
   }
 }

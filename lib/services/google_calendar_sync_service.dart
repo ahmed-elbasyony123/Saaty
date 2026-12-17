@@ -3,17 +3,23 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
+import 'app_log.dart';
 
 class GoogleCalendarSyncService {
   GoogleCalendarSyncService._();
   static final GoogleCalendarSyncService instance =
       GoogleCalendarSyncService._();
 
+  // Set with: --dart-define=GOOGLE_SERVER_CLIENT_ID=<web client id>
+  static const String _serverClientId =
+      String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
+
   final GoogleSignIn _googleSignIn = GoogleSignIn(
     scopes: const [
       'email',
       'https://www.googleapis.com/auth/calendar.events',
     ],
+    serverClientId: _serverClientId.isEmpty ? null : _serverClientId,
   );
 
   GoogleSignInAccount? get currentUser => _googleSignIn.currentUser;
@@ -22,7 +28,8 @@ class GoogleCalendarSyncService {
   Future<GoogleSignInAccount?> trySilentSignIn() async {
     try {
       return await _googleSignIn.signInSilently();
-    } catch (_) {
+    } catch (e, st) {
+      logError('trySilentSignIn', e, st);
       return null;
     }
   }
@@ -30,7 +37,8 @@ class GoogleCalendarSyncService {
   Future<GoogleSignInAccount?> signIn() async {
     try {
       return await _googleSignIn.signIn();
-    } catch (_) {
+    } catch (e, st) {
+      logError('googleSignIn', e, st);
       return null;
     }
   }
@@ -38,7 +46,9 @@ class GoogleCalendarSyncService {
   Future<void> signOut() async {
     try {
       await _googleSignIn.signOut();
-    } catch (_) {}
+    } catch (e, st) {
+      logError('googleSignOut', e, st);
+    }
   }
 
   Future<List<CalendarEventItem>> fetchEventsForDate(DateTime date) async {
@@ -118,7 +128,8 @@ class GoogleCalendarSyncService {
         body: body,
       );
       return res.statusCode >= 200 && res.statusCode < 300;
-    } catch (_) {
+    } catch (e, st) {
+      logError('pushEntryToCalendar', e, st);
       return openEntryInGoogleCalendar(entry);
     }
   }

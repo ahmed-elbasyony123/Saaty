@@ -56,7 +56,7 @@ class _StreaksScreenState extends State<StreaksScreen>
     setState(() => _loadingLeague = true);
     final list = await SocialLeagueService.fetchLiveLeaderboard(
       settings: widget.settings,
-      userXp: widget.summary.totalXp,
+      userXp: widget.summary.weeklyXp,
       userStreak: widget.summary.currentStreak,
     );
     if (mounted) {
@@ -79,7 +79,8 @@ class _StreaksScreenState extends State<StreaksScreen>
     final players = _livePlayers ??
         StreakService.buildWeeklyLeaderboard(
           userName: widget.settings.displayName,
-          userXp: widget.summary.totalXp,
+          avatarEmoji: widget.settings.avatarEmoji,
+          userXp: widget.summary.weeklyXp,
           userStreak: widget.summary.currentStreak,
         );
 
@@ -310,7 +311,9 @@ class _StreaksScreenState extends State<StreaksScreen>
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'تحدي الأصدقاء مع ${widget.settings.friendQuestPartner}',
+                        widget.settings.friendQuestPartner.trim().isEmpty
+                            ? 'تحدي الأصدقاء'
+                            : 'تحدي الأصدقاء مع ${widget.settings.friendQuestPartner}',
                         style: const TextStyle(
                           fontWeight: FontWeight.w900,
                           fontSize: 15,
@@ -330,12 +333,12 @@ class _StreaksScreenState extends State<StreaksScreen>
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'الهدف المشترك: ${widget.settings.friendQuestTargetHours} ساعة تركيز هذا الأسبوع (أنت: ${widget.totalLoggedHours} س + شريكك: 6 س)',
+                  'الهدف المشترك: ${widget.settings.friendQuestTargetHours} ساعة تركيز هذا الأسبوع (أنت: ${widget.totalLoggedHours} س)',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 10),
                 LinearProgressIndicator(
-                  value: ((widget.totalLoggedHours + 6) /
+                  value: (widget.totalLoggedHours /
                           widget.settings.friendQuestTargetHours)
                       .clamp(0.0, 1.0),
                   minHeight: 10,
@@ -343,7 +346,7 @@ class _StreaksScreenState extends State<StreaksScreen>
                   color: _duoGreen,
                 ),
                 const SizedBox(height: 10),
-                if ((widget.totalLoggedHours + 6) >=
+                if (widget.totalLoggedHours >=
                         widget.settings.friendQuestTargetHours &&
                     !_questClaimed)
                   SizedBox(
@@ -438,6 +441,14 @@ class _StreaksScreenState extends State<StreaksScreen>
               label: Text(_loadingLeague ? 'جاري التحديث...' : 'تحديث الدوري الحي'),
             ),
           ),
+          if (widget.settings.supabaseUrl.trim().isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'الدوري الجماعي يحتاج ربط Supabase من الإعدادات. حالياً يظهر حسابك فقط.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           const SizedBox(height: 4),
           ...List.generate(players.length, (idx) {
             final p = players[idx];

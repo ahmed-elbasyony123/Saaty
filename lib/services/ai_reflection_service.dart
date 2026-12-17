@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/app_models.dart';
+import 'app_log.dart';
+import 'clerk_auth_service.dart';
 
 class WeeklyReflection {
   final String headline;
@@ -34,14 +36,16 @@ class AiReflectionService {
     // Try Supabase Edge Function (Gemini API) if configured
     final baseUrl = settings.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
     final anonKey = settings.supabaseAnonKey.trim();
-    if (baseUrl.isNotEmpty && anonKey.isNotEmpty && weekEntries.isNotEmpty) {
+    final token = await ClerkAuthService.instance.sessionToken();
+    final canCallCloud = !ClerkAuthService.isConfigured || token != null;
+    if (canCallCloud &&
+        baseUrl.isNotEmpty &&
+        anonKey.isNotEmpty &&
+        weekEntries.isNotEmpty) {
       try {
         final res = await http.post(
           Uri.parse('$baseUrl/functions/v1/weekly-reflection'),
-          headers: {
-            'Authorization': 'Bearer $anonKey',
-            'Content-Type': 'application/json',
-          },
+          headers: settings.supabaseHeaders(accessToken: token),
           body: jsonEncode({
             'entries': weekEntries
                 .map((e) => {
@@ -72,7 +76,8 @@ class AiReflectionService {
             fromCloudAi: true,
           );
         }
-      } catch (_) {
+      } catch (e, st) {
+        logError('weeklyReflection', e, st);
         // Fall back seamlessly to local smart analyzer
       }
     }

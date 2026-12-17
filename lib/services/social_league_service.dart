@@ -1,9 +1,20 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/app_models.dart';
+import 'app_log.dart';
+import 'clerk_auth_service.dart';
 import 'streak_service.dart';
 
 class SocialLeagueService {
+  /// Returns the Monday of the current week as YYYY-MM-DD.
+  /// Every league row is scoped to this date so the league resets weekly.
+  static String currentWeekStart() {
+    final now = DateTime.now();
+    final monday = DateTime(now.year, now.month, now.day)
+        .subtract(Duration(days: now.weekday - 1));
+    return formatDateKey(monday);
+  }
+
   static Future<List<LeaderboardPlayer>> fetchLiveLeaderboard({
     required AppSettings settings,
     required int userXp,
@@ -15,21 +26,28 @@ class SocialLeagueService {
     if (baseUrl.isEmpty || anonKey.isEmpty) {
       return StreakService.buildWeeklyLeaderboard(
         userName: settings.displayName,
+        avatarEmoji: settings.avatarEmoji,
+        userXp: userXp,
+        userStreak: userStreak,
+      );
+    }
+
+    final weekStart = currentWeekStart();
+    final accessToken = await ClerkAuthService.instance.sessionToken();
+    if (ClerkAuthService.isConfigured && accessToken == null) {
+      return StreakService.buildWeeklyLeaderboard(
+        userName: settings.displayName,
+        avatarEmoji: settings.avatarEmoji,
         userXp: userXp,
         userStreak: userStreak,
       );
     }
 
     try {
-      final headers = {
-        'apikey': anonKey,
-        'Authorization': 'Bearer $anonKey',
-        'Content-Type': 'application/json',
-        'Prefer': 'resolution=merge-duplicates',
-      };
+      final headers = settings.supabaseHeaders(accessToken: accessToken);
 
-      // Push current user's XP & streak to live league table
-      await http.post(
+      // Push current user's weekly XP & streak to the live league table.
+      final pushRes = await http.post(
         Uri.parse('$baseUrl/rest/v1/saaty_leaderboard'),
         headers: headers,
         body: jsonEncode({
@@ -38,13 +56,23 @@ class SocialLeagueService {
           'avatar_emoji': settings.avatarEmoji,
           'xp': userXp,
           'streak_days': userStreak,
+          'week_start': weekStart,
           'updated_at': DateTime.now().millisecondsSinceEpoch,
         }),
       );
+      if (pushRes.statusCode < 200 || pushRes.statusCode >= 300) {
+        logError(
+          'weeklyLeaderboardPush',
+          'status ${pushRes.statusCode}: ${pushRes.body}',
+          null,
+        );
+      }
 
-      // Fetch top 30 players in the live league
+      // Fetch top 30 players in this week's live league.
       final res = await http.get(
-        Uri.parse('$baseUrl/rest/v1/saaty_leaderboard?order=xp.desc&limit=30'),
+        Uri.parse(
+          '$baseUrl/rest/v1/saaty_leaderboard?week_start=eq.$weekStart&order=xp.desc&limit=30',
+        ),
         headers: headers,
       );
 
@@ -64,13 +92,21 @@ class SocialLeagueService {
             );
           }).toList();
         }
+      } else {
+        logError(
+          'weeklyLeaderboardFetch',
+          'status ${res.statusCode}: ${res.body}',
+          null,
+        );
       }
-    } catch (_) {
-      // Fall back cleanly to offline peers
+    } catch (e, st) {
+      logError('weeklyLeaderboard', e, st);
+      // Fall back cleanly to the local user only.
     }
 
     return StreakService.buildWeeklyLeaderboard(
       userName: settings.displayName,
+      avatarEmoji: settings.avatarEmoji,
       userXp: userXp,
       userStreak: userStreak,
     );

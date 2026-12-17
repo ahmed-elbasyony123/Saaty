@@ -1,0 +1,148 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saaty_journal/models/app_models.dart';
+import 'package:saaty_journal/services/streak_service.dart';
+
+JournalEntry _entry(String id, DateTime day, {int hour = 9}) => JournalEntry(
+      id: id,
+      date: formatDateKey(day),
+      hour: hour,
+      text: 'عمل',
+      category: 'عمل',
+      mood: '🔥',
+    );
+
+void main() {
+  final today = DateTime.now();
+
+  group('StreakService.compute', () {
+    test('counts consecutive days that end today', () {
+      final entries = [
+        _entry('a', today),
+        _entry('b', today.subtract(const Duration(days: 1))),
+        _entry('c', today.subtract(const Duration(days: 2))),
+      ];
+      final s = StreakService.compute(
+        entries: entries,
+        goals: [],
+        pomodorosToday: 0,
+        bonusXp: 0,
+      );
+      expect(s.currentStreak, 3);
+      expect(s.longestStreak, 3);
+    });
+
+    test('yesterday still counts while today is empty', () {
+      final entries = [
+        _entry('a', today.subtract(const Duration(days: 1))),
+        _entry('b', today.subtract(const Duration(days: 2))),
+      ];
+      final s = StreakService.compute(
+        entries: entries,
+        goals: [],
+        pomodorosToday: 0,
+        bonusXp: 0,
+      );
+      expect(s.currentStreak, 2);
+    });
+
+    test('a missed day resets the current streak', () {
+      final entries = [
+        _entry('a', today),
+        _entry('b', today.subtract(const Duration(days: 3))),
+      ];
+      final s = StreakService.compute(
+        entries: entries,
+        goals: [],
+        pomodorosToday: 0,
+        bonusXp: 0,
+      );
+      expect(s.currentStreak, 1);
+      expect(s.longestStreak, 1);
+    });
+
+    test('old run stays as longest streak after a break', () {
+      final entries = [
+        _entry('a', today.subtract(const Duration(days: 2))),
+        _entry('b', today.subtract(const Duration(days: 3))),
+      ];
+      final s = StreakService.compute(
+        entries: entries,
+        goals: [],
+        pomodorosToday: 0,
+        bonusXp: 0,
+      );
+      expect(s.currentStreak, 0);
+      expect(s.longestStreak, 2);
+    });
+
+    test('XP adds entries, pomodoros, milestones and bonus', () {
+      final goal = Goal(
+        id: 'g1',
+        title: 'هدف',
+        category: 'عمل',
+        targetHours: 10,
+        milestones: [
+          GoalMilestone(id: 'm1', goalId: 'g1', text: 'خطوة', done: true),
+          GoalMilestone(id: 'm2', goalId: 'g1', text: 'خطوة', done: false),
+        ],
+      );
+      final s = StreakService.compute(
+        entries: [_entry('a', today), _entry('b', today)],
+        goals: [goal],
+        pomodorosToday: 2,
+        bonusXp: 10,
+      );
+      // 2*15 + 2*25 + 1*50 + 10 = 140
+      expect(s.totalXp, 140);
+    });
+
+    test('last 7 days has 7 slots and today is the last one', () {
+      final s = StreakService.compute(
+        entries: [_entry('a', today)],
+        goals: [],
+        pomodorosToday: 0,
+        bonusXp: 0,
+      );
+      expect(s.last7DaysCompleted.length, 7);
+      expect(s.last7DaysLabels.length, 7);
+      expect(s.last7DaysCompleted.last, isTrue);
+    });
+
+    test('league rises with XP', () {
+      final s = StreakService.compute(
+        entries: [],
+        goals: [],
+        pomodorosToday: 0,
+        bonusXp: 1500,
+      );
+      expect(s.leagueName, 'الدوري الماسي');
+    });
+
+    test('weekly XP counts only entries since Monday', () {
+      final monday = today.subtract(Duration(days: today.weekday - 1));
+      final entries = [
+        _entry('a', monday),
+        _entry('b', today),
+        _entry('c', monday.subtract(const Duration(days: 1))),
+      ];
+      final s = StreakService.compute(
+        entries: entries,
+        goals: [],
+        pomodorosToday: 0,
+        bonusXp: 0,
+      );
+      expect(s.weeklyXp, 30);
+    });
+
+    test('offline leaderboard has only the current user', () {
+      final list = StreakService.buildWeeklyLeaderboard(
+        userName: 'أحمد',
+        userXp: 45,
+        userStreak: 2,
+      );
+      expect(list.length, 1);
+      expect(list.first.isCurrentUser, isTrue);
+      expect(list.first.name, 'أحمد');
+    });
+  });
+}
