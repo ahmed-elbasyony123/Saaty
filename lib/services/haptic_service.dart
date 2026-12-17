@@ -1,0 +1,75 @@
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Central haptic feedback service for the whole app.
+///
+/// [enabled] is stored in SharedPreferences and also mirrored in
+/// [AppSettings.hapticsEnabled]. When the user turns haptics off, every
+/// method below does nothing.
+class HapticService {
+  HapticService._();
+  static final HapticService instance = HapticService._();
+
+  static const prefsKey = 'saaty_haptics_enabled';
+
+  bool _enabled = true;
+  bool get enabled => _enabled;
+
+  /// Reads the saved switch value. Default is on.
+  Future<void> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _enabled = prefs.getBool(prefsKey) ?? true;
+    } catch (_) {
+      _enabled = true;
+    }
+  }
+
+  /// Saves the switch value. Does not vibrate.
+  Future<void> setEnabled(bool value) async {
+    _enabled = value;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(prefsKey, value);
+    } catch (_) {
+      // Keep the in-memory value even if storage fails.
+    }
+  }
+
+  /// Light click. Use for normal buttons, chips, and PIN digits.
+  static void tap() {
+    if (!instance._enabled) return;
+    HapticFeedback.lightImpact();
+  }
+
+  /// Short tick. Use for tabs, choice chips, and switches.
+  static void select() {
+    if (!instance._enabled) return;
+    HapticFeedback.selectionClick();
+  }
+
+  /// Clear pulse. Use for start/stop, cinema mode, and saving an entry.
+  static void medium() {
+    if (!instance._enabled) return;
+    HapticFeedback.mediumImpact();
+  }
+
+  /// Double celebratory pulse: medium, then heavy after 90 ms.
+  /// Use for finished sessions, goals, XP chests, and streak celebrations.
+  static Future<void> success() async {
+    if (!instance._enabled) return;
+    HapticFeedback.mediumImpact();
+    await Future.delayed(const Duration(milliseconds: 90));
+    if (!instance._enabled) return;
+    HapticFeedback.heavyImpact();
+  }
+
+  /// Two fast heavy pulses 70 ms apart. Use for a wrong PIN or failed check.
+  static Future<void> error() async {
+    if (!instance._enabled) return;
+    HapticFeedback.heavyImpact();
+    await Future.delayed(const Duration(milliseconds: 70));
+    if (!instance._enabled) return;
+    HapticFeedback.heavyImpact();
+  }
+}

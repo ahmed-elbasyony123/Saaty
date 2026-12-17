@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:app_links/app_links.dart';
@@ -26,6 +25,7 @@ import 'screens/shop_screen.dart';
 import 'screens/zen_timer_screen.dart';
 import 'services/notification_service.dart';
 import 'services/clerk_auth_service.dart';
+import 'services/haptic_service.dart';
 import 'state/app_controller.dart';
 import 'widgets/clerk_session_bridge.dart';
 
@@ -138,8 +138,9 @@ class _SaatyAppState extends State<SaatyApp> {
   @override
   void initState() {
     super.initState();
-    _controller = AppController();
-    _controller.init();
+          _controller = AppController();
+      HapticService.instance.load();
+      _controller.init();
     _initClerkDeepLinks();
   }
 
@@ -578,6 +579,7 @@ class _SaatyAppState extends State<SaatyApp> {
                                     ),
                                     GoalsScreen(
                                       goals: c.goals,
+                                      entries: c.entries,
                                       onSaveGoal: (goal) async {
                                         await c.saveGoal(goal);
                                       },
@@ -599,7 +601,10 @@ class _SaatyAppState extends State<SaatyApp> {
                                   children: [
                                     NavigationRail(
                                       selectedIndex: c.tabIndex,
-                                      onDestinationSelected: c.setTab,
+                                      onDestinationSelected: (i) {
+                                        HapticService.select();
+                                        c.setTab(i);
+                                      },
                                       labelType: NavigationRailLabelType.all,
                                       destinations: const [
                                         NavigationRailDestination(
@@ -651,7 +656,7 @@ class _SaatyAppState extends State<SaatyApp> {
                                 : NavigationBar(
                                     selectedIndex: c.tabIndex,
                                     onDestinationSelected: (i) {
-                                      HapticFeedback.selectionClick();
+                                      HapticService.select();
                                       c.setTab(i);
                                     },
                                     destinations: const [

@@ -4,6 +4,7 @@ import '../models/app_models.dart';
 import '../widgets/saaty_lottie.dart';
 import '../widgets/tactile_button.dart';
 import 'package:share_plus/share_plus.dart';
+import '../services/haptic_service.dart';
 import '../services/social_league_service.dart';
 import '../services/streak_service.dart';
 import '../widgets/streak_celebration_dialog.dart';
@@ -156,6 +157,7 @@ class _StreaksScreenState extends State<StreaksScreen>
           ],
           selected: {_subTab},
           onSelectionChanged: (s) {
+            HapticService.select();
             setState(() => _subTab = s.first);
             if (s.first == 1) {
               _loadLiveLeague();
@@ -382,6 +384,7 @@ class _StreaksScreenState extends State<StreaksScreen>
                     IconButton(
                       tooltip: 'دعوة صديق',
                       onPressed: () {
+                        HapticService.tap();
                         Share.share(
                           'انضم معي لتحدي الأسبوع في تطبيق ساعتي! كود التحدي: ${widget.settings.friendQuestCode}',
                         );
@@ -412,6 +415,7 @@ class _StreaksScreenState extends State<StreaksScreen>
                     width: double.infinity,
                     child: FilledButton(
                       onPressed: () {
+                        HapticService.success();
                         setState(() => _questClaimed = true);
                         widget.onClaimChestXp(150);
                         showDialog(
@@ -661,6 +665,7 @@ class _StreaksScreenState extends State<StreaksScreen>
                 GestureDetector(
                   onTap: () {
                     if (isChest && unlocked && !claimed) {
+                      HapticService.success();
                       setState(() => _claimedChests.add(i));
                       final reward = i == 2 ? 50 : 100;
                       widget.onClaimChestXp(reward);

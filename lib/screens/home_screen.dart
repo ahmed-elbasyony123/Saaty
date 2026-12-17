@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'dart:ui' show FontFeature;
 import '../models/app_models.dart';
+import '../services/haptic_service.dart';
 import '../widgets/saaty_lottie.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -99,6 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _toggleStartPause() {
+    HapticService.medium();
     if (_running) {
       _ticker?.cancel();
       setState(() => _running = false);
@@ -119,6 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _running = false);
         widget.onCinemaModeChanged?.call(false);
         if (_phaseIndex == 0) {
+          HapticService.success();
           widget.onStatsUpdated(0, true);
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('أحسنت! انتهت جلسة البومودورو 🎉')),
@@ -129,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _resetTimer() {
+    HapticService.tap();
     _ticker?.cancel();
     widget.onCinemaModeChanged?.call(false);
     setState(() {

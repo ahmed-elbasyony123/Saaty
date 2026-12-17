@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import '../models/app_models.dart';
 import '../services/focus_room_service.dart';
+import '../services/haptic_service.dart';
 
 class FocusRoomsScreen extends StatefulWidget {
   final AppSettings settings;
@@ -228,6 +229,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> {
   }
 
   Future<void> _sendCheer(String status) async {
+    HapticService.tap();
     final room = _activeRoom;
     if (room == null) return;
     await FocusRoomService.updateStatus(widget.settings, roomId: room.id, statusText: status);

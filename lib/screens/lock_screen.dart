@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../services/haptic_service.dart';
 import '../services/security_service.dart';
 import '../widgets/saaty_lottie.dart';
 
@@ -42,24 +42,24 @@ class _LockScreenState extends State<LockScreen>
   Future<void> _tryBiometric() async {
     final ok = await SecurityService.authenticateWithBiometrics();
     if (ok && mounted) {
-      HapticFeedback.mediumImpact();
+      HapticService.success();
       widget.onUnlocked();
     }
   }
 
   void _onDigit(String d) {
     if (_entered.length >= 4) return;
-    HapticFeedback.selectionClick();
+    HapticService.tap();
     setState(() {
       _error = null;
       _entered += d;
     });
     if (_entered.length == 4) {
       if (SecurityService.verifyPin(_entered, widget.expectedPinHash)) {
-        HapticFeedback.mediumImpact();
+        HapticService.success();
         widget.onUnlocked();
       } else {
-        HapticFeedback.heavyImpact();
+        HapticService.error();
         _shakeCtrl.forward(from: 0);
         setState(() {
           _error = 'رمز PIN غير صحيح — حاول مرة أخرى';
@@ -73,7 +73,7 @@ class _LockScreenState extends State<LockScreen>
 
   void _onBackspace() {
     if (_entered.isEmpty) return;
-    HapticFeedback.selectionClick();
+    HapticService.tap();
     setState(() {
       _entered = _entered.substring(0, _entered.length - 1);
       _error = null;

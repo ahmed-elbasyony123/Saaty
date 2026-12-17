@@ -3,6 +3,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../models/app_models.dart';
 import '../services/ai_autopilot_service.dart';
 import '../services/app_log.dart';
+import '../services/haptic_service.dart';
 import '../services/taxonomy_service.dart';
 
 class CheckinSheet extends StatefulWidget {
@@ -348,6 +349,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
   void _submit() {
     final txt = _textController.text.trim();
     if (txt.isEmpty) return;
+    HapticService.medium();
     final entry = JournalEntry(
       id: widget.existingEntry?.id ??
           'e_${DateTime.now().millisecondsSinceEpoch}',
@@ -406,7 +408,10 @@ class _CheckinSheetState extends State<CheckinSheet> {
                 ),
               ),
               onChanged: (v) {
-                if (v != null) setState(() => _hour = v);
+                if (v != null) {
+                  HapticService.select();
+                  setState(() => _hour = v);
+                }
               },
             ),
             const SizedBox(height: 12),
@@ -450,7 +455,10 @@ class _CheckinSheetState extends State<CheckinSheet> {
                     label: Text('${c.emoji} ${c.name}'),
                     selected: selected,
                     selectedColor: color.withOpacity(0.18),
-                    onPressed: () => setState(() => _category = c.name),
+                    onPressed: () {
+                      HapticService.tap();
+                      setState(() => _category = c.name);
+                    },
                     deleteButtonTooltipMessage: 'حذف التصنيف',
                     onDeleted: _editingTaxonomy
                         ? () => _confirmDeleteCategory(c)
@@ -486,6 +494,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
                     visualDensity: VisualDensity.compact,
                     deleteButtonTooltipMessage: 'حذف التاج',
                     onPressed: () {
+                      HapticService.tap();
                       setState(() {
                         final cur = _textController.text.trim();
                         _textController.text =
@@ -574,7 +583,10 @@ class _CheckinSheetState extends State<CheckinSheet> {
                   ),
                 ),
               ],
-              onChanged: (v) => setState(() => _goalId = v),
+              onChanged: (v) {
+                HapticService.select();
+                setState(() => _goalId = v);
+              },
             ),
             const SizedBox(height: 14),
             Row(
@@ -589,7 +601,10 @@ class _CheckinSheetState extends State<CheckinSheet> {
                       child: ChoiceChip(
                         label: Text(m, style: const TextStyle(fontSize: 18)),
                         selected: selected,
-                        onSelected: (_) => setState(() => _mood = m),
+                        onSelected: (_) {
+                          HapticService.tap();
+                          setState(() => _mood = m);
+                        },
                       ),
                     );
                   }).toList(),

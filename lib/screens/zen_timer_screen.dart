@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../services/haptic_service.dart';
 import '../widgets/saaty_lottie.dart';
 import '../widgets/tactile_button.dart';
 
@@ -43,7 +43,7 @@ class _ZenTimerScreenState extends State<ZenTimerScreen> {
         setState(() => _remainingSec--);
       } else {
         _timer?.cancel();
-        HapticFeedback.heavyImpact();
+        HapticService.success();
         widget.onSessionCompleted();
         setState(() => _running = false);
       }
@@ -114,7 +114,10 @@ class _ZenTimerScreenState extends State<ZenTimerScreen> {
                       label: _running ? 'إيقاف مؤقت' : 'استئناف',
                       icon: _running ? Icons.pause_rounded : Icons.play_arrow_rounded,
                       color: const Color(0xFF14B8A6),
-                      onPressed: () => setState(() => _running = !_running),
+                      onPressed: () {
+                        HapticService.medium();
+                        setState(() => _running = !_running);
+                      },
                     ),
                     const SizedBox(width: 12),
                     OutlinedButton.icon(
@@ -124,6 +127,7 @@ class _ZenTimerScreenState extends State<ZenTimerScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                       ),
                       onPressed: () => setState(() {
+                        HapticService.tap();
                         _running = false;
                         _remainingSec = widget.initialMinutes * 60;
                       }),

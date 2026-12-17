@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../models/app_models.dart';
+import '../services/haptic_service.dart';
 import '../widgets/saaty_lottie.dart';
 import '../widgets/tactile_button.dart';
 
@@ -43,7 +43,7 @@ class ShopScreen extends StatelessWidget {
       );
       return;
     }
-    HapticFeedback.mediumImpact();
+    HapticService.medium();
     final finalSettings = alreadyOwned
         ? updated
         : updated.copyWith(bonusXp: settings.bonusXp - cost);

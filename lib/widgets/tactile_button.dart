@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../services/haptic_service.dart';
 
 /// Duolingo-style 3D pressable button with darker bottom lip and haptic click.
 class TactileButton extends StatefulWidget {
@@ -49,7 +49,7 @@ class _TactileButtonState extends State<TactileButton> {
       onTapUp: enabled
           ? (_) {
               setState(() => _pressed = false);
-              HapticFeedback.lightImpact();
+              HapticService.tap();
               widget.onPressed?.call();
             }
           : null,
