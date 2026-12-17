@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
 
 class ExportService {
@@ -41,7 +43,7 @@ class ExportService {
     return buf.toString();
   }
 
-  static Future<void> shareObsidianMarkdown({
+  static Future<bool> sendToObsidian({
     required String dateKey,
     required List<JournalEntry> entries,
     required List<Goal> goals,
@@ -53,6 +55,30 @@ class ExportService {
       goals: goals,
       streakDays: streakDays,
     );
-    await Share.share(md, subject: 'saaty-$dateKey.md');
+    final name = 'saaty-$dateKey';
+    final uri = Uri(
+      scheme: 'obsidian',
+      host: 'new',
+      queryParameters: {'name': name, 'content': md},
+    );
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (opened) return true;
+    try {
+      final dir = Directory.systemTemp.createTempSync('saaty_export');
+      final file = File('${dir.path}/$name.md');
+      file.writeAsStringSync(md);
+      await Share.shareXFiles(
+        [XFile(file.path, mimeType: 'text/markdown')],
+        subject: '$name.md',
+      );
+    } catch (_) {
+      await Share.share(md, subject: '$name.md');
+    }
+    return false;
   }
 }

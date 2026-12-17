@@ -16,13 +16,7 @@ class SettingsScreen extends StatefulWidget {
   final Future<void> Function() onSyncCalendarNow;
   final Future<void> Function() onCloudSyncNow;
   final Future<void> Function() onExportObsidian;
-  final Future<void> Function() onPublishNotion;
   final VoidCallback onOpenPro;
-  final VoidCallback? onOpenSummary;
-  final VoidCallback? onOpenShop;
-  final VoidCallback? onOpenFocusRooms;
-  final VoidCallback? onOpenHealthCoach;
-  final VoidCallback? onOpenWatchMode;
   final Future<void> Function() onRescheduleReminders;
   final Future<void> Function({required bool onboardingDone}) onClearLocalData;
   final Future<void> Function() onResetCloudAccount;
@@ -36,13 +30,7 @@ class SettingsScreen extends StatefulWidget {
     required this.onSyncCalendarNow,
     required this.onCloudSyncNow,
     required this.onExportObsidian,
-    required this.onPublishNotion,
     required this.onOpenPro,
-    this.onOpenSummary,
-    this.onOpenShop,
-    this.onOpenFocusRooms,
-    this.onOpenHealthCoach,
-    this.onOpenWatchMode,
     required this.onRescheduleReminders,
     required this.onClearLocalData,
     required this.onResetCloudAccount,
@@ -54,8 +42,6 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   static final ChangeNotifier _settingsFallback = ChangeNotifier();
-  late TextEditingController _notionTokenCtrl;
-  late TextEditingController _notionDbCtrl;
   late TextEditingController _pinCtrl;
   late TextEditingController _e2eeCtrl;
   late String _savedPinHash;
@@ -66,8 +52,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _loadQuietWindows();
-    _notionTokenCtrl = TextEditingController(text: widget.settings.notionToken);
-    _notionDbCtrl = TextEditingController(text: widget.settings.notionDatabaseId);
     _pinCtrl = TextEditingController();
     _e2eeCtrl = TextEditingController(text: widget.settings.e2eePassphrase);
     _savedPinHash = widget.settings.pinHash;
@@ -240,8 +224,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
-    _notionTokenCtrl.dispose();
-    _notionDbCtrl.dispose();
     _pinCtrl.dispose();
     _e2eeCtrl.dispose();
     super.dispose();
@@ -389,6 +371,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         );
       },
+      ),
         const SizedBox(height: 14),
 
         if (ClerkAuthService.isConfigured) ...[
@@ -792,59 +775,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         // ================= 4) متقدم =================
         _sectionTitle(context, 'متقدم', Icons.tune_rounded),
 
-        // Secondary tools
-        Container(
-          decoration: _cardDeco(context),
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'أدوات إضافية',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (widget.onOpenSummary != null)
-                    ActionChip(
-                      avatar: const Icon(Icons.dashboard_customize_rounded, size: 18),
-                      label: const Text('ملخص اليوم'),
-                      onPressed: widget.onOpenSummary,
-                    ),
-                  if (widget.onOpenShop != null)
-                    ActionChip(
-                      avatar: const Icon(Icons.storefront_rounded, size: 18),
-                      label: const Text('متجر XP'),
-                      onPressed: widget.onOpenShop,
-                    ),
-                  if (widget.onOpenFocusRooms != null)
-                    ActionChip(
-                      avatar: const Icon(Icons.groups_rounded, size: 18),
-                      label: const Text('غرف التركيز'),
-                      onPressed: widget.onOpenFocusRooms,
-                    ),
-                  if (widget.onOpenHealthCoach != null)
-                    ActionChip(
-                      avatar: const Icon(Icons.psychology_alt_rounded, size: 18),
-                      label: const Text('المدرب الصحي'),
-                      onPressed: widget.onOpenHealthCoach,
-                    ),
-                  if (widget.onOpenWatchMode != null)
-                    ActionChip(
-                      avatar: const Icon(Icons.watch_rounded, size: 18),
-                      label: const Text('وضع الساعة'),
-                      onPressed: widget.onOpenWatchMode,
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-
         // Pro Banner
         Container(
           decoration: _cardDeco(context),
@@ -858,7 +788,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: 14),
 
-        // Obsidian & Notion
+        // Obsidian export (Notion manual section hidden until v1.2 OAuth)
         Container(
           decoration: _cardDeco(context),
           padding: const EdgeInsets.all(16),
@@ -866,65 +796,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'التصدير (Obsidian & Notion)',
+                'التصدير إلى Obsidian',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'أرسل يوميات اليوم بضغطة واحدة إلى Obsidian.',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
-                child: OutlinedButton.icon(
+                child: FilledButton.icon(
                   onPressed: widget.onExportObsidian,
                   icon: const Icon(Icons.description_outlined),
-                  label: const Text('تصدير يوميات اليوم (Markdown)'),
+                  label: const Text('إرسال إلى Obsidian'),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _notionTokenCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Notion Integration Token',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _notionDbCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Notion Database ID',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        widget.onSettingsChanged(
-                          s.copyWith(
-                            notionToken: _notionTokenCtrl.text.trim(),
-                            notionDatabaseId: _notionDbCtrl.text.trim(),
-                          ),
-                        );
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('تم حفظ بيانات Notion')),
-                        );
-                      },
-                      child: const Text('حفظ Notion'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: widget.onPublishNotion,
-                      icon: const Icon(Icons.send_outlined, size: 18),
-                      label: const Text('إرسال اليوم'),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),

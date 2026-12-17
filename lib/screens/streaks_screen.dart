@@ -14,6 +14,9 @@ class StreaksScreen extends StatefulWidget {
   final int totalLoggedHours;
   final ValueChanged<int> onClaimChestXp;
   final bool isActive;
+  final VoidCallback? onOpenShop;
+  final VoidCallback? onOpenFocusRooms;
+  final VoidCallback? onLeagueOpened;
 
   const StreaksScreen({
     super.key,
@@ -22,6 +25,9 @@ class StreaksScreen extends StatefulWidget {
     required this.totalLoggedHours,
     required this.onClaimChestXp,
     this.isActive = true,
+    this.onOpenShop,
+    this.onOpenFocusRooms,
+    this.onLeagueOpened,
   });
 
   @override
@@ -75,6 +81,7 @@ class _StreaksScreenState extends State<StreaksScreen>
     // Opening the League tab refreshes the user's XP and ranking.
     if (widget.isActive && !oldWidget.isActive && _subTab == 1) {
       _loadLiveLeague();
+      widget.onLeagueOpened?.call();
     } else if (_subTab == 1 &&
         (widget.summary.weeklyXp != oldWidget.summary.weeklyXp) &&
         widget.isActive) {
@@ -102,6 +109,37 @@ class _StreaksScreenState extends State<StreaksScreen>
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
       children: [
+        if (widget.onOpenShop != null || widget.onOpenFocusRooms != null) ...[
+          Row(
+            children: [
+              if (widget.onOpenShop != null)
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: widget.onOpenShop,
+                      icon: const Icon(Icons.storefront_rounded, size: 18),
+                      label: const Text('متجر الـ XP'),
+                    ),
+                  ),
+                ),
+              if (widget.onOpenShop != null && widget.onOpenFocusRooms != null)
+                const SizedBox(width: 8),
+              if (widget.onOpenFocusRooms != null)
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: widget.onOpenFocusRooms,
+                      icon: const Icon(Icons.groups_rounded, size: 18),
+                      label: const Text('غرف التركيز'),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+        ],
         // Duolingo-style Sub-Tab Switcher
         SegmentedButton<int>(
           segments: const [
@@ -119,7 +157,10 @@ class _StreaksScreenState extends State<StreaksScreen>
           selected: {_subTab},
           onSelectionChanged: (s) {
             setState(() => _subTab = s.first);
-            if (s.first == 1) _loadLiveLeague();
+            if (s.first == 1) {
+              _loadLiveLeague();
+              widget.onLeagueOpened?.call();
+            }
           },
         ),
         const SizedBox(height: 16),

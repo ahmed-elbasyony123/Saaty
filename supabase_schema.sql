@@ -77,3 +77,79 @@ create policy "saaty_leaderboard_update" on public.saaty_leaderboard
   to authenticated
   using (user_id = (select auth.jwt() ->> 'sub'))
   with check (user_id = (select auth.jwt() ->> 'sub'));
+
+-- ===== غرف التركيز الجماعي (Clerk + RLS) =====
+create table if not exists public.saaty_focus_rooms (
+  id text primary key,
+  code text not null unique,
+  title text not null,
+  emoji text not null default '🚀',
+  duration_min integer not null default 25,
+  owner_id text not null,
+  is_private boolean not null default false,
+  created_at bigint not null,
+  updated_at bigint not null
+);
+
+create index if not exists idx_saaty_focus_rooms_public
+  on public.saaty_focus_rooms (is_private, created_at desc);
+
+create table if not exists public.saaty_room_members (
+  room_id text not null references public.saaty_focus_rooms (id) on delete cascade,
+  user_id text not null,
+  display_name text not null,
+  avatar_emoji text not null default '🔥',
+  status_text text not null default 'يركّز الآن 🔥',
+  joined_at bigint not null,
+  last_seen_at bigint not null,
+  primary key (room_id, user_id)
+);
+
+create index if not exists idx_saaty_room_members_active
+  on public.saaty_room_members (room_id, last_seen_at desc);
+
+grant select, insert, update, delete on table public.saaty_focus_rooms to authenticated;
+grant select, insert, update, delete on table public.saaty_room_members to authenticated;
+
+alter table public.saaty_focus_rooms enable row level security;
+alter table public.saaty_room_members enable row level security;
+
+drop policy if exists "saaty_focus_rooms_read" on public.saaty_focus_rooms;
+create policy "saaty_focus_rooms_read" on public.saaty_focus_rooms
+  for select to authenticated using (true);
+
+drop policy if exists "saaty_focus_rooms_insert" on public.saaty_focus_rooms;
+create policy "saaty_focus_rooms_insert" on public.saaty_focus_rooms
+  for insert to authenticated
+  with check (owner_id = (select auth.jwt() ->> 'sub'));
+
+drop policy if exists "saaty_focus_rooms_update" on public.saaty_focus_rooms;
+create policy "saaty_focus_rooms_update" on public.saaty_focus_rooms
+  for update to authenticated
+  using (owner_id = (select auth.jwt() ->> 'sub'))
+  with check (owner_id = (select auth.jwt() ->> 'sub'));
+
+drop policy if exists "saaty_focus_rooms_delete" on public.saaty_focus_rooms;
+create policy "saaty_focus_rooms_delete" on public.saaty_focus_rooms
+  for delete to authenticated
+  using (owner_id = (select auth.jwt() ->> 'sub'));
+
+drop policy if exists "saaty_room_members_read" on public.saaty_room_members;
+create policy "saaty_room_members_read" on public.saaty_room_members
+  for select to authenticated using (true);
+
+drop policy if exists "saaty_room_members_insert" on public.saaty_room_members;
+create policy "saaty_room_members_insert" on public.saaty_room_members
+  for insert to authenticated
+  with check (user_id = (select auth.jwt() ->> 'sub'));
+
+drop policy if exists "saaty_room_members_update" on public.saaty_room_members;
+create policy "saaty_room_members_update" on public.saaty_room_members
+  for update to authenticated
+  using (user_id = (select auth.jwt() ->> 'sub'))
+  with check (user_id = (select auth.jwt() ->> 'sub'));
+
+drop policy if exists "saaty_room_members_delete" on public.saaty_room_members;
+create policy "saaty_room_members_delete" on public.saaty_room_members
+  for delete to authenticated
+  using (user_id = (select auth.jwt() ->> 'sub'));

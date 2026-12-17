@@ -11,6 +11,8 @@ class InsightsScreen extends StatefulWidget {
   final AppSettings settings;
   final ValueChanged<Goal> onFocusStaleGoal;
   final void Function(int focusMin, int breakMin) onApplyAdaptivePomodoro;
+  final VoidCallback? onOpenSummary;
+  final VoidCallback? onOpenHealthCoach;
 
   const InsightsScreen({
     super.key,
@@ -20,6 +22,8 @@ class InsightsScreen extends StatefulWidget {
     required this.settings,
     required this.onFocusStaleGoal,
     required this.onApplyAdaptivePomodoro,
+    this.onOpenSummary,
+    this.onOpenHealthCoach,
   });
 
   @override
@@ -81,6 +85,37 @@ class _InsightsScreenState extends State<InsightsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
+        if (widget.onOpenSummary != null || widget.onOpenHealthCoach != null) ...[
+          Row(
+            children: [
+              if (widget.onOpenSummary != null)
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: widget.onOpenSummary,
+                      icon: const Icon(Icons.dashboard_customize_rounded, size: 18),
+                      label: const Text('ملخص اليوم'),
+                    ),
+                  ),
+                ),
+              if (widget.onOpenSummary != null && widget.onOpenHealthCoach != null)
+                const SizedBox(width: 8),
+              if (widget.onOpenHealthCoach != null)
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: widget.onOpenHealthCoach,
+                      icon: const Icon(Icons.psychology_alt_rounded, size: 18),
+                      label: const Text('المدرب الصحي'),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+        ],
         // Range Switcher
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

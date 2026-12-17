@@ -16,7 +16,6 @@ import 'screens/pro_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/app_log.dart';
 import 'services/export_service.dart';
-import 'services/notion_service.dart';
 import 'screens/streaks_screen.dart';
 import 'screens/focus_rooms_screen.dart';
 import 'screens/health_coach_screen.dart';
@@ -171,20 +170,17 @@ class _SaatyAppState extends State<SaatyApp> {
               onCloudSyncNow: c.handleCloudSyncNow,
               onExportObsidian: () async {
                 final sum = c.streakSummary;
-                await ExportService.shareObsidianMarkdown(
+                final opened = await ExportService.sendToObsidian(
                   dateKey: formatDateKey(DateTime.now()),
                   entries: c.entries,
                   goals: c.goals,
                   streakDays: sum.currentStreak,
                 );
-              },
-              onPublishNotion: () async {
-                final res = await NotionService.publishDayToNotion(
-                  settings: c.settings,
-                  dateKey: formatDateKey(DateTime.now()),
-                  entries: c.entries,
+                c.showSnack(
+                  opened
+                      ? 'تم فتح يوميات اليوم في Obsidian ✓'
+                      : 'تم تجهيز ملف Markdown لمشاركته مع Obsidian',
                 );
-                c.showSnack(res.message);
               },
               onOpenPro: () {
                 Navigator.of(ctx).push(
@@ -198,73 +194,6 @@ class _SaatyAppState extends State<SaatyApp> {
                 keepSyncUserId: ClerkAuthService.instance.userId,
               ),
               onResetCloudAccount: c.resetCloudAccount,
-              onOpenSummary: () {
-                Navigator.of(ctx).push(
-                  MaterialPageRoute(
-                    builder: (_) => SummaryDashboardScreen(
-                      entries: c.entries,
-                      goals: c.goals,
-                      streakDays: c.streakSummary.currentStreak,
-                      focusMinutesToday: c.focusMinutesToday,
-                      mascotAccessory: c.settings.mascotAccessory,
-                      startHour: c.settings.startHour,
-                      endHour: c.settings.endHour,
-                      checkinIntervalHours: c.settings.checkinIntervalHours,
-                    ),
-                  ),
-                );
-              },
-              onOpenShop: () {
-                Navigator.of(ctx).push(
-                  MaterialPageRoute(
-                    builder: (_) => ShopScreen(
-                      availableXp: c.streakSummary.totalXp,
-                      settings: c.settings,
-                      onUpdateSettings: c.updateSettings,
-                    ),
-                  ),
-                );
-              },
-              onOpenFocusRooms: () {
-                Navigator.of(ctx).push(
-                  MaterialPageRoute(
-                    builder: (_) => FocusRoomsScreen(
-                      userName: c.settings.displayName,
-                      userAvatar: c.settings.avatarEmoji,
-                      onCompleteRoomSessionXp: (xp) {
-                        c.claimBonusXp(xp);
-                      },
-                    ),
-                  ),
-                );
-              },
-              onOpenHealthCoach: () {
-                Navigator.of(ctx).push(
-                  MaterialPageRoute(
-                    builder: (_) => HealthCoachScreen(
-                      entries: c.entries,
-                      goals: c.goals,
-                      healthLogs: c.healthLogs,
-                      onSaveHealthLog: (log) async {
-                        await c.saveHealthLog(log);
-                      },
-                    ),
-                  ),
-                );
-              },
-              onOpenWatchMode: () {
-                Navigator.of(ctx).push(
-                  MaterialPageRoute(
-                    builder: (_) => WatchScreen(
-                      focusMinutes: c.settings.focusMinutes,
-                      streakDays: c.streakSummary.currentStreak,
-                      goals: c.goals,
-                      onQuickLog: (entry) => c.saveEntry(entry),
-                      onExitWatchPreview: () => Navigator.of(ctx).pop(),
-                    ),
-                  ),
-                );
-              },
             ),
           ),
         ),
@@ -457,6 +386,7 @@ class _SaatyAppState extends State<SaatyApp> {
                                         Navigator.of(ctx).push(
                                           MaterialPageRoute(
                                             builder: (_) => FocusRoomsScreen(
+                                              settings: c.settings,
                                               userName: c.settings.displayName,
                                               userAvatar: c.settings.avatarEmoji,
                                               onCompleteRoomSessionXp: (xp) {
@@ -578,6 +508,32 @@ class _SaatyAppState extends State<SaatyApp> {
                                       onClaimChestXp: (xp) {
                                         c.claimBonusXp(xp);
                                       },
+                                      onOpenShop: () {
+                                        Navigator.of(ctx).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => ShopScreen(
+                                              availableXp: streakSummary.totalXp,
+                                              settings: c.settings,
+                                              onUpdateSettings: c.updateSettings,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      onOpenFocusRooms: () {
+                                        Navigator.of(ctx).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => FocusRoomsScreen(
+                                              settings: c.settings,
+                                              userName: c.settings.displayName,
+                                              userAvatar: c.settings.avatarEmoji,
+                                              onCompleteRoomSessionXp: (xp) {
+                                                c.claimBonusXp(xp);
+                                              },
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      onLeagueOpened: () => c.scheduleAutoCloudSync(),
                                     ),
                                     InsightsScreen(
                                       entries: c.entries,
@@ -587,6 +543,37 @@ class _SaatyAppState extends State<SaatyApp> {
                                       onFocusStaleGoal: c.focusGoal,
                                       onApplyAdaptivePomodoro: (fMin, bMin) {
                                         c.applyAdaptivePomodoro(fMin, bMin);
+                                      },
+                                      onOpenSummary: () {
+                                        Navigator.of(ctx).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => SummaryDashboardScreen(
+                                              entries: c.entries,
+                                              goals: c.goals,
+                                              streakDays: streakSummary.currentStreak,
+                                              focusMinutesToday: c.focusMinutesToday,
+                                              mascotAccessory: c.settings.mascotAccessory,
+                                              startHour: c.settings.startHour,
+                                              endHour: c.settings.endHour,
+                                              checkinIntervalHours:
+                                                  c.settings.checkinIntervalHours,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      onOpenHealthCoach: () {
+                                        Navigator.of(ctx).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => HealthCoachScreen(
+                                              entries: c.entries,
+                                              goals: c.goals,
+                                              healthLogs: c.healthLogs,
+                                              onSaveHealthLog: (log) async {
+                                                await c.saveHealthLog(log);
+                                              },
+                                            ),
+                                          ),
+                                        );
                                       },
                                     ),
                                     GoalsScreen(

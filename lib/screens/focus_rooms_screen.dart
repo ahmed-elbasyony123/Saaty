@@ -1,30 +1,18 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
-
-class FocusRoomPreset {
-  final String code;
-  final String title;
-  final String emoji;
-  final int durationMin;
-  final List<Map<String, String>> members;
-
-  const FocusRoomPreset({
-    required this.code,
-    required this.title,
-    required this.emoji,
-    required this.durationMin,
-    required this.members,
-  });
-}
+import '../models/app_models.dart';
+import '../services/focus_room_service.dart';
 
 class FocusRoomsScreen extends StatefulWidget {
+  final AppSettings settings;
   final String userName;
   final String userAvatar;
   final ValueChanged<int> onCompleteRoomSessionXp;
 
   const FocusRoomsScreen({
     super.key,
+    required this.settings,
     required this.userName,
     required this.userAvatar,
     required this.onCompleteRoomSessionXp,
@@ -35,60 +23,94 @@ class FocusRoomsScreen extends StatefulWidget {
 }
 
 class _FocusRoomsScreenState extends State<FocusRoomsScreen> {
-  static const _rooms = [
-    FocusRoomPreset(
-      code: 'DEV-25',
-      title: 'غرفة البرمجة العميقة',
-      emoji: '💻',
-      durationMin: 25,
-      members: [
-        {'name': 'عمر خالد', 'emoji': '🦁', 'status': 'يركّز الآن 🔥'},
-        {'name': 'سارة محمود', 'emoji': '🦊', 'status': 'يركّز الآن 🔥'},
-        {'name': 'يوسف طارق', 'emoji': '🦉', 'status': 'يكتب كود 💻'},
-      ],
-    ),
-    FocusRoomPreset(
-      code: 'STUDY-45',
-      title: 'غرفة المذاكرة الصامتة',
-      emoji: '📚',
-      durationMin: 45,
-      members: [
-        {'name': 'مريم أحمد', 'emoji': '🐼', 'status': 'مذاكرة عميقة 📖'},
-        {'name': 'كريم حسن', 'emoji': '🐯', 'status': 'يركّز الآن 🔥'},
-      ],
-    ),
-    FocusRoomPreset(
-      code: 'READ-20',
-      title: 'غرفة القراءة المسائية',
-      emoji: '🌙',
-      durationMin: 20,
-      members: [
-        {'name': 'نور علي', 'emoji': '🐨', 'status': 'قراءة هادئة ☕'},
-      ],
-    ),
-  ];
-
-  FocusRoomPreset? _activeRoom;
+  FocusRoom? _activeRoom;
   int _remainingSec = 0;
   bool _running = false;
   Timer? _ticker;
+  Timer? _heartbeatTimer;
+  Timer? _membersTimer;
   final List<String> _cheers = [];
   final _joinCodeCtrl = TextEditingController();
+  final _titleCtrl = TextEditingController();
+
+  List<FocusRoom> _rooms = [];
+  List<FocusRoomMember> _members = [];
+  bool _loadingRooms = true;
+  String? _roomsError;
+  String? _latestCheer;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRooms();
+  }
 
   @override
   void dispose() {
     _ticker?.cancel();
+    _heartbeatTimer?.cancel();
+    _membersTimer?.cancel();
     _joinCodeCtrl.dispose();
+    _titleCtrl.dispose();
+    if (_activeRoom != null) {
+      unawaited(FocusRoomService.leaveRoom(widget.settings, _activeRoom!.id));
+    }
     super.dispose();
   }
 
-  void _enterRoom(FocusRoomPreset room) {
+  Future<void> _loadRooms() async {
+    setState(() {
+      _loadingRooms = true;
+      _roomsError = null;
+    });
+    try {
+      final rooms = await FocusRoomService.fetchPublicRooms(widget.settings);
+      if (!mounted) return;
+      setState(() {
+        _rooms = rooms;
+        _loadingRooms = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _roomsError = 'تعذر تحميل الغرف.';
+        _loadingRooms = false;
+      });
+    }
+  }
+
+  Future<void> _enterRoom(FocusRoom room) async {
+    if (!FocusRoomService.canUse(widget.settings)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('سجّل الدخول أولاً من الإعدادات للانضمام إلى غرف التركيز.')),
+      );
+      return;
+    }
+    final ok = await FocusRoomService.upsertMember(
+      widget.settings,
+      roomId: room.id,
+      displayName: widget.userName,
+      avatarEmoji: widget.userAvatar,
+      statusText: 'يركّز الآن 🔥',
+    );
+    if (!ok) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر الانضمام إلى الغرفة.')),
+        );
+      }
+      return;
+    }
     _ticker?.cancel();
+    _heartbeatTimer?.cancel();
+    _membersTimer?.cancel();
     setState(() {
       _activeRoom = room;
       _remainingSec = room.durationMin * 60;
       _running = true;
       _cheers.clear();
+      _latestCheer = null;
+      _members = [];
     });
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -98,33 +120,119 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> {
         _ticker?.cancel();
         setState(() => _running = false);
         widget.onCompleteRoomSessionXp(30);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('أحسنت! أنهيت جلسة التركيز الجماعي (+30 XP) 🎉'),
-          ),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('أحسنت! أنهيت جلسة التركيز الجماعي (+30 XP) 🎉')),
+          );
+        }
       }
     });
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (_activeRoom == null) return;
+      FocusRoomService.heartbeat(widget.settings, _activeRoom!.id);
+    });
+    _refreshMembers();
+    _membersTimer = Timer.periodic(const Duration(seconds: 10), (_) => _refreshMembers());
   }
 
-  void _leaveRoom() {
+  Future<void> _refreshMembers() async {
+    if (_activeRoom == null) return;
+    final list = await FocusRoomService.fetchActiveMembers(widget.settings, _activeRoom!.id);
+    if (!mounted || _activeRoom == null) return;
+    setState(() => _members = list);
+  }
+
+  Future<void> _leaveRoom() async {
+    final room = _activeRoom;
     _ticker?.cancel();
+    _heartbeatTimer?.cancel();
+    _membersTimer?.cancel();
     setState(() {
       _activeRoom = null;
       _running = false;
     });
+    if (room != null) {
+      await FocusRoomService.leaveRoom(widget.settings, room.id);
+    }
   }
 
-  void _createCustomRoom() {
-    final code = 'ROOM-${DateTime.now().millisecondsSinceEpoch % 9000 + 1000}';
-    final custom = FocusRoomPreset(
-      code: code,
-      title: 'غرفة ${widget.userName} الخاصة',
-      emoji: '🚀',
-      durationMin: 25,
-      members: const [],
+  Future<void> _createRoom() async {
+    if (!FocusRoomService.canUse(widget.settings)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('سجّل الدخول أولاً من الإعدادات.')),
+      );
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: const Text('إنشاء غرفة خاصة'),
+        content: TextField(
+          controller: _titleCtrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'اسم الغرفة',
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dCtx).pop(false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.of(dCtx).pop(true), child: const Text('إنشاء')),
+        ],
+      ),
     );
-    _enterRoom(custom);
+    if (ok != true) return;
+    final title = _titleCtrl.text.trim().isEmpty ? 'غرفة ${widget.userName} الخاصة' : _titleCtrl.text.trim();
+    _titleCtrl.clear();
+    final res = await FocusRoomService.createRoom(
+      widget.settings,
+      title: title,
+      isPrivate: true,
+    );
+    if (!res.ok || res.data == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(res.message.isEmpty ? 'تعذر إنشاء الغرفة.' : res.message)),
+        );
+      }
+      return;
+    }
+    final room = res.data!;
+    final code = res.message;
+    if (mounted) {
+      Share.share('انضم معي الآن في غرفة التركيز "${room.title}" على تطبيق ساعتي! الكود: $code');
+    }
+    await _enterRoom(room);
+  }
+
+  Future<void> _joinByCode() async {
+    final code = _joinCodeCtrl.text.trim();
+    if (code.isEmpty) return;
+    if (!FocusRoomService.canUse(widget.settings)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('سجّل الدخول أولاً من الإعدادات.')),
+      );
+      return;
+    }
+    final res = await FocusRoomService.findRoomByCode(widget.settings, code);
+    if (!res.ok || res.data == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(res.message.isEmpty ? 'تعذر العثور على الغرفة.' : res.message)),
+        );
+      }
+      return;
+    }
+    await _enterRoom(res.data!);
+  }
+
+  Future<void> _sendCheer(String status) async {
+    final room = _activeRoom;
+    if (room == null) return;
+    await FocusRoomService.updateStatus(widget.settings, roomId: room.id, statusText: status);
+    setState(() => _latestCheer = '$status — ${widget.userName}');
+    await _refreshMembers();
   }
 
   @override
@@ -135,207 +243,240 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> {
       final r = _activeRoom!;
       final m = (_remainingSec ~/ 60).toString().padLeft(2, '0');
       final s = (_remainingSec % 60).toString().padLeft(2, '0');
-      final pct = (r.durationMin * 60) > 0
-          ? _remainingSec / (r.durationMin * 60)
-          : 1.0;
+      final pct = (r.durationMin * 60) > 0 ? _remainingSec / (r.durationMin * 60) : 1.0;
 
       return Scaffold(
         appBar: AppBar(
           title: Text('${r.emoji} ${r.title}'),
-          leading: IconButton(
-            onPressed: _leaveRoom,
-            icon: const Icon(Icons.arrow_back),
-          ),
+          leading: IconButton(onPressed: _leaveRoom, icon: const Icon(Icons.arrow_back)),
           actions: [
             IconButton(
               tooltip: 'مشاركة كود الغرفة',
               onPressed: () {
-                Share.share(
-                  'انضم معي الآن في غرفة التركيز "${r.title}" على تطبيق ساعتي! الكود: ${r.code}',
-                );
+                Share.share('انضم معي الآن في غرفة التركيز "${r.title}" على تطبيق ساعتي! الكود: ${r.code}');
               },
               icon: const Icon(Icons.share_outlined),
             ),
           ],
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Center(
-              child: Chip(
-                label: Text('كود الغرفة: ${r.code}'),
-                avatar: const Icon(Icons.meeting_room_outlined, size: 18),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Center(
+                child: Chip(
+                  label: Text('كود الغرفة: ${r.code}'),
+                  avatar: const Icon(Icons.meeting_room_outlined, size: 18),
+                ),
               ),
-            ),
-            const SizedBox(height: 18),
-            Center(
-              child: SizedBox(
-                width: 200,
-                height: 200,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CircularProgressIndicator(
-                      value: pct.clamp(0.0, 1.0),
-                      strokeWidth: 10,
-                      backgroundColor: cs.surfaceContainerHighest,
-                    ),
-                    Center(
-                      child: Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          '$m:$s',
-                          style: const TextStyle(
-                            fontSize: 40,
-                            fontWeight: FontWeight.w900,
+              const SizedBox(height: 18),
+              Center(
+                child: SizedBox(
+                  width: 200,
+                  height: 200,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CircularProgressIndicator(
+                        value: pct.clamp(0.0, 1.0),
+                        strokeWidth: 10,
+                        backgroundColor: cs.surfaceContainerHighest,
+                      ),
+                      Center(
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            '$m:$s',
+                            style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w900),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                FilledButton.tonal(
-                  onPressed: () => setState(() => _cheers.insert(0, '🔥 ${widget.userName} أرسل حماس!')),
-                  child: const Text('🔥 واصلوا!'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.tonal(
-                  onPressed: () => setState(() => _cheers.insert(0, '👏 ${widget.userName} يصفّق للمجموعة!')),
-                  child: const Text('👏 أحسنتم'),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  FilledButton.tonal(
+                    onPressed: () => _sendCheer('🔥 واصلوا!'),
+                    child: const Text('🔥 واصلوا!'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.tonal(
+                    onPressed: () => _sendCheer('👏 أحسنتم'),
+                    child: const Text('👏 أحسنتم'),
+                  ),
+                ],
+              ),
+              if (_latestCheer != null) ...[
+                const SizedBox(height: 10),
+                Center(
+                  child: Text(
+                    _latestCheer!,
+                    style: TextStyle(color: cs.primary, fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
-            ),
-            if (_cheers.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Center(
-                child: Text(
-                  _cheers.first,
-                  style: TextStyle(color: cs.primary, fontWeight: FontWeight.bold),
+              const SizedBox(height: 22),
+              Text(
+                'المشاركون النشطون (${_members.length})',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                elevation: 0,
+                color: cs.primaryContainer.withOpacity(0.45),
+                child: ListTile(
+                  leading: CircleAvatar(child: Text(widget.userAvatar)),
+                  title: Text('${widget.userName} (أنت)'),
+                  trailing: Text(_running ? 'يركّز الآن 🔥' : 'أنهى الجلسة ✓'),
+                ),
+              ),
+              ..._members
+                  .where((mem) => mem.userId != widget.settings.syncUserId)
+                  .map(
+                    (mem) => Card(
+                      elevation: 0,
+                      child: ListTile(
+                        leading: CircleAvatar(child: Text(mem.avatarEmoji)),
+                        title: Text(mem.displayName),
+                        trailing: Text(mem.statusText),
+                      ),
+                    ),
+                  ),
+              if (_members
+                  .where((mem) => mem.userId != widget.settings.syncUserId)
+                  .isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'لا يوجد مشاركون آخرون حالياً.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              const SizedBox(height: 16),
+              SafeArea(
+                top: false,
+                child: OutlinedButton.icon(
+                  onPressed: _leaveRoom,
+                  icon: const Icon(Icons.exit_to_app),
+                  label: const Text('مغادرة الغرفة'),
                 ),
               ),
             ],
-            const SizedBox(height: 22),
-            Text(
-              'المشاركون في الغرفة (${r.members.length + 1})',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-            ),
-            const SizedBox(height: 8),
-            Card(
-              elevation: 0,
-              color: cs.primaryContainer.withOpacity(0.45),
-              child: ListTile(
-                leading: CircleAvatar(child: Text(widget.userAvatar)),
-                title: Text('${widget.userName} (أنت)'),
-                trailing: Text(_running ? 'يركّز الآن 🔥' : 'أنهى الجلسة ✓'),
-              ),
-            ),
-            ...r.members.map(
-              (mem) => Card(
-                elevation: 0,
-                child: ListTile(
-                  leading: CircleAvatar(child: Text(mem['emoji']!)),
-                  title: Text(mem['name']!),
-                  trailing: Text(mem['status']!),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: _leaveRoom,
-              icon: const Icon(Icons.exit_to_app),
-              label: const Text('مغادرة الغرفة'),
-            ),
-          ],
+          ),
         ),
       );
     }
 
     return Scaffold(
       appBar: AppBar(title: const Text('غرف التركيز الجماعي')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _joinCodeCtrl,
-                  decoration: const InputDecoration(
-                    hintText: 'أدخل كود غرفة صديقك...',
-                    border: OutlineInputBorder(),
-                    isDense: true,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (!FocusRoomService.canUse(widget.settings)) ...[
+              Card(
+                elevation: 0,
+                color: cs.surfaceContainerHighest.withOpacity(0.5),
+                child: const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('سجّل الدخول من الإعدادات للانضمام إلى غرف التركيز الحقيقية.'),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _joinCodeCtrl,
+                    decoration: const InputDecoration(
+                      hintText: 'أدخل كود غرفة صديقك...',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _joinByCode,
+                  child: const Text('انضمام'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                onPressed: _createRoom,
+                icon: const Icon(Icons.add_circle_outline),
+                label: const Text('إنشاء غرفة تركيز خاصة ومشاركتها (+30 XP)'),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'غرف مفتوحة الآن',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'تحديث',
+                  onPressed: _loadRooms,
+                  icon: const Icon(Icons.refresh, size: 20),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (_loadingRooms)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_roomsError != null)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(_roomsError!),
+              )
+            else if (_rooms.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  'لا توجد غرف عامة الآن — أنشئ غرفة خاصة وشارك الكود.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              )
+            else
+              ..._rooms.map(
+                (r) => Card(
+                  elevation: 0,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    side: BorderSide(color: cs.outlineVariant),
+                  ),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      child: Text(r.emoji, style: const TextStyle(fontSize: 22)),
+                    ),
+                    title: Text(r.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text(
+                      '${r.durationMin} دقيقة • ${r.activeMembers} مشاركين الآن • الكود: ${r.code}',
+                    ),
+                    trailing: FilledButton(
+                      onPressed: () => _enterRoom(r),
+                      child: const Text('دخول'),
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: () {
-                  final code = _joinCodeCtrl.text.trim().toUpperCase();
-                  if (code.isEmpty) return;
-                  final found = _rooms.where((r) => r.code == code).toList();
-                  _enterRoom(
-                    found.isNotEmpty
-                        ? found.first
-                        : FocusRoomPreset(
-                            code: code,
-                            title: 'غرفة الأصدقاء ($code)',
-                            emoji: '🤝',
-                            durationMin: 25,
-                            members: const [
-                              {'name': 'مضيف الغرفة', 'emoji': '🔥', 'status': 'يركّز الآن 🔥'},
-                            ],
-                          ),
-                  );
-                },
-                child: const Text('انضمام'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.tonalIcon(
-              onPressed: _createCustomRoom,
-              icon: const Icon(Icons.add_circle_outline),
-              label: const Text('إنشاء غرفة تركيز خاصة ومشاركتها (+30 XP)'),
-            ),
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'غرف مفتوحة الآن',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-          ),
-          const SizedBox(height: 8),
-          ..._rooms.map(
-            (r) => Card(
-              elevation: 0,
-              margin: const EdgeInsets.only(bottom: 10),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-                side: BorderSide(color: cs.outlineVariant),
-              ),
-              child: ListTile(
-                leading: CircleAvatar(
-                  child: Text(r.emoji, style: const TextStyle(fontSize: 22)),
-                ),
-                title: Text(r.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(
-                  '${r.durationMin} دقيقة • ${r.members.length} مشاركين الآن • الكود: ${r.code}',
-                ),
-                trailing: FilledButton(
-                  onPressed: () => _enterRoom(r),
-                  child: const Text('دخول'),
-                ),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
