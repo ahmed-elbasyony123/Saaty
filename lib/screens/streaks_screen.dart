@@ -13,6 +13,7 @@ class StreaksScreen extends StatefulWidget {
   final AppSettings settings;
   final int totalLoggedHours;
   final ValueChanged<int> onClaimChestXp;
+  final bool isActive;
 
   const StreaksScreen({
     super.key,
@@ -20,6 +21,7 @@ class StreaksScreen extends StatefulWidget {
     required this.settings,
     required this.totalLoggedHours,
     required this.onClaimChestXp,
+    this.isActive = true,
   });
 
   @override
@@ -68,6 +70,19 @@ class _StreaksScreenState extends State<StreaksScreen>
   }
 
   @override
+  void didUpdateWidget(covariant StreaksScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Opening the League tab refreshes the user's XP and ranking.
+    if (widget.isActive && !oldWidget.isActive && _subTab == 1) {
+      _loadLiveLeague();
+    } else if (_subTab == 1 &&
+        (widget.summary.weeklyXp != oldWidget.summary.weeklyXp) &&
+        widget.isActive) {
+      _loadLiveLeague();
+    }
+  }
+
+  @override
   void dispose() {
     _flameCtrl.dispose();
     super.dispose();
@@ -102,7 +117,10 @@ class _StreaksScreenState extends State<StreaksScreen>
             ),
           ],
           selected: {_subTab},
-          onSelectionChanged: (s) => setState(() => _subTab = s.first),
+          onSelectionChanged: (s) {
+            setState(() => _subTab = s.first);
+            if (s.first == 1) _loadLiveLeague();
+          },
         ),
         const SizedBox(height: 16),
 

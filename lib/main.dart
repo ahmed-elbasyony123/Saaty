@@ -574,6 +574,7 @@ class _SaatyAppState extends State<SaatyApp> {
                                       summary: streakSummary,
                                       settings: c.settings,
                                       totalLoggedHours: c.entries.length,
+                                      isActive: c.tabIndex == 2,
                                       onClaimChestXp: (xp) {
                                         c.claimBonusXp(xp);
                                       },

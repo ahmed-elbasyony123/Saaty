@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 import '../models/app_models.dart';
 import '../services/app_log.dart';
+import '../services/clerk_auth_service.dart';
 import '../services/cloud_sync_service.dart';
 import '../services/database_service.dart';
 import '../services/google_calendar_sync_service.dart';
@@ -35,11 +36,60 @@ class AppController extends ChangeNotifier {
   bool cinemaMode = false;
 
   bool _disposed = false;
+  Timer? _autoSyncDebounce;
+  bool _autoSyncing = false;
+  bool _autoSyncAgain = false;
 
   @override
   void dispose() {
     _disposed = true;
+    _autoSyncDebounce?.cancel();
     super.dispose();
+  }
+
+  // ---------- Background cloud sync ----------
+
+  bool get _canAutoSync {
+    if (ClerkAuthService.isConfigured) return ClerkAuthService.instance.isSignedIn;
+    return true;
+  }
+
+  /// Schedules a silent cloud sync after 2 seconds.
+  void scheduleAutoCloudSync() {
+    if (_disposed || !_canAutoSync) return;
+    _autoSyncDebounce?.cancel();
+    _autoSyncDebounce = Timer(const Duration(seconds: 2), () {
+      _runAutoCloudSync();
+    });
+  }
+
+  Future<void> _runAutoCloudSync() async {
+    if (_disposed || !_canAutoSync) return;
+    if (_autoSyncing) {
+      _autoSyncAgain = true;
+      return;
+    }
+    _autoSyncing = true;
+    try {
+      final res = await CloudSyncService.syncWithSupabase(settings);
+      if (res.ok && !_disposed) {
+        entries = await DatabaseService.instance.getAllEntries();
+        goals = await DatabaseService.instance.getAllGoals();
+        settings = settings.copyWith(
+          lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
+        );
+        await _settingsService.saveSettings(settings);
+        _notify();
+      }
+    } catch (e, st) {
+      logError('autoCloudSync', e, st);
+    } finally {
+      _autoSyncing = false;
+      if (_autoSyncAgain && !_disposed) {
+        _autoSyncAgain = false;
+        unawaited(_runAutoCloudSync());
+      }
+    }
   }
 
   void _notify() {
@@ -89,6 +139,9 @@ class AppController extends ChangeNotifier {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future.delayed(const Duration(milliseconds: 900), () {
         if (!_disposed) initBackgroundServices();
+      });
+      Future.delayed(const Duration(seconds: 2), () {
+        if (!_disposed) _runAutoCloudSync();
       });
     });
   }
@@ -268,6 +321,7 @@ class AppController extends ChangeNotifier {
       logError('updateWidget', e, st);
     }
     _notify();
+    scheduleAutoCloudSync();
 
     // Celebrate the first logged hour of the day.
     if (celebrateIfFirstToday &&
@@ -306,6 +360,7 @@ class AppController extends ChangeNotifier {
       logError('updateWidget', e, st);
     }
     _notify();
+    scheduleAutoCloudSync();
   }
 
   Future<void> syncEntryToCalendar(JournalEntry entry) async {
@@ -488,6 +543,7 @@ class AppController extends ChangeNotifier {
     final res = await CloudSyncService.syncWithSupabase(settings);
     if (res.ok) {
       entries = await DatabaseService.instance.getAllEntries();
+      goals = await DatabaseService.instance.getAllGoals();
       settings = settings.copyWith(
         lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
       );
@@ -506,10 +562,14 @@ class AppController extends ChangeNotifier {
     final uid = clerkUserId?.trim() ?? '';
     if (uid.isNotEmpty) {
       _clerkWasSignedIn = true;
-      if (settings.syncUserId == uid) return;
-      await updateSettings(settings.copyWith(syncUserId: uid));
+      if (settings.syncUserId != uid) {
+        await updateSettings(settings.copyWith(syncUserId: uid));
+      }
+      // Signed in: pull the latest cloud data right away.
+      await _runAutoCloudSync();
       return;
     }
+    _autoSyncDebounce?.cancel();
     // Only replace the id when a Clerk user was signed in before.
     if (_clerkWasSignedIn) {
       _clerkWasSignedIn = false;
