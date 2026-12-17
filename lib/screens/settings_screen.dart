@@ -2,6 +2,7 @@ import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../services/backup_service.dart';
+import '../services/haptic_service.dart';
 import '../services/clerk_auth_service.dart';
 import '../services/google_calendar_sync_service.dart';
 import '../services/quiet_window_service.dart';
@@ -868,7 +869,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('تم نسخ ومشاركة النسخة الاحتياطية (JSON) ✓'),
+                              content: Text(
+                                'تم نسخ ومشاركة النسخة الاحتياطية (JSON) ✓\nالنسخة لا تحتوي على رمز القفل أو كلمة التشفير أو مفاتيح الحساب.',
+                              ),
                             ),
                           );
                         }
@@ -932,6 +935,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onChanged: (v) => widget.onSettingsChanged(
                   s.copyWith(darkMode: v),
                 ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('الاهتزاز التفاعلي (Haptic Feedback)'),
+                subtitle: const Text('اهتزازات خفيفة عند الضغط والإنجاز'),
+                value: s.hapticsEnabled,
+                onChanged: (v) async {
+                  HapticService.select();
+                  await widget.onSettingsChanged(
+                    s.copyWith(hapticsEnabled: v),
+                  );
+                  if (v) HapticService.tap();
+                },
               ),
             ],
           ),

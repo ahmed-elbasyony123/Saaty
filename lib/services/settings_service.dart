@@ -75,6 +75,7 @@ class SettingsService {
         'saaty_categories_v1',
         'saaty_tags_v1',
         'saaty_quiet_windows_v1',
+        'saaty_haptics_enabled',
       ]) {
         await prefs.remove(key);
       }

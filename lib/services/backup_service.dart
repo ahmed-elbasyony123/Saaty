@@ -12,11 +12,20 @@ class BackupService {
     final goals = await DatabaseService.instance.getAllGoals();
     final health = await DatabaseService.instance.getAllHealthLogs();
 
+    // Never write secrets to the shared backup (PIN hash, encryption
+    // passphrase, Notion token, account sync id).
+    final safeSettings = Map<String, dynamic>.from(settings.toJson())
+      ..remove('pinHash')
+      ..remove('e2eePassphrase')
+      ..remove('notionToken')
+      ..remove('syncUserId');
+
     final payload = {
       'app': 'saaty',
-      'version': '9.5',
+      'version': '10.0',
       'exportedAt': DateTime.now().toIso8601String(),
-      'settings': settings.toJson(),
+      'secretsExcluded': true,
+      'settings': safeSettings,
       'entries': entries.map((e) => e.toDbMap()).toList(),
       'goals': goals.map((g) => {
         ...g.toDbMap(),
@@ -44,7 +53,16 @@ class BackupService {
 
       AppSettings? restoredSettings;
       if (data['settings'] is Map<String, dynamic>) {
-        restoredSettings = AppSettings.fromJson(data['settings'] as Map<String, dynamic>);
+        final current = await SettingsService().loadSettings();
+        final parsed =
+            AppSettings.fromJson(data['settings'] as Map<String, dynamic>);
+        // Keep this device's secrets and sync id. Backups never carry them.
+        restoredSettings = parsed.copyWith(
+          syncUserId: current.syncUserId,
+          pinHash: current.pinHash,
+          e2eePassphrase: current.e2eePassphrase,
+          notionToken: current.notionToken,
+        );
         await SettingsService().saveSettings(restoredSettings);
       }
 

@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/app_models.dart';
+import 'ai_autopilot_service.dart';
 import 'app_log.dart';
 import 'database_service.dart';
 import 'quiet_window_service.dart';
@@ -17,13 +18,15 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
     if (response.actionId == kQuickReplyActionId &&
         (response.input?.trim().isNotEmpty ?? false)) {
       final hour = _parseHourFromPayload(response.payload);
+      final replyText = response.input!.trim();
+      final auto = AiAutoPilotService.classifyText(replyText, <Goal>[]);
       final entry = JournalEntry(
         id: 'e_${DateTime.now().millisecondsSinceEpoch}',
         date: formatDateKey(DateTime.now()),
         hour: hour,
-        text: response.input!.trim(),
-        category: 'عمل',
-        mood: '😊',
+        text: replyText,
+        category: auto.category,
+        mood: auto.mood,
       );
       await DatabaseService.instance.upsertEntry(entry);
       final all = await DatabaseService.instance.getAllEntries();

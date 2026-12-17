@@ -24,7 +24,7 @@ void main() {
       final s = StreakService.compute(
         entries: entries,
         goals: [],
-        pomodorosToday: 0,
+        totalPomodoros: 0,
         bonusXp: 0,
       );
       expect(s.currentStreak, 3);
@@ -39,7 +39,7 @@ void main() {
       final s = StreakService.compute(
         entries: entries,
         goals: [],
-        pomodorosToday: 0,
+        totalPomodoros: 0,
         bonusXp: 0,
       );
       expect(s.currentStreak, 2);
@@ -53,7 +53,7 @@ void main() {
       final s = StreakService.compute(
         entries: entries,
         goals: [],
-        pomodorosToday: 0,
+        totalPomodoros: 0,
         bonusXp: 0,
       );
       expect(s.currentStreak, 1);
@@ -68,7 +68,7 @@ void main() {
       final s = StreakService.compute(
         entries: entries,
         goals: [],
-        pomodorosToday: 0,
+        totalPomodoros: 0,
         bonusXp: 0,
       );
       expect(s.currentStreak, 0);
@@ -89,7 +89,7 @@ void main() {
       final s = StreakService.compute(
         entries: [_entry('a', today), _entry('b', today)],
         goals: [goal],
-        pomodorosToday: 2,
+        totalPomodoros: 2,
         bonusXp: 10,
       );
       // 2*15 + 2*25 + 1*50 + 10 = 140
@@ -100,7 +100,7 @@ void main() {
       final s = StreakService.compute(
         entries: [_entry('a', today)],
         goals: [],
-        pomodorosToday: 0,
+        totalPomodoros: 0,
         bonusXp: 0,
       );
       expect(s.last7DaysCompleted.length, 7);
@@ -112,7 +112,7 @@ void main() {
       final s = StreakService.compute(
         entries: [],
         goals: [],
-        pomodorosToday: 0,
+        totalPomodoros: 0,
         bonusXp: 1500,
       );
       expect(s.leagueName, 'الدوري الماسي');
@@ -128,10 +128,75 @@ void main() {
       final s = StreakService.compute(
         entries: entries,
         goals: [],
-        pomodorosToday: 0,
+        totalPomodoros: 0,
         bonusXp: 0,
       );
       expect(s.weeklyXp, 30);
+    });
+
+    test('total XP is stable across days because pomodoros are lifetime', () {
+      final s = StreakService.compute(
+        entries: [_entry('a', today)],
+        goals: [],
+        totalPomodoros: 4,
+        bonusXp: 0,
+      );
+      // 15 + 4*25 = 115
+      expect(s.totalXp, 115);
+    });
+
+    test('a streak freeze bridges one missed day', () {
+      final entries = [
+        _entry('a', today),
+        _entry('b', today.subtract(const Duration(days: 2))),
+        _entry('c', today.subtract(const Duration(days: 3))),
+      ];
+      final withoutFreeze = StreakService.compute(
+        entries: entries,
+        goals: [],
+        totalPomodoros: 0,
+        bonusXp: 0,
+      );
+      expect(withoutFreeze.currentStreak, 1);
+      expect(withoutFreeze.freezesUsed, 0);
+
+      final withFreeze = StreakService.compute(
+        entries: entries,
+        goals: [],
+        totalPomodoros: 0,
+        bonusXp: 0,
+        streakFreezes: 1,
+      );
+      expect(withFreeze.currentStreak, 3);
+      expect(withFreeze.freezesUsed, 1);
+    });
+
+    test('two missed days need two freezes', () {
+      final entries = [
+        _entry('a', today),
+        _entry('b', today.subtract(const Duration(days: 3))),
+      ];
+      final s = StreakService.compute(
+        entries: entries,
+        goals: [],
+        totalPomodoros: 0,
+        bonusXp: 0,
+        streakFreezes: 1,
+      );
+      expect(s.currentStreak, 1);
+      expect(s.freezesUsed, 1);
+    });
+
+    test('freeze does not count days before the first entry', () {
+      final s = StreakService.compute(
+        entries: [_entry('a', today)],
+        goals: [],
+        totalPomodoros: 0,
+        bonusXp: 0,
+        streakFreezes: 3,
+      );
+      expect(s.currentStreak, 1);
+      expect(s.freezesUsed, 0);
     });
 
     test('offline leaderboard has only the current user', () {

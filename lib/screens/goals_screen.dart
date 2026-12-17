@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../services/google_calendar_sync_service.dart';
+import '../services/haptic_service.dart';
 
 class GoalsScreen extends StatelessWidget {
   final List<Goal> goals;
+  final List<JournalEntry> entries;
   final void Function(Goal goal) onSaveGoal;
   final ValueChanged<String> onDeleteGoal;
   final void Function(String goalId, String milestoneId, bool done)
@@ -14,6 +16,7 @@ class GoalsScreen extends StatelessWidget {
   const GoalsScreen({
     super.key,
     required this.goals,
+    this.entries = const [],
     required this.onSaveGoal,
     required this.onDeleteGoal,
     required this.onToggleMilestone,
@@ -137,6 +140,76 @@ class GoalsScreen extends StatelessWidget {
     );
   }
 
+  /// Hours logged for [goal] in the last 14 days. Used for the forecast.
+  double _weeklyPace(Goal goal) {
+    final cutoff = DateTime.now().subtract(const Duration(days: 14));
+    int count = 0;
+    final goalId = goal.id;
+    for (final e in entries) {
+      if (e.goalId != goalId) continue;
+      final dt = DateTime.tryParse(e.date);
+      if (dt != null && !dt.isBefore(cutoff)) count++;
+    }
+    return count / 2.0; // hours per week
+  }
+
+  String _dateLabel(DateTime d) {
+    final y = d.year.toString().padLeft(4, '0');
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    return '$y-$m-$day';
+  }
+
+  Widget _forecastLine(BuildContext context, Goal g) {
+    final cs = Theme.of(context).colorScheme;
+    if (g.targetHours > 0 && g.progressPercent >= 100) {
+      return Text(
+        '🎉 اكتمل الهدف',
+        style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600),
+      );
+    }
+    final now = DateTime.now();
+    final remaining = (g.targetHours - g.loggedHours).clamp(0, 100000);
+    final pace = _weeklyPace(g);
+    final deadline = g.deadline != null ? DateTime.tryParse(g.deadline!) : null;
+
+    String forecastText;
+    Color color = cs.onSurfaceVariant;
+    if (remaining == 0) {
+      forecastText = 'لا تحتاج ساعات إضافية لهذا الهدف.';
+    } else if (pace <= 0) {
+      forecastText = 'لم تسجّل ساعات لهذا الهدف في آخر أسبوعين.';
+      color = const Color(0xFFB45309);
+    } else {
+      final days = (remaining / (pace / 7.0)).ceil();
+      final forecastDate = now.add(Duration(days: days));
+      forecastText = 'بالمعدل الحالي (${pace.toStringAsFixed(1)} س/أسبوع) ' 
+          'ستكمله في ${_dateLabel(forecastDate)}';
+      if (deadline != null && forecastDate.isAfter(deadline)) {
+        color = cs.error;
+        forecastText += ' — متأخر عن الموعد النهائي';
+      }
+    }
+    final deadlinePassed =
+        g.progressPercent < 100 && deadline != null && deadline.isBefore(now);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(forecastText, style: TextStyle(fontSize: 12, color: color)),
+        if (deadline != null)
+          Text(
+            deadlinePassed
+                ? 'انتهى الموعد النهائي: ${g.deadline}'
+                : 'الموعد النهائي: ${g.deadline}',
+            style: TextStyle(
+              fontSize: 12,
+              color: deadlinePassed ? cs.error : cs.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -217,6 +290,8 @@ class GoalsScreen extends StatelessWidget {
                           minHeight: 8,
                           borderRadius: BorderRadius.circular(8),
                         ),
+                        const SizedBox(height: 8),
+                        _forecastLine(context, g),
                         if (g.milestones.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           ...g.milestones.map(
@@ -233,8 +308,14 @@ class GoalsScreen extends StatelessWidget {
                                       : null,
                                 ),
                               ),
-                              onChanged: (v) =>
-                                  onToggleMilestone(g.id, m.id, v ?? false),
+                              onChanged: (v) {
+                                if (v == true) {
+                                  HapticService.success();
+                                } else {
+                                  HapticService.tap();
+                                }
+                                onToggleMilestone(g.id, m.id, v ?? false);
+                              },
                             ),
                           ),
                         ],
@@ -242,13 +323,19 @@ class GoalsScreen extends StatelessWidget {
                         Row(
                           children: [
                             FilledButton.tonalIcon(
-                              onPressed: () => onFocusGoal(g),
+                              onPressed: () {
+                                HapticService.medium();
+                                onFocusGoal(g);
+                              },
                               icon: const Icon(Icons.play_arrow, size: 18),
                               label: const Text('ابدأ العمل عليه'),
                             ),
                             const SizedBox(width: 8),
                             OutlinedButton(
-                              onPressed: () => onAddHour(g.id),
+                              onPressed: () {
+                                HapticService.tap();
+                                onAddHour(g.id);
+                              },
                               child: const Text('+1 ساعة'),
                             ),
                           ],

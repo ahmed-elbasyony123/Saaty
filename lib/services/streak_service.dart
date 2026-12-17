@@ -5,6 +5,7 @@ class StreakSummary {
   final int longestStreak;
   final int totalXp;
   final int weeklyXp;
+  final int freezesUsed;
   final String leagueName;
   final String leagueEmoji;
   final List<bool> last7DaysCompleted; // index 0 = 6 days ago .. index 6 = today
@@ -15,6 +16,7 @@ class StreakSummary {
     required this.longestStreak,
     required this.totalXp,
     required this.weeklyXp,
+    this.freezesUsed = 0,
     required this.leagueName,
     required this.leagueEmoji,
     required this.last7DaysCompleted,
@@ -36,21 +38,46 @@ class StreakService {
   static StreakSummary compute({
     required List<JournalEntry> entries,
     required List<Goal> goals,
-    required int pomodorosToday,
+    required int totalPomodoros,
     required int bonusXp,
+    int streakFreezes = 0,
   }) {
     final activeDates = entries.map((e) => e.date).toSet();
     final now = DateTime.now();
 
-    // Calculate current streak (today or yesterday counts as active)
+    // Calculate current streak (today or yesterday counts as active).
+    // A streak freeze covers one missed day between active days.
     int current = 0;
+    int freezesUsed = 0;
     var cursor = DateTime(now.year, now.month, now.day);
     if (!activeDates.contains(formatDateKey(cursor))) {
       cursor = cursor.subtract(const Duration(days: 1));
     }
-    while (activeDates.contains(formatDateKey(cursor))) {
-      current++;
-      cursor = cursor.subtract(const Duration(days: 1));
+    int freezesLeft = streakFreezes < 0 ? 0 : streakFreezes;
+    DateTime? earliest;
+    for (final d in activeDates) {
+      final dt = DateTime.tryParse(d);
+      if (dt != null && (earliest == null || dt.isBefore(earliest))) {
+        earliest = dt;
+      }
+    }
+    int guard = 0;
+    while (guard++ < 400) {
+      if (activeDates.contains(formatDateKey(cursor))) {
+        current++;
+        cursor = cursor.subtract(const Duration(days: 1));
+        continue;
+      }
+      // Gap day: use a freeze only when it bridges to an earlier active day.
+      if (freezesLeft > 0 &&
+          earliest != null &&
+          !cursor.isBefore(earliest)) {
+        freezesLeft--;
+        freezesUsed++;
+        cursor = cursor.subtract(const Duration(days: 1));
+        continue;
+      }
+      break;
     }
 
     // Calculate longest streak
@@ -93,7 +120,7 @@ class StreakService {
     final weeklyXp = weeklyEntries * 15;
 
     final totalXp = (entries.length * 15) +
-        (pomodorosToday * 25) +
+        (totalPomodoros * 25) +
         (completedMilestones * 50) +
         bonusXp;
 
@@ -118,6 +145,7 @@ class StreakService {
       longestStreak: longest,
       totalXp: totalXp,
       weeklyXp: weeklyXp,
+      freezesUsed: freezesUsed,
       leagueName: league,
       leagueEmoji: emoji,
       last7DaysCompleted: last7Done,

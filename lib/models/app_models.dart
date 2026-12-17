@@ -326,11 +326,13 @@ class AppSettings {
   final int shortBreakMinutes;
   final int longBreakMinutes;
   final bool darkMode;
+  final bool hapticsEnabled;
   final String supabaseUrl;
   final String supabaseAnonKey;
   final String syncUserId;
   final String displayName;
   final int streakFreezes;
+  final int totalPomodoros;
   final int bonusXp;
   final String notionToken;
   final String notionDatabaseId;
@@ -360,11 +362,13 @@ class AppSettings {
     this.shortBreakMinutes = 5,
     this.longBreakMinutes = 15,
     this.darkMode = false,
+    this.hapticsEnabled = true,
     this.supabaseUrl = kDefaultSupabaseUrl,
     this.supabaseAnonKey = kDefaultSupabaseAnonKey,
     this.syncUserId = 'default_user',
     this.displayName = 'أنت',
     this.streakFreezes = 2,
+    this.totalPomodoros = 0,
     this.bonusXp = 0,
     this.notionToken = '',
     this.notionDatabaseId = '',
@@ -416,11 +420,13 @@ class AppSettings {
     int? shortBreakMinutes,
     int? longBreakMinutes,
     bool? darkMode,
+    bool? hapticsEnabled,
     String? supabaseUrl,
     String? supabaseAnonKey,
     String? syncUserId,
     String? displayName,
     int? streakFreezes,
+    int? totalPomodoros,
     int? bonusXp,
     String? notionToken,
     String? notionDatabaseId,
@@ -451,11 +457,13 @@ class AppSettings {
       shortBreakMinutes: shortBreakMinutes ?? this.shortBreakMinutes,
       longBreakMinutes: longBreakMinutes ?? this.longBreakMinutes,
       darkMode: darkMode ?? this.darkMode,
+      hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       supabaseUrl: supabaseUrl ?? this.supabaseUrl,
       supabaseAnonKey: supabaseAnonKey ?? this.supabaseAnonKey,
       syncUserId: syncUserId ?? this.syncUserId,
       displayName: displayName ?? this.displayName,
       streakFreezes: streakFreezes ?? this.streakFreezes,
+      totalPomodoros: totalPomodoros ?? this.totalPomodoros,
       bonusXp: bonusXp ?? this.bonusXp,
       notionToken: notionToken ?? this.notionToken,
       notionDatabaseId: notionDatabaseId ?? this.notionDatabaseId,
@@ -487,11 +495,13 @@ class AppSettings {
         'shortBreakMinutes': shortBreakMinutes,
         'longBreakMinutes': longBreakMinutes,
         'darkMode': darkMode,
+        'hapticsEnabled': hapticsEnabled,
         'supabaseUrl': supabaseUrl,
         'supabaseAnonKey': supabaseAnonKey,
         'syncUserId': syncUserId,
         'displayName': displayName,
         'streakFreezes': streakFreezes,
+        'totalPomodoros': totalPomodoros,
         'bonusXp': bonusXp,
         'notionToken': notionToken,
         'notionDatabaseId': notionDatabaseId,
@@ -526,12 +536,14 @@ class AppSettings {
         shortBreakMinutes: (json['shortBreakMinutes'] as num?)?.toInt() ?? 5,
         longBreakMinutes: (json['longBreakMinutes'] as num?)?.toInt() ?? 15,
         darkMode: json['darkMode'] as bool? ?? false,
+        hapticsEnabled: json['hapticsEnabled'] as bool? ?? true,
         supabaseUrl: json['supabaseUrl'] as String? ?? kDefaultSupabaseUrl,
         supabaseAnonKey: json['supabaseAnonKey'] as String? ??
             kDefaultSupabaseAnonKey,
         syncUserId: json['syncUserId'] as String? ?? 'default_user',
         displayName: json['displayName'] as String? ?? 'أنت',
         streakFreezes: (json['streakFreezes'] as num?)?.toInt() ?? 2,
+        totalPomodoros: (json['totalPomodoros'] as num?)?.toInt() ?? 0,
         bonusXp: (json['bonusXp'] as num?)?.toInt() ?? 0,
         notionToken: json['notionToken'] as String? ?? '',
         notionDatabaseId: json['notionDatabaseId'] as String? ?? '',

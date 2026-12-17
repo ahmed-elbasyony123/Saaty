@@ -2,11 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 import '../models/app_models.dart';
+import '../services/ai_autopilot_service.dart';
 import '../services/app_log.dart';
 import '../services/clerk_auth_service.dart';
 import '../services/cloud_sync_service.dart';
 import '../services/database_service.dart';
 import '../services/google_calendar_sync_service.dart';
+import '../services/haptic_service.dart';
 import '../services/notification_service.dart';
 import '../services/settings_service.dart';
 import '../services/streak_service.dart';
@@ -99,9 +101,20 @@ class AppController extends ChangeNotifier {
   StreakSummary get streakSummary => StreakService.compute(
         entries: entries,
         goals: goals,
-        pomodorosToday: pomodorosToday,
+        totalPomodoros: settings.totalPomodoros,
         bonusXp: settings.bonusXp,
+        streakFreezes: settings.streakFreezes,
       );
+
+  /// Saves the streak freezes that the last compute used to cover missed
+  /// days. Called after entries change and on startup.
+  Future<void> _consumeStreakFreezes() async {
+    final used = streakSummary.freezesUsed;
+    if (used <= 0) return;
+    final left = (settings.streakFreezes - used).clamp(0, 9999);
+    settings = settings.copyWith(streakFreezes: left);
+    await _settingsService.saveSettings(settings);
+  }
 
   bool get lockActive => settings.appLockEnabled && settings.pinHash.isNotEmpty;
 
@@ -120,6 +133,7 @@ class AppController extends ChangeNotifier {
           await DatabaseService.instance.getAllHealthLogs();
 
       settings = loadedSettings;
+      await HapticService.instance.setEnabled(loadedSettings.hapticsEnabled);
       entries = loadedEntries;
       goals = loadedGoals;
       todayCalendarEvents = calEvents;
@@ -129,6 +143,7 @@ class AppController extends ChangeNotifier {
       currentGoalId = loadedGoals.isNotEmpty ? loadedGoals.first.id : null;
       focusMinutesToday = stats['focusMinutes'] ?? 0;
       pomodorosToday = stats['pomodoros'] ?? 0;
+      await _consumeStreakFreezes();
     } catch (e, st) {
       logError('initApp', e, st);
     } finally {
@@ -154,13 +169,14 @@ class AppController extends ChangeNotifier {
           if (ctx != null) openCheckinSheet(ctx, hour: hour);
         },
         onInlineReply: (hour, text) async {
+          final auto = AiAutoPilotService.classifyText(text, <Goal>[]);
           final entry = JournalEntry(
             id: 'e_${DateTime.now().millisecondsSinceEpoch}',
             date: formatDateKey(DateTime.now()),
             hour: hour,
             text: text,
-            category: 'عمل',
-            mood: '😊',
+            category: auto.category,
+            mood: auto.mood,
           );
           await saveEntry(entry, celebrateIfFirstToday: false);
         },
@@ -177,8 +193,9 @@ class AppController extends ChangeNotifier {
       final sum = StreakService.compute(
         entries: entries,
         goals: goals,
-        pomodorosToday: pomodorosToday,
+        totalPomodoros: settings.totalPomodoros,
         bonusXp: settings.bonusXp,
+        streakFreezes: settings.streakFreezes,
       );
       await WidgetService.updateHomeWidget(
         entries: entries,
@@ -257,7 +274,13 @@ class AppController extends ChangeNotifier {
 
   Future<void> addFocusStats(int addMinutes, bool completedPomodoro) async {
     focusMinutesToday += addMinutes;
-    if (completedPomodoro) pomodorosToday += 1;
+    if (completedPomodoro) {
+      pomodorosToday += 1;
+      settings = settings.copyWith(
+        totalPomodoros: settings.totalPomodoros + 1,
+      );
+      await _settingsService.saveSettings(settings);
+    }
     _notify();
     await _settingsService.saveTodayStats(focusMinutesToday, pomodorosToday);
     try {
@@ -297,19 +320,28 @@ class AppController extends ChangeNotifier {
     }
 
     await DatabaseService.instance.upsertEntry(entryToStore);
-    if (entryToStore.goalId != null) {
-      final gIdx = goals.indexWhere((g) => g.id == entryToStore.goalId);
-      if (gIdx >= 0) {
-        final updatedGoal = goals[gIdx].copyWith(
-          loggedHours: goals[gIdx].loggedHours + 1,
-          lastWorkedDate: todayKey,
-        );
-        await DatabaseService.instance.upsertGoal(updatedGoal);
+
+    // Only apply the change in goal hours: a new link adds one hour, a
+    // removed link takes one hour, and editing the text adds nothing.
+    JournalEntry? previous;
+    for (final e in entries) {
+      if (e.id == entryToStore.id) {
+        previous = e;
+        break;
+      }
+    }
+    final oldGoalId = previous?.goalId;
+    final newGoalId = entryToStore.goalId;
+    if (oldGoalId != newGoalId) {
+      if (oldGoalId != null) await _adjustGoalHours(oldGoalId, -1);
+      if (newGoalId != null) {
+        await _adjustGoalHours(newGoalId, 1, touchDate: todayKey);
       }
     }
 
     entries = await DatabaseService.instance.getAllEntries();
     goals = await DatabaseService.instance.getAllGoals();
+    await _consumeStreakFreezes();
     try {
       await WidgetService.updateHomeWidget(
         entries: entries,
@@ -330,8 +362,9 @@ class AppController extends ChangeNotifier {
       final summary = StreakService.compute(
         entries: entries,
         goals: goals,
-        pomodorosToday: pomodorosToday,
+        totalPomodoros: settings.totalPomodoros,
         bonusXp: settings.bonusXp,
+        streakFreezes: settings.streakFreezes,
       );
       final ctx = navigatorKey.currentContext;
       if (ctx != null) {
@@ -346,9 +379,43 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Adds [delta] hours to a goal. Never drops below zero.
+  Future<void> _adjustGoalHours(
+    String goalId,
+    int delta, {
+    String? touchDate,
+  }) async {
+    final idx = goals.indexWhere((g) => g.id == goalId);
+    if (idx < 0) return;
+    final oldHours = goals[idx].loggedHours;
+    final newHours = (oldHours + delta).clamp(0, 100000);
+    final target = goals[idx].targetHours;
+    final justCompleted = target > 0 &&
+        oldHours < target &&
+        newHours >= target;
+    await DatabaseService.instance.upsertGoal(
+      goals[idx].copyWith(
+        loggedHours: newHours,
+        lastWorkedDate: touchDate ?? goals[idx].lastWorkedDate,
+      ),
+    );
+    if (justCompleted) HapticService.success();
+  }
+
   Future<void> deleteEntry(String id) async {
+    JournalEntry? removed;
+    for (final e in entries) {
+      if (e.id == id) {
+        removed = e;
+        break;
+      }
+    }
     await DatabaseService.instance.deleteEntry(id);
+    if (removed?.goalId != null) {
+      await _adjustGoalHours(removed!.goalId!, -1);
+    }
     entries = await DatabaseService.instance.getAllEntries();
+    goals = await DatabaseService.instance.getAllGoals();
     try {
       await WidgetService.updateHomeWidget(
         entries: entries,
@@ -359,8 +426,34 @@ class AppController extends ChangeNotifier {
     } catch (e, st) {
       logError('updateWidget', e, st);
     }
+    await _consumeStreakFreezes();
     _notify();
     scheduleAutoCloudSync();
+
+    final deleted = removed;
+    messengerKey.currentState?.showSnackBar(
+      SnackBar(
+        content: const Text('تم حذف الساعة'),
+        action: deleted == null
+            ? null
+            : SnackBarAction(
+                label: 'تراجع',
+                onPressed: () {
+                  final restored = JournalEntry(
+                    id: deleted.id,
+                    date: deleted.date,
+                    hour: deleted.hour,
+                    text: deleted.text,
+                    category: deleted.category,
+                    mood: deleted.mood,
+                    goalId: deleted.goalId,
+                    syncedToCalendar: deleted.syncedToCalendar,
+                  );
+                  saveEntry(restored, celebrateIfFirstToday: false);
+                },
+              ),
+      ),
+    );
   }
 
   Future<void> syncEntryToCalendar(JournalEntry entry) async {
@@ -411,6 +504,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> updateSettings(AppSettings updated) async {
     settings = updated;
+    await HapticService.instance.setEnabled(updated.hapticsEnabled);
     _notify();
     await _settingsService.saveSettings(updated);
     await rescheduleRemindersNow();
@@ -618,12 +712,18 @@ class AppController extends ChangeNotifier {
   Future<void> addHourToGoal(String goalId) async {
     final idx = goals.indexWhere((g) => g.id == goalId);
     if (idx < 0) return;
+    final oldHours = goals[idx].loggedHours;
+    final newHours = oldHours + 1;
+    final target = goals[idx].targetHours;
     await DatabaseService.instance.upsertGoal(
       goals[idx].copyWith(
-        loggedHours: goals[idx].loggedHours + 1,
+        loggedHours: newHours,
         lastWorkedDate: formatDateKey(DateTime.now()),
       ),
     );
+    if (target > 0 && oldHours < target && newHours >= target) {
+      HapticService.success();
+    }
     goals = await DatabaseService.instance.getAllGoals();
     _notify();
   }
