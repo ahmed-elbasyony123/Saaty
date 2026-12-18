@@ -94,12 +94,13 @@ create policy "saaty_goals_owner" on public.saaty_goals
 
 -- ===== Health logs sync =====
 create table if not exists public.saaty_health_logs (
-  date text primary key,
+  date text not null,
   user_id text not null default 'default_user',
   sleep_hours double precision not null default 7,
   steps integer not null default 0,
   activity_minutes integer not null default 0,
-  updated_at bigint not null
+  updated_at bigint not null,
+  primary key (user_id, date)
 );
 
 create index if not exists idx_saaty_health_logs_user
@@ -112,8 +113,8 @@ drop policy if exists "saaty_health_logs_owner" on public.saaty_health_logs;
 create policy "saaty_health_logs_owner" on public.saaty_health_logs
   for all
   to authenticated
-  using (user_id = (select auth.jwt() ->> 'sub'))
-  with check (user_id = (select auth.jwt() ->> 'sub'));
+  using (user_id = ((select auth.jwt()) ->> 'sub'))
+  with check (user_id = ((select auth.jwt()) ->> 'sub'));
 
 -- Weekly league: each user writes only their own row.
 drop policy if exists "saaty_leaderboard_insert" on public.saaty_leaderboard;

@@ -320,7 +320,9 @@ class CloudSyncService {
         }
         if (healthToPush.isNotEmpty) {
           final res = await http.post(
-            Uri.parse('$baseUrl/rest/v1/saaty_health_logs'),
+            Uri.parse(
+              '$baseUrl/rest/v1/saaty_health_logs?on_conflict=user_id,date',
+            ),
             headers: headers,
             body: jsonEncode(healthToPush),
           );
