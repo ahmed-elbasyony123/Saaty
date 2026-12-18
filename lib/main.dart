@@ -26,7 +26,6 @@ import 'screens/shop_screen.dart';
 import 'screens/zen_timer_screen.dart';
 import 'services/notification_service.dart';
 import 'services/clerk_auth_service.dart';
-import 'services/haptic_service.dart';
 import 'state/app_controller.dart';
 import 'widgets/clerk_session_bridge.dart';
 
@@ -82,7 +81,7 @@ class SaatyApp extends StatefulWidget {
   State<SaatyApp> createState() => _SaatyAppState();
 }
 
-class _SaatyAppState extends State<SaatyApp> {
+class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
   late final AppController _controller;
   final AppLinks _appLinks = AppLinks();
   StreamController<Uri?>? _clerkDeepLinks;
@@ -139,14 +138,23 @@ class _SaatyAppState extends State<SaatyApp> {
   @override
   void initState() {
     super.initState();
-          _controller = AppController();
-      HapticService.instance.load();
-      _controller.init();
+    WidgetsBinding.instance.addObserver(this);
+    _controller = AppController();
+    _controller.init();
     _initClerkDeepLinks();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Lock the app when the user leaves it or turns the screen off.
+    if (state == AppLifecycleState.paused) {
+      _controller.lockNow();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _clerkDeepLinks?.close();
     _controller.dispose();
     super.dispose();

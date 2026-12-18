@@ -575,7 +575,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: widget.onTestReminder,
+                  onPressed: () {
+                    HapticService.select();
+                    widget.onTestReminder();
+                  },
                   icon: const Icon(Icons.notifications_active_outlined),
                   label: const Text('جرّب إشعار الرد السريع الآن'),
                 ),
@@ -618,7 +621,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: widget.onTestRecap,
+                    onPressed: () {
+                      HapticService.select();
+                      widget.onTestRecap();
+                    },
                     icon: const Icon(Icons.nights_stay_outlined),
                     label: const Text('جرّب الإشعار المسائي الآن'),
                   ),
@@ -760,6 +766,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 controller: _pinCtrl,
                 keyboardType: TextInputType.number,
                 maxLength: 4,
+                onChanged: (v) {
+                  if (v.isNotEmpty) HapticService.tap();
+                },
                 decoration: InputDecoration(
                   labelText: _savedPinHash.isEmpty
                       ? 'رمز PIN (4 أرقام)'
@@ -782,6 +791,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               TextField(
                 controller: _e2eeCtrl,
                 obscureText: true,
+                onChanged: (v) {
+                  if (v.isNotEmpty) HapticService.tap();
+                },
                 decoration: const InputDecoration(
                   labelText: 'كلمة مرور التشفير الخاصة بك',
                   border: OutlineInputBorder(),
@@ -793,6 +805,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 width: double.infinity,
                 child: OutlinedButton(
                   onPressed: () {
+                    HapticService.tap();
                     final pinText = _pinCtrl.text.trim();
                     var hash = _savedPinHash;
                     if (pinText.isNotEmpty) {
@@ -1026,13 +1039,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               TextField(
                 controller: _notionTokenCtrl,
                 obscureText: true,
+                onChanged: (v) {
+                  if (v.isNotEmpty) HapticService.tap();
+                  widget.onSettingsChanged(
+                    s.copyWith(notionToken: v.trim()),
+                  );
+                },
                 decoration: const InputDecoration(
                   labelText: 'Notion Integration Token',
                   border: OutlineInputBorder(),
                   isDense: true,
-                ),
-                onChanged: (v) => widget.onSettingsChanged(
-                  s.copyWith(notionToken: v.trim()),
                 ),
               ),
               const SizedBox(height: 10),
@@ -1051,7 +1067,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: widget.onSendToNotion,
+                  onPressed: () async {
+                  HapticService.medium();
+                  await widget.onSendToNotion();
+                },
                   icon: const Icon(Icons.send_rounded, size: 18),
                   label: const Text('إرسال يوميات اليوم إلى Notion'),
                 ),

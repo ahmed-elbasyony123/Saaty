@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../models/app_models.dart';
 import '../services/ai_autopilot_service.dart';
+import '../services/haptic_service.dart';
 
 class WatchScreen extends StatefulWidget {
   final int focusMinutes;
@@ -46,6 +47,7 @@ class _WatchScreenState extends State<WatchScreen> {
   }
 
   void _toggleTimer() {
+    HapticService.medium();
     if (_running) {
       _timer?.cancel();
       setState(() => _running = false);
@@ -58,6 +60,7 @@ class _WatchScreenState extends State<WatchScreen> {
         setState(() => _remainingSec--);
       } else {
         _timer?.cancel();
+        HapticService.success();
         setState(() {
           _running = false;
           _remainingSec = widget.focusMinutes * 60;
@@ -68,6 +71,7 @@ class _WatchScreenState extends State<WatchScreen> {
   }
 
   Future<void> _voiceQuickLog() async {
+    HapticService.tap();
     if (_listening) {
       await _speech.stop();
       setState(() => _listening = false);
@@ -155,7 +159,10 @@ class _WatchScreenState extends State<WatchScreen> {
                     if (widget.onExitWatchPreview != null) ...[
                       const SizedBox(width: 10),
                       GestureDetector(
-                        onTap: widget.onExitWatchPreview,
+                        onTap: () {
+                          HapticService.tap();
+                          widget.onExitWatchPreview?.call();
+                        },
                         child: const Icon(Icons.close, color: Colors.white54, size: 16),
                       ),
                     ],

@@ -368,6 +368,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _saveSessionToJournal() {
+    HapticService.tap();
     final workedMin =
         ((_phaseTotalSec() - _remainingSec) ~/ 60).clamp(1, widget.settings.focusMinutes);
     final task = _taskCtrl.text.trim();
@@ -588,7 +589,10 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 6),
               TextField(
                 controller: _taskCtrl,
-                onChanged: widget.onTaskChanged,
+                onChanged: (v) {
+                  HapticService.select();
+                  widget.onTaskChanged(v);
+                },
                 style: TextStyle(color: cs.onPrimary),
                 decoration: InputDecoration(
                   hintText: 'اكتب مهمتك الحالية...',
@@ -614,7 +618,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: () => widget.onOpenCheckin(hour: currentSlot),
+                      onPressed: () {
+                        HapticService.tap();
+                        widget.onOpenCheckin(hour: currentSlot);
+                      },
                       style: FilledButton.styleFrom(
                         backgroundColor: cs.onPrimary,
                         foregroundColor: cs.primary,
@@ -681,6 +688,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () {
+                HapticService.tap();
                 if (entries.isNotEmpty) {
                   widget.onOpenCheckin(hour: entries.first.hour);
                 } else {

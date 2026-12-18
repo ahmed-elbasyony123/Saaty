@@ -295,6 +295,13 @@ class AppController extends ChangeNotifier {
     _notify();
   }
 
+  /// Locks the app again when it goes to the background or the screen turns off.
+  void lockNow() {
+    if (!lockActive || !unlocked) return;
+    unlocked = false;
+    _notify();
+  }
+
   Future<void> addFocusStats(int addMinutes, bool completedPomodoro) async {
     focusMinutesToday += addMinutes;
     if (completedPomodoro) {
