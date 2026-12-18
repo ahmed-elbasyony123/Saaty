@@ -353,6 +353,8 @@ class AppSettings {
   final int startHour;
   final int endHour;
   final bool hourlyEnabled;
+  final bool recapEnabled;
+  final int recapHour;
   final int checkinIntervalHours;
   final bool smartDndEnabled;
   final bool autoPushToCalendar;
@@ -390,6 +392,8 @@ class AppSettings {
     this.startHour = 8,
     this.endHour = 23,
     this.hourlyEnabled = true,
+    this.recapEnabled = false,
+    this.recapHour = 21,
     this.checkinIntervalHours = 1,
     this.smartDndEnabled = true,
     this.autoPushToCalendar = false,
@@ -449,6 +453,8 @@ class AppSettings {
     int? startHour,
     int? endHour,
     bool? hourlyEnabled,
+    bool? recapEnabled,
+    int? recapHour,
     int? checkinIntervalHours,
     bool? smartDndEnabled,
     bool? autoPushToCalendar,
@@ -486,6 +492,8 @@ class AppSettings {
       startHour: startHour ?? this.startHour,
       endHour: endHour ?? this.endHour,
       hourlyEnabled: hourlyEnabled ?? this.hourlyEnabled,
+      recapEnabled: recapEnabled ?? this.recapEnabled,
+      recapHour: (recapHour ?? this.recapHour).clamp(0, 23),
       checkinIntervalHours:
           checkinIntervalHours ?? this.checkinIntervalHours,
       smartDndEnabled: smartDndEnabled ?? this.smartDndEnabled,
@@ -526,6 +534,8 @@ class AppSettings {
         'startHour': startHour,
         'endHour': endHour,
         'hourlyEnabled': hourlyEnabled,
+        'recapEnabled': recapEnabled,
+        'recapHour': recapHour,
         'checkinIntervalHours': checkinIntervalHours,
         'smartDndEnabled': smartDndEnabled,
         'autoPushToCalendar': autoPushToCalendar,
@@ -566,6 +576,8 @@ class AppSettings {
         startHour: (json['startHour'] as num?)?.toInt() ?? 8,
         endHour: (json['endHour'] as num?)?.toInt() ?? 23,
         hourlyEnabled: json['hourlyEnabled'] as bool? ?? true,
+        recapEnabled: json['recapEnabled'] as bool? ?? false,
+        recapHour: ((json['recapHour'] as num?)?.toInt() ?? 21).clamp(0, 23),
         checkinIntervalHours: normalizeCheckinInterval(
           (json['checkinIntervalHours'] as num?)?.toInt() ?? 1,
         ),

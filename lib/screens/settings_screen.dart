@@ -17,6 +17,8 @@ class SettingsScreen extends StatefulWidget {
   final Future<void> Function() onSyncCalendarNow;
   final Future<void> Function() onCloudSyncNow;
   final Future<void> Function() onExportObsidian;
+  final Future<void> Function() onSendToNotion;
+  final VoidCallback onTestRecap;
   final VoidCallback onOpenPro;
   final Future<void> Function() onRescheduleReminders;
   final Future<void> Function({required bool onboardingDone}) onClearLocalData;
@@ -31,6 +33,8 @@ class SettingsScreen extends StatefulWidget {
     required this.onSyncCalendarNow,
     required this.onCloudSyncNow,
     required this.onExportObsidian,
+    required this.onSendToNotion,
+    required this.onTestRecap,
     required this.onOpenPro,
     required this.onRescheduleReminders,
     required this.onClearLocalData,
@@ -45,6 +49,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static final ChangeNotifier _settingsFallback = ChangeNotifier();
   late TextEditingController _pinCtrl;
   late TextEditingController _e2eeCtrl;
+  late TextEditingController _notionTokenCtrl;
+  late TextEditingController _notionDbCtrl;
   late String _savedPinHash;
   late bool _localLockEnabled;
   List<QuietWindow> _quietWindows = [];
@@ -55,6 +61,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _loadQuietWindows();
     _pinCtrl = TextEditingController();
     _e2eeCtrl = TextEditingController(text: widget.settings.e2eePassphrase);
+    _notionTokenCtrl =
+        TextEditingController(text: widget.settings.notionToken);
+    _notionDbCtrl =
+        TextEditingController(text: widget.settings.notionDatabaseId);
     _savedPinHash = widget.settings.pinHash;
     _localLockEnabled = widget.settings.appLockEnabled;
   }
@@ -227,6 +237,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _pinCtrl.dispose();
     _e2eeCtrl.dispose();
+    _notionTokenCtrl.dispose();
+    _notionDbCtrl.dispose();
     super.dispose();
   }
 
@@ -568,6 +580,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   label: const Text('جرّب إشعار الرد السريع الآن'),
                 ),
               ),
+              const SizedBox(height: 14),
+              const Divider(),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('إشعار الملخص المسائي'),
+                subtitle: const Text(
+                  'تنبيه هادئ مساءً يسألك عن يومك ويشجّعك على تسجيل ساعاتك',
+                ),
+                value: s.recapEnabled,
+                onChanged: (v) => widget.onSettingsChanged(
+                  s.copyWith(recapEnabled: v),
+                ),
+              ),
+              if (s.recapEnabled) ...[
+                DropdownButtonFormField<int>(
+                  value: s.recapHour.clamp(0, 23),
+                  decoration: const InputDecoration(
+                    labelText: 'وقت الإشعار المسائي',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: List.generate(
+                    24,
+                    (h) => DropdownMenuItem(
+                      value: h,
+                      child: Text(formatHourArabic(h)),
+                    ),
+                  ),
+                  onChanged: (v) {
+                    if (v != null) {
+                      widget.onSettingsChanged(s.copyWith(recapHour: v));
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: widget.onTestRecap,
+                    icon: const Icon(Icons.nights_stay_outlined),
+                    label: const Text('جرّب الإشعار المسائي الآن'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -948,6 +1004,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   );
                   if (v) HapticService.tap();
                 },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // ================= تكامل Notion =================
+        _sectionTitle(context, 'إرسال اليوم إلى Notion', Icons.note_alt_outlined),
+        Container(
+          decoration: _cardDeco(context),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'أنشئ Integration في Notion وشارك معه قاعدة البيانات، ثم الصق البيانات هنا.',
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _notionTokenCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Notion Integration Token',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onChanged: (v) => widget.onSettingsChanged(
+                  s.copyWith(notionToken: v.trim()),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _notionDbCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'معرّف قاعدة البيانات (Database ID)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onChanged: (v) => widget.onSettingsChanged(
+                  s.copyWith(notionDatabaseId: v.trim()),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: widget.onSendToNotion,
+                  icon: const Icon(Icons.send_rounded, size: 18),
+                  label: const Text('إرسال يوميات اليوم إلى Notion'),
+                ),
               ),
             ],
           ),

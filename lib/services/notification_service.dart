@@ -7,9 +7,11 @@ import 'ai_autopilot_service.dart';
 import 'app_log.dart';
 import 'database_service.dart';
 import 'quiet_window_service.dart';
+import 'recap_service.dart';
 import 'widget_service.dart';
 
 const String kQuickReplyActionId = 'quick_reply_hour';
+const String kDailyRecapPayload = 'daily_recap';
 
 @pragma('vm:entry-point')
 Future<void> notificationTapBackground(NotificationResponse response) async {
@@ -55,13 +57,16 @@ class NotificationService {
   bool _initialized = false;
 
   void Function(int hour)? onOpenCheckinRequested;
+  void Function()? onOpenRecapRequested;
   Future<void> Function(int hour, String replyText)? onInlineReplySaved;
 
   Future<void> initialize({
     void Function(int hour)? onOpenCheckin,
+    void Function()? onOpenRecap,
     Future<void> Function(int hour, String replyText)? onInlineReply,
   }) async {
     onOpenCheckinRequested = onOpenCheckin;
+    onOpenRecapRequested = onOpenRecap;
     onInlineReplySaved = onInlineReply;
     try {
       tz.initializeTimeZones();
@@ -73,6 +78,10 @@ class NotificationService {
       await _plugin.initialize(
         initSettings,
         onDidReceiveNotificationResponse: (NotificationResponse response) async {
+          if (response.payload == kDailyRecapPayload) {
+            onOpenRecapRequested?.call();
+            return;
+          }
           final hour = _parseHourFromPayload(response.payload);
           if (response.actionId == kQuickReplyActionId &&
               (response.input?.trim().isNotEmpty ?? false)) {
@@ -147,7 +156,6 @@ class NotificationService {
     if (!_initialized) return;
     try {
       await _plugin.cancelAll();
-      if (!settings.hourlyEnabled) return;
       final interval = normalizeCheckinInterval(settings.checkinIntervalHours);
 
       // Check if exact alarms are allowed on Android 12+; fall back safely to inexact if not.
@@ -170,6 +178,7 @@ class NotificationService {
       final title = _reminderTitleFor(interval);
 
       int id = 100;
+      if (settings.hourlyEnabled)
       for (int h = settings.startHour; h <= settings.endHour; h += interval) {
         if (settings.smartDndEnabled) {
           var busy = false;
@@ -213,6 +222,33 @@ class NotificationService {
           }
         }
       }
+
+      // Evening recap: one calm notification per day at the chosen hour.
+      if (settings.recapEnabled) {
+        final recapDetails = _buildDetails(ReminderMode.notification);
+        final recapHour = settings.recapHour.clamp(0, 23);
+        for (int wd = 1; wd <= 7; wd++) {
+          if (quietWindows.any((w) => w.blocksSlot(wd, recapHour))) continue;
+          final targetLocal = _nextWeekdayHour(nowLocal, wd, recapHour);
+          final scheduled = tz.TZDateTime.from(targetLocal, tz.UTC);
+          try {
+            await _plugin.zonedSchedule(
+              500 + wd,
+              RecapService.title,
+              RecapService.genericBody,
+              scheduled,
+              recapDetails,
+              androidScheduleMode: scheduleMode,
+              uiLocalNotificationDateInterpretation:
+                  UILocalNotificationDateInterpretation.absoluteTime,
+              matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+              payload: kDailyRecapPayload,
+            );
+          } catch (e, st) {
+            logError('scheduleDailyRecap', e, st);
+          }
+        }
+      }
     } catch (e, st) {
       logError('scheduleHourlyReminders', e, st);
     }
@@ -225,6 +261,23 @@ class NotificationService {
     target = target.add(Duration(days: delta));
     if (!target.isAfter(now)) target = target.add(const Duration(days: 7));
     return target;
+  }
+
+  Future<void> showTestRecap() async {
+    if (!_initialized) {
+      await initialize();
+    }
+    try {
+      await _plugin.show(
+        998,
+        RecapService.title,
+        RecapService.genericBody,
+        _buildDetails(ReminderMode.notification),
+        payload: kDailyRecapPayload,
+      );
+    } catch (e, st) {
+      logError('showTestRecap', e, st);
+    }
   }
 
   Future<void> showTestReminder(ReminderMode mode) async {

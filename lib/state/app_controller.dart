@@ -190,6 +190,7 @@ class AppController extends ChangeNotifier {
           final ctx = navigatorKey.currentContext;
           if (ctx != null) openCheckinSheet(ctx, hour: hour);
         },
+        onOpenRecap: () => setTab(3),
         onInlineReply: (hour, text) async {
           final auto = AiAutoPilotService.classifyText(text, <Goal>[]);
           final entry = JournalEntry(

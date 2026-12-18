@@ -15,6 +15,7 @@ import 'screens/pro_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/app_log.dart';
 import 'services/export_service.dart';
+import 'services/notion_service.dart';
 import 'screens/streaks_screen.dart';
 import 'screens/focus_rooms_screen.dart';
 import 'screens/health_coach_screen.dart';
@@ -166,6 +167,15 @@ class _SaatyAppState extends State<SaatyApp> {
               },
               onTestReminder: () => NotificationService.instance
                   .showTestReminder(c.settings.reminderMode),
+              onTestRecap: () => NotificationService.instance.showTestRecap(),
+              onSendToNotion: () async {
+                final res = await NotionService.publishDayToNotion(
+                  settings: c.settings,
+                  dateKey: formatDateKey(DateTime.now()),
+                  entries: c.entries,
+                );
+                c.showSnack(res.message);
+              },
               onGoogleSignInToggle: c.handleGoogleSignInToggle,
               onSyncCalendarNow: c.syncCalendarNow,
               onCloudSyncNow: c.handleCloudSyncNow,
