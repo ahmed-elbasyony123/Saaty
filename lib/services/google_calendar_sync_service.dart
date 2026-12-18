@@ -5,6 +5,14 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
 import 'app_log.dart';
 
+enum CalendarUpsertAction { create, update }
+
+class CalendarSyncResult {
+  final bool ok;
+  final String? eventId;
+  const CalendarSyncResult(this.ok, this.eventId);
+}
+
 class GoogleCalendarSyncService {
   GoogleCalendarSyncService._();
   static final GoogleCalendarSyncService instance =
@@ -21,6 +29,16 @@ class GoogleCalendarSyncService {
     ],
     serverClientId: _serverClientId.isEmpty ? null : _serverClientId,
   );
+
+  /// With an existing event id we update that event; without one we create.
+  static CalendarUpsertAction calendarActionFor(String? eventId) {
+    final id = eventId?.trim() ?? '';
+    return id.isEmpty ? CalendarUpsertAction.create : CalendarUpsertAction.update;
+  }
+
+  /// A missing event (deleted by the user in Google Calendar) needs a new one.
+  static bool shouldRecreateEvent(int statusCode) =>
+      statusCode == 404 || statusCode == 410;
 
   GoogleSignInAccount? get currentUser => _googleSignIn.currentUser;
   bool get isSignedIn => _googleSignIn.currentUser != null;
@@ -97,41 +115,81 @@ class GoogleCalendarSyncService {
     return result;
   }
 
-  Future<bool> pushEntryToCalendar(JournalEntry entry) async {
+  /// Creates or updates the Google Calendar event of [entry].
+  /// When [entry.calendarEventId] exists, the same event is updated and no
+  /// duplicate is created. If the event was deleted in Google, a new one is
+  /// created and its id is returned.
+  Future<CalendarSyncResult> syncEntryToCalendar(JournalEntry entry) async {
     final user = _googleSignIn.currentUser;
     if (user == null) {
-      return openEntryInGoogleCalendar(entry);
+      final opened = await openEntryInGoogleCalendar(entry);
+      return CalendarSyncResult(opened, entry.calendarEventId);
     }
     try {
       final headers = await user.authHeaders;
       final parts = entry.date.split('-').map(int.parse).toList();
       final startDt = DateTime(parts[0], parts[1], parts[2], entry.hour, 0);
       final endDt = startDt.add(const Duration(hours: 1));
-
-      final uri = Uri.https(
-        'www.googleapis.com',
-        '/calendar/v3/calendars/primary/events',
-      );
       final body = jsonEncode({
         'summary': '[ساعتي - ${entry.category}] ${entry.text.length > 50 ? entry.text.substring(0, 50) : entry.text}',
         'description': '${entry.text}\nمستوى التركيز: ${entry.mood}',
         'start': {'dateTime': startDt.toUtc().toIso8601String()},
         'end': {'dateTime': endDt.toUtc().toIso8601String()},
       });
+      final jsonHeaders = {
+        ...headers,
+        'Content-Type': 'application/json',
+      };
 
-      final res = await http.post(
-        uri,
-        headers: {
-          ...headers,
-          'Content-Type': 'application/json',
-        },
-        body: body,
-      );
-      return res.statusCode >= 200 && res.statusCode < 300;
+      Future<http.Response> createNew() => http.post(
+            Uri.https(
+              'www.googleapis.com',
+              '/calendar/v3/calendars/primary/events',
+            ),
+            headers: jsonHeaders,
+            body: body,
+          );
+
+      http.Response res;
+      if (calendarActionFor(entry.calendarEventId) ==
+          CalendarUpsertAction.update) {
+        final eventId = Uri.encodeComponent(entry.calendarEventId!.trim());
+        res = await http.patch(
+          Uri.https(
+            'www.googleapis.com',
+            '/calendar/v3/calendars/primary/events/$eventId',
+          ),
+          headers: jsonHeaders,
+          body: body,
+        );
+        if (shouldRecreateEvent(res.statusCode)) {
+          res = await createNew();
+        }
+      } else {
+        res = await createNew();
+      }
+
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        return CalendarSyncResult(false, entry.calendarEventId);
+      }
+      String? eventId = entry.calendarEventId;
+      try {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        eventId = data['id'] as String? ?? eventId;
+      } catch (_) {
+        // Keep the old id when the response has no JSON body.
+      }
+      return CalendarSyncResult(true, eventId);
     } catch (e, st) {
-      logError('pushEntryToCalendar', e, st);
-      return openEntryInGoogleCalendar(entry);
+      logError('syncEntryToCalendar', e, st);
+      final opened = await openEntryInGoogleCalendar(entry);
+      return CalendarSyncResult(opened, entry.calendarEventId);
     }
+  }
+
+  Future<bool> pushEntryToCalendar(JournalEntry entry) async {
+    final res = await syncEntryToCalendar(entry);
+    return res.ok;
   }
 
   static Future<bool> openEntryInGoogleCalendar(JournalEntry entry) async {

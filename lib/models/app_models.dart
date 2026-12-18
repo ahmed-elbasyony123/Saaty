@@ -9,6 +9,7 @@ class JournalEntry {
   final String mood;
   final String? goalId;
   final bool syncedToCalendar;
+  final String? calendarEventId;
   final int updatedAt;
   final int? deletedAt;
 
@@ -21,6 +22,7 @@ class JournalEntry {
     required this.mood,
     this.goalId,
     this.syncedToCalendar = false,
+    this.calendarEventId,
     int? updatedAt,
     this.deletedAt,
   }) : updatedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
@@ -51,6 +53,7 @@ class JournalEntry {
     String? mood,
     String? goalId,
     bool? syncedToCalendar,
+    String? calendarEventId,
     int? updatedAt,
     int? deletedAt,
   }) {
@@ -63,6 +66,7 @@ class JournalEntry {
       mood: mood ?? this.mood,
       goalId: goalId ?? this.goalId,
       syncedToCalendar: syncedToCalendar ?? this.syncedToCalendar,
+      calendarEventId: calendarEventId ?? this.calendarEventId,
       updatedAt: updatedAt ?? DateTime.now().millisecondsSinceEpoch,
       deletedAt: deletedAt ?? this.deletedAt,
     );
@@ -77,6 +81,7 @@ class JournalEntry {
         'mood': mood,
         'goal_id': goalId,
         'synced_to_calendar': syncedToCalendar ? 1 : 0,
+        'calendar_event_id': calendarEventId,
         'updated_at': updatedAt,
         'deleted_at': deletedAt,
       };
@@ -90,6 +95,7 @@ class JournalEntry {
         mood: map['mood'] as String? ?? '😊',
         goalId: map['goal_id'] as String?,
         syncedToCalendar: (map['synced_to_calendar'] as num? ?? 0) == 1,
+        calendarEventId: map['calendar_event_id'] as String?,
         updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
         deletedAt: (map['deleted_at'] as num?)?.toInt(),
       );
@@ -157,6 +163,8 @@ class Goal {
   final String? deadline;
   final String? lastWorkedDate;
   final List<GoalMilestone> milestones;
+  final int updatedAt;
+  final int? deletedAt;
 
   Goal({
     required this.id,
@@ -167,7 +175,11 @@ class Goal {
     this.deadline,
     this.lastWorkedDate,
     this.milestones = const [],
-  });
+    int? updatedAt,
+    this.deletedAt,
+  }) : updatedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
+
+  bool get isDeleted => deletedAt != null;
 
   double get hoursProgress {
     if (targetHours <= 0) return 0;
@@ -208,6 +220,8 @@ class Goal {
     String? deadline,
     String? lastWorkedDate,
     List<GoalMilestone>? milestones,
+    int? updatedAt,
+    int? deletedAt,
   }) {
     return Goal(
       id: id ?? this.id,
@@ -218,6 +232,8 @@ class Goal {
       deadline: deadline ?? this.deadline,
       lastWorkedDate: lastWorkedDate ?? this.lastWorkedDate,
       milestones: milestones ?? this.milestones,
+      updatedAt: updatedAt ?? DateTime.now().millisecondsSinceEpoch,
+      deletedAt: deletedAt ?? this.deletedAt,
     );
   }
 
@@ -229,6 +245,22 @@ class Goal {
         'logged_hours': loggedHours,
         'deadline': deadline,
         'last_worked_date': lastWorkedDate,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+      };
+
+  Map<String, dynamic> toCloudJson({String? userId}) => {
+        'id': id,
+        if (userId != null) 'user_id': userId,
+        'title': title,
+        'category': category,
+        'target_hours': targetHours,
+        'logged_hours': loggedHours,
+        'deadline': deadline,
+        'last_worked_date': lastWorkedDate,
+        'milestones': milestones.map((m) => m.toDbMap()).toList(),
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
       };
 
   factory Goal.fromDbMap(
@@ -244,6 +276,8 @@ class Goal {
         deadline: map['deadline'] as String?,
         lastWorkedDate: map['last_worked_date'] as String?,
         milestones: milestones,
+        updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
+        deletedAt: (map['deleted_at'] as num?)?.toInt(),
       );
 }
 
@@ -333,6 +367,7 @@ class AppSettings {
   final String displayName;
   final int streakFreezes;
   final int totalPomodoros;
+  final bool pomodoroMigrated;
   final int bonusXp;
   final String notionToken;
   final String notionDatabaseId;
@@ -369,6 +404,7 @@ class AppSettings {
     this.displayName = 'أنت',
     this.streakFreezes = 2,
     this.totalPomodoros = 0,
+    this.pomodoroMigrated = false,
     this.bonusXp = 0,
     this.notionToken = '',
     this.notionDatabaseId = '',
@@ -427,6 +463,7 @@ class AppSettings {
     String? displayName,
     int? streakFreezes,
     int? totalPomodoros,
+    bool? pomodoroMigrated,
     int? bonusXp,
     String? notionToken,
     String? notionDatabaseId,
@@ -464,6 +501,7 @@ class AppSettings {
       displayName: displayName ?? this.displayName,
       streakFreezes: streakFreezes ?? this.streakFreezes,
       totalPomodoros: totalPomodoros ?? this.totalPomodoros,
+      pomodoroMigrated: pomodoroMigrated ?? this.pomodoroMigrated,
       bonusXp: bonusXp ?? this.bonusXp,
       notionToken: notionToken ?? this.notionToken,
       notionDatabaseId: notionDatabaseId ?? this.notionDatabaseId,
@@ -502,6 +540,7 @@ class AppSettings {
         'displayName': displayName,
         'streakFreezes': streakFreezes,
         'totalPomodoros': totalPomodoros,
+        'pomodoroMigrated': pomodoroMigrated,
         'bonusXp': bonusXp,
         'notionToken': notionToken,
         'notionDatabaseId': notionDatabaseId,
@@ -544,6 +583,7 @@ class AppSettings {
         displayName: json['displayName'] as String? ?? 'أنت',
         streakFreezes: (json['streakFreezes'] as num?)?.toInt() ?? 2,
         totalPomodoros: (json['totalPomodoros'] as num?)?.toInt() ?? 0,
+        pomodoroMigrated: json['pomodoroMigrated'] as bool? ?? false,
         bonusXp: (json['bonusXp'] as num?)?.toInt() ?? 0,
         notionToken: json['notionToken'] as String? ?? '',
         notionDatabaseId: json['notionDatabaseId'] as String? ?? '',
@@ -617,19 +657,31 @@ class HealthLog {
   final double sleepHours;
   final int steps;
   final int activityMinutes;
+  final int updatedAt;
 
   HealthLog({
     required this.date,
     required this.sleepHours,
     required this.steps,
     required this.activityMinutes,
-  });
+    int? updatedAt,
+  }) : updatedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
 
   Map<String, dynamic> toDbMap() => {
         'date': date,
         'sleep_hours': sleepHours,
         'steps': steps,
         'activity_minutes': activityMinutes,
+        'updated_at': updatedAt,
+      };
+
+  Map<String, dynamic> toCloudJson({String? userId}) => {
+        'date': date,
+        if (userId != null) 'user_id': userId,
+        'sleep_hours': sleepHours,
+        'steps': steps,
+        'activity_minutes': activityMinutes,
+        'updated_at': updatedAt,
       };
 
   factory HealthLog.fromDbMap(Map<String, dynamic> map) => HealthLog(
@@ -637,5 +689,6 @@ class HealthLog {
         sleepHours: (map['sleep_hours'] as num?)?.toDouble() ?? 7.0,
         steps: (map['steps'] as num?)?.toInt() ?? 0,
         activityMinutes: (map['activity_minutes'] as num?)?.toInt() ?? 0,
+        updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
       );
 }

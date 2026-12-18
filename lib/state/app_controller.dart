@@ -77,6 +77,7 @@ class AppController extends ChangeNotifier {
       if (res.ok && !_disposed) {
         entries = await DatabaseService.instance.getAllEntries();
         goals = await DatabaseService.instance.getAllGoals();
+        healthLogs = await DatabaseService.instance.getAllHealthLogs();
         settings = settings.copyWith(
           lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
         );
@@ -122,10 +123,31 @@ class AppController extends ChangeNotifier {
 
   Future<void> init() async {
     try {
-      final loadedSettings = await _settingsService.loadSettings();
+      var loadedSettings = await _settingsService.loadSettings();
+      // Remove old deleted rows (tombstones) so the database stays small.
+      try {
+        await DatabaseService.instance.purgeOldTombstones();
+      } catch (e, st) {
+        logError('purgeOldTombstones', e, st);
+      }
+      final stats = await _settingsService.loadTodayStats();
+      // One-time move of old pomodoros into the lifetime counter.
+      final migration = SettingsService.migrateTotalPomodoros(
+        totalPomodoros: loadedSettings.totalPomodoros,
+        todayPomodoros: stats['pomodoros'] ?? 0,
+        alreadyMigrated: loadedSettings.pomodoroMigrated,
+      );
+      if (migration.total != loadedSettings.totalPomodoros ||
+          !loadedSettings.pomodoroMigrated) {
+        loadedSettings = loadedSettings.copyWith(
+          totalPomodoros: migration.total,
+          pomodoroMigrated: migration.migrated,
+        );
+        await _settingsService.saveSettings(loadedSettings);
+      }
+
       final loadedEntries = await DatabaseService.instance.getAllEntries();
       final loadedGoals = await DatabaseService.instance.getAllGoals();
-      final stats = await _settingsService.loadTodayStats();
       final todayKey = formatDateKey(DateTime.now());
       final calEvents =
           await DatabaseService.instance.getCalendarEventsForDate(todayKey);
@@ -309,10 +331,13 @@ class AppController extends ChangeNotifier {
         GoogleCalendarSyncService.instance.isSignedIn &&
         !saved.syncedToCalendar) {
       try {
-        final pushed =
-            await GoogleCalendarSyncService.instance.pushEntryToCalendar(saved);
-        if (pushed) {
-          entryToStore = saved.copyWith(syncedToCalendar: true);
+        final pushed = await GoogleCalendarSyncService.instance
+            .syncEntryToCalendar(saved);
+        if (pushed.ok) {
+          entryToStore = saved.copyWith(
+            syncedToCalendar: true,
+            calendarEventId: pushed.eventId,
+          );
         }
       } catch (e, st) {
         logError('pushEntryToCalendar', e, st);
@@ -448,6 +473,7 @@ class AppController extends ChangeNotifier {
                     mood: deleted.mood,
                     goalId: deleted.goalId,
                     syncedToCalendar: deleted.syncedToCalendar,
+                    calendarEventId: deleted.calendarEventId,
                   );
                   saveEntry(restored, celebrateIfFirstToday: false);
                 },
@@ -457,11 +483,15 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> syncEntryToCalendar(JournalEntry entry) async {
-    final ok =
-        await GoogleCalendarSyncService.instance.pushEntryToCalendar(entry);
-    if (ok) {
-      await DatabaseService.instance
-          .upsertEntry(entry.copyWith(syncedToCalendar: true));
+    final res =
+        await GoogleCalendarSyncService.instance.syncEntryToCalendar(entry);
+    if (res.ok) {
+      await DatabaseService.instance.upsertEntry(
+        entry.copyWith(
+          syncedToCalendar: true,
+          calendarEventId: res.eventId,
+        ),
+      );
       entries = await DatabaseService.instance.getAllEntries();
       _notify();
       showSnack('تمت الإضافة إلى Google Calendar ✓');
@@ -635,10 +665,11 @@ class AppController extends ChangeNotifier {
 
   Future<void> handleCloudSyncNow() async {
     final res = await CloudSyncService.syncWithSupabase(settings);
-    if (res.ok) {
-      entries = await DatabaseService.instance.getAllEntries();
-      goals = await DatabaseService.instance.getAllGoals();
-      settings = settings.copyWith(
+          if (res.ok) {
+        entries = await DatabaseService.instance.getAllEntries();
+        goals = await DatabaseService.instance.getAllGoals();
+        healthLogs = await DatabaseService.instance.getAllHealthLogs();
+        settings = settings.copyWith(
         lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
       );
       await _settingsService.saveSettings(settings);

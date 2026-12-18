@@ -4,14 +4,22 @@ import 'package:share_plus/share_plus.dart';
 import '../models/app_models.dart';
 import 'app_log.dart';
 import 'database_service.dart';
+import 'quiet_window_service.dart';
 import 'settings_service.dart';
+import 'taxonomy_service.dart';
 
 class BackupService {
-  static Future<String> exportAllToJson(AppSettings settings) async {
-    final entries = await DatabaseService.instance.getAllEntries();
-    final goals = await DatabaseService.instance.getAllGoals();
-    final health = await DatabaseService.instance.getAllHealthLogs();
-
+  /// Builds the backup map. Pure: used by export and by tests.
+  static Map<String, dynamic> buildBackupPayload({
+    required AppSettings settings,
+    required List<JournalEntry> entries,
+    required List<Goal> goals,
+    required List<HealthLog> health,
+    required List<CategoryDef> categories,
+    required List<TagDef> tags,
+    required List<QuietWindow> quietWindows,
+    DateTime? exportedAt,
+  }) {
     // Never write secrets to the shared backup (PIN hash, encryption
     // passphrase, Notion token, account sync id).
     final safeSettings = Map<String, dynamic>.from(settings.toJson())
@@ -20,19 +28,72 @@ class BackupService {
       ..remove('notionToken')
       ..remove('syncUserId');
 
-    final payload = {
+    return {
       'app': 'saaty',
       'version': '10.0',
-      'exportedAt': DateTime.now().toIso8601String(),
+      'exportedAt': (exportedAt ?? DateTime.now()).toIso8601String(),
       'secretsExcluded': true,
       'settings': safeSettings,
       'entries': entries.map((e) => e.toDbMap()).toList(),
-      'goals': goals.map((g) => {
-        ...g.toDbMap(),
-        'milestones': g.milestones.map((m) => m.toDbMap()).toList(),
+      'goals': goals.map((g) {
+        return {
+          ...g.toDbMap(),
+          'milestones': g.milestones.map((m) => m.toDbMap()).toList(),
+        };
       }).toList(),
       'health_logs': health.map((h) => h.toDbMap()).toList(),
+      'categories': categories.map((c) => c.toJson()).toList(),
+      'tags': tags.map((t) => t.toJson()).toList(),
+      'quiet_windows': quietWindows.map((w) => w.toJson()).toList(),
     };
+  }
+
+  static List<CategoryDef> categoriesFromBackup(Map<String, dynamic> data) {
+    final raw = data['categories'];
+    if (raw is! List) return [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(CategoryDef.fromJson)
+        .where((c) => c.name.trim().isNotEmpty)
+        .toList();
+  }
+
+  static List<TagDef> tagsFromBackup(Map<String, dynamic> data) {
+    final raw = data['tags'];
+    if (raw is! List) return [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(TagDef.fromJson)
+        .where((t) => t.label.trim().isNotEmpty)
+        .toList();
+  }
+
+  static List<QuietWindow> quietWindowsFromBackup(Map<String, dynamic> data) {
+    final raw = data['quiet_windows'];
+    if (raw is! List) return [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(QuietWindow.fromJson)
+        .where((w) => w.id.isNotEmpty)
+        .toList();
+  }
+
+  static Future<String> exportAllToJson(AppSettings settings) async {
+    final entries = await DatabaseService.instance.getAllEntries();
+    final goals = await DatabaseService.instance.getAllGoals();
+    final health = await DatabaseService.instance.getAllHealthLogs();
+    final categories = await TaxonomyService.loadCategories();
+    final tags = await TaxonomyService.loadTags(categories);
+    final quietWindows = await QuietWindowService.instance.load();
+    final payload = buildBackupPayload(
+      settings: settings,
+      entries: entries,
+      goals: goals,
+      health: health,
+      categories: categories,
+      tags: tags,
+      quietWindows: quietWindows,
+    );
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
 
@@ -104,9 +165,23 @@ class BackupService {
         }
       }
 
+      final categories = categoriesFromBackup(data);
+      if (categories.isNotEmpty) {
+        await TaxonomyService.saveCategories(categories);
+      }
+      final tags = tagsFromBackup(data);
+      if (tags.isNotEmpty) {
+        await TaxonomyService.saveTags(tags);
+      }
+      final quietWindows = quietWindowsFromBackup(data);
+      if (quietWindows.isNotEmpty) {
+        await QuietWindowService.instance.save(quietWindows);
+      }
+
       return (
         ok: true,
-        message: 'تم استرجاع $entryCount ساعة و$goalCount أهداف بنجاح ✓',
+        message:
+            'تم استرجاع $entryCount ساعة و$goalCount أهداف و${categories.length} تصنيف و${quietWindows.length} وقت صمت بنجاح ✓',
         settings: restoredSettings,
       );
     } catch (e, st) {

@@ -64,6 +64,57 @@ create policy "saaty_leaderboard_read" on public.saaty_leaderboard
   to authenticated
   using (true);
 
+-- ===== Goals sync =====
+create table if not exists public.saaty_goals (
+  id text primary key,
+  user_id text not null default 'default_user',
+  title text not null,
+  category text not null,
+  target_hours integer not null default 10,
+  logged_hours integer not null default 0,
+  deadline text,
+  last_worked_date text,
+  milestones jsonb not null default '[]'::jsonb,
+  updated_at bigint not null,
+  deleted_at bigint
+);
+
+create index if not exists idx_saaty_goals_user
+  on public.saaty_goals (user_id);
+
+grant select, insert, update, delete on table public.saaty_goals to anon, authenticated;
+alter table public.saaty_goals enable row level security;
+
+drop policy if exists "saaty_goals_owner" on public.saaty_goals;
+create policy "saaty_goals_owner" on public.saaty_goals
+  for all
+  to authenticated
+  using (user_id = (select auth.jwt() ->> 'sub'))
+  with check (user_id = (select auth.jwt() ->> 'sub'));
+
+-- ===== Health logs sync =====
+create table if not exists public.saaty_health_logs (
+  date text primary key,
+  user_id text not null default 'default_user',
+  sleep_hours double precision not null default 7,
+  steps integer not null default 0,
+  activity_minutes integer not null default 0,
+  updated_at bigint not null
+);
+
+create index if not exists idx_saaty_health_logs_user
+  on public.saaty_health_logs (user_id);
+
+grant select, insert, update, delete on table public.saaty_health_logs to anon, authenticated;
+alter table public.saaty_health_logs enable row level security;
+
+drop policy if exists "saaty_health_logs_owner" on public.saaty_health_logs;
+create policy "saaty_health_logs_owner" on public.saaty_health_logs
+  for all
+  to authenticated
+  using (user_id = (select auth.jwt() ->> 'sub'))
+  with check (user_id = (select auth.jwt() ->> 'sub'));
+
 -- Weekly league: each user writes only their own row.
 drop policy if exists "saaty_leaderboard_insert" on public.saaty_leaderboard;
 create policy "saaty_leaderboard_insert" on public.saaty_leaderboard

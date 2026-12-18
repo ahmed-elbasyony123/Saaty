@@ -13,6 +13,18 @@ class CloudSyncResult {
 }
 
 class CloudSyncService {
+  /// Rows read per request. Supabase caps responses at 1000 rows by default,
+  /// so we page through the table with Range headers.
+  static const int pageSize = 500;
+
+  /// True when the server may have more rows after a page of [rowsReturned].
+  static bool hasMoreRows(int rowsReturned, {int page = pageSize}) =>
+      rowsReturned >= page;
+
+  /// First row index (0-based) for a page.
+  static int pageOffset(int pageIndex, {int page = pageSize}) =>
+      pageIndex * page;
+
   /// True when the local copy must be uploaded.
   /// A missing remote row always means "upload".
   static bool localIsNewer(int localUpdatedAt, int? remoteUpdatedAt) =>
@@ -71,6 +83,71 @@ class CloudSyncService {
     return json;
   }
 
+  /// Converts one server goal row into a local [Goal].
+  static Goal goalFromRemote(Map<String, dynamic> row) {
+    final rawMs = row['milestones'];
+    final milestones = <GoalMilestone>[];
+    if (rawMs is List) {
+      for (final item in rawMs) {
+        if (item is Map<String, dynamic>) {
+          milestones.add(GoalMilestone.fromDbMap(item));
+        }
+      }
+    }
+    return Goal(
+      id: row['id'] as String,
+      title: row['title'] as String? ?? 'هدف',
+      category: row['category'] as String? ?? 'عمل',
+      targetHours: (row['target_hours'] as num?)?.toInt() ?? 10,
+      loggedHours: (row['logged_hours'] as num?)?.toInt() ?? 0,
+      deadline: row['deadline'] as String?,
+      lastWorkedDate: row['last_worked_date'] as String?,
+      milestones: milestones,
+      updatedAt: (row['updated_at'] as num?)?.toInt() ?? 0,
+      deletedAt: (row['deleted_at'] as num?)?.toInt(),
+    );
+  }
+
+  /// Converts one server health row into a local [HealthLog].
+  static HealthLog healthFromRemote(Map<String, dynamic> row) => HealthLog(
+        date: row['date'] as String,
+        sleepHours: (row['sleep_hours'] as num?)?.toDouble() ?? 7.0,
+        steps: (row['steps'] as num?)?.toInt() ?? 0,
+        activityMinutes: (row['activity_minutes'] as num?)?.toInt() ?? 0,
+        updatedAt: (row['updated_at'] as num?)?.toInt() ?? 0,
+      );
+
+  /// Reads every row of [pathAndQuery] in pages of [pageSize] using Range.
+  /// Returns null when the table is missing or the request fails.
+  static Future<List<Map<String, dynamic>>?> _fetchAllRows(
+    String baseUrl,
+    String pathAndQuery,
+    Map<String, String> headers,
+  ) async {
+    final rows = <Map<String, dynamic>>[];
+    for (var pageIndex = 0; pageIndex < 2000; pageIndex++) {
+      final start = pageOffset(pageIndex);
+      final end = start + pageSize - 1;
+      final res = await http.get(
+        Uri.parse('$baseUrl/rest/v1/$pathAndQuery'),
+        headers: {
+          ...headers,
+          'Range-Unit': 'items',
+          'Range': '$start-$end',
+        },
+      );
+      if (res.statusCode != 200 && res.statusCode != 206) {
+        return null;
+      }
+      final pageRows = (jsonDecode(res.body) as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      rows.addAll(pageRows);
+      if (!hasMoreRows(pageRows.length)) break;
+    }
+    return rows;
+  }
+
   static Future<CloudSyncResult> syncWithSupabase(AppSettings settings) async {
     final baseUrl = settings.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
     final anonKey = settings.supabaseAnonKey.trim();
@@ -95,26 +172,25 @@ class CloudSyncService {
     try {
       final headers = settings.supabaseHeaders(accessToken: accessToken);
       final userId = Uri.encodeComponent(settings.syncUserId);
+      final skipped = <String>[];
 
-      // 1. Pull remote rows for this user.
-      final pullRes = await http.get(
-        Uri.parse('$baseUrl/rest/v1/saaty_entries?user_id=eq.$userId&select=*'),
-        headers: headers,
+      // ---------- 1. Journal entries (paged) ----------
+      final remoteRows = await _fetchAllRows(
+        baseUrl,
+        'saaty_entries?user_id=eq.$userId&select=*',
+        headers,
       );
-      if (pullRes.statusCode != 200) {
+      if (remoteRows == null) {
         return CloudSyncResult(
           false,
-          'فشل تنزيل البيانات (${pullRes.statusCode}). تأكد من تنفيذ ملف supabase_schema.sql.',
+          'فشل تنزيل البيانات. تأكد من تنفيذ ملف supabase_schema.sql.',
         );
       }
-      final remoteRows = (jsonDecode(pullRes.body) as List<dynamic>)
-          .whereType<Map<String, dynamic>>()
-          .toList();
       final remoteById = <String, Map<String, dynamic>>{
         for (final row in remoteRows) row['id'] as String: row,
       };
 
-      // 2. Merge by updated_at. The newest copy of each entry wins.
+      // Merge by updated_at. The newest copy of each entry wins.
       final localAll = await DatabaseService.instance.getAllEntriesForSync();
       final localById = <String, JournalEntry>{
         for (final entry in localAll) entry.id: entry,
@@ -142,7 +218,6 @@ class CloudSyncService {
         }
       }
 
-      // 3. Push only entries that are new or newer than the server copy.
       if (toPush.isNotEmpty) {
         final pushRes = await http.post(
           Uri.parse('$baseUrl/rest/v1/saaty_entries'),
@@ -157,13 +232,116 @@ class CloudSyncService {
         }
       }
 
-      final changes = pulled + toPush.length;
+      // ---------- 2. Goals ----------
+      var goalChanges = 0;
+      final remoteGoalRows = await _fetchAllRows(
+        baseUrl,
+        'saaty_goals?user_id=eq.$userId&select=*',
+        headers,
+      );
+      if (remoteGoalRows == null) {
+        skipped.add('الأهداف');
+      } else {
+        final remoteGoalsById = <String, Map<String, dynamic>>{
+          for (final row in remoteGoalRows) row['id'] as String: row,
+        };
+        final localGoals =
+            await DatabaseService.instance.getAllGoalsForSync();
+        final localGoalsById = <String, Goal>{
+          for (final g in localGoals) g.id: g,
+        };
+
+        final goalsToPush = <Map<String, dynamic>>[];
+        for (final local in localGoals) {
+          final remoteUpdatedAt =
+              (remoteGoalsById[local.id]?['updated_at'] as num?)?.toInt();
+          if (localIsNewer(local.updatedAt, remoteUpdatedAt)) {
+            goalsToPush.add(local.toCloudJson(userId: settings.syncUserId));
+          }
+        }
+        for (final row in remoteGoalRows) {
+          final id = row['id'] as String;
+          final local = localGoalsById[id];
+          final remoteUpdatedAt = (row['updated_at'] as num?)?.toInt() ?? 0;
+          if (remoteIsNewer(remoteUpdatedAt, local?.updatedAt)) {
+            await DatabaseService.instance.upsertGoal(goalFromRemote(row));
+            goalChanges++;
+          }
+        }
+        if (goalsToPush.isNotEmpty) {
+          final res = await http.post(
+            Uri.parse('$baseUrl/rest/v1/saaty_goals'),
+            headers: headers,
+            body: jsonEncode(goalsToPush),
+          );
+          if (res.statusCode >= 300) {
+            logError('cloudSyncGoalsPush', '${res.statusCode}', null);
+          } else {
+            goalChanges += goalsToPush.length;
+          }
+        }
+      }
+
+      // ---------- 3. Health logs ----------
+      var healthChanges = 0;
+      final remoteHealthRows = await _fetchAllRows(
+        baseUrl,
+        'saaty_health_logs?user_id=eq.$userId&select=*',
+        headers,
+      );
+      if (remoteHealthRows == null) {
+        skipped.add('سجلات الصحة');
+      } else {
+        final remoteHealthByDate = <String, Map<String, dynamic>>{
+          for (final row in remoteHealthRows) row['date'] as String: row,
+        };
+        final localHealth =
+            await DatabaseService.instance.getAllHealthLogs();
+        final localHealthByDate = <String, HealthLog>{
+          for (final h in localHealth) h.date: h,
+        };
+        final healthToPush = <Map<String, dynamic>>[];
+        for (final local in localHealth) {
+          final remoteUpdatedAt =
+              (remoteHealthByDate[local.date]?['updated_at'] as num?)?.toInt();
+          if (localIsNewer(local.updatedAt, remoteUpdatedAt)) {
+            healthToPush.add(local.toCloudJson(userId: settings.syncUserId));
+          }
+        }
+        for (final row in remoteHealthRows) {
+          final date = row['date'] as String;
+          final local = localHealthByDate[date];
+          final remoteUpdatedAt = (row['updated_at'] as num?)?.toInt() ?? 0;
+          if (remoteIsNewer(remoteUpdatedAt, local?.updatedAt)) {
+            await DatabaseService.instance
+                .upsertHealthLog(healthFromRemote(row));
+            healthChanges++;
+          }
+        }
+        if (healthToPush.isNotEmpty) {
+          final res = await http.post(
+            Uri.parse('$baseUrl/rest/v1/saaty_health_logs'),
+            headers: headers,
+            body: jsonEncode(healthToPush),
+          );
+          if (res.statusCode >= 300) {
+            logError('cloudSyncHealthPush', '${res.statusCode}', null);
+          } else {
+            healthChanges += healthToPush.length;
+          }
+        }
+      }
+
+      final changes = pulled + toPush.length + goalChanges + healthChanges;
+      final skippedNote = skipped.isEmpty
+          ? ''
+          : ' • لم تتم مزامنة ${skipped.join(' و')} — نفّذ سطور SQL الجديدة في Supabase.';
       if (changes == 0) {
-        return CloudSyncResult(true, 'كل شيء متزامن بالفعل ✓');
+        return CloudSyncResult(true, 'كل شيء متزامن بالفعل ✓$skippedNote');
       }
       return CloudSyncResult(
         true,
-        'تمت المزامنة السحابية بنجاح (رفع ${toPush.length}، تنزيل $pulled سجل).',
+        'تمت المزامنة السحابية بنجاح (رفع ${toPush.length}، تنزيل $pulled سجل)$skippedNote',
       );
     } catch (e, st) {
       logError('cloudSync', e, st);
@@ -171,8 +349,9 @@ class CloudSyncService {
     }
   }
 
-  /// Deletes all cloud rows of the signed-in user (journal entries +
-  /// leaderboard row). RLS allows a user to delete only their own rows.
+  /// Deletes all cloud rows of the signed-in user (journal entries, goals,
+  /// health logs, leaderboard row). RLS allows a user to delete only their
+  /// own rows.
   static Future<CloudSyncResult> deleteAllForUser(AppSettings settings) async {
     final baseUrl = settings.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
     final anonKey = settings.supabaseAnonKey.trim();
@@ -196,6 +375,13 @@ class CloudSyncService {
         return CloudSyncResult(
           false,
           'فشل حذف سجلات السحابة (${entriesRes.statusCode}).',
+        );
+      }
+      // Goals and health tables may not exist on older projects yet.
+      for (final table in const ['saaty_goals', 'saaty_health_logs']) {
+        await http.delete(
+          Uri.parse('$baseUrl/rest/v1/$table?user_id=eq.$userId'),
+          headers: headers,
         );
       }
       final leagueRes = await http.delete(

@@ -52,11 +52,6 @@ class ProScreen extends StatelessWidget {
             subtitle: 'تحليل عميق لعاداتك وأوقات ذروة تركيزك عبر Gemini API.',
           ),
           _FeatureRow(
-            icon: Icons.integration_instructions_outlined,
-            title: 'تكامل تلقائي مع Notion وObsidian',
-            subtitle: 'تصدير يومي بضغطة زر إلى قاعدة بيانات Notion أو ملفات Markdown.',
-          ),
-          _FeatureRow(
             icon: Icons.ac_unit_rounded,
             title: 'درع تجميد سلسلة غير محدود ❄️',
             subtitle: 'احمِ سلسلتك في أيام الإجازة والسفر بدون قلق.',

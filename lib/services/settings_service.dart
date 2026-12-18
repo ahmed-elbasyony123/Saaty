@@ -58,6 +58,26 @@ class SettingsService {
     }
   }
 
+  /// One-time migration: older versions counted pomodoros only for today
+  /// (`todayPomodoros`) and did not store a lifetime total. Copy today's
+  /// saved count into [totalPomodoros] once, then mark migration done.
+  static ({int total, bool migrated}) migrateTotalPomodoros({
+    required int totalPomodoros,
+    required int todayPomodoros,
+    required bool alreadyMigrated,
+  }) {
+    if (alreadyMigrated) {
+      return (total: totalPomodoros, migrated: true);
+    }
+    if (totalPomodoros > 0) {
+      return (total: totalPomodoros, migrated: true);
+    }
+    return (
+      total: todayPomodoros < 0 ? 0 : todayPomodoros,
+      migrated: true,
+    );
+  }
+
   static String newSyncId() {
     final rnd = Random.secure();
     final bytes = List<int>.generate(12, (_) => rnd.nextInt(256));

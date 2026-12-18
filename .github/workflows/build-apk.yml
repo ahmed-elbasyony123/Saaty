@@ -70,6 +70,8 @@ jobs:
               exit 1
             fi
           fi
+      - name: Run Flutter tests
+        run: flutter test
       - name: Build Lightweight Split-ABI Release APKs
         env:
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}

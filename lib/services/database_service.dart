@@ -7,6 +7,21 @@ class DatabaseService {
   DatabaseService._();
   static final DatabaseService instance = DatabaseService._();
 
+  /// Deleted rows (tombstones) older than this are removed on app start.
+  static const int tombstoneRetentionDays = 30;
+
+  static const int _msPerDay = 24 * 60 * 60 * 1000;
+
+  /// True when a deleted row is older than the retention window.
+  static bool isTombstoneExpired(int? deletedAtMs, int nowMs) {
+    if (deletedAtMs == null) return false;
+    return nowMs - deletedAtMs > tombstoneRetentionDays * _msPerDay;
+  }
+
+  /// Cutoff timestamp for purging tombstones at [nowMs].
+  static int tombstoneCutoffMs(int nowMs) =>
+      nowMs - tombstoneRetentionDays * _msPerDay;
+
   Database? _db;
 
   Future<Database> get database async {
@@ -15,7 +30,7 @@ class DatabaseService {
     final fullPath = p.join(dbPath, 'saaty_v2.db');
     _db = await openDatabase(
       fullPath,
-      version: 5,
+      version: 6,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE journal_entries (
@@ -27,6 +42,7 @@ class DatabaseService {
             mood TEXT NOT NULL,
             goal_id TEXT,
             synced_to_calendar INTEGER DEFAULT 0,
+            calendar_event_id TEXT,
             updated_at INTEGER NOT NULL,
             deleted_at INTEGER
           )
@@ -42,7 +58,9 @@ class DatabaseService {
             target_hours INTEGER NOT NULL,
             logged_hours INTEGER NOT NULL,
             deadline TEXT,
-            last_worked_date TEXT
+            last_worked_date TEXT,
+            updated_at INTEGER NOT NULL DEFAULT 0,
+            deleted_at INTEGER
           )
         ''');
         await db.execute('''
@@ -67,7 +85,8 @@ class DatabaseService {
             date TEXT PRIMARY KEY,
             sleep_hours REAL NOT NULL,
             steps INTEGER NOT NULL,
-            activity_minutes INTEGER NOT NULL
+            activity_minutes INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL DEFAULT 0
           )
         ''');
       },
@@ -113,6 +132,37 @@ class DatabaseService {
             );
           } catch (e, st) {
             logError('dbUpgrade<5', e, st);
+          }
+        }
+        if (oldVersion < 6) {
+          // Calendar event id on entries, and sync columns on goals/health.
+          try {
+            await db.execute(
+              'ALTER TABLE journal_entries ADD COLUMN calendar_event_id TEXT',
+            );
+          } catch (e, st) {
+            logError('dbUpgrade<6-entry', e, st);
+          }
+          try {
+            await db.execute(
+              'ALTER TABLE goals ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0',
+            );
+          } catch (e, st) {
+            logError('dbUpgrade<6-goal-updated', e, st);
+          }
+          try {
+            await db.execute(
+              'ALTER TABLE goals ADD COLUMN deleted_at INTEGER',
+            );
+          } catch (e, st) {
+            logError('dbUpgrade<6-goal-deleted', e, st);
+          }
+          try {
+            await db.execute(
+              'ALTER TABLE health_logs ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0',
+            );
+          } catch (e, st) {
+            logError('dbUpgrade<6-health', e, st);
           }
         }
       },
@@ -177,9 +227,12 @@ class DatabaseService {
     );
   }
 
-  Future<List<Goal>> getAllGoals() async {
+  Future<List<Goal>> _goalsWhere({required bool includeDeleted}) async {
     final db = await database;
-    final goalRows = await db.query('goals');
+    final goalRows = await db.query(
+      'goals',
+      where: includeDeleted ? null : 'deleted_at IS NULL',
+    );
     final msRows = await db.query('goal_milestones');
     final msByGoal = <String, List<GoalMilestone>>{};
     for (final row in msRows) {
@@ -190,6 +243,11 @@ class DatabaseService {
         .map((r) => Goal.fromDbMap(r, milestones: msByGoal[r['id']] ?? []))
         .toList();
   }
+
+  Future<List<Goal>> getAllGoals() => _goalsWhere(includeDeleted: false);
+
+  /// All goals, including soft-deleted ones. Used by cloud sync.
+  Future<List<Goal>> getAllGoalsForSync() => _goalsWhere(includeDeleted: true);
 
   Future<void> upsertGoal(Goal goal) async {
     final db = await database;
@@ -210,12 +268,49 @@ class DatabaseService {
     });
   }
 
+  /// Soft delete. The row stays as a tombstone so other devices get the delete.
   Future<void> deleteGoal(String goalId) async {
     final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.update(
+      'goals',
+      {'deleted_at': now, 'updated_at': now},
+      where: 'id = ?',
+      whereArgs: [goalId],
+    );
+  }
+
+  /// Hard delete of tombstones older than [tombstoneRetentionDays].
+  /// Returns the number of removed journal entries and goals.
+  Future<int> purgeOldTombstones({DateTime? now}) async {
+    final db = await database;
+    final cutoff = tombstoneCutoffMs(
+      (now ?? DateTime.now()).millisecondsSinceEpoch,
+    );
+    var removed = 0;
     await db.transaction((txn) async {
-      await txn.delete('goal_milestones', where: 'goal_id = ?', whereArgs: [goalId]);
-      await txn.delete('goals', where: 'id = ?', whereArgs: [goalId]);
+      removed += await txn.delete(
+        'journal_entries',
+        where: 'deleted_at IS NOT NULL AND deleted_at < ?',
+        whereArgs: [cutoff],
+      );
+      final oldGoalIds = await txn.query(
+        'goals',
+        columns: ['id'],
+        where: 'deleted_at IS NOT NULL AND deleted_at < ?',
+        whereArgs: [cutoff],
+      );
+      for (final row in oldGoalIds) {
+        final id = row['id'] as String;
+        await txn.delete('goal_milestones', where: 'goal_id = ?', whereArgs: [id]);
+      }
+      removed += await txn.delete(
+        'goals',
+        where: 'deleted_at IS NOT NULL AND deleted_at < ?',
+        whereArgs: [cutoff],
+      );
     });
+    return removed;
   }
 
   Future<List<CalendarEventItem>> getCalendarEventsForDate(String dateKey) async {

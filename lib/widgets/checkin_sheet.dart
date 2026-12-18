@@ -360,6 +360,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
       mood: _mood,
       goalId: _goalId,
       syncedToCalendar: widget.existingEntry?.syncedToCalendar ?? false,
+      calendarEventId: widget.existingEntry?.calendarEventId,
     );
     widget.onSave(entry);
     Navigator.of(context).pop();
