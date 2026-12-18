@@ -135,7 +135,9 @@ class SecurityService {
       // Backward compatibility for texts encrypted by older versions.
       final b64 = cipherOrPlain.substring(_legacyPrefix.length);
       final key = _legacyKey(pass);
-      final iv = enc.IV.fromLength(16);
+      // Legacy format used a fixed all-zero IV.
+      // (IV.fromLength creates random bytes in the encrypt package.)
+      final iv = enc.IV.allZerosOfLength(16);
       // Older versions used the default SIC mode with PKCS7 padding.
       // Some encrypt + pointycastle versions fail to unpad SIC output, so
       // decrypt without padding and strip the pad bytes by hand.

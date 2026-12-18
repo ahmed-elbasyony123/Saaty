@@ -39,7 +39,7 @@ void main() {
       final key = enc.Key(
         utf8.encode('secret'.padRight(32, '#').substring(0, 32)),
       );
-      final legacy = 'ENC::${enc.Encrypter(enc.AES(key)).encrypt('قديم', iv: enc.IV.fromLength(16)).base64}';
+      final legacy = 'ENC::${enc.Encrypter(enc.AES(key)).encrypt('قديم', iv: enc.IV.allZerosOfLength(16)).base64}';
       expect(SecurityService.decryptText(legacy, 'secret'), 'قديم');
     });
   });
