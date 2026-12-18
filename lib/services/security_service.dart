@@ -142,8 +142,10 @@ class SecurityService {
       try {
         final unpadEncrypter =
             enc.Encrypter(enc.AES(key, padding: null));
-        final bytes =
-            unpadEncrypter.decryptBytes(base64.decode(b64), iv: iv);
+        final bytes = unpadEncrypter.decryptBytes(
+          enc.Encrypted(base64.decode(b64)),
+          iv: iv,
+        );
         final unpadded = _stripPkcs7(bytes);
         if (unpadded != null) return utf8.decode(unpadded);
       } catch (e, st) {
