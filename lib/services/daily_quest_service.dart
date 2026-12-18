@@ -253,13 +253,37 @@ class DailyQuestService {
     return hash;
   }
 
+  /// Returns the maximum realistic journal-log quest target for the user's
+  /// check-in schedule so wide intervals (e.g. every 4–7 hours) never get
+  /// impossible quests like "log 4 periods today".
+  static int maxJournalTargetForSchedule({
+    required int startHour,
+    required int endHour,
+    required int checkinIntervalHours,
+  }) {
+    final safeInterval = checkinIntervalHours.clamp(1, 12);
+    final spanHours =
+        (endHour >= startHour ? (endHour - startHour + 1) : 16).clamp(1, 24);
+    final totalSlots = (spanHours / safeInterval).floor().clamp(1, 24);
+    if (safeInterval >= 4) {
+      return totalSlots >= 4 ? 2 : 1;
+    }
+    if (safeInterval >= 2) {
+      return (totalSlots ~/ 2).clamp(1, 3);
+    }
+    return (totalSlots ~/ 2).clamp(1, 4);
+  }
+
   static List<_QuestTemplate> _pickTemplatesForDate(
     String dateKey, {
     Set<String> excludeIds = const {},
+    int maxJournalTarget = 4,
   }) {
     final rng = Random(_seedForDateKey(dateKey));
     final candidates = _pool
         .where((q) => !excludeIds.contains(q.id))
+        .where((q) =>
+            q.category != QuestCategory.journal || q.target <= maxJournalTarget)
         .toList()
       ..shuffle(rng);
 
@@ -280,16 +304,30 @@ class DailyQuestService {
     required List<JournalEntry> entries,
     required List<PomodoroSession> pomodoroSessions,
     required Set<String> claimedIds,
+    int startHour = 8,
+    int endHour = 23,
+    int checkinIntervalHours = 1,
     DateTime? now,
   }) {
     final ref = now ?? DateTime.now();
     final todayKey = formatDateKey(ref);
     final yesterdayKey = formatDateKey(ref.subtract(const Duration(days: 1)));
+    final maxJournalTarget = maxJournalTargetForSchedule(
+      startHour: startHour,
+      endHour: endHour,
+      checkinIntervalHours: checkinIntervalHours,
+    );
 
     // Avoid repeating yesterday's 3 quests.
-    final yesterdayIds =
-        _pickTemplatesForDate(yesterdayKey).map((q) => q.id).toSet();
-    final templates = _pickTemplatesForDate(todayKey, excludeIds: yesterdayIds);
+    final yesterdayIds = _pickTemplatesForDate(
+      yesterdayKey,
+      maxJournalTarget: maxJournalTarget,
+    ).map((q) => q.id).toSet();
+    final templates = _pickTemplatesForDate(
+      todayKey,
+      excludeIds: yesterdayIds,
+      maxJournalTarget: maxJournalTarget,
+    );
 
     final todayEntries = entries.where((e) => e.date == todayKey).toList();
     // Only live (non-manual) Pomodoro sessions count toward daily XP quests.

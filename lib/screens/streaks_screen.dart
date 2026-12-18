@@ -9,6 +9,7 @@ import '../services/haptic_service.dart';
 import '../services/social_league_service.dart';
 import '../services/daily_quest_service.dart';
 import '../services/streak_service.dart';
+import '../widgets/saaty_cutscene_overlay.dart';
 import '../widgets/streak_celebration_dialog.dart';
 
 class StreaksScreen extends StatefulWidget {
@@ -22,6 +23,8 @@ class StreaksScreen extends StatefulWidget {
   final VoidCallback? onLeagueOpened;
   final List<DailyQuest> dailyQuests;
   final ValueChanged<DailyQuest>? onClaimDailyQuest;
+  final bool canRepairStreak;
+  final Future<void> Function()? onRepairStreak;
 
   const StreaksScreen({
     super.key,
@@ -35,6 +38,8 @@ class StreaksScreen extends StatefulWidget {
     this.onLeagueOpened,
     this.dailyQuests = const [],
     this.onClaimDailyQuest,
+    this.canRepairStreak = false,
+    this.onRepairStreak,
   });
 
   @override
@@ -301,14 +306,13 @@ class _StreaksScreenState extends State<StreaksScreen>
                           ),
                           InkWell(
                             onTap: () {
-                              showDialog(
-                                context: context,
-                                builder: (_) => StreakCelebrationDialog(
-                                  streakDays: widget.summary.currentStreak == 0
-                                      ? 1
-                                      : widget.summary.currentStreak,
-                                  xpEarned: 15,
-                                ),
+                              HapticService.tap();
+                              SaatyCutsceneOverlay.showShowcaseSheet(
+                                context,
+                                currentStreak: widget.summary.currentStreak == 0
+                                    ? 14
+                                    : widget.summary.currentStreak,
+                                accessoryKey: widget.settings.mascotAccessory,
                               );
                             },
                             child: Container(
@@ -321,7 +325,7 @@ class _StreaksScreenState extends State<StreaksScreen>
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Text(
-                                '✨ معاينة الاحتفال',
+                                '🎬 معاينة مشاهد ساعو',
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontSize: 11,
@@ -339,6 +343,78 @@ class _StreaksScreenState extends State<StreaksScreen>
             ),
           ),
           const SizedBox(height: 14),
+
+          if (widget.canRepairStreak && widget.onRepairStreak != null) ...[
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF3C7),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: const Color(0xFFF59E0B),
+                  width: 1.5,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.build_circle_rounded,
+                        color: Color(0xFFB45309),
+                        size: 24,
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'فاتك يوم أمس؟ أصلح سلسلتك مجاناً!',
+                          style: TextStyle(
+                            color: Color(0xFF78350F),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'لديك إصلاح مجاني واحد كل شهر لاستعادة سلسلتك دون فقدان تقدمك.',
+                    style: TextStyle(
+                      color: Color(0xFF92400E),
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFD97706),
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () async {
+                        HapticService.medium();
+                        await widget.onRepairStreak!();
+                        if (context.mounted) {
+                          SaatyCutsceneOverlay.showStreakRepair(
+                            context,
+                            restoredStreakDays:
+                                widget.summary.currentStreak + 1,
+                            accessoryKey: widget.settings.mascotAccessory,
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+                      label: const Text('إصلاح السلسلة الآن 🛠️'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
 
           // Level & 8-League Progression Card
           Container(
@@ -764,14 +840,10 @@ class _StreaksScreenState extends State<StreaksScreen>
                         setState(() => _questClaimed = true);
                         _persistFriendQuestClaimed();
                         widget.onClaimChestXp(150);
-                        showDialog(
-                          context: context,
-                          builder: (_) => StreakCelebrationDialog(
-                            streakDays: widget.summary.currentStreak == 0
-                                ? 1
-                                : widget.summary.currentStreak,
-                            xpEarned: 150,
-                          ),
+                        SaatyCutsceneOverlay.showTreasureChest(
+                          context,
+                          xpEarned: 150,
+                          accessoryKey: widget.settings.mascotAccessory,
                         );
                       },
                       style: FilledButton.styleFrom(backgroundColor: _duoGreen),
@@ -1016,14 +1088,10 @@ class _StreaksScreenState extends State<StreaksScreen>
                       _persistClaimedChest(i);
                       final reward = i == 2 ? 50 : 100;
                       widget.onClaimChestXp(reward);
-                      showDialog(
-                        context: context,
-                        builder: (_) => StreakCelebrationDialog(
-                          streakDays: widget.summary.currentStreak == 0
-                              ? 1
-                              : widget.summary.currentStreak,
-                          xpEarned: reward,
-                        ),
+                      SaatyCutsceneOverlay.showTreasureChest(
+                        context,
+                        xpEarned: reward,
+                        accessoryKey: widget.settings.mascotAccessory,
                       );
                     }
                   },

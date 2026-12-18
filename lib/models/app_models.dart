@@ -442,11 +442,13 @@ class AppSettings {
   final int focusMinutes;
   final int shortBreakMinutes;
   final int longBreakMinutes;
+  final int pomodoroRounds;
   final bool darkMode;
   final bool hapticsEnabled;
   final bool soundsEnabled;
   final bool flipToFocusEnabled;
   final bool hardModeDefault;
+  final bool foregroundTimerServiceEnabled;
   final bool tourDone;
   final String supabaseUrl;
   final String supabaseAnonKey;
@@ -484,14 +486,16 @@ class AppSettings {
     this.checkinIntervalHours = 1,
     this.smartDndEnabled = true,
     this.autoPushToCalendar = false,
-    this.focusMinutes = 25,
+    this.focusMinutes = 50,
     this.shortBreakMinutes = 5,
     this.longBreakMinutes = 15,
+    this.pomodoroRounds = 4,
     this.darkMode = false,
     this.hapticsEnabled = true,
     this.soundsEnabled = true,
     this.flipToFocusEnabled = false,
     this.hardModeDefault = false,
+    this.foregroundTimerServiceEnabled = false,
     this.tourDone = false,
     this.supabaseUrl = kDefaultSupabaseUrl,
     this.supabaseAnonKey = kDefaultSupabaseAnonKey,
@@ -554,11 +558,13 @@ class AppSettings {
     int? focusMinutes,
     int? shortBreakMinutes,
     int? longBreakMinutes,
+    int? pomodoroRounds,
     bool? darkMode,
     bool? hapticsEnabled,
     bool? soundsEnabled,
     bool? flipToFocusEnabled,
     bool? hardModeDefault,
+    bool? foregroundTimerServiceEnabled,
     bool? tourDone,
     String? supabaseUrl,
     String? supabaseAnonKey,
@@ -600,11 +606,14 @@ class AppSettings {
       focusMinutes: focusMinutes ?? this.focusMinutes,
       shortBreakMinutes: shortBreakMinutes ?? this.shortBreakMinutes,
       longBreakMinutes: longBreakMinutes ?? this.longBreakMinutes,
+      pomodoroRounds: (pomodoroRounds ?? this.pomodoroRounds).clamp(1, 8),
       darkMode: darkMode ?? this.darkMode,
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       soundsEnabled: soundsEnabled ?? this.soundsEnabled,
       flipToFocusEnabled: flipToFocusEnabled ?? this.flipToFocusEnabled,
       hardModeDefault: hardModeDefault ?? this.hardModeDefault,
+      foregroundTimerServiceEnabled:
+          foregroundTimerServiceEnabled ?? this.foregroundTimerServiceEnabled,
       tourDone: tourDone ?? this.tourDone,
       supabaseUrl: supabaseUrl ?? this.supabaseUrl,
       supabaseAnonKey: supabaseAnonKey ?? this.supabaseAnonKey,
@@ -647,11 +656,13 @@ class AppSettings {
         'focusMinutes': focusMinutes,
         'shortBreakMinutes': shortBreakMinutes,
         'longBreakMinutes': longBreakMinutes,
+        'pomodoroRounds': pomodoroRounds,
         'darkMode': darkMode,
         'hapticsEnabled': hapticsEnabled,
         'soundsEnabled': soundsEnabled,
         'flipToFocusEnabled': flipToFocusEnabled,
         'hardModeDefault': hardModeDefault,
+        'foregroundTimerServiceEnabled': foregroundTimerServiceEnabled,
         'tourDone': tourDone,
         'supabaseUrl': supabaseUrl,
         'supabaseAnonKey': supabaseAnonKey,
@@ -694,14 +705,17 @@ class AppSettings {
         ),
         smartDndEnabled: json['smartDndEnabled'] as bool? ?? true,
         autoPushToCalendar: json['autoPushToCalendar'] as bool? ?? false,
-        focusMinutes: (json['focusMinutes'] as num?)?.toInt() ?? 25,
+        focusMinutes: (json['focusMinutes'] as num?)?.toInt() ?? 50,
         shortBreakMinutes: (json['shortBreakMinutes'] as num?)?.toInt() ?? 5,
         longBreakMinutes: (json['longBreakMinutes'] as num?)?.toInt() ?? 15,
+        pomodoroRounds: ((json['pomodoroRounds'] as num?)?.toInt() ?? 4).clamp(1, 8),
         darkMode: json['darkMode'] as bool? ?? false,
         hapticsEnabled: json['hapticsEnabled'] as bool? ?? true,
         soundsEnabled: json['soundsEnabled'] as bool? ?? true,
         flipToFocusEnabled: json['flipToFocusEnabled'] as bool? ?? false,
         hardModeDefault: json['hardModeDefault'] as bool? ?? false,
+        foregroundTimerServiceEnabled:
+            json['foregroundTimerServiceEnabled'] as bool? ?? false,
         tourDone: json['tourDone'] as bool? ?? false,
         supabaseUrl: json['supabaseUrl'] as String? ?? kDefaultSupabaseUrl,
         supabaseAnonKey: json['supabaseAnonKey'] as String? ??

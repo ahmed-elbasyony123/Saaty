@@ -49,6 +49,54 @@ class _LeagueTier {
 }
 
 class StreakService {
+  static const String lastRepairMonthPrefsKey =
+      'saaty_last_streak_repair_month_v1';
+
+  /// Returns `YYYY-MM` for the calendar month of [dt].
+  static String monthKeyFor(DateTime dt) =>
+      '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}';
+
+  /// Returns true when the user missed yesterday, had activity two days ago
+  /// (so a streak was broken by that single missed day), and hasn't used their
+  /// one free monthly streak repair yet this calendar month.
+  static bool canRepairStreak({
+    required List<JournalEntry> entries,
+    List<PomodoroSession> pomodoroSessions = const [],
+    String? lastRepairMonth,
+    DateTime? now,
+  }) {
+    final ref = now ?? DateTime.now();
+    final today = DateTime(ref.year, ref.month, ref.day);
+    if (lastRepairMonth == monthKeyFor(today)) return false;
+
+    final activeDates = <String>{
+      ...entries.map((e) => e.date),
+      ...pomodoroSessions.map((p) => p.date),
+    };
+    final yesterdayKey = formatDateKey(today.subtract(const Duration(days: 1)));
+    final twoDaysAgoKey =
+        formatDateKey(today.subtract(const Duration(days: 2)));
+    return !activeDates.contains(yesterdayKey) &&
+        activeDates.contains(twoDaysAgoKey);
+  }
+
+  /// Builds the journal entry recorded for yesterday when the user redeems
+  /// their monthly free streak repair.
+  static JournalEntry buildRepairEntry({DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    final yesterday =
+        DateTime(ref.year, ref.month, ref.day).subtract(const Duration(days: 1));
+    final yesterdayKey = formatDateKey(yesterday);
+    return JournalEntry(
+      id: 'repair_$yesterdayKey',
+      date: yesterdayKey,
+      hour: 12,
+      text: '🛠️ تم إصلاح السلسلة مجاناً هذا الشهر',
+      category: 'تطوير ذاتي',
+      mood: '😊',
+    );
+  }
+
   static const _arabicWeekdays = [
     'اثنين',
     'ثلاثاء',

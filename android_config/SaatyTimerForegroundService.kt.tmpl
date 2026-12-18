@@ -1,0 +1,121 @@
+package __PACKAGE_NAME__
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+
+class SaatyTimerForegroundService : Service() {
+    companion object {
+        const val CHANNEL_ID = "saaty_pomodoro_fgs_v1"
+        const val NOTIF_ID = 904
+        const val ACTION_START = "com.saaty.app.ACTION_START_TIMER_FGS"
+        const val ACTION_STOP = "com.saaty.app.ACTION_STOP_TIMER_FGS"
+        const val EXTRA_END_TIME_MS = "endTimeMs"
+        const val EXTRA_TITLE = "title"
+        const val EXTRA_BODY = "body"
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action ?: ACTION_START
+        if (action == ACTION_STOP) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        val endTimeMs = intent?.getLongExtra(EXTRA_END_TIME_MS, 0L) ?: 0L
+        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "🍅 جلسة تركيز جارية"
+        val body = intent?.getStringExtra(EXTRA_BODY) ?: "المؤقت يعمل في الخلفية — افتح ساعتي للمتابعة"
+
+        ensureChannel()
+        val notif = buildNotification(title, body, endTimeMs)
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(
+                NOTIF_ID,
+                notif,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIF_ID, notif)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val existing = mgr.getNotificationChannel(CHANNEL_ID)
+            if (existing == null) {
+                val ch = NotificationChannel(
+                    CHANNEL_ID,
+                    "خدمة مؤقت البومودورو في الخلفية",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "يحافظ على استمرار مؤقت البومودورو عند إغلاق التطبيق أو تفعيل توفير البطارية"
+                    setShowBadge(false)
+                }
+                mgr.createNotificationChannel(ch)
+            }
+        }
+    }
+
+    private fun buildNotification(title: String, body: String, endTimeMs: Long): Notification {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val pi = if (launchIntent != null) {
+            PendingIntent.getActivity(this, 0, launchIntent, pendingFlags)
+        } else {
+            null
+        }
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+
+        builder
+            .setContentTitle(title)
+            .setContentText(body)
+            .setSmallIcon(applicationInfo.icon)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+
+        if (pi != null) {
+            builder.setContentIntent(pi)
+        }
+
+        if (endTimeMs > System.currentTimeMillis()) {
+            builder.setUsesChronometer(true)
+            builder.setWhen(endTimeMs)
+            builder.setShowWhen(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                builder.setChronometerCountDown(true)
+            }
+        }
+
+        return builder.build()
+    }
+}

@@ -1,8 +1,11 @@
 enum PomodoroPhase { focus, shortBreak, longBreak }
 
-/// Pure Pomodoro cycle logic: focus -> short break, and a long break after
-/// every [longBreakEvery] focus sessions.
+/// Pure Pomodoro cycle logic: configurable [roundsPerCycle] focus sessions
+/// separated by `(roundsPerCycle - 1)` short breaks (e.g., 4 focus rounds with
+/// 3 breaks between them). After the final focus round completes, the cycle
+/// finishes cleanly (`cycleCompleted: true`) and resets to Round 1.
 class PomodoroService {
+  static const int defaultRoundsPerCycle = 4;
   static const int longBreakEvery = 4;
 
   static int durationSeconds(
@@ -46,32 +49,44 @@ class PomodoroService {
     return delta > 0 ? delta : 0;
   }
 
-  /// Returns the next phase and the updated count of focus sessions done in
-  /// the current cycle. The counter resets after a long break.
-  static ({PomodoroPhase phase, int focusDoneInCycle}) advance({
+  /// Returns the next phase, the updated count of focus sessions done in the
+  /// current cycle, and whether the full cycle of [roundsPerCycle] focus
+  /// sessions just finished.
+  static ({PomodoroPhase phase, int focusDoneInCycle, bool cycleCompleted})
+      advance({
     required PomodoroPhase finished,
     required int focusDoneInCycle,
+    int roundsPerCycle = defaultRoundsPerCycle,
   }) {
+    final safeRounds = roundsPerCycle.clamp(1, 12);
     switch (finished) {
       case PomodoroPhase.focus:
         final done = focusDoneInCycle + 1;
-        if (done >= longBreakEvery) {
-          return (phase: PomodoroPhase.longBreak, focusDoneInCycle: 0);
+        if (done >= safeRounds) {
+          return (
+            phase: PomodoroPhase.focus,
+            focusDoneInCycle: 0,
+            cycleCompleted: true,
+          );
         }
-        return (phase: PomodoroPhase.shortBreak, focusDoneInCycle: done);
+        return (
+          phase: PomodoroPhase.shortBreak,
+          focusDoneInCycle: done,
+          cycleCompleted: false,
+        );
       case PomodoroPhase.shortBreak:
-        return (phase: PomodoroPhase.focus, focusDoneInCycle: focusDoneInCycle);
+        return (
+          phase: PomodoroPhase.focus,
+          focusDoneInCycle: focusDoneInCycle,
+          cycleCompleted: false,
+        );
       case PomodoroPhase.longBreak:
-        return (phase: PomodoroPhase.focus, focusDoneInCycle: focusDoneInCycle);
+        return (
+          phase: PomodoroPhase.focus,
+          focusDoneInCycle: focusDoneInCycle,
+          cycleCompleted: false,
+        );
     }
-  }
-
-  /// Formats seconds as MM:SS (e.g. 1500 -> "25:00").
-  static String formatClock(int totalSeconds) {
-    final sec = totalSeconds < 0 ? 0 : totalSeconds;
-    final m = (sec ~/ 60).toString().padLeft(2, '0');
-    final s = (sec % 60).toString().padLeft(2, '0');
-    return '$m:$s';
   }
 
   static String phaseLabelArabic(PomodoroPhase phase) {
@@ -83,5 +98,12 @@ class PomodoroService {
       case PomodoroPhase.longBreak:
         return 'راحة طويلة';
     }
+  }
+
+  static String formatClock(int totalSeconds) {
+    final safe = totalSeconds < 0 ? 0 : totalSeconds;
+    final mins = (safe ~/ 60).toString().padLeft(2, '0');
+    final secs = (safe % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
   }
 }

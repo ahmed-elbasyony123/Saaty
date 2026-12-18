@@ -35,7 +35,7 @@ class SaatyFocusWidgetProvider : HomeWidgetProvider() {
             val taskTitle = widgetData.getString("saaty_current_task", "العمل على أهم مهمة اليوم")
                 ?: "العمل على أهم مهمة اليوم"
             val subtaskTitle = widgetData.getString("saaty_current_subtask", "") ?: ""
-            val focusMinutes = widgetData.all["saaty_focus_minutes"]?.toString()?.toIntOrNull() ?: 25
+            val focusMinutes = widgetData.all["saaty_focus_minutes"]?.toString()?.toIntOrNull() ?: 50
             val subtitleText = if (subtaskTitle.isNotBlank()) {
                 "↳ $subtaskTitle"
             } else {

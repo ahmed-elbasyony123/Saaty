@@ -1,0 +1,146 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'app_log.dart';
+
+/// Current semantic version of the app (kept in sync with pubspec.yaml).
+const String kCurrentAppVersion = '1.5.0';
+
+/// GitHub repository (`owner/repo`) injected at build time via
+/// `--dart-define=GITHUB_REPO=owner/repo`.
+const String kGitHubRepo = String.fromEnvironment(
+  'GITHUB_REPO',
+  defaultValue: '',
+);
+
+class UpdateInfo {
+  final String latestVersion;
+  final String releaseUrl;
+  final String releaseNotes;
+
+  const UpdateInfo({
+    required this.latestVersion,
+    required this.releaseUrl,
+    this.releaseNotes = '',
+  });
+}
+
+class UpdateCheckService {
+  static const String _lastCheckMsKey = 'saaty_last_update_check_ms_v1';
+  static const String _dismissedVersionKey = 'saaty_dismissed_update_ver_v1';
+  static const Duration _autoCheckInterval = Duration(hours: 24);
+
+  static bool get isConfigured => kGitHubRepo.trim().isNotEmpty;
+
+  /// Strips leading `v`/`V`, build metadata (`+...`), and pre-release (`-...`)
+  /// and parses numeric segments `[major, minor, patch]`.
+  static List<int> _parseSemver(String raw) {
+    var cleaned = raw.trim();
+    if (cleaned.startsWith('v') || cleaned.startsWith('V')) {
+      cleaned = cleaned.substring(1);
+    }
+    final plusIdx = cleaned.indexOf('+');
+    if (plusIdx != -1) cleaned = cleaned.substring(0, plusIdx);
+    final dashIdx = cleaned.indexOf('-');
+    if (dashIdx != -1) cleaned = cleaned.substring(0, dashIdx);
+    final parts = cleaned.split('.');
+    return List<int>.generate(
+      3,
+      (i) => i < parts.length ? (int.tryParse(parts[i].trim()) ?? 0) : 0,
+    );
+  }
+
+  /// Returns true when [latest] represents a strictly higher semver than [current].
+  static bool isNewerVersion(String current, String latest) {
+    final c = _parseSemver(current);
+    final l = _parseSemver(latest);
+    for (int i = 0; i < 3; i++) {
+      if (l[i] != c[i]) return l[i] > c[i];
+    }
+    return false;
+  }
+
+  /// Checks GitHub Releases for a newer version of Saaty.
+  /// Automatic checks (`force == false`) are throttled to once every 24 hours
+  /// and respect any previously dismissed version.
+  static Future<UpdateInfo?> checkForUpdate({
+    bool force = false,
+    String? repoOverride,
+    http.Client? client,
+  }) async {
+    final repo = (repoOverride ?? kGitHubRepo).trim();
+    if (repo.isEmpty) return null;
+
+    SharedPreferences? prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+    } catch (_) {}
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (!force && prefs != null) {
+      final lastMs = prefs.getInt(_lastCheckMsKey) ?? 0;
+      if (lastMs > 0 &&
+          (nowMs - lastMs) < _autoCheckInterval.inMilliseconds) {
+        return null;
+      }
+    }
+
+    final httpClient = client ?? http.Client();
+    final shouldClose = client == null;
+    try {
+      final uri = Uri.parse('https://api.github.com/repos/$repo/releases/latest');
+      final res = await httpClient.get(
+        uri,
+        headers: const {
+          'Accept': 'application/vnd.github+json',
+          'User-Agent': 'Saaty-Android/$kCurrentAppVersion',
+        },
+      ).timeout(const Duration(seconds: 10));
+
+      if (prefs != null) {
+        await prefs.setInt(_lastCheckMsKey, nowMs);
+      }
+
+      if (res.statusCode != 200) return null;
+      final data = jsonDecode(res.body);
+      if (data is! Map<String, dynamic>) return null;
+
+      final tagName = (data['tag_name'] as String? ?? '').trim();
+      final htmlUrl = (data['html_url'] as String? ?? '').trim();
+      final body = (data['body'] as String? ?? '').trim();
+      if (tagName.isEmpty || htmlUrl.isEmpty) return null;
+
+      final normalizedLatest =
+          (tagName.startsWith('v') || tagName.startsWith('V'))
+              ? tagName.substring(1)
+              : tagName;
+
+      if (!isNewerVersion(kCurrentAppVersion, normalizedLatest)) {
+        return null;
+      }
+
+      if (!force && prefs != null) {
+        final dismissed = prefs.getString(_dismissedVersionKey);
+        if (dismissed == normalizedLatest) return null;
+      }
+
+      return UpdateInfo(
+        latestVersion: normalizedLatest,
+        releaseUrl: htmlUrl,
+        releaseNotes: body,
+      );
+    } catch (e, st) {
+      logError('updateCheck', e, st);
+      return null;
+    } finally {
+      if (shouldClose) httpClient.close();
+    }
+  }
+
+  static Future<void> dismissVersion(String version) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_dismissedVersionKey, version.trim());
+    } catch (_) {}
+  }
+}

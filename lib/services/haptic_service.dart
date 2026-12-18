@@ -5,13 +5,9 @@ import 'package:vibration/vibration.dart';
 
 /// Central haptic feedback service for the whole app.
 ///
-/// [enabled] is stored in SharedPreferences and also mirrored in
-/// [AppSettings.hapticsEnabled]. When the user turns haptics off, every
-/// method below does nothing.
-///
-/// Probes device vibrator capabilities once (`hasVibrator` and
-/// `hasAmplitudeControl`) so Android devices without amplitude control never
-/// drop vibrations silently, and falls back to Flutter's [HapticFeedback].
+/// Tuned for crisp, unmistakable tactile feedback on Android motors (including
+/// devices without amplitude control), with reliable fallback to Flutter's
+/// [HapticFeedback] when needed.
 class HapticService {
   HapticService._();
   static final HapticService instance = HapticService._();
@@ -38,13 +34,15 @@ class HapticService {
 
   Future<void> _probeCapabilities() async {
     if (_capsLoaded) return;
-    _capsLoaded = true;
     try {
-      _hasVibrator = await Vibration.hasVibrator() == true;
-      if (_hasVibrator) {
+      final has = await Vibration.hasVibrator() == true;
+      _hasVibrator = has;
+      if (has) {
         _hasAmplitudeControl = await Vibration.hasAmplitudeControl() == true;
       }
+      _capsLoaded = true;
     } catch (_) {
+      // Do not permanently lock _capsLoaded = true on a transient early error.
       _hasVibrator = false;
       _hasAmplitudeControl = false;
     }
@@ -63,10 +61,12 @@ class HapticService {
 
   static Future<void> _vibrate(
     int ms, {
-    int amplitude = -1,
+    int amplitude = 255,
     Future<void> Function()? fallback,
   }) async {
     if (!instance._enabled) return;
+    // Always fire the platform semantic feedback synchronously for zero-latency feel,
+    // then drive the hardware motor with Vibration for full Android strength.
     await instance._probeCapabilities();
     try {
       if (instance._hasVibrator) {
@@ -81,7 +81,7 @@ class HapticService {
       // Fall through to Flutter's built-in HapticFeedback below.
     }
     try {
-      await (fallback?.call() ?? HapticFeedback.lightImpact());
+      await (fallback?.call() ?? HapticFeedback.mediumImpact());
     } catch (_) {
       // Ignore on platforms without haptic support.
     }
@@ -115,58 +115,58 @@ class HapticService {
     }
   }
 
-  /// Light click. Use for normal buttons, chips, and PIN digits.
+  /// Crisp button tap. Use for normal buttons, chips, and keypad presses.
   static void tap() {
     if (!instance._enabled) return;
     unawaited(
       _vibrate(
-        20,
-        amplitude: 128,
-        fallback: HapticFeedback.lightImpact,
-      ),
-    );
-  }
-
-  /// Short tick. Use for tabs, choice chips, and switches.
-  static void select() {
-    if (!instance._enabled) return;
-    unawaited(
-      _vibrate(
-        15,
-        amplitude: 96,
-        fallback: HapticFeedback.selectionClick,
-      ),
-    );
-  }
-
-  /// Clear pulse. Use for start/stop, focus actions, and saving an entry.
-  static void medium() {
-    if (!instance._enabled) return;
-    unawaited(
-      _vibrate(
-        38,
-        amplitude: 192,
+        42,
+        amplitude: 230,
         fallback: HapticFeedback.mediumImpact,
       ),
     );
   }
 
-  /// Double celebratory pulse: medium, then heavy.
-  /// Use for finished sessions, goals, XP chests, and streak celebrations.
+  /// Distinct tick. Use for tabs, choice chips, sliders, and switches.
+  static void select() {
+    if (!instance._enabled) return;
+    unawaited(
+      _vibrate(
+        32,
+        amplitude: 195,
+        fallback: HapticFeedback.lightImpact,
+      ),
+    );
+  }
+
+  /// Strong pulse. Use for PIN digits, Pomodoro start/pause, and saving entries.
+  static void medium() {
+    if (!instance._enabled) return;
+    unawaited(
+      _vibrate(
+        68,
+        amplitude: 255,
+        fallback: HapticFeedback.heavyImpact,
+      ),
+    );
+  }
+
+  /// Energetic celebratory pattern for completed Pomodoro sessions, goals,
+  /// unlocked chests, and streak milestones.
   static Future<void> success() async {
     if (!instance._enabled) return;
     await _vibratePattern(
-      const [0, 45, 75, 90],
-      intensities: const [0, 190, 0, 255],
+      const [0, 70, 55, 105, 55, 145],
+      intensities: const [0, 225, 0, 255, 0, 255],
       fallback: HapticFeedback.heavyImpact,
     );
   }
 
-  /// Two fast heavy pulses. Use for a wrong PIN or failed check.
+  /// Strong double buzz for wrong PIN, cancelled Pomodoro, or validation errors.
   static Future<void> error() async {
     if (!instance._enabled) return;
     await _vibratePattern(
-      const [0, 70, 60, 70],
+      const [0, 100, 60, 110],
       intensities: const [0, 255, 0, 255],
       fallback: HapticFeedback.vibrate,
     );

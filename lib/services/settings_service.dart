@@ -97,6 +97,9 @@ class SettingsService {
         'saaty_quiet_windows_v1',
         'saaty_haptics_enabled',
         'saaty_active_pomo_v1',
+        'saaty_last_streak_repair_month_v1',
+        'saaty_last_update_check_ms_v1',
+        'saaty_dismissed_update_ver_v1',
       ]) {
         await prefs.remove(key);
       }

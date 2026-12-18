@@ -44,7 +44,7 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
       tabIndex: 0,
       title: 'الرئيسية ومؤقت البومودورو ⏱️',
       body:
-          'من هنا تسجّل ساعتك الحالية، وتبدأ جلسات البومودورو مع اختيار الهدف والخطوة الفرعية، أو تضيف جلسة مذاكرة يدوياً وتفعّل الوضع الصارم 🔒.',
+          'من هنا تسجّل ساعتك الحالية، وتبدأ جلسات البومودورو مع اختيار الهدف والخطوة الفرعية، أو تضيف جلسة يدوياً وتفعّل الوضع الصارم 🔒 أو وضع OLED الدائم 🌙.',
       icon: Icons.home_rounded,
       mascotAsset: 'mascot_welcome.json',
       accent: Color(0xFF14B8A6),
@@ -60,20 +60,47 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
     ),
     _TourStep(
       tabIndex: 2,
-      title: 'السلسلة والمستويات والدوري 🔥',
+      title: 'السلسلة والمهام اليومية 🔥',
       body:
-          'كل جلسة بومودورو تمنحك XP حسب مدتها وتزيد مستواك! ارتقِ عبر 8 دوريات من البرونزي حتى الأسطوري، واستبدل نقاطك من متجر الـ XP.',
+          'حافظ على سلسلتك اليومية وأنجز 3 مهام يومية متجددة ومناسبة لجدولك لتحصد نقاط XP وترفع مستواك باستمرار.',
       icon: Icons.local_fire_department_rounded,
       mascotAsset: 'mascot_fire_streak.json',
       accent: Color(0xFFFF9600),
     ),
     _TourStep(
-      tabIndex: 3,
-      title: 'الإحصائيات وتحليل تركيزك 📊',
+      tabIndex: 2,
+      title: 'الدوري الأسبوعي (Leaderboard) 🏆',
       body:
-          'تعرّف على أكثر ساعات يومك إنتاجية، توزيع وقتك بين التصنيفات، وملخص أدائك الأسبوعي.',
-      icon: Icons.bar_chart_rounded,
+          'اضغط على تبويب "الدوري" أعلى شاشة السلسلة للمنافسة أسبوعياً عبر 8 دوريات من البرونزي حتى الأسطوري — أعلى 3 متسابقين يصعدون للدوري التالي!',
+      icon: Icons.emoji_events_rounded,
+      mascotAsset: 'mascot_crown.json',
+      accent: Color(0xFFF59E0B),
+    ),
+    _TourStep(
+      tabIndex: 2,
+      title: 'غرف التركيز الجماعية 👥',
+      body:
+          'من زر "غرف التركيز" أعلى شاشة السلسلة أو الرئيسية يمكنك الانضمام لغرفة مذاكرة أو عمل حية مع أصدقائك بكود مشاركة وتحفيز بعضكم أثناء الجلسة.',
+      icon: Icons.groups_rounded,
       mascotAsset: 'mascot_focus_zen.json',
+      accent: Color(0xFF0EA5E9),
+    ),
+    _TourStep(
+      tabIndex: 2,
+      title: 'متجر الـ XP وساعو 🛍️',
+      body:
+          'من زر "متجر الـ XP" استبدل نقاطك بتجميد السلسلة ❄️ وألوان ثيم للتطبيق وإكسسوارات لشخصية ساعو — بدون أن ينقص مستواك أو دوريك!',
+      icon: Icons.storefront_rounded,
+      mascotAsset: 'mascot_chest_open.json',
+      accent: Color(0xFFEC4899),
+    ),
+    _TourStep(
+      tabIndex: 3,
+      title: 'الإحصائيات وسجل البومودورو 📊',
+      body:
+          'تعرّف على أكثر ساعات يومك إنتاجية، خريطة الطاقة، تحليل وقت كل هدف وخطواته الفرعية، وسجل جلسات البومودورو الكامل.',
+      icon: Icons.bar_chart_rounded,
+      mascotAsset: 'mascot_halo.json',
       accent: Color(0xFF7C3AED),
     ),
     _TourStep(

@@ -316,5 +316,24 @@ void main() {
           );
       expect(overlap, isEmpty);
     });
+
+    test('wide checkin interval (e.g. 7h) never generates journal_3 or journal_4', () {
+      for (int day = 1; day <= 30; day++) {
+        final quests = DailyQuestService.buildTodayQuests(
+          now: DateTime(2026, 6, day),
+          entries: [],
+          pomodoroSessions: [],
+          claimedIds: {},
+          startHour: 8,
+          endHour: 22,
+          checkinIntervalHours: 7,
+        );
+        for (final q in quests) {
+          if (q.category == QuestCategory.journal) {
+            expect(q.target, lessThanOrEqualTo(1));
+          }
+        }
+      }
+    });
   });
 }

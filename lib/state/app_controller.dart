@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
 import '../services/ai_autopilot_service.dart';
 import '../services/app_log.dart';
@@ -14,8 +15,10 @@ import '../services/notification_service.dart';
 import '../services/settings_service.dart';
 import '../services/sound_service.dart';
 import '../services/streak_service.dart';
+import '../services/update_check_service.dart';
 import '../services/widget_service.dart';
 import '../widgets/checkin_sheet.dart';
+import '../widgets/saaty_cutscene_overlay.dart';
 import '../widgets/streak_celebration_dialog.dart';
 
 /// Holds all app state and actions. The UI listens to this object.
@@ -48,6 +51,8 @@ class AppController extends ChangeNotifier {
   String activeTimerTaskLabel = '';
   int autoStartPomodoroSignal = 0;
   Set<String> claimedDailyQuestIds = {};
+  UpdateInfo? availableUpdate;
+  String? lastStreakRepairMonth;
 
   bool _disposed = false;
   Timer? _autoSyncDebounce;
@@ -133,10 +138,19 @@ class AppController extends ChangeNotifier {
 
   bool get lockActive => settings.appLockEnabled && settings.pinHash.isNotEmpty;
 
+  bool get canRepairStreakThisMonth => StreakService.canRepairStreak(
+        entries: entries,
+        pomodoroSessions: pomodoroSessions,
+        lastRepairMonth: lastStreakRepairMonth,
+      );
+
   List<DailyQuest> get todayDailyQuests => DailyQuestService.buildTodayQuests(
         entries: entries,
         pomodoroSessions: pomodoroSessions,
         claimedIds: claimedDailyQuestIds,
+        startHour: settings.startHour,
+        endHour: settings.endHour,
+        checkinIntervalHours: settings.checkinIntervalHours,
       );
 
   String get currentSubtaskLabel {
@@ -188,6 +202,11 @@ class AppController extends ChangeNotifier {
       final loadedPomodoroSessions =
           await DatabaseService.instance.getAllPomodoroSessions();
       claimedDailyQuestIds = await DailyQuestService.loadClaimedToday();
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        lastStreakRepairMonth =
+            prefs.getString(StreakService.lastRepairMonthPrefsKey);
+      } catch (_) {}
 
       settings = loadedSettings;
       await HapticService.instance.load();
@@ -246,10 +265,13 @@ class AppController extends ChangeNotifier {
       await NotificationService.instance.scheduleHourlyReminders(
         settings,
         busyHours: computeBusyHours(todayCalendarEvents),
+        muteUntil: DateTime.now().add(const Duration(minutes: 65)),
       );
+      await _syncStreakRiskReminder();
     } catch (e, st) {
       logError('initNotifications', e, st);
     }
+    unawaited(checkForAppUpdate(force: false));
 
     try {
       final sum = StreakService.compute(
@@ -378,6 +400,7 @@ class AppController extends ChangeNotifier {
     required String phaseLabel,
     required String taskLabel,
   }) {
+    final prevRunning = activeTimerRunning;
     final prevMinimized = timerMinimized;
     final structuralChange = activeTimerRunning != running ||
         activeTimerPhaseLabel != phaseLabel ||
@@ -391,9 +414,26 @@ class AppController extends ChangeNotifier {
     if (floatingTimerRemainingSec.value != remainingSec) {
       floatingTimerRemainingSec.value = remainingSec;
     }
+    if (!prevRunning && running && remainingSec > 0) {
+      unawaited(
+        suppressHourlyUntil(
+          DateTime.now().add(Duration(seconds: remainingSec + 60)),
+        ),
+      );
+    }
     if (structuralChange || prevMinimized != timerMinimized) {
       _notify();
     }
+  }
+
+  /// Suppresses hourly check-up notifications until [muteUntil] (e.g. while
+  /// the user is actively inside the app or running a Pomodoro session).
+  Future<void> suppressHourlyUntil(DateTime muteUntil) async {
+    await NotificationService.instance.scheduleHourlyReminders(
+      settings,
+      busyHours: computeBusyHours(todayCalendarEvents),
+      muteUntil: muteUntil,
+    );
   }
 
   void minimizeTimer() {
@@ -534,6 +574,7 @@ class AppController extends ChangeNotifier {
     pomodoroSessions = await DatabaseService.instance.getAllPomodoroSessions();
     _notify();
     scheduleAutoCloudSync();
+    unawaited(_syncStreakRiskReminder());
 
     try {
       await _refreshWidgets();
@@ -661,6 +702,7 @@ class AppController extends ChangeNotifier {
     }
     _notify();
     scheduleAutoCloudSync();
+    unawaited(_syncStreakRiskReminder());
 
     // Celebrate the first logged hour of the day.
     if (celebrateIfFirstToday &&
@@ -676,12 +718,11 @@ class AppController extends ChangeNotifier {
       );
       final ctx = navigatorKey.currentContext;
       if (ctx != null) {
-        showDialog(
-          context: ctx,
-          builder: (_) => StreakCelebrationDialog(
-            streakDays: summary.currentStreak,
-            xpEarned: 15,
-          ),
+        SaatyCutsceneOverlay.showStreakFlame(
+          ctx,
+          streakDays: summary.currentStreak,
+          xpEarned: 15,
+          accessoryKey: settings.mascotAccessory,
         );
       }
     }
@@ -818,6 +859,7 @@ class AppController extends ChangeNotifier {
     await SoundService.instance.setEnabled(updated.soundsEnabled);
     _notify();
     await _settingsService.saveSettings(updated);
+    unawaited(_refreshWidgets());
     await rescheduleRemindersNow();
   }
 
@@ -874,12 +916,75 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  Future<void> _syncStreakRiskReminder() async {
+    try {
+      final todayKey = formatDateKey(DateTime.now());
+      final hasActivityToday = entries.any((e) => e.date == todayKey) ||
+          pomodoroSessions.any((p) => p.date == todayKey);
+      await NotificationService.instance.syncStreakRiskReminder(
+        hasActivityToday: hasActivityToday,
+        currentStreak: streakSummary.currentStreak,
+      );
+    } catch (e, st) {
+      logError('syncStreakRiskReminder', e, st);
+    }
+  }
+
+  Future<bool> repairStreakForCurrentMonth() async {
+    if (!canRepairStreakThisMonth) return false;
+    final repairEntry = StreakService.buildRepairEntry();
+    await DatabaseService.instance.upsertEntry(repairEntry);
+    final monthKey = StreakService.monthKeyFor(DateTime.now());
+    lastStreakRepairMonth = monthKey;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(StreakService.lastRepairMonthPrefsKey, monthKey);
+    } catch (_) {}
+    entries = await DatabaseService.instance.getAllEntries();
+    _notify();
+    scheduleAutoCloudSync();
+    unawaited(_refreshWidgets());
+    unawaited(_syncStreakRiskReminder());
+    HapticService.success();
+    SoundService.celebrate();
+    showSnack('تم إصلاح سلسلتك بنجاح! 🔥 (إصلاح مجاني واحد شهرياً)');
+    return true;
+  }
+
+  Future<void> checkForAppUpdate({bool force = false}) async {
+    if (force && !UpdateCheckService.isConfigured) {
+      showSnack('الإصدار الحالي v$kCurrentAppVersion — فحص التحديثات مفعّل في النسخ الرسمية.');
+      return;
+    }
+    final info = await UpdateCheckService.checkForUpdate(force: force);
+    if (_disposed) return;
+    if (info != null) {
+      availableUpdate = info;
+      _notify();
+      if (force) {
+        showSnack('يتوفر تحديث جديد v${info.latestVersion} 🚀');
+      }
+    } else if (force) {
+      showSnack('أنت تستخدم أحدث إصدار من ساعتي (v$kCurrentAppVersion) ✓');
+    }
+  }
+
+  Future<void> dismissUpdateBanner() async {
+    final ver = availableUpdate?.latestVersion;
+    availableUpdate = null;
+    _notify();
+    if (ver != null) {
+      await UpdateCheckService.dismissVersion(ver);
+    }
+  }
+
   Future<void> rescheduleRemindersNow() async {
     try {
       await NotificationService.instance.scheduleHourlyReminders(
         settings,
         busyHours: computeBusyHours(todayCalendarEvents),
       );
+      await _syncStreakRiskReminder();
     } catch (e, st) {
       logError('rescheduleReminders', e, st);
     }
@@ -913,6 +1018,7 @@ class AppController extends ChangeNotifier {
     pomodorosToday = 0;
     currentGoalId = null;
     currentMilestoneId = null;
+    lastStreakRepairMonth = null;
     tabIndex = 0;
     cinemaMode = false;
     unlocked = true;

@@ -8,10 +8,84 @@ import 'package:saaty_journal/services/taxonomy_service.dart';
 void main() {
   test('backup payload includes categories, tags, and quiet windows', () {
     final payload = BackupService.buildBackupPayload(
-      settings: AppSettings(displayName: 'أحمد', e2eePassphrase: 'secret'),
-      entries: const [],
-      goals: const [],
-      health: const [],
+      settings: AppSettings(
+        displayName: 'أحمد',
+        e2eePassphrase: 'secret',
+        pinHash: 'pbkdf2-hash',
+        notionToken: 'ntn_secret',
+        syncUserId: 'user_123',
+        supabaseUrl: 'https://example.supabase.co',
+        supabaseAnonKey: 'anon_secret',
+        spentXp: 120,
+        ownedShopItems: const ['theme:indigo', 'acc:crown'],
+        hardModeDefault: true,
+        flipToFocusEnabled: true,
+        soundEffectsEnabled: true,
+      ),
+      entries: [
+        JournalEntry(
+          id: 'e1',
+          date: '2026-12-18',
+          hour: 10,
+          text: 'مراجعة Flutter',
+          category: 'دراسة',
+          mood: '🔥',
+          goalId: 'g1',
+        ),
+      ],
+      goals: [
+        Goal(
+          id: 'g1',
+          title: 'إطلاق تطبيق ساعتي',
+          category: 'عمل',
+          targetHours: 20,
+          loggedHours: 2,
+          loggedMinutes: 145,
+          deadline: null,
+          milestones: [
+            GoalMilestone(
+              id: 'm1',
+              goalId: 'g1',
+              text: 'اختبار النسخ الاحتياطي',
+              done: true,
+              spentMinutes: 50,
+            ),
+          ],
+        ),
+      ],
+      health: [
+        HealthLog(
+          date: '2026-12-18',
+          sleepHours: 7.5,
+          steps: 8500,
+          activityMinutes: 45,
+        ),
+      ],
+      pomodoroSessions: [
+        PomodoroSession(
+          id: 'p_live',
+          date: '2026-12-18',
+          startedAt: 1766052000000,
+          durationMinutes: 25,
+          goalId: 'g1',
+          milestoneId: 'm1',
+          taskText: 'اختبار',
+          isManual: false,
+          xpEarned: 35,
+          hardMode: true,
+        ),
+        PomodoroSession(
+          id: 'p_manual',
+          date: '2026-12-18',
+          startedAt: 1766055600000,
+          durationMinutes: 40,
+          goalId: 'g1',
+          taskText: 'مذاكرة خارجية',
+          isManual: true,
+          xpEarned: 0,
+          hardMode: false,
+        ),
+      ],
       categories: const [
         CategoryDef(name: 'رياضة', emoji: '🏃', colorValue: 0xFF16A34A),
       ],
@@ -24,18 +98,69 @@ void main() {
           endMinute: 7 * 60,
         ),
       ],
-      exportedAt: DateTime(2026, 1, 1),
+      exportedAt: DateTime(2026, 12, 18),
     );
 
     final json = jsonDecode(jsonEncode(payload)) as Map<String, dynamic>;
+    expect(json['app'], 'saaty');
     expect((json['categories'] as List).length, 1);
     expect((json['tags'] as List).length, 1);
     expect((json['quiet_windows'] as List).length, 1);
-    // Secrets stay out of the backup.
-    expect(payload.containsKey('e2eePassphrase'), isFalse);
-    final settings = payload['settings'] as Map<String, dynamic>;
-    expect(settings.containsKey('e2eePassphrase'), isFalse);
-    expect(settings.containsKey('pinHash'), isFalse);
+    expect((json['entries'] as List).length, 1);
+    expect((json['goals'] as List).length, 1);
+    expect((json['health_logs'] as List).length, 1);
+    expect((json['pomodoro_sessions'] as List).length, 2);
+
+    // All sensitive secrets must stay out of the exported backup.
+    final settingsMap = json['settings'] as Map<String, dynamic>;
+    for (final secretKey in const [
+      'e2eePassphrase',
+      'pinHash',
+      'notionToken',
+      'syncUserId',
+      'supabaseUrl',
+      'supabaseAnonKey',
+    ]) {
+      expect(settingsMap.containsKey(secretKey), isFalse,
+          reason: '$secretKey must be excluded from backups');
+    }
+
+    // Round-trip deserialization of settings, entries, goals, health, pomodoros
+    final restoredSettings = AppSettings.fromJson(settingsMap);
+    expect(restoredSettings.displayName, 'أحمد');
+    expect(restoredSettings.spentXp, 120);
+    expect(restoredSettings.ownedShopItems, containsAll(['theme:indigo', 'acc:crown']));
+    expect(restoredSettings.hardModeDefault, isTrue);
+
+    final restoredEntry = JournalEntry.fromDbMap(
+      (json['entries'] as List).first as Map<String, dynamic>,
+    );
+    expect(restoredEntry.id, 'e1');
+    expect(restoredEntry.text, 'مراجعة Flutter');
+    expect(restoredEntry.goalId, 'g1');
+
+    final rawGoal = (json['goals'] as List).first as Map<String, dynamic>;
+    final restoredMs = (rawGoal['milestones'] as List)
+        .map((m) => GoalMilestone.fromDbMap(m as Map<String, dynamic>))
+        .toList();
+    final restoredGoal = Goal.fromDbMap(rawGoal, milestones: restoredMs);
+    expect(restoredGoal.loggedMinutes, 145);
+    expect(restoredGoal.deadline, isNull);
+    expect(restoredGoal.milestones.first.spentMinutes, 50);
+
+    final restoredHealth = HealthLog.fromDbMap(
+      (json['health_logs'] as List).first as Map<String, dynamic>,
+    );
+    expect(restoredHealth.sleepHours, 7.5);
+    expect(restoredHealth.steps, 8500);
+
+    final restoredPomos = (json['pomodoro_sessions'] as List)
+        .map((p) => PomodoroSession.fromDbMap(p as Map<String, dynamic>))
+        .toList();
+    expect(restoredPomos[0].hardMode, isTrue);
+    expect(restoredPomos[0].xpEarned, 35);
+    expect(restoredPomos[1].isManual, isTrue);
+    expect(restoredPomos[1].xpEarned, 0);
 
     final categories = BackupService.categoriesFromBackup(json);
     expect(categories.first.name, 'رياضة');

@@ -14,6 +14,7 @@ import 'widget_service.dart';
 const String kQuickReplyActionId = 'quick_reply_hour';
 const String kDailyRecapPayload = 'daily_recap';
 const String kPomodoroDonePayload = 'pomodoro_done';
+const String kStreakRiskPayload = 'streak_risk';
 
 @pragma('vm:entry-point')
 Future<void> notificationTapBackground(NotificationResponse response) async {
@@ -157,12 +158,15 @@ class NotificationService {
   Future<void> scheduleHourlyReminders(
     AppSettings settings, {
     Set<int> busyHours = const {},
+    DateTime? muteUntil,
   }) async {
     if (!_initialized) return;
     try {
       final pending = await _plugin.pendingNotificationRequests();
       for (final p in pending) {
-        if (p.id != _pomodoroDoneNotifId && p.id != _pomodoroOngoingNotifId) {
+        if (p.id != _pomodoroDoneNotifId &&
+            p.id != _pomodoroOngoingNotifId &&
+            p.id != _streakRiskNotifId) {
           await _plugin.cancel(p.id);
         }
       }
@@ -209,7 +213,13 @@ class NotificationService {
         // only the chosen days.
         for (int wd = 1; wd <= 7; wd++) {
           if (quietWindows.any((w) => w.blocksSlot(wd, h))) continue;
-          final targetLocal = _nextWeekdayHour(nowLocal, wd, h);
+          var targetLocal = _nextWeekdayHour(nowLocal, wd, h);
+          // If muted (user is active in-app or running a Pomodoro), push this
+          // slot to next week so today's interruption is silently skipped while
+          // later slots today and future weeks stay intact.
+          if (muteUntil != null && targetLocal.isBefore(muteUntil)) {
+            targetLocal = targetLocal.add(const Duration(days: 7));
+          }
           // Convert phone's real local wall-clock time to exact UTC TZDateTime
           final scheduled = tz.TZDateTime.from(targetLocal, tz.UTC);
           try {
@@ -313,6 +323,7 @@ class NotificationService {
 
   static const int _pomodoroDoneNotifId = 901;
   static const int _pomodoroOngoingNotifId = 902;
+  static const int _streakRiskNotifId = 903;
 
   /// Schedules a local notification for when the active Pomodoro phase finishes
   /// so the user is alerted even while the screen is off or locked.
@@ -320,6 +331,7 @@ class NotificationService {
     required DateTime endTime,
     required PomodoroPhase phase,
     String taskTitle = '',
+    bool showOngoing = true,
   }) async {
     if (!_initialized) {
       await initialize();
@@ -376,11 +388,15 @@ class NotificationService {
             UILocalNotificationDateInterpretation.absoluteTime,
         payload: kPomodoroDonePayload,
       );
-      await showOngoingPomodoroCountdown(
-        endTime: endTime,
-        phase: phase,
-        taskTitle: taskTitle,
-      );
+      if (showOngoing) {
+        await showOngoingPomodoroCountdown(
+          endTime: endTime,
+          phase: phase,
+          taskTitle: taskTitle,
+        );
+      } else {
+        await cancelOngoingPomodoroCountdown();
+      }
     } catch (e, st) {
       logError('schedulePomodoroEnd', e, st);
     }
@@ -451,6 +467,61 @@ class NotificationService {
       await _plugin.cancel(_pomodoroOngoingNotifId);
     } catch (e, st) {
       logError('cancelPomodoroEnd', e, st);
+    }
+  }
+
+  /// Schedules a 9:00 PM reminder when the user has an active streak but no
+  /// logged activity today, and cancels it automatically once today is active.
+  Future<void> syncStreakRiskReminder({
+    required bool hasActivityToday,
+    required int currentStreak,
+  }) async {
+    if (!_initialized) return;
+    try {
+      if (hasActivityToday || currentStreak <= 0) {
+        await _plugin.cancel(_streakRiskNotifId);
+        return;
+      }
+      final now = DateTime.now();
+      final target = DateTime(now.year, now.month, now.day, 21, 0);
+      if (!target.isAfter(now)) {
+        return;
+      }
+      AndroidScheduleMode scheduleMode =
+          AndroidScheduleMode.inexactAllowWhileIdle;
+      try {
+        final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        final canExact = await androidImpl?.canScheduleExactNotifications();
+        if (canExact == true) {
+          scheduleMode = AndroidScheduleMode.exactAllowWhileIdle;
+        }
+      } catch (e, st) {
+        logError('canScheduleExactStreakRisk', e, st);
+      }
+      const androidDetails = AndroidNotificationDetails(
+        'saaty_streak_risk_v1',
+        'تنبيه حماية السلسلة',
+        channelDescription: 'تذكير مسائي عندما تكون سلسلتك اليومية في خطر',
+        importance: Importance.high,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.reminder,
+        playSound: true,
+        enableVibration: true,
+      );
+      await _plugin.zonedSchedule(
+        _streakRiskNotifId,
+        '🔥 سلسلتك ($currentStreak أيام) في خطر!',
+        'سجّل ساعة واحدة أو جلسة تركيز قبل منتصف الليل للحفاظ على سلسلتك.',
+        tz.TZDateTime.from(target, tz.UTC),
+        const NotificationDetails(android: androidDetails),
+        androidScheduleMode: scheduleMode,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        payload: kStreakRiskPayload,
+      );
+    } catch (e, st) {
+      logError('syncStreakRiskReminder', e, st);
     }
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:app_links/app_links.dart';
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
 import 'package:clerk_flutter/clerk_flutter.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 import 'models/app_models.dart';
 import 'screens/goals_screen.dart';
 import 'screens/home_screen.dart';
@@ -31,43 +32,69 @@ import 'state/app_controller.dart';
 import 'widgets/app_tour_overlay.dart';
 import 'widgets/clerk_session_bridge.dart';
 
-void main() {
+const String _kSentryDsn = String.fromEnvironment(
+  'SENTRY_DSN',
+  defaultValue: '',
+);
+
+void _configureErrorUi() {
+  FlutterError.onError = (FlutterErrorDetails details) {
+    FlutterError.presentError(details);
+    logError('flutterError', details.exception, details.stack);
+  };
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return Material(
+      color: const Color(0xFFF8F7F4),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.info_outline, size: 48, color: Color(0xFF0F766E)),
+              const SizedBox(height: 12),
+              const Text(
+                'حدث خطأ غير متوقع في عرض هذه الشاشة',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                details.exceptionAsString(),
+                textAlign: TextAlign.center,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  };
+}
+
+Future<void> main() async {
+  if (_kSentryDsn.trim().isNotEmpty) {
+    await SentryFlutter.init(
+      (options) {
+        options.dsn = _kSentryDsn.trim();
+        options.tracesSampleRate = 0.1;
+        options.release = 'saaty_journal@1.5.0+8';
+      },
+      appRunner: () {
+        sentryEnabled = true;
+        _configureErrorUi();
+        runApp(const SaatyApp());
+      },
+    );
+    return;
+  }
+
   runZonedGuarded(
     () {
       WidgetsFlutterBinding.ensureInitialized();
-      FlutterError.onError = (FlutterErrorDetails details) {
-        FlutterError.presentError(details);
-      };
-      ErrorWidget.builder = (FlutterErrorDetails details) {
-        return Material(
-          color: const Color(0xFFF8F7F4),
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.info_outline, size: 48, color: Color(0xFF0F766E)),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'حدث خطأ غير متوقع في عرض هذه الشاشة',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    details.exceptionAsString(),
-                    textAlign: TextAlign.center,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Colors.black54),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      };
+      _configureErrorUi();
       runApp(const SaatyApp());
     },
     (error, stack) {
@@ -87,7 +114,9 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
   late final AppController _controller;
   final AppLinks _appLinks = AppLinks();
   StreamController<Uri?>? _clerkDeepLinks;
+  StreamSubscription<Uri>? _appLinksSub;
   ClerkAuthConfig? _clerkConfig;
+  String? _pendingRoomCode;
 
   /// OAuth redirect URI for Google/GitHub sign-in. It matches the AndroidManifest
   /// intent filter and the Clerk allowlist: saaty://oauth-callback
@@ -106,35 +135,77 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
   static bool _isOAuthCallback(Uri? uri) =>
       uri != null && uri.scheme == 'saaty' && uri.host == 'oauth-callback';
 
-  /// Collects OAuth callback links from both the initial link (when Android
-  /// restarts the Activity and reopens the app from the browser) and from
-  /// links that arrive while the app is already running.
-  void _initClerkDeepLinks() {
-    if (!ClerkAuthService.isConfigured) return;
-    final ctrl = StreamController<Uri?>.broadcast();
-    _clerkDeepLinks = ctrl;
+  static String? _extractFocusRoomCode(Uri? uri) {
+    if (uri == null || uri.scheme != 'saaty' || uri.host != 'room') return null;
+    if (uri.pathSegments.isNotEmpty) {
+      final seg = uri.pathSegments.first.trim();
+      if (seg.isNotEmpty) return seg;
+    }
+    final q = uri.queryParameters['code']?.trim() ?? '';
+    return q.isNotEmpty ? q : null;
+  }
+
+  void _openFocusRoomByCode(String code) {
+    final nav = _controller.navigatorKey.currentState;
+    if (nav == null || _controller.loading) {
+      _pendingRoomCode = code;
+      return;
+    }
+    _pendingRoomCode = null;
+    final c = _controller;
+    nav.push(
+      MaterialPageRoute(
+        builder: (_) => FocusRoomsScreen(
+          settings: c.settings,
+          userName: c.settings.displayName,
+          userAvatar: c.settings.avatarEmoji,
+          initialRoomCode: code,
+          onCompleteRoomSessionXp: (xp) {
+            c.claimBonusXp(xp);
+          },
+        ),
+      ),
+    );
+  }
+
+  void _handleIncomingUri(Uri? uri) {
+    if (uri == null) return;
+    if (_isOAuthCallback(uri)) {
+      _clerkDeepLinks?.add(uri);
+      return;
+    }
+    final roomCode = _extractFocusRoomCode(uri);
+    if (roomCode != null) {
+      _openFocusRoomByCode(roomCode);
+    }
+  }
+
+  /// Collects deep links (`saaty://oauth-callback` for Clerk and
+  /// `saaty://room/<code>` for direct Focus Room invites) both on cold start
+  /// and while the app is running.
+  void _initAppDeepLinks() {
+    if (ClerkAuthService.isConfigured) {
+      final ctrl = StreamController<Uri?>.broadcast();
+      _clerkDeepLinks = ctrl;
+      _clerkConfig = ClerkAuthConfig(
+        publishableKey: ClerkAuthService.publishableKey,
+        redirectionGenerator: _clerkOAuthRedirect,
+        deepLinkStream: ctrl.stream,
+      );
+    }
 
     Future<void> listen() async {
       try {
         final initial = await _appLinks.getInitialLink();
-        if (_isOAuthCallback(initial)) ctrl.add(initial);
+        _handleIncomingUri(initial);
       } catch (_) {}
-      _appLinks.uriLinkStream.listen(
-        (uri) {
-          if (_isOAuthCallback(uri)) ctrl.add(uri);
-        },
+      _appLinksSub = _appLinks.uriLinkStream.listen(
+        _handleIncomingUri,
         onError: (_) {},
       );
     }
 
     listen();
-    _clerkConfig = ClerkAuthConfig(
-      publishableKey: ClerkAuthService.publishableKey,
-      redirectionGenerator: _clerkOAuthRedirect,
-      // Only the OAuth callback link goes to Clerk; other saaty:// links
-      // (like the home widget) are handled by their own handlers.
-      deepLinkStream: ctrl.stream,
-    );
   }
 
   @override
@@ -142,8 +213,19 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _controller = AppController();
+    _controller.addListener(_onControllerChanged);
     _controller.init();
-    _initClerkDeepLinks();
+    _initAppDeepLinks();
+  }
+
+  void _onControllerChanged() {
+    if (!_controller.loading && _pendingRoomCode != null) {
+      final code = _pendingRoomCode!;
+      _pendingRoomCode = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openFocusRoomByCode(code);
+      });
+    }
   }
 
   @override
@@ -151,13 +233,24 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
     // Lock the app when the user leaves it or turns the screen off.
     if (state == AppLifecycleState.paused) {
       _controller.lockNow();
+      if (!_controller.activeTimerRunning) {
+        _controller.rescheduleRemindersNow();
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      if (!_controller.activeTimerRunning) {
+        _controller.suppressHourlyUntil(
+          DateTime.now().add(const Duration(minutes: 65)),
+        );
+      }
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _appLinksSub?.cancel();
     _clerkDeepLinks?.close();
+    _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     super.dispose();
   }
@@ -216,6 +309,7 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
               ),
               onResetCloudAccount: c.resetCloudAccount,
               onBackupRestored: c.reloadFromDatabase,
+              onCheckForUpdate: () => c.checkForAppUpdate(force: true),
               onReplayTour: () {
                 Navigator.of(ctx).pop();
                 c.updateSettings(c.settings.copyWith(tourDone: false));
@@ -491,6 +585,8 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                                       autoStartPomodoroSignal: c.autoStartPomodoroSignal,
                                       onMinimizeTimer: c.minimizeTimer,
                                       onUpdateFloatingTimer: c.updateFloatingTimer,
+                                      availableUpdate: c.availableUpdate,
+                                      onDismissUpdate: c.dismissUpdateBanner,
                                       onOpenZen: () {
                                         Navigator.of(ctx).push(
                                           MaterialPageRoute(
@@ -585,6 +681,10 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                                       onLeagueOpened: () => c.scheduleAutoCloudSync(),
                                       dailyQuests: c.todayDailyQuests,
                                       onClaimDailyQuest: c.claimDailyQuest,
+                                      canRepairStreak: c.canRepairStreakThisMonth,
+                                      onRepairStreak: () async {
+                                        await c.repairStreakForCurrentMonth();
+                                      },
                                     ),
                                     InsightsScreen(
                                       entries: c.entries,

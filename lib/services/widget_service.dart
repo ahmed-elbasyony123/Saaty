@@ -9,7 +9,7 @@ class WidgetService {
     int streakDays = 0,
     String currentTask = 'العمل على أهم مهمة اليوم',
     String currentSubtask = '',
-    int focusMinutes = 25,
+    int focusMinutes = 50,
     int startHour = 8,
     int checkinIntervalHours = 1,
     bool preserveFocusWidget = false,

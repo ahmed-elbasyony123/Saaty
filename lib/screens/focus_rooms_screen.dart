@@ -13,6 +13,7 @@ class FocusRoomsScreen extends StatefulWidget {
   final String userName;
   final String userAvatar;
   final ValueChanged<int> onCompleteRoomSessionXp;
+  final String? initialRoomCode;
 
   const FocusRoomsScreen({
     super.key,
@@ -20,6 +21,7 @@ class FocusRoomsScreen extends StatefulWidget {
     required this.userName,
     required this.userAvatar,
     required this.onCompleteRoomSessionXp,
+    this.initialRoomCode,
   });
 
   @override
@@ -49,6 +51,13 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _loadRooms();
+    final initialCode = widget.initialRoomCode?.trim() ?? '';
+    if (initialCode.isNotEmpty) {
+      _joinCodeCtrl.text = initialCode;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _joinByCode();
+      });
+    }
   }
 
   @override
@@ -143,6 +152,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
       }
       return;
     }
+    HapticService.medium();
     _ticker?.cancel();
     _heartbeatTimer?.cancel();
     _membersTimer?.cancel();
@@ -181,6 +191,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
   }
 
   Future<void> _leaveRoom() async {
+    HapticService.tap();
     final room = _activeRoom;
     _ticker?.cancel();
     _heartbeatTimer?.cancel();
@@ -241,7 +252,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
     final room = res.data!;
     final code = res.message;
     if (mounted) {
-      Share.share('انضم معي الآن في غرفة التركيز "${room.title}" على تطبيق ساعتي! الكود: $code');
+      Share.share('انضم معي الآن في غرفة التركيز "${room.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/$code\nالكود: $code');
     }
     await _enterRoom(room);
   }
@@ -294,7 +305,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
             IconButton(
               tooltip: 'مشاركة كود الغرفة',
               onPressed: () {
-                Share.share('انضم معي الآن في غرفة التركيز "${r.title}" على تطبيق ساعتي! الكود: ${r.code}');
+                Share.share('انضم معي الآن في غرفة التركيز "${r.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/${r.code}\nالكود: ${r.code}');
               },
               icon: const Icon(Icons.share_outlined),
             ),

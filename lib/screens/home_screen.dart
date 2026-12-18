@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:ui' show FontFeature;
 import '../models/app_models.dart';
 import '../services/flip_focus_service.dart';
@@ -10,7 +11,9 @@ import '../services/haptic_service.dart';
 import '../services/sound_service.dart';
 import '../services/notification_service.dart';
 import '../services/pomodoro_service.dart';
+import '../services/update_check_service.dart';
 import '../widgets/pomodoro_complete_dialog.dart';
+import '../widgets/saaty_cutscene_overlay.dart';
 import '../widgets/saaty_lottie.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -59,6 +62,8 @@ class HomeScreen extends StatefulWidget {
     required String phaseLabel,
     required String taskLabel,
   })? onUpdateFloatingTimer;
+  final UpdateInfo? availableUpdate;
+  final VoidCallback? onDismissUpdate;
 
   const HomeScreen({
     super.key,
@@ -91,6 +96,8 @@ class HomeScreen extends StatefulWidget {
     this.autoStartPomodoroSignal = 0,
     this.onMinimizeTimer,
     this.onUpdateFloatingTimer,
+    this.availableUpdate,
+    this.onDismissUpdate,
   });
 
   @override
@@ -154,7 +161,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _onPhoneFlippedUp() {
     if (!mounted || !_running) return;
-    if (_hardMode) {
+    if (_hardMode && _phase == PomodoroPhase.focus) {
       SoundService.warning();
       HapticService.error();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -172,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (_running && _hardMode && _leftAppAtMs != null) {
+      if (_running && _hardMode && _phase == PomodoroPhase.focus && _leftAppAtMs != null) {
         final awaySec =
             (DateTime.now().millisecondsSinceEpoch - _leftAppAtMs!) ~/ 1000;
         _leftAppAtMs = null;
@@ -198,11 +205,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!_running) {
         _flipService.stop();
       }
-      if (_running && _hardMode) {
+      if (_running && _hardMode && _phase == PomodoroPhase.focus) {
         final pausedAt = DateTime.now().millisecondsSinceEpoch;
         unawaited(
           HardModeService.isScreenInteractive().then((screenOn) {
-            if (screenOn && _running && _hardMode) {
+            if (screenOn && _running && _hardMode && _phase == PomodoroPhase.focus) {
               _leftAppAtMs = pausedAt;
             }
           }),
@@ -269,6 +276,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (_oledAodMode) {
       unawaited(HardModeService.setKeepScreenOn(false));
+    }
+    if (_running) {
+      unawaited(HardModeService.stopForegroundTimer());
     }
     _ticker?.cancel();
     _taskCtrl.dispose();
@@ -397,6 +407,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (newRemaining <= 0) {
       _completeCurrentPhase();
     } else if (newRemaining != _remainingSec) {
+      if (newRemaining >= 1 && newRemaining <= 3) {
+        SoundService.pomodoroTick();
+      }
       setState(() => _remainingSec = newRemaining);
       _notifyFloatingTimer();
     }
@@ -430,6 +443,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _startedByFlip = false;
     if (_oledAodMode) _setOledAodMode(false);
     unawaited(HardModeService.stopScreenPinning());
+    unawaited(HardModeService.stopForegroundTimer());
     unawaited(_clearPersistedPomodoro());
     unawaited(NotificationService.instance.cancelPomodoroEnd());
 
@@ -440,9 +454,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final activeMilestone = _selectedMilestone;
     final activeTaskText = _taskCtrl.text.trim();
 
+    final completedRoundIndex = _focusDoneInCycle + 1;
+    final totalRounds = widget.settings.pomodoroRounds;
     final next = PomodoroService.advance(
       finished: finished,
       focusDoneInCycle: _focusDoneInCycle,
+      roundsPerCycle: totalRounds,
     );
     setState(() {
       _running = false;
@@ -482,21 +499,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ? activeMilestone.spentMinutes + completedMinutes
           : null;
 
-      final res = await showDialog<PomodoroCompleteResult>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => PomodoroCompleteDialog(
-          durationMinutes: completedMinutes,
-          xpEarned: xpEarned,
-          nextPhaseLabel: nextLabel,
-          goalTitle: activeGoal?.title,
-          goalTotalMinutes: updatedGoalMin,
-          milestoneText: activeMilestone?.text,
-          milestoneTotalMinutes: updatedMsMin,
-          milestoneCanComplete:
-              activeMilestone != null && !activeMilestone.done,
-          hardMode: effectiveHardMode,
-        ),
+      final res = await SaatyCutsceneOverlay.showPomodoroVictory(
+        context,
+        durationMinutes: completedMinutes,
+        xpEarned: xpEarned,
+        nextPhaseLabel: nextLabel,
+        cycleCompleted: next.cycleCompleted,
+        roundIndex: completedRoundIndex.clamp(1, totalRounds),
+        totalRounds: totalRounds,
+        goalTitle: activeGoal?.title,
+        goalTotalMinutes: updatedGoalMin,
+        milestoneText: activeMilestone?.text,
+        milestoneCanComplete:
+            activeMilestone != null && !activeMilestone.done,
+        hardMode: effectiveHardMode,
+        accessoryKey: widget.settings.mascotAccessory,
       );
       if (!mounted || res == null) return;
       if (res.markMilestoneDone &&
@@ -521,12 +538,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         );
       }
     } else {
-      HapticService.medium();
+      HapticService.success();
+      SoundService.breakEnd();
       if (!mounted) return;
-      final nextLabel = PomodoroService.phaseLabelArabic(next.phase);
+      final nextRound = (_focusDoneInCycle + 1).clamp(1, totalRounds);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('انتهت الراحة — جاهز لـ $nextLabel؟'),
+          content: Text(
+            'انتهت الراحة — جاهز للجولة $nextRound من $totalRounds؟ 🔔',
+          ),
         ),
       );
     }
@@ -953,6 +973,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _leftAppAtMs = null;
       if (_oledAodMode) _setOledAodMode(false);
       unawaited(HardModeService.stopScreenPinning());
+      unawaited(HardModeService.stopForegroundTimer());
       unawaited(NotificationService.instance.cancelPomodoroEnd());
       unawaited(_clearPersistedPomodoro());
       setState(() => _running = false);
@@ -961,7 +982,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
 
-    SoundService.focusStart();
+    if (_phase == PomodoroPhase.focus) {
+      SoundService.focusStart();
+    } else {
+      SoundService.breakStart();
+    }
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final endMs = nowMs + (_remainingSec * 1000);
     setState(() {
@@ -979,18 +1004,74 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       unawaited(HardModeService.startScreenPinning());
     }
     unawaited(_persistPomodoroState());
+    final useFgs = widget.settings.foregroundTimerServiceEnabled;
+    if (useFgs) {
+      final isFocus = _phase == PomodoroPhase.focus;
+      final cleanTask = _taskCtrl.text.trim();
+      final fgsTitle = isFocus
+          ? (cleanTask.isNotEmpty ? '🍅 تركيز: $cleanTask' : '🍅 جلسة تركيز جارية')
+          : '☕ استراحة جارية';
+      final fgsBody = isFocus
+          ? 'المؤقت يعمل في الخلفية — افتح ساعتي للمتابعة'
+          : 'استعد للجلسة القادمة';
+      unawaited(
+        HardModeService.startForegroundTimer(
+          endTimeEpochMs: endMs,
+          title: fgsTitle,
+          body: fgsBody,
+        ),
+      );
+    }
     unawaited(
       NotificationService.instance.schedulePomodoroEnd(
         endTime: DateTime.fromMillisecondsSinceEpoch(endMs),
         phase: _phase,
         taskTitle: _taskCtrl.text,
+        showOngoing: !useFgs,
       ),
     );
     _startUiTicker();
   }
 
-  void _resetTimer() {
-    HapticService.tap();
+  Future<void> _resetTimer() async {
+    final hasProgress = _running ||
+        _remainingSec < _sessionTotalSec ||
+        _loggedFocusMinutes > 0;
+    if (hasProgress && mounted) {
+      HapticService.error();
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (dCtx) => AlertDialog(
+          title: const Text('إلغاء جلسة البومودورو؟'),
+          content: const Text(
+            'لو ألغيت الجلسة الآن، هيضيع تقدمك في هذه الجلسة ولن يتم حفظها أو احتساب الـ XP لها.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                HapticService.tap();
+                Navigator.of(dCtx).pop(false);
+              },
+              child: const Text('متابعة الجلسة'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFDC2626),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                HapticService.error();
+                Navigator.of(dCtx).pop(true);
+              },
+              child: const Text('إلغاء الجلسة'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted) return;
+    } else {
+      HapticService.tap();
+    }
     SoundService.focusPause();
     _ticker?.cancel();
     _endTimeEpochMs = null;
@@ -999,6 +1080,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _startedByFlip = false;
     if (_oledAodMode) _setOledAodMode(false);
     unawaited(HardModeService.stopScreenPinning());
+    unawaited(HardModeService.stopForegroundTimer());
     unawaited(NotificationService.instance.cancelPomodoroEnd());
     unawaited(_clearPersistedPomodoro());
     widget.onCinemaModeChanged?.call(false);
@@ -1247,6 +1329,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ],
                           ),
                         ),
+                      ] else if (_hardMode && _phase != PomodoroPhase.focus) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF10B981).withOpacity(0.22),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: const Color(0xFF34D399).withOpacity(0.6),
+                            ),
+                          ),
+                          child: const Text(
+                            'الوضع الصارم مفكوك في الراحة 🔓',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
                       ],
                       const Spacer(),
                       IconButton(
@@ -1289,15 +1394,49 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   const Spacer(),
                   SaatyLottie(
-                    assetName: _running
-                        ? 'mascot_focus_zen.json'
-                        : 'mascot_welcome.json',
+                    assetName: _phase != PomodoroPhase.focus
+                        ? 'mascot_break_relax.json'
+                        : (_running
+                            ? 'mascot_focus_zen.json'
+                            : 'mascot_welcome.json'),
                     size: 120,
                     animate: true,
+                    interactive: true,
                     accessoryEmoji: widget.settings.mascotAccessory,
                     fallbackIcon: Icons.timer_rounded,
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'جولة ${(_focusDoneInCycle + (_phase == PomodoroPhase.focus ? 1 : 0)).clamp(1, widget.settings.pomodoroRounds)} من ${widget.settings.pomodoroRounds}',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ...List.generate(widget.settings.pomodoroRounds, (idx) {
+                        final done = idx < _focusDoneInCycle;
+                        final active =
+                            idx == _focusDoneInCycle && _phase == PomodoroPhase.focus;
+                        return Container(
+                          width: active ? 16 : 8,
+                          height: 8,
+                          margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                          decoration: BoxDecoration(
+                            color: done
+                                ? const Color(0xFFFFC800)
+                                : (active ? teal : Colors.white24),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
                   Text(
                     _selectedGoal?.title ??
                         (task.isEmpty ? 'ركّز على مهمتك الحالية' : task),
@@ -1541,9 +1680,71 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       displaySlots.sort();
     }
 
+    final update = widget.availableUpdate;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (update != null) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: cs.primaryContainer,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: cs.primary.withOpacity(0.35)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.system_update_rounded, color: cs.primary, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'تحديث جديد متاح (v${update.latestVersion}) 🚀',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          color: cs.onPrimaryContainer,
+                        ),
+                      ),
+                      Text(
+                        'اضغط للتحميل من GitHub Releases',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: cs.onPrimaryContainer.withOpacity(0.8),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  onPressed: () async {
+                    HapticService.tap();
+                    final uri = Uri.tryParse(update.releaseUrl);
+                    if (uri != null) {
+                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    }
+                  },
+                  child: const Text('تحميل'),
+                ),
+                if (widget.onDismissUpdate != null)
+                  IconButton(
+                    tooltip: 'إغلاق',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: widget.onDismissUpdate,
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         // 1) Compact top summary: progress + streak + Saaty state
         Container(
           padding: const EdgeInsets.all(14),
@@ -1556,8 +1757,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             children: [
               SaatyLottie(
                 assetName: mascotAsset,
-                size: 56,
+                size: 60,
                 animate: true,
+                interactive: true,
                 accessoryEmoji: widget.settings.mascotAccessory,
                 fallbackIcon: Icons.mood_rounded,
               ),

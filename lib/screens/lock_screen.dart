@@ -49,7 +49,7 @@ class _LockScreenState extends State<LockScreen>
 
   void _onDigit(String d) {
     if (_entered.length >= 4) return;
-    HapticService.tap();
+    HapticService.medium();
     setState(() {
       _error = null;
       _entered += d;

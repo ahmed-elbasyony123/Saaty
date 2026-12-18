@@ -4,10 +4,12 @@ import '../models/app_models.dart';
 import '../services/backup_service.dart';
 import '../services/haptic_service.dart';
 import '../services/sound_service.dart';
+import '../widgets/saaty_cutscene_overlay.dart';
 import '../services/clerk_auth_service.dart';
 import '../services/google_calendar_sync_service.dart';
 import '../services/quiet_window_service.dart';
 import '../services/security_service.dart';
+import '../services/update_check_service.dart';
 import '../widgets/clerk_account_card.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -26,6 +28,7 @@ class SettingsScreen extends StatefulWidget {
   final Future<void> Function() onResetCloudAccount;
   final VoidCallback? onReplayTour;
   final Future<void> Function()? onBackupRestored;
+  final Future<void> Function()? onCheckForUpdate;
 
   const SettingsScreen({
     super.key,
@@ -44,6 +47,7 @@ class SettingsScreen extends StatefulWidget {
     required this.onResetCloudAccount,
     this.onReplayTour,
     this.onBackupRestored,
+    this.onCheckForUpdate,
   });
 
   @override
@@ -801,8 +805,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 controller: _pinCtrl,
                 keyboardType: TextInputType.number,
                 maxLength: 4,
-                onChanged: (v) {
-                  if (v.isNotEmpty) HapticService.tap();
+                onChanged: (_) {
+                  HapticService.medium();
                 },
                 decoration: InputDecoration(
                   labelText: _savedPinHash.isEmpty
@@ -826,8 +830,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               TextField(
                 controller: _e2eeCtrl,
                 obscureText: true,
-                onChanged: (v) {
-                  if (v.isNotEmpty) HapticService.tap();
+                onChanged: (_) {
+                  HapticService.medium();
                 },
                 decoration: const InputDecoration(
                   labelText: 'كلمة مرور التشفير الخاصة بك',
@@ -961,6 +965,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 label: '${s.shortBreakMinutes} د',
                 onChanged: (v) => widget.onSettingsChanged(
                   s.copyWith(shortBreakMinutes: v.round()),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'عدد جلسات البومودورو في الدورة: ${s.pomodoroRounds} جلسات (${s.pomodoroRounds > 1 ? 'بينهم ${s.pomodoroRounds - 1} راحة' : 'بدون راحة'})',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Slider(
+                value: s.pomodoroRounds.toDouble().clamp(1, 8),
+                min: 1,
+                max: 8,
+                divisions: 7,
+                label: '${s.pomodoroRounds} جلسات',
+                onChanged: (v) {
+                  HapticService.select();
+                  widget.onSettingsChanged(
+                    s.copyWith(pomodoroRounds: v.round()),
+                  );
+                },
+              ),
+              const SizedBox(height: 4),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    HapticService.tap();
+                    SaatyCutsceneOverlay.showShowcaseSheet(
+                      context,
+                      accessoryKey: s.mascotAccessory,
+                    );
+                  },
+                  icon: const Icon(Icons.movie_filter_rounded, size: 18),
+                  label: const Text('🎬 معاينة مشاهد وأصوات ساعو التفاعلية'),
                 ),
               ),
               const Divider(),
@@ -1128,6 +1165,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   );
                 },
               ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('تشغيل المؤقت كخدمة أمامية (Foreground Service)'),
+                subtitle: const Text(
+                  'يحافظ على استمرار مؤقت البومودورو في الخلفية حتى عند إغلاق التطبيق أو توفير البطارية',
+                ),
+                value: s.foregroundTimerServiceEnabled,
+                onChanged: (v) async {
+                  HapticService.select();
+                  await widget.onSettingsChanged(
+                    s.copyWith(foregroundTimerServiceEnabled: v),
+                  );
+                },
+              ),
               if (widget.onReplayTour != null) ...[
                 const Divider(),
                 ListTile(
@@ -1139,6 +1190,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: () {
                     HapticService.tap();
                     widget.onReplayTour!();
+                  },
+                ),
+              ],
+              if (widget.onCheckForUpdate != null) ...[
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.system_update_rounded),
+                  title: const Text('التحقق من التحديثات'),
+                  subtitle: const Text('الإصدار الحالي v$kCurrentAppVersion'),
+                  trailing: const Icon(Icons.refresh_rounded),
+                  onTap: () async {
+                    HapticService.tap();
+                    await widget.onCheckForUpdate!();
                   },
                 ),
               ],

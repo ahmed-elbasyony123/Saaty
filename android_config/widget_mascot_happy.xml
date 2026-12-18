@@ -1,29 +1,92 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Saaty happy: bright yellow clock face with a big smile -->
-    <path
-        android:fillColor="#FFFFC800"
-        android:pathData="M54,6 A48,48 0 1,0 54,102 A48,48 0 1,0 54,6 Z" />
-    <path
-        android:fillColor="#FFFFE066"
-        android:pathData="M30,24 A30,18 0 1,1 29.9,24 Z" />
-    <path
-        android:fillColor="#FF0F172A"
-        android:pathData="M37,44 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
-    <path
-        android:fillColor="#FF0F172A"
-        android:pathData="M71,44 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
-    <path
-        android:strokeColor="#FF0F172A"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000"
-        android:pathData="M34,62 Q54,84 74,62" />
-    <path
-        android:fillColor="#FFFF9600"
-        android:pathData="M79,17 L83,27 L93,31 L83,35 L79,45 L75,35 L65,31 L75,27 Z" />
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+
+    <!-- Soft floor shadow -->
+    <path android:fillColor="#280F172A"
+        android:pathData="M60,111 m-27,0 a27,5 0 1,0 54,0 a27,5 0 1,0 -54,0" />
+
+    <!-- Legs & Golden Shoes -->
+    <path android:fillColor="#FF0F766E" android:pathData="M45,93 L51,93 L51,103 L45,103 Z" />
+    <path android:fillColor="#FF0F766E" android:pathData="M69,93 L75,93 L75,103 L69,103 Z" />
+    <path android:fillColor="#FFF59E0B" android:pathData="M46,105 m-9,0 a9,5 0 1,0 18,0 a9,5 0 1,0 -18,0" />
+    <path android:fillColor="#FFFFC800" android:pathData="M46,103.5 m-8,0 a8,3.6 0 1,0 16,0 a8,3.6 0 1,0 -16,0" />
+    <path android:fillColor="#FFF59E0B" android:pathData="M74,105 m-9,0 a9,5 0 1,0 18,0 a9,5 0 1,0 -18,0" />
+    <path android:fillColor="#FFFFC800" android:pathData="M74,103.5 m-8,0 a8,3.6 0 1,0 16,0 a8,3.6 0 1,0 -16,0" />
+
+    <!-- Top snooze button -->
+    <path android:fillColor="#FF0F766E" android:pathData="M57,24 L63,24 L63,34 L57,34 Z" />
+    <path android:fillColor="#FFFFC800" android:pathData="M51,21 L69,21 Q72,21 72,24 Q72,27 69,27 L51,27 Q48,27 48,24 Q48,21 51,21 Z" />
+
+    <!-- Twin Golden Alarm Bells -->
+    <path android:strokeColor="#FF0F766E" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M41,42 L34,34" />
+    <path android:fillColor="#FFF59E0B"
+        android:pathData="M24,42 A13,13 0 0,1 43,25 Z" />
+    <path android:fillColor="#FFFFC800"
+        android:pathData="M25,40 A11.5,11.5 0 0,1 41,26 Z" />
+    <path android:fillColor="#FFFFE57F"
+        android:pathData="M31,31 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+
+    <path android:strokeColor="#FF0F766E" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M79,42 L86,34" />
+    <path android:fillColor="#FFF59E0B"
+        android:pathData="M77,25 A13,13 0 0,1 96,42 Z" />
+    <path android:fillColor="#FFFFC800"
+        android:pathData="M79,26 A11.5,11.5 0 0,1 95,40 Z" />
+    <path android:fillColor="#FFFFE57F"
+        android:pathData="M89,31 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+
+    <!-- Left arm on hip + Right arm cheerful wave -->
+    <path android:strokeColor="#FF0F766E" android:strokeWidth="6.5" android:strokeLineCap="round"
+        android:pathData="M29,67 Q18,76 27,84" />
+    <path android:fillColor="#FF14B8A6" android:pathData="M27,84 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path android:strokeColor="#FF0F766E" android:strokeWidth="6.5" android:strokeLineCap="round"
+        android:pathData="M91,64 Q104,58 102,44" />
+    <path android:fillColor="#FF14B8A6" android:pathData="M102,44 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+
+    <!-- Main Lineless Teal Geometric Body + Flat Bottom Shade -->
+    <path android:fillColor="#FF0D9488"
+        android:pathData="M60,64 m-34,0 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0" />
+    <path android:fillColor="#FF14B8A6"
+        android:pathData="M58,61 m-32,0 a32,32 0 1,0 64,0 a32,32 0 1,0 -64,0" />
+    <!-- Top specular highlight -->
+    <path android:strokeColor="#885EEAD4" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M39,42 Q44,37 50,35" />
+
+    <!-- Off-White Clock Face + Inner Bezel -->
+    <path android:fillColor="#FFE2E8F0"
+        android:pathData="M60,64 m-26.5,0 a26.5,26.5 0 1,0 53,0 a26.5,26.5 0 1,0 -53,0" />
+    <path android:fillColor="#FFF8FAFC"
+        android:pathData="M60,65 m-25,0 a25,25 0 1,0 50,0 a25,25 0 1,0 -50,0" />
+
+    <!-- 12 / 3 / 6 / 9 Subtle Clock Ticks -->
+    <path android:strokeColor="#FFCBD5E1" android:strokeWidth="2.2" android:strokeLineCap="round"
+        android:pathData="M60,42 L60,45.5 M60,84.5 L60,88 M38,65 L41.5,65 M78.5,65 L82,65" />
+
+    <!-- Subtle Clock Hands Behind Face -->
+    <path android:strokeColor="#30334155" android:strokeWidth="3.0" android:strokeLineCap="round"
+        android:pathData="M60,65 L51,55" />
+    <path android:strokeColor="#50FF4B4B" android:strokeWidth="2.2" android:strokeLineCap="round"
+        android:pathData="M60,65 L72,53" />
+
+    <!-- Confident joyful Duolingo eyes -->
+    <path android:fillColor="#FF0F172A" android:pathData="M49,60 m-5,0 a5,6.2 0 1,0 10,0 a5,6.2 0 1,0 -10,0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M47.3,57.5 m-2.1,0 a2.1,2.1 0 1,0 4.2,0 a2.1,2.1 0 1,0 -4.2,0" />
+    <path android:fillColor="#FF0F172A" android:pathData="M71,60 m-5,0 a5,6.2 0 1,0 10,0 a5,6.2 0 1,0 -10,0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M69.3,57.5 m-2.1,0 a2.1,2.1 0 1,0 4.2,0 a2.1,2.1 0 1,0 -4.2,0" />
+    <!-- Witty eyebrows -->
+    <path android:strokeColor="#FF0F766E" android:strokeWidth="2.8" android:strokeLineCap="round"
+        android:pathData="M44,50 L54,50" />
+    <path android:strokeColor="#FF0F766E" android:strokeWidth="2.8" android:strokeLineCap="round"
+        android:pathData="M66,48.5 L76,49.5" />
+    <!-- Big joyful Duolingo D-smile + coral tongue -->
+    <path android:fillColor="#FF0F172A"
+        android:pathData="M51,71 L69,71 Q68,82 60,82 Q52,82 51,71 Z" />
+    <path android:fillColor="#FFFF4B4B"
+        android:pathData="M60,78.5 m-4.5,0 a4.5,2.4 0 1,0 9,0 a4.5,2.4 0 1,0 -9,0" />
+
 </vector>

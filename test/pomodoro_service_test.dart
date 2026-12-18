@@ -7,81 +7,97 @@ void main() {
       final next = PomodoroService.advance(
         finished: PomodoroPhase.focus,
         focusDoneInCycle: 0,
+        roundsPerCycle: 4,
       );
       expect(next.phase, PomodoroPhase.shortBreak);
       expect(next.focusDoneInCycle, 1);
+      expect(next.cycleCompleted, isFalse);
     });
 
     test('short break goes back to focus and keeps the count', () {
       final next = PomodoroService.advance(
         finished: PomodoroPhase.shortBreak,
         focusDoneInCycle: 2,
+        roundsPerCycle: 4,
       );
       expect(next.phase, PomodoroPhase.focus);
       expect(next.focusDoneInCycle, 2);
+      expect(next.cycleCompleted, isFalse);
     });
 
-    test('fourth focus goes to long break and resets the count', () {
+    test('final focus round completes cycle cleanly and resets count', () {
       final next = PomodoroService.advance(
         finished: PomodoroPhase.focus,
         focusDoneInCycle: 3,
-      );
-      expect(next.phase, PomodoroPhase.longBreak);
-      expect(next.focusDoneInCycle, 0);
-    });
-
-    test('long break goes back to focus', () {
-      final next = PomodoroService.advance(
-        finished: PomodoroPhase.longBreak,
-        focusDoneInCycle: 0,
+        roundsPerCycle: 4,
       );
       expect(next.phase, PomodoroPhase.focus);
       expect(next.focusDoneInCycle, 0);
+      expect(next.cycleCompleted, isTrue);
     });
 
-    test('full cycle: 4 focus sessions give short, short, short, long', () {
+    test('full cycle of 4 focus sessions has 3 short breaks between them', () {
       var phase = PomodoroPhase.focus;
       var done = 0;
-      final breaks = <PomodoroPhase>[];
+      var breakCount = 0;
+      var completed = false;
       for (var i = 0; i < 4; i++) {
-        final afterFocus =
-            PomodoroService.advance(finished: phase, focusDoneInCycle: done);
-        breaks.add(afterFocus.phase);
+        final afterFocus = PomodoroService.advance(
+          finished: phase,
+          focusDoneInCycle: done,
+          roundsPerCycle: 4,
+        );
         done = afterFocus.focusDoneInCycle;
+        if (afterFocus.cycleCompleted) {
+          completed = true;
+          phase = afterFocus.phase;
+          break;
+        }
+        expect(afterFocus.phase, PomodoroPhase.shortBreak);
+        breakCount++;
         final afterBreak = PomodoroService.advance(
           finished: afterFocus.phase,
           focusDoneInCycle: done,
+          roundsPerCycle: 4,
         );
         phase = afterBreak.phase;
         done = afterBreak.focusDoneInCycle;
       }
-      expect(breaks, [
-        PomodoroPhase.shortBreak,
-        PomodoroPhase.shortBreak,
-        PomodoroPhase.shortBreak,
-        PomodoroPhase.longBreak,
-      ]);
+      expect(breakCount, 3);
+      expect(completed, isTrue);
       expect(phase, PomodoroPhase.focus);
+      expect(done, 0);
+    });
+
+    test('single-round cycle completes immediately with zero breaks', () {
+      final next = PomodoroService.advance(
+        finished: PomodoroPhase.focus,
+        focusDoneInCycle: 0,
+        roundsPerCycle: 1,
+      );
+      expect(next.cycleCompleted, isTrue);
+      expect(next.phase, PomodoroPhase.focus);
+      expect(next.focusDoneInCycle, 0);
     });
 
     test('durations come from settings minutes', () {
       expect(
         PomodoroService.durationSeconds(
           PomodoroPhase.focus,
-          focusMinutes: 25,
+          focusMinutes: 50,
           shortBreakMinutes: 5,
           longBreakMinutes: 15,
         ),
-        25 * 60,
+        50 * 60,
       );
       expect(
         PomodoroService.durationSeconds(
-          PomodoroPhase.longBreak,
-          focusMinutes: 25,
+          PomodoroPhase.shortBreak,
+          focusMinutes: 50,
           shortBreakMinutes: 5,
           longBreakMinutes: 15,
         ),
-        15 * 60,
+        5 * 60,
       );
     });
 

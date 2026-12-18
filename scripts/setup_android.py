@@ -1,4 +1,4 @@
-"""Configures AndroidManifest, coreLibraryDesugaring, ProGuard/R8 safety, lint, and Home Widget after `flutter create . --platforms=android`."""
+"""Configures AndroidManifest, coreLibraryDesugaring, ProGuard/R8 safety, lint, Foreground Service, and Home Widgets after `flutter create . --platforms=android`."""
 from pathlib import Path
 import re
 import shutil
@@ -31,19 +31,24 @@ shutil.copy2(cfg / "keep.xml", raw_dir / "keep.xml")
 shutil.copy2(cfg / "proguard-rules.pro", android_app / "proguard-rules.pro")
 print("Installed Home Widget XML, keep.xml, and proguard-rules.pro")
 
-# 3. Detect package name from MainActivity.kt and install SaatyHomeWidgetProvider.kt
+# 3. Detect package name from MainActivity.kt and install Kotlin providers & Foreground Service
 kt_files = list((android_main / "kotlin").rglob("MainActivity.kt"))
 if kt_files:
     main_kt = kt_files[0]
     kt_txt = main_kt.read_text(encoding="utf-8")
     m = re.search(r"^\s*package\s+([\w.]+)", kt_txt, re.M)
     pkg = m.group(1) if m else "com.saaty.app.saaty_journal"
-    for prov in ("SaatyHomeWidgetProvider", "SaatyStreakWidgetProvider", "SaatyFocusWidgetProvider"):
+    for prov in (
+        "SaatyHomeWidgetProvider",
+        "SaatyStreakWidgetProvider",
+        "SaatyFocusWidgetProvider",
+        "SaatyTimerForegroundService",
+    ):
         tmpl = (cfg / f"{prov}.kt.tmpl").read_text(encoding="utf-8")
         (main_kt.parent / f"{prov}.kt").write_text(
             tmpl.replace("__PACKAGE_NAME__", pkg), encoding="utf-8"
         )
-    print(f"Installed 3 Android Home Widget providers in package {pkg}")
+    print(f"Installed 3 Android Home Widget providers + Timer Foreground Service in package {pkg}")
     # Ensure MainActivity extends FlutterFragmentActivity for local_auth biometrics
     if "FlutterActivity" in kt_txt and "FlutterFragmentActivity" not in kt_txt:
         kt_txt = kt_txt.replace(
@@ -57,12 +62,19 @@ if kt_files:
         )
         main_kt.write_text(kt_txt, encoding="utf-8")
         print("Updated MainActivity.kt to FlutterFragmentActivity for biometrics")
-    # Inject Hard Mode screen-pinning MethodChannel into MainActivity.kt
+    # Inject Hard Mode + Foreground Timer MethodChannel into MainActivity.kt
     kt_txt = main_kt.read_text(encoding="utf-8")
-    if "com.saaty.app/hard_mode" not in kt_txt or "isScreenOn" not in kt_txt or "setKeepScreenOn" not in kt_txt:
+    if (
+        "com.saaty.app/hard_mode" not in kt_txt
+        or "isScreenOn" not in kt_txt
+        or "setKeepScreenOn" not in kt_txt
+        or "startForegroundTimer" not in kt_txt
+    ):
         kt_clean = f"""package {pkg}
 
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.PowerManager
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -115,6 +127,36 @@ class MainActivity : FlutterFragmentActivity() {{
                             result.success(false)
                         }}
                     }}
+                    "startForegroundTimer" -> {{
+                        try {{
+                            val args = call.arguments as? Map<*, *>
+                            val endTimeMs = (args?.get("endTimeMs") as? Number)?.toLong() ?: 0L
+                            val title = args?.get("title") as? String ?: "🍅 جلسة تركيز جارية"
+                            val body = args?.get("body") as? String ?: "المؤقت يعمل في الخلفية"
+                            val intent = Intent(this, SaatyTimerForegroundService::class.java).apply {{
+                                action = SaatyTimerForegroundService.ACTION_START
+                                putExtra(SaatyTimerForegroundService.EXTRA_END_TIME_MS, endTimeMs)
+                                putExtra(SaatyTimerForegroundService.EXTRA_TITLE, title)
+                                putExtra(SaatyTimerForegroundService.EXTRA_BODY, body)
+                            }}
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+                                startForegroundService(intent)
+                            }} else {{
+                                startService(intent)
+                            }}
+                            result.success(true)
+                        }} catch (_: Exception) {{
+                            result.success(false)
+                        }}
+                    }}
+                    "stopForegroundTimer" -> {{
+                        try {{
+                            stopService(Intent(this, SaatyTimerForegroundService::class.java))
+                            result.success(true)
+                        }} catch (_: Exception) {{
+                            result.success(false)
+                        }}
+                    }}
                     else -> result.notImplemented()
                 }}
             }}
@@ -122,7 +164,7 @@ class MainActivity : FlutterFragmentActivity() {{
 }}
 """
         main_kt.write_text(kt_clean, encoding="utf-8")
-        print("Injected Hard Mode MethodChannel into MainActivity.kt")
+        print("Injected Hard Mode + Foreground Timer MethodChannel into MainActivity.kt")
 
 # 4. Configure build.gradle(.kts): minSdk 23, desugar_jdk_libs 2.1.4, disable R8 shrinking on release, safe lint
 for gradle_name in ("build.gradle.kts", "build.gradle"):
