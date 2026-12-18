@@ -34,7 +34,7 @@ dependencies:
   app_links: ^6.3.2
   clerk_flutter: ^0.0.18-beta
   clerk_auth: ^0.0.18-beta
-  sentry_flutter: ^10.7.0
+  sentry_flutter: ^9.30.2
 
 dev_dependencies:
   flutter_test:

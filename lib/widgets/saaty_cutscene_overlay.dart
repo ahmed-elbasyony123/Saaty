@@ -488,23 +488,11 @@ class _SaatyCutsceneOverlayState extends State<SaatyCutsceneOverlay>
             const SizedBox(height: 8),
             _XpPill(xp: widget.xpEarned, color: accent),
             const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              child: TactileButton(
-                color: accent,
-                onPressed: () {
-                  HapticService.tap();
-                  Navigator.of(context).pop();
-                },
-                child: const Text(
-                  'ممتاز! واصل الانطلاق 🚀',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
+            TactileButton(
+              label: 'ممتاز! واصل الانطلاق 🚀',
+              color: accent,
+              fullWidth: true,
+              onPressed: () => Navigator.of(context).pop(),
             ),
           ],
         );
@@ -535,23 +523,11 @@ class _SaatyCutsceneOverlayState extends State<SaatyCutsceneOverlay>
               ),
             ),
             const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              child: TactileButton(
-                color: accent,
-                onPressed: () {
-                  HapticService.tap();
-                  Navigator.of(context).pop();
-                },
-                child: const Text(
-                  'رائع، لن نكسرها مجدداً 💪',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
+            TactileButton(
+              label: 'رائع، لن نكسرها مجدداً 💪',
+              color: accent,
+              fullWidth: true,
+              onPressed: () => Navigator.of(context).pop(),
             ),
           ],
         );
@@ -579,23 +555,11 @@ class _SaatyCutsceneOverlayState extends State<SaatyCutsceneOverlay>
               ),
             ],
             const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              child: TactileButton(
-                color: const Color(0xFFF59E0B),
-                onPressed: () {
-                  HapticService.tap();
-                  Navigator.of(context).pop();
-                },
-                child: const Text(
-                  'استلام المكافأة 🎉',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
+            TactileButton(
+              label: 'استلام المكافأة 🎉',
+              color: const Color(0xFFF59E0B),
+              fullWidth: true,
+              onPressed: () => Navigator.of(context).pop(),
             ),
           ],
         );
@@ -722,22 +686,13 @@ class _SaatyCutsceneOverlayState extends State<SaatyCutsceneOverlay>
               ),
             ],
             const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: TactileButton(
-                color: accent,
-                onPressed: () => _closePomodoro('start_break'),
-                child: Text(
-                  widget.cycleCompleted
-                      ? 'ابدأ دورة جديدة 🔄'
-                      : 'ابدأ ${widget.nextPhaseLabel} ☕',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
+            TactileButton(
+              label: widget.cycleCompleted
+                  ? 'ابدأ دورة جديدة 🔄'
+                  : 'ابدأ ${widget.nextPhaseLabel} ☕',
+              color: accent,
+              fullWidth: true,
+              onPressed: () => _closePomodoro('start_break'),
             ),
             const SizedBox(height: 8),
             Row(
