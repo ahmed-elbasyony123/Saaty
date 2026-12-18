@@ -1,95 +1,117 @@
-# تطبيق ساعتي (الإصدار 8.5) — النسخة الشاملة الكاملة 🚀
+# تطبيق ساعتي (Saaty) — الإصدار 1.5.0 ⏱️🚀
 
-تتضمن هذه النسخة كل المراحل حتى **8.5**:
-- **الإصدار 7.5 (الخصوصية والأمان):** قفل التطبيق بالبصمة/الوجه (`local_auth`) + رمز PIN احتياطي، وتشفير **AES-256 End-to-End** لنصوص الجورنال قبل رفعها إلى Supabase.
-- **الإصدار 8.0 (غرف التركيز الجماعي):** غرف بومودورو جماعية مفتوحة وخاصة مع كود مشاركة وتفاعل لحظي ومكافأة `+30 XP`.
-- **الإصدار 8.5 (الصحة والمدرب الذكي المحلي):** سجل النوم والنشاط المرتبط بتركيزك اليومي + **مدرب ذكي محلي يعمل 100% بدون إنترنت** على بيانات SQLite الخاصة بك.
+تطبيق إنتاجية وتتبع وقت يومي لأندرويد (Flutter)، يجمع بين **مؤقت بومودورو مرن**، **يوميات المتابعة الدورية**، **سلاسل التزام تحفيزية بشخصية "ساعو"**، **غرف تركيز جماعية**، **مزامنة سحابية مشفّرة**، و**مدرب ذكي محلي يعمل بدون إنترنت**.
 
-## التشغيل والبناء محلياً
+---
 
-المستودع لا يحتوى على مجلد `android/` — يتم توليده وتجهيزه بأمر واحد:
+## ✨ أبرز المزايا الجديدة في الإصدار 1.5.0
+
+- **شخصية "ساعو" V2 المتحركة بالكامل (Rigged Vector 60fps):** تصميم Vector مسطّح مستوحى من أسلوب Duolingo بحركة كاملة (رمش الجفون، تتبع البؤبؤ، دوران العقارب، رنين الجرسين الذهبيين، حركة الأذرع والأرجل، والتفاعل عند اللمس).
+- **4 مشاهد سينمائية تفاعلية (Cutscenes):**
+  1. 🔥 **إشعال السلسلة اليومية** عند أول إنجاز في اليوم.
+  2. 🍅 **إنهاء جلسة بومودورو** مع رفع الفيزور وتقدّم الدورة والهدف.
+  3. 🛠️ **إصلاح السلسلة (إرجاع الزمن)** بعقارب تدور للخلف وموجة زمن ذهبية.
+  4. 🎁 **فتح صندوق الكنز** مع انفجار العملات ونزول التاج الملكي.
+  *(يمكن معاينة المشاهد الـ 4 وأصواتها في أي وقت من الإعدادات أو شاشة السلسلة).*
+- **محرك أصوات متعدد الطبقات (Polyphonic WAV):** أصوات مصمّمة خصيصاً وتعمل 100% بدون إنترنت لبدء التركيز، تكتكة آخر 3 ثواني، إنهاء الجلسة، بداية الراحة، انتهاء الراحة، إنهاء الدورة الكاملة، وكل مشهد سينمائي — مع اهتزازات لمسية (Haptics) محسّنة.
+- **بومودورو مرن بدورات قابلة للتخصيص:** الافتراضي **50 دقيقة تركيز / 5 دقائق راحة** مع إمكانية تحديد **عدد جلسات البومودورو في الدورة (1 إلى 8 جلسات، مثل 4 جلسات بينهم 3 راحة)** ومؤشر نقطي للجولات، مع رسالة تأكيد قبل إلغاء أي جلسة جارية.
+- **الوضع الصارم (Strict Mode) يفك تلقائياً وقت الراحة:** قفل الشاشة وكشف مغادرة التطبيق وقلب الهاتف يعملون أثناء التركيز فقط، ويفك تلقائياً بالكامل عند دخول الراحة ثم يعود تلقائياً في الجولة التالية.
+- **ودجت أندرويد (Home Widgets) بتصميم عصري جديد:** 3 ودجت (المتابعة اليومية، التركيز، والسلسلة) مدمج بها **ساعو V2 كـ Vector عالي الدقة** بـ 3 تعبيرات وبطاقات زجاجية داكنة/دافئة.
+- **إصلاح السلسلة المجاني شهرياً + تذكير مسائي:** إصلاح مجاني واحد شهرياً إذا فاتك يوم أمس، وتذكير هادئ الساعة 9 مساءً إذا كانت سلسلتك في خطر.
+- **كتم ذكي لإشعارات المتابعة (Check-in):** لا تصلك إشعارات Check-in أثناء فتح التطبيق (بما يشمل أول 65 دقيقة عند التشغيل) أو أثناء تشغيل بومودورو.
+- **روابط دعوة مباشرة لغرف التركيز:** شارك رابط `saaty://room/<code>` ليفتح الغرفة وينضم مباشرة.
+- **فحص التحديثات داخل التطبيق:** يتحقق تلقائياً من آخر إصدار على GitHub Releases (كل 24 ساعة أو يدوياً من الإعدادات).
+- **خدمة أمامية اختيارية لمؤقت البومودورو:** لإبقاء المؤقت حياً في الخلفية حتى مع وضع توفير البطارية.
+- **جولة تعريفية شاملة (8 خطوات)** + **مهام يومية متوافقة مع فترة التذكير الخاصة بك** + **دعم اختياري لتقارير الأعطال عبر Sentry (`^9.30.2`)**.
+
+### المزايا الأساسية السابقة
+- **الخصوصية والأمان:** قفل التطبيق بالبصمة/الوجه (`local_auth`) + رمز PIN احتياطي، وتشفير **AES-256 End-to-End** لنصوص الجورنال قبل رفعها إلى Supabase.
+- **غرف التركيز الجماعي:** غرف بومودورو مفتوحة وخاصة مع كود مشاركة ومكافأة `+30 XP`.
+- **الصحة والمدرب الذكي المحلي:** سجل النوم والنشاط المرتبط بتركيزك اليومي مع تحليل محلي 100% على SQLite.
+
+---
+
+## 🛠️ التشغيل والبناء محلياً
+
+المستودع لا يحتوي على مجلد `android/` — يتم توليده وتجهيزه بأمر واحد:
 
 ```bash
 bash scripts/prepare_android.sh   # flutter create + إعداد أندرويد + flutter pub get
 flutter run                        # أو: flutter build apk --release --split-per-abi
 ```
 
-نفس السكربت يستخدمه ملف GitHub Actions لإصدار الـ APK.
+نفس السكربت يستخدمه ملف GitHub Actions (`.github/workflows/build-apk.yml`) لإصدار الـ APK.
 
-### الاختبارات
+### تشغيل الاختبارات
 
 ```bash
 flutter test
 ```
 
-### المزامنة السحابية
+---
 
-نفّذ `supabase_schema.sql` في SQL Editor على Supabase. المشاريع القديمة تحتاج إلى سطر `alter table` الموجود في نهاية الملف لإضافة عمود الحذف (`deleted_at`).
+## ☁️ المزامنة السحابية والدوري الأسبوعي (Supabase)
 
-### الدوري الأسبوعي (Leaderboard)
+1. أنشئ مشروعاً مجانياً على [supabase.com](https://www.google.com/search?q=https%3A%2F%2Fsupabase.com).
+2. افتح **SQL Editor** ونفّذ محتوى `supabase_schema.sql` كاملاً (يشمل جدول `saaty_leaderboard` وعمود `week_start` وعمود `deleted_at` للمشاريع القديمة).
+3. من **Project Settings → API** انسخ `Project URL` و`anon public key`.
+4. في التطبيق: **الإعدادات → النسخ السحابي (Supabase)** → الصق البيانات واضغط حفظ.
+5. افتح تبويب **الدوري** واضغط «تحديث الدوري الحي» لعرض ترتيب الأسبوع.
 
-الدوري يعمل على نفس مشروع Supabase:
+> ملاحظة: قبل ربط تسجيل الدخول بـ Clerk، لا تفعّل RLS على الجداول. بعد ربط Clerk شغّل الجزء الأخير من `supabase_schema.sql` لتفعيل RLS والسياسات.
 
-1. أنشئ مشروعاً مجانياً على supabase.com.
-2. افتح **SQL Editor** ونفّذ محتوى `supabase_schema.sql` كاملاً (فيه جدول `saaty_leaderboard` وعمود `week_start`).
-3. من **Project Settings → API** انسخ `Project URL` و `anon public key`.
-4. في التطبيق: **الإعدادات → النسخ السحابي (Supabase)** → الصق الاثنين واضغط حفظ. معرّف المزامنة (`syncUserId`) يتولّد تلقائياً لكل جهاز.
-5. افتح تبويب **الدوري** واضغط «تحديث الدوري الحي». كل من يستخدم نفس المشروع يظهر في نفس الدوري، والترتيب يُحسب بـ XP هذا الأسبوع (15 XP لكل تسجيل من يوم الاثنين).
+---
 
-ملاحظة: قبل تشغيل تسجيل الدخول بـ Clerk، لا تفعّل RLS على الجدولين. بعد ربط Clerk شغّل الجزء الأخير من `supabase_schema.sql` اللي بيفعّل RLS ويكتب السياسات.
+## 🔐 تسجيل الدخول بـ Clerk
 
-### تسجيل الدخول بـ Clerk
+1. أنشئ تطبيقاً على [clerk.com](https://www.google.com/search?q=https%3A%2F%2Fclerk.com) وافتح **Native applications** وفعّل **Native API**.
+2. من **API keys** انسخ **Publishable key** (`pk_test_...` أو `pk_live_...`) — لا تستخدم الـ Secret key في التطبيق.
+3. في GitHub: **Settings → Secrets and variables → Actions** أضف `CLERK_PUBLISHABLE_KEY`.
+4. من `https://dashboard.clerk.com/setup/supabase` فعّل **Supabase integration** وانسخ **Clerk domain**.
+5. في Supabase: **Authentication → Sign In / Providers → Add provider → Clerk** والصق الـ Clerk domain، ثم شغّل جزء RLS في `supabase_schema.sql`.
+6. ابنِ التطبيق بـ `--dart-define=CLERK_PUBLISHABLE_KEY=pk_...` (يتم تمريره تلقائياً في GitHub Actions).
 
-1. اعمل حساب/تطبيق على clerk.com وافتح **Native applications** وفعّل **Native API**.
-2. من **API keys** انسخ **Publishable key** (`pk_test_...` أو `pk_live_...`).
-   - متستخدمش الـ Secret key في التطبيق.
-   - في GitHub: **Settings → Secrets and variables → Actions** أضف `CLERK_PUBLISHABLE_KEY`.
-3. افتح `https://dashboard.clerk.com/setup/supabase` واختار تطبيقك واضغط **Activate Supabase integration**. انسخ **Clerk domain**.
-4. في Supabase: **Authentication → Sign In / Providers → Add provider → Clerk** والصق الـ Clerk domain.
-5. شغّل آخر جزء من `supabase_schema.sql` في SQL Editor (بيفعّل RLS وسياسات `(select auth.jwt() ->> 'sub')`).
-6. ابنِ التطبيق بـ `--dart-define=CLERK_PUBLISHABLE_KEY=pk_...` (سكربت GitHub بيعمل ده تلقائياً من الـ Secret).
-7. في التطبيق: **الإعدادات → تسجيل الدخول (Clerk)** سجّل الدخول. معرّف المزامنة يتحول تلقائياً لمعرّف حساب Clerk، وبعدها اضغط **مزامنة الآن**.
+---
 
-المفاتيح المطلوبة: **Publishable key** للتطبيق، و**Clerk domain** لوضعه في Supabase. الـ **Secret key** مش مطلوب.
+## 🔑 التوقيع الرسمي و GitHub Actions Secrets
 
-### التوقيع الرسمي و SHA-1 (Google Sign-In + Google Calendar)
-
-1. أنشئ مفتاح التوقيع (مرة واحدة واحتفظ به):
+### 1) إنشاء مفتاح التوقيع واستخراج SHA-1 (لمرة واحدة)
 
 ```bash
 keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias saaty
-```
-
-2. اطبع SHA-1 (انسخ سطر `SHA1:`):
-
-```bash
 keytool -list -v -keystore upload-keystore.jks -alias saaty
-```
-
-3. حوّل الملف إلى Base64:
-
-```bash
 base64 -w 0 upload-keystore.jks > keystore.b64
 ```
 
-4. في GitHub: **Settings → Secrets and variables → Actions** أضف:
-   - `KEYSTORE_BASE64` = محتوى `keystore.b64`
-   - `KEYSTORE_PASSWORD` = كلمة سر المفتاح
-   - `KEY_ALIAS` = `saaty`
-   - `KEY_PASSWORD` = كلمة سر المفتاح
+### 2) إعداد GitHub Secrets (`Settings → Secrets and variables → Actions`)
 
-5. في Google Cloud Console (نفس المشروع):
-   - فعّل **Google Calendar API**.
-   - **OAuth consent screen**: أضف بريدك كمستخدم تجريبي.
-   - **Credentials → Create OAuth client ID → Android**: package name = `com.saaty.app.saaty_journal` (تأكد منه في `android/app/build.gradle.kts` بعد `prepare_android.sh`) + SHA-1 من الخطوة 2.
-   - **Create OAuth client ID → Web application**: انسخ الـ Client ID وأضفه كـ GitHub Secret باسم `GOOGLE_SERVER_CLIENT_ID`.
+| Secret | الوصف | الحالة |
+| --- | --- | --- |
+| `KEYSTORE_BASE64` | محتوى ملف `keystore.b64` | مطلوب |
+| `KEYSTORE_PASSWORD` | كلمة سر الـ Keystore | مطلوب |
+| `KEY_ALIAS` | اسم الـ Alias (مثلاً `saaty`) | مطلوب |
+| `KEY_PASSWORD` | كلمة سر المفتاح | مطلوب |
+| `GOOGLE_SERVER_CLIENT_ID` | Web Client ID من Google Cloud | مطلوب |
+| `CLERK_PUBLISHABLE_KEY` | Publishable key من Clerk | مطلوب |
+| `SUPABASE_URL` | رابط مشروع Supabase | اختياري (يوجد افتراضي) |
+| `SUPABASE_ANON_KEY` | مفتاح Supabase العام | اختياري (يوجد افتراضي) |
+| `SENTRY_DSN` | رابط DSN لتقارير الأعطال (`https://<key>@o<org>.ingest.sentry.io/<id>`) | اختياري |
 
-6. للتجربة المحلية على جهازك أضف SHA-1 الخاص بمفتاح الديباج أيضاً:
+### 3) Google Sign-In و Google Calendar
+في Google Cloud Console:
+- فعّل **Google Calendar API** وأضف بريدك في **OAuth consent screen**.
+- أنشئ **OAuth Client ID (Android)** باسم الحزمة `com.saaty.app.saaty_journal` + قيمة `SHA-1` من الخطوة السابقة.
+- أنشئ **OAuth Client ID (Web application)** وأضف الـ Client ID في Secret باسم `GOOGLE_SERVER_CLIENT_ID`.
+
+### 4) نشر إصدار رسمي (GitHub Release)
 
 ```bash
-keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android
+git tag v1.5.0
+git push origin v1.5.0
 ```
 
-7. ارفع tag مثل `v10.0.0` لبناء APK موقّع ونشره في GitHub Releases.
+يقوم GitHub Actions تلقائياً بتشغيل الاختبارات وبناء ونشر:
+- `Saaty-Android-arm64.apk` (للأجهزة الحديثة 64-bit)
+- `Saaty-Android-armv7.apk` (للأجهزة الأقدم 32-bit)
 
-ملفات `android/key.properties` و `*.jks` مستثناة من git في `.gitignore`.
+> ملفات `android/key.properties` و`*.jks` مستثناة تلقائياً من git في `.gitignore`.
