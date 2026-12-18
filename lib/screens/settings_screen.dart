@@ -11,7 +11,7 @@ import '../widgets/clerk_account_card.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppSettings settings;
-  final ValueChanged<AppSettings> onSettingsChanged;
+  final Future<void> Function(AppSettings) onSettingsChanged;
   final VoidCallback onTestReminder;
   final Future<void> Function() onGoogleSignInToggle;
   final Future<void> Function() onSyncCalendarNow;
@@ -51,6 +51,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late TextEditingController _e2eeCtrl;
   late TextEditingController _notionTokenCtrl;
   late TextEditingController _notionDbCtrl;
+  late FocusNode _notionTokenFocus;
+  late FocusNode _notionDbFocus;
   late String _savedPinHash;
   late bool _localLockEnabled;
   List<QuietWindow> _quietWindows = [];
@@ -65,6 +67,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         TextEditingController(text: widget.settings.notionToken);
     _notionDbCtrl =
         TextEditingController(text: widget.settings.notionDatabaseId);
+    _notionTokenFocus = FocusNode()
+      ..addListener(() {
+        if (!_notionTokenFocus.hasFocus) _saveNotionFields();
+      });
+    _notionDbFocus = FocusNode()
+      ..addListener(() {
+        if (!_notionDbFocus.hasFocus) _saveNotionFields();
+      });
     _savedPinHash = widget.settings.pinHash;
     _localLockEnabled = widget.settings.appLockEnabled;
   }
@@ -233,12 +243,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _saveQuietWindows([..._quietWindows, w]);
   }
 
+  bool _notionFieldsChanged() {
+    final token = _notionTokenCtrl.text.trim();
+    final db = _notionDbCtrl.text.trim();
+    return token != widget.settings.notionToken ||
+        db != widget.settings.notionDatabaseId;
+  }
+
+  /// Saves the Notion fields only when they differ from the saved settings.
+  Future<void> _saveNotionFields() async {
+    if (!_notionFieldsChanged()) return;
+    await widget.onSettingsChanged(
+      widget.settings.copyWith(
+        notionToken: _notionTokenCtrl.text.trim(),
+        notionDatabaseId: _notionDbCtrl.text.trim(),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _pinCtrl.dispose();
     _e2eeCtrl.dispose();
     _notionTokenCtrl.dispose();
     _notionDbCtrl.dispose();
+    _notionTokenFocus.dispose();
+    _notionDbFocus.dispose();
     super.dispose();
   }
 
@@ -1038,13 +1068,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 10),
               TextField(
                 controller: _notionTokenCtrl,
+                focusNode: _notionTokenFocus,
                 obscureText: true,
                 onChanged: (v) {
                   if (v.isNotEmpty) HapticService.tap();
-                  widget.onSettingsChanged(
-                    s.copyWith(notionToken: v.trim()),
-                  );
                 },
+                onSubmitted: (_) => _saveNotionFields(),
+                onEditingComplete: _saveNotionFields,
+                textInputAction: TextInputAction.done,
                 decoration: const InputDecoration(
                   labelText: 'Notion Integration Token',
                   border: OutlineInputBorder(),
@@ -1054,13 +1085,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 10),
               TextField(
                 controller: _notionDbCtrl,
+                focusNode: _notionDbFocus,
+                onSubmitted: (_) => _saveNotionFields(),
+                onEditingComplete: _saveNotionFields,
+                textInputAction: TextInputAction.done,
                 decoration: const InputDecoration(
                   labelText: 'معرّف قاعدة البيانات (Database ID)',
                   border: OutlineInputBorder(),
                   isDense: true,
-                ),
-                onChanged: (v) => widget.onSettingsChanged(
-                  s.copyWith(notionDatabaseId: v.trim()),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1069,6 +1101,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: OutlinedButton.icon(
                   onPressed: () async {
                   HapticService.medium();
+                  // Persist the typed values first so the send uses them.
+                  await _saveNotionFields();
                   await widget.onSendToNotion();
                 },
                   icon: const Icon(Icons.send_rounded, size: 18),

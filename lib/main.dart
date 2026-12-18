@@ -15,6 +15,7 @@ import 'screens/pro_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/app_log.dart';
 import 'services/export_service.dart';
+import 'services/haptic_service.dart';
 import 'services/notion_service.dart';
 import 'screens/streaks_screen.dart';
 import 'screens/focus_rooms_screen.dart';
