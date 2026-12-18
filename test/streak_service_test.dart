@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saaty_journal/models/app_models.dart';
+import 'package:saaty_journal/services/daily_quest_service.dart';
 import 'package:saaty_journal/services/streak_service.dart';
 
 JournalEntry _entry(String id, DateTime day, {int hour = 9}) => JournalEntry(
@@ -108,14 +109,57 @@ void main() {
       expect(s.last7DaysCompleted.last, isTrue);
     });
 
-    test('league rises with XP', () {
-      final s = StreakService.compute(
+    test('league rises with XP across expanded 8 tiers', () {
+      final diamond = StreakService.compute(
         entries: [],
         goals: [],
         totalPomodoros: 0,
-        bonusXp: 1500,
+        bonusXp: 13000,
       );
-      expect(s.leagueName, 'الدوري الماسي');
+      expect(diamond.leagueName, 'الدوري الماسي');
+
+      final legendary = StreakService.compute(
+        entries: [],
+        goals: [],
+        totalPomodoros: 0,
+        bonusXp: 25000,
+      );
+      expect(legendary.leagueName, 'الدوري الأسطوري');
+      expect(legendary.level, greaterThan(10));
+    });
+
+    test('duration-scaled pomodoro XP rewards longer sessions and hard mode', () {
+      final xp15 = StreakService.calculatePomodoroXp(durationMinutes: 15);
+      final xp25 = StreakService.calculatePomodoroXp(durationMinutes: 25);
+      final xp60 = StreakService.calculatePomodoroXp(durationMinutes: 60);
+      final xp60Hard = StreakService.calculatePomodoroXp(
+        durationMinutes: 60,
+        hardMode: true,
+      );
+      expect(xp25, greaterThan(xp15));
+      expect(xp60, greaterThan(xp25));
+      expect(xp60Hard, greaterThan(xp60));
+    });
+
+    test('pomodoro sessions keep daily streak alive and add weekly XP', () {
+      final s = StreakService.compute(
+        entries: [],
+        goals: [],
+        totalPomodoros: 1,
+        bonusXp: 0,
+        pomodoroSessions: [
+          PomodoroSession(
+            id: 'p1',
+            date: formatDateKey(today),
+            startedAt: today.millisecondsSinceEpoch,
+            durationMinutes: 45,
+            xpEarned: 110,
+          ),
+        ],
+      );
+      expect(s.currentStreak, 1);
+      expect(s.totalXp, 110);
+      expect(s.weeklyXp, 110);
     });
 
     test('weekly XP counts only entries since Monday', () {
@@ -208,6 +252,69 @@ void main() {
       expect(list.length, 1);
       expect(list.first.isCurrentUser, isTrue);
       expect(list.first.name, 'أحمد');
+    });
+  
+    test('manual pomodoro sessions award 0 XP', () {
+      final manual = PomodoroSession(
+        id: 'pm_manual',
+        date: formatDateKey(today),
+        startedAt: today.millisecondsSinceEpoch,
+        durationMinutes: 50,
+        isManual: true,
+        xpEarned: 60, // even if nonzero stored, StreakService must ignore manual
+      );
+      final live = PomodoroSession(
+        id: 'pm_live',
+        date: formatDateKey(today),
+        startedAt: today.millisecondsSinceEpoch,
+        durationMinutes: 25,
+        isManual: false,
+        xpEarned: 30,
+      );
+      final sManualOnly = StreakService.compute(
+        entries: [],
+        goals: [],
+        totalPomodoros: 0,
+        bonusXp: 0,
+        pomodoroSessions: [manual],
+      );
+      expect(sManualOnly.totalXp, 0);
+
+      final sWithLive = StreakService.compute(
+        entries: [],
+        goals: [],
+        totalPomodoros: 0,
+        bonusXp: 0,
+        pomodoroSessions: [manual, live],
+      );
+      expect(sWithLive.totalXp, 30);
+    });
+  });
+
+  group('DailyQuestService', () {
+    test('generates 3 unique realistic quests and does not repeat yesterday', () {
+      final d1 = DateTime(2026, 5, 10);
+      final d2 = DateTime(2026, 5, 11);
+      final q1 = DailyQuestService.buildTodayQuests(
+        now: d1,
+        entries: [],
+        pomodoroSessions: [],
+        claimedIds: {},
+      );
+      final q2 = DailyQuestService.buildTodayQuests(
+        now: d2,
+        entries: [],
+        pomodoroSessions: [],
+        claimedIds: {},
+      );
+      expect(q1.length, 3);
+      expect(q2.length, 3);
+      expect(q1.map((q) => q.id).toSet().length, 3);
+      expect(q2.map((q) => q.id).toSet().length, 3);
+      final overlap = q1.map((q) => q.id).toSet().intersection(
+            q2.map((q) => q.id).toSet(),
+          );
+      expect(overlap, isEmpty);
     });
   });
 }

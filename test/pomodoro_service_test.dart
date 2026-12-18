@@ -84,5 +84,42 @@ void main() {
         15 * 60,
       );
     });
+
+    test('computeRemainingSeconds stays accurate after screen-off jump', () {
+      const endMs = 1000000 + 25 * 60 * 1000;
+      expect(
+        PomodoroService.computeRemainingSeconds(
+          endTimeEpochMs: endMs,
+          nowEpochMs: 1000000 + 10 * 60 * 1000,
+        ),
+        15 * 60,
+      );
+      expect(
+        PomodoroService.computeRemainingSeconds(
+          endTimeEpochMs: endMs,
+          nowEpochMs: endMs + 5000,
+        ),
+        0,
+      );
+    });
+
+    test('computeNewlyElapsedMinutes catches up multiple minutes at once', () {
+      expect(
+        PomodoroService.computeNewlyElapsedMinutes(
+          totalSec: 25 * 60,
+          remainingSec: 15 * 60,
+          alreadyLoggedMinutes: 2,
+        ),
+        8,
+      );
+      expect(
+        PomodoroService.computeNewlyElapsedMinutes(
+          totalSec: 25 * 60,
+          remainingSec: 0,
+          alreadyLoggedMinutes: 25,
+        ),
+        0,
+      );
+    });
   });
 }

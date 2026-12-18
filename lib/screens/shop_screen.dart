@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../services/haptic_service.dart';
+import '../services/sound_service.dart';
 import '../widgets/saaty_lottie.dart';
 import '../widgets/tactile_button.dart';
 
@@ -34,19 +35,28 @@ class ShopScreen extends StatelessWidget {
     BuildContext context, {
     required int cost,
     required bool alreadyOwned,
+    String? ownedItemId,
     required AppSettings updated,
     required String msg,
   }) {
     if (!alreadyOwned && availableXp < cost) {
+      SoundService.warning();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تحتاج $cost XP — رصيدك الحالي $availableXp XP')),
+        SnackBar(content: Text('تحتاج $cost XP — رصيدك المتاح $availableXp XP')),
       );
       return;
     }
     HapticService.medium();
+    SoundService.celebrate();
+    final newOwned = (ownedItemId != null && !settings.ownedShopItems.contains(ownedItemId))
+        ? [...settings.ownedShopItems, ownedItemId]
+        : settings.ownedShopItems;
     final finalSettings = alreadyOwned
-        ? updated
-        : updated.copyWith(bonusXp: settings.bonusXp - cost);
+        ? updated.copyWith(ownedShopItems: newOwned)
+        : updated.copyWith(
+            spentXp: settings.spentXp + cost,
+            ownedShopItems: newOwned,
+          );
     onUpdateSettings(finalSettings);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
@@ -90,7 +100,15 @@ class ShopScreen extends StatelessWidget {
               accessoryEmoji: settings.mascotAccessory,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
+          Center(
+            child: Text(
+              'الشراء لا يخفض مستواك أو دوريك — يُخصم فقط من رصيد المتجر',
+              style: Theme.of(context).textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+          ),
+          const SizedBox(height: 12),
 
           // Streak Freeze Card
           Card(
@@ -129,6 +147,8 @@ class ShopScreen extends StatelessWidget {
           ..._themes.map((t) {
             final (key, label, col, cost) = t;
             final active = settings.themeColorKey == key;
+            final itemId = 'theme:$key';
+            final owned = cost == 0 || settings.ownedShopItems.contains(itemId);
             return Card(
               elevation: 0,
               margin: const EdgeInsets.only(bottom: 8),
@@ -145,11 +165,12 @@ class ShopScreen extends StatelessWidget {
                         onPressed: () => _buyOrEquip(
                           context,
                           cost: cost,
-                          alreadyOwned: cost == 0,
+                          alreadyOwned: owned,
+                          ownedItemId: itemId,
                           updated: settings.copyWith(themeColorKey: key),
                           msg: 'تم تفعيل ثيم $label 🎨',
                         ),
-                        child: Text(cost == 0 ? 'تفعيل' : '$cost XP'),
+                        child: Text(owned ? 'تفعيل' : '$cost XP'),
                       ),
               ),
             );
@@ -161,6 +182,8 @@ class ShopScreen extends StatelessWidget {
           ..._accessories.map((a) {
             final (emoji, label, cost) = a;
             final active = settings.mascotAccessory == emoji;
+            final itemId = 'acc:$emoji';
+            final owned = cost == 0 || settings.ownedShopItems.contains(itemId);
             return Card(
               elevation: 0,
               margin: const EdgeInsets.only(bottom: 8),
@@ -177,11 +200,12 @@ class ShopScreen extends StatelessWidget {
                         onPressed: () => _buyOrEquip(
                           context,
                           cost: cost,
-                          alreadyOwned: cost == 0,
+                          alreadyOwned: owned,
+                          ownedItemId: itemId,
                           updated: settings.copyWith(mascotAccessory: emoji),
                           msg: 'ساعو يرتدي الآن: $label',
                         ),
-                        child: Text(cost == 0 ? 'اختيار' : '$cost XP'),
+                        child: Text(owned ? 'اختيار' : '$cost XP'),
                       ),
               ),
             );

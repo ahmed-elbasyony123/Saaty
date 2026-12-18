@@ -94,12 +94,18 @@ class CloudSyncService {
         }
       }
     }
+    final loggedHours = (row['logged_hours'] as num?)?.toInt() ?? 0;
+    final milestoneMinutes =
+        milestones.fold<int>(0, (sum, m) => sum + m.spentMinutes);
+    final effectiveMinutes =
+        loggedHours * 60 > milestoneMinutes ? loggedHours * 60 : milestoneMinutes;
     return Goal(
       id: row['id'] as String,
       title: row['title'] as String? ?? 'هدف',
       category: row['category'] as String? ?? 'عمل',
       targetHours: (row['target_hours'] as num?)?.toInt() ?? 10,
-      loggedHours: (row['logged_hours'] as num?)?.toInt() ?? 0,
+      loggedHours: loggedHours,
+      loggedMinutes: effectiveMinutes,
       deadline: row['deadline'] as String?,
       lastWorkedDate: row['last_worked_date'] as String?,
       milestones: milestones,
@@ -135,7 +141,7 @@ class CloudSyncService {
           'Range-Unit': 'items',
           'Range': '$start-$end',
         },
-      );
+      ).timeout(const Duration(seconds: 15));
       if (res.statusCode != 200 && res.statusCode != 206) {
         return null;
       }
@@ -224,7 +230,7 @@ class CloudSyncService {
           Uri.parse('$baseUrl/rest/v1/saaty_entries'),
           headers: headers,
           body: jsonEncode(toPush),
-        );
+        ).timeout(const Duration(seconds: 15));
         if (pushRes.statusCode >= 300) {
           return CloudSyncResult(
             false,
@@ -274,7 +280,7 @@ class CloudSyncService {
             Uri.parse('$baseUrl/rest/v1/saaty_goals'),
             headers: headers,
             body: jsonEncode(goalsToPush),
-          );
+          ).timeout(const Duration(seconds: 15));
           if (res.statusCode >= 300) {
             logError('cloudSyncGoalsPush', '${res.statusCode}', null);
             pushErrors.add('الأهداف (${res.statusCode})');
@@ -327,7 +333,7 @@ class CloudSyncService {
             ),
             headers: headers,
             body: jsonEncode(healthToPush),
-          );
+          ).timeout(const Duration(seconds: 15));
           if (res.statusCode >= 300) {
             logError('cloudSyncHealthPush', '${res.statusCode}', null);
             pushErrors.add('سجلات الصحة (${res.statusCode})');
@@ -382,7 +388,7 @@ class CloudSyncService {
       final entriesRes = await http.delete(
         Uri.parse('$baseUrl/rest/v1/saaty_entries?user_id=eq.$userId'),
         headers: headers,
-      );
+      ).timeout(const Duration(seconds: 15));
       if (entriesRes.statusCode >= 300) {
         return CloudSyncResult(
           false,
@@ -394,12 +400,12 @@ class CloudSyncService {
         await http.delete(
           Uri.parse('$baseUrl/rest/v1/$table?user_id=eq.$userId'),
           headers: headers,
-        );
+        ).timeout(const Duration(seconds: 15));
       }
       final leagueRes = await http.delete(
         Uri.parse('$baseUrl/rest/v1/saaty_leaderboard?user_id=eq.$userId'),
         headers: headers,
-      );
+      ).timeout(const Duration(seconds: 15));
       if (leagueRes.statusCode >= 300) {
         return CloudSyncResult(
           false,

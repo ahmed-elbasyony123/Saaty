@@ -106,7 +106,7 @@ class FocusRoomService {
       final roomsRes = await http.get(
         Uri.parse('$base/rest/v1/$_tableRooms?is_private=eq.false&order=created_at.desc&limit=50'),
         headers: headers,
-      );
+      ).timeout(const Duration(seconds: 15));
       if (roomsRes.statusCode != 200) {
         logError('focusRoomsFetch', 'status ${roomsRes.statusCode}: ${roomsRes.body}', null);
         return [];
@@ -119,7 +119,7 @@ class FocusRoomService {
       final activeRes = await http.get(
         Uri.parse('$base/rest/v1/$_tableMembers?select=room_id&last_seen_at=gte.${now - activeWindowMs}'),
         headers: headers,
-      );
+      ).timeout(const Duration(seconds: 15));
       if (activeRes.statusCode == 200) {
         final aRows = (jsonDecode(activeRes.body) as List<dynamic>)
             .whereType<Map<String, dynamic>>()
@@ -174,7 +174,7 @@ class FocusRoomService {
         Uri.parse('$base/rest/v1/$_tableRooms'),
         headers: headers,
         body: jsonEncode(row),
-      );
+      ).timeout(const Duration(seconds: 15));
       if (res.statusCode >= 300) {
         logError('focusRoomCreate', 'status ${res.statusCode}: ${res.body}', null);
         return FocusRoomResult(ok: false, message: 'تعذر إنشاء الغرفة (${res.statusCode}).');
@@ -203,7 +203,7 @@ class FocusRoomService {
       final res = await http.get(
         Uri.parse('$base/rest/v1/$_tableRooms?code=eq.${Uri.encodeComponent(c)}&limit=1'),
         headers: headers,
-      );
+      ).timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) {
         return FocusRoomResult(ok: false, message: 'تعذر البحث (${res.statusCode}).');
       }
@@ -245,7 +245,7 @@ class FocusRoomService {
         Uri.parse('$base/rest/v1/$_tableMembers'),
         headers: headers,
         body: jsonEncode(row),
-      );
+      ).timeout(const Duration(seconds: 15));
       if (res.statusCode >= 300) {
         logError('focusRoomUpsertMember', 'status ${res.statusCode}: ${res.body}', null);
         return false;
@@ -268,7 +268,7 @@ class FocusRoomService {
         Uri.parse('$base/rest/v1/$_tableMembers?room_id=eq.${Uri.encodeComponent(roomId)}&user_id=eq.$uid'),
         headers: headers,
         body: jsonEncode({'last_seen_at': now}),
-      );
+      ).timeout(const Duration(seconds: 15));
     } catch (e, st) {
       logError('focusRoomHeartbeat', e, st);
     }
@@ -289,7 +289,7 @@ class FocusRoomService {
         Uri.parse('$base/rest/v1/$_tableMembers?room_id=eq.${Uri.encodeComponent(roomId)}&user_id=eq.$uid'),
         headers: headers,
         body: jsonEncode({'status_text': statusText, 'last_seen_at': now}),
-      );
+      ).timeout(const Duration(seconds: 15));
     } catch (e, st) {
       logError('focusRoomUpdateStatus', e, st);
     }
@@ -308,7 +308,7 @@ class FocusRoomService {
       final res = await http.get(
         Uri.parse('$base/rest/v1/$_tableMembers?room_id=eq.${Uri.encodeComponent(roomId)}&last_seen_at=gte.$cutoff&order=last_seen_at.desc&limit=50'),
         headers: headers,
-      );
+      ).timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) {
         logError('focusRoomMembers', 'status ${res.statusCode}: ${res.body}', null);
         return [];
@@ -335,7 +335,7 @@ class FocusRoomService {
       await http.delete(
         Uri.parse('$base/rest/v1/$_tableMembers?room_id=eq.${Uri.encodeComponent(roomId)}&user_id=eq.$uid'),
         headers: headers,
-      );
+      ).timeout(const Duration(seconds: 15));
     } catch (e, st) {
       logError('focusRoomLeave', e, st);
     }

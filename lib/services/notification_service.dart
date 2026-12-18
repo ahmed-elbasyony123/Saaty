@@ -6,12 +6,14 @@ import '../models/app_models.dart';
 import 'ai_autopilot_service.dart';
 import 'app_log.dart';
 import 'database_service.dart';
+import 'pomodoro_service.dart';
 import 'quiet_window_service.dart';
 import 'recap_service.dart';
 import 'widget_service.dart';
 
 const String kQuickReplyActionId = 'quick_reply_hour';
 const String kDailyRecapPayload = 'daily_recap';
+const String kPomodoroDonePayload = 'pomodoro_done';
 
 @pragma('vm:entry-point')
 Future<void> notificationTapBackground(NotificationResponse response) async {
@@ -32,7 +34,7 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
       );
       await DatabaseService.instance.upsertEntry(entry);
       final all = await DatabaseService.instance.getAllEntries();
-      await WidgetService.updateHomeWidget(entries: all, focusMinutesToday: 0);
+      await WidgetService.updateHomeWidget(entries: all, focusMinutesToday: 0, preserveFocusWidget: true);
     }
   } catch (e, st) {
     logError('notificationTapBackground', e, st);
@@ -82,6 +84,9 @@ class NotificationService {
             onOpenRecapRequested?.call();
             return;
           }
+          if (response.payload == kPomodoroDonePayload) {
+            return;
+          }
           final hour = _parseHourFromPayload(response.payload);
           if (response.actionId == kQuickReplyActionId &&
               (response.input?.trim().isNotEmpty ?? false)) {
@@ -117,7 +122,7 @@ class NotificationService {
           : 'إشعار هادئ مع رد سريع لتسجيل الساعة بدون فتح التطبيق',
       importance: isAlarm ? Importance.max : Importance.defaultImportance,
       priority: isAlarm ? Priority.max : Priority.defaultPriority,
-      fullScreenIntent: isAlarm,
+      fullScreenIntent: false,
       category: isAlarm
           ? AndroidNotificationCategory.alarm
           : AndroidNotificationCategory.reminder,
@@ -155,7 +160,12 @@ class NotificationService {
   }) async {
     if (!_initialized) return;
     try {
-      await _plugin.cancelAll();
+      final pending = await _plugin.pendingNotificationRequests();
+      for (final p in pending) {
+        if (p.id != _pomodoroDoneNotifId && p.id != _pomodoroOngoingNotifId) {
+          await _plugin.cancel(p.id);
+        }
+      }
       final interval = normalizeCheckinInterval(settings.checkinIntervalHours);
 
       // Check if exact alarms are allowed on Android 12+; fall back safely to inexact if not.
@@ -298,6 +308,149 @@ class NotificationService {
       );
     } catch (e, st) {
       logError('showTestReminder', e, st);
+    }
+  }
+
+  static const int _pomodoroDoneNotifId = 901;
+  static const int _pomodoroOngoingNotifId = 902;
+
+  /// Schedules a local notification for when the active Pomodoro phase finishes
+  /// so the user is alerted even while the screen is off or locked.
+  Future<void> schedulePomodoroEnd({
+    required DateTime endTime,
+    required PomodoroPhase phase,
+    String taskTitle = '',
+  }) async {
+    if (!_initialized) {
+      await initialize();
+    }
+    if (!_initialized) return;
+    if (!endTime.isAfter(DateTime.now())) return;
+    try {
+      AndroidScheduleMode scheduleMode =
+          AndroidScheduleMode.inexactAllowWhileIdle;
+      try {
+        final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        final canExact = await androidImpl?.canScheduleExactNotifications();
+        if (canExact == true) {
+          scheduleMode = AndroidScheduleMode.exactAllowWhileIdle;
+        }
+      } catch (e, st) {
+        logError('canScheduleExactPomodoro', e, st);
+      }
+
+      const androidDetails = AndroidNotificationDetails(
+        'saaty_pomodoro_channel_v1',
+        'تنبيهات مؤقت البومودورو',
+        channelDescription: 'تنبيه عند انتهاء جلسة التركيز أو الاستراحة',
+        importance: Importance.max,
+        priority: Priority.max,
+        category: AndroidNotificationCategory.alarm,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+        playSound: true,
+        enableVibration: true,
+      );
+      const details = NotificationDetails(android: androidDetails);
+
+      final isFocus = phase == PomodoroPhase.focus;
+      final cleanTask = taskTitle.trim();
+      final title = isFocus
+          ? '🎉 انتهت جلسة التركيز!'
+          : '⏰ انتهت الاستراحة!';
+      final body = isFocus
+          ? (cleanTask.isNotEmpty
+              ? 'أحسنت في "$cleanTask" — افتح ساعتي لحفظ إنجازك وبدء الراحة.'
+              : 'أحسنت! افتح ساعتي لحفظ إنجازك وبدء الراحة.')
+          : 'جاهز لجلسة تركيز جديدة؟';
+
+      final scheduled = tz.TZDateTime.from(endTime, tz.UTC);
+      await _plugin.zonedSchedule(
+        _pomodoroDoneNotifId,
+        title,
+        body,
+        scheduled,
+        details,
+        androidScheduleMode: scheduleMode,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        payload: kPomodoroDonePayload,
+      );
+      await showOngoingPomodoroCountdown(
+        endTime: endTime,
+        phase: phase,
+        taskTitle: taskTitle,
+      );
+    } catch (e, st) {
+      logError('schedulePomodoroEnd', e, st);
+    }
+  }
+
+  /// Displays a live ticking chronometer countdown notification on the Android
+  /// lock screen and status bar while a Pomodoro/Zen/Focus Room session runs.
+  Future<void> showOngoingPomodoroCountdown({
+    required DateTime endTime,
+    required PomodoroPhase phase,
+    String taskTitle = '',
+  }) async {
+    if (!_initialized) return;
+    final remainingMs =
+        endTime.millisecondsSinceEpoch - DateTime.now().millisecondsSinceEpoch;
+    if (remainingMs <= 0) return;
+    try {
+      final isFocus = phase == PomodoroPhase.focus;
+      final cleanTask = taskTitle.trim();
+      final title = isFocus
+          ? (cleanTask.isNotEmpty ? '🍅 تركيز: $cleanTask' : '🍅 جلسة تركيز جارية')
+          : '☕ استراحة جارية';
+      final body = isFocus
+          ? 'العدّاد يعمل في الخلفية — افتح ساعتي للمتابعة'
+          : 'استعد للجلسة القادمة';
+
+      final androidDetails = AndroidNotificationDetails(
+        'saaty_pomodoro_live_v1',
+        'العدّاد الحي للبومودورو',
+        channelDescription: 'يعرض الوقت المتبقي للجلسة مباشرة على شاشة القفل',
+        importance: Importance.low,
+        priority: Priority.low,
+        ongoing: true,
+        autoCancel: false,
+        onlyAlertOnce: true,
+        silent: true,
+        usesChronometer: true,
+        chronometerCountDown: true,
+        when: endTime.millisecondsSinceEpoch,
+        showWhen: true,
+        visibility: NotificationVisibility.public,
+        category: AndroidNotificationCategory.progress,
+        timeoutAfter: remainingMs,
+      );
+      await _plugin.show(
+        _pomodoroOngoingNotifId,
+        title,
+        body,
+        NotificationDetails(android: androidDetails),
+        payload: kPomodoroDonePayload,
+      );
+    } catch (e, st) {
+      logError('showOngoingPomodoroCountdown', e, st);
+    }
+  }
+
+  Future<void> cancelOngoingPomodoroCountdown() async {
+    try {
+      await _plugin.cancel(_pomodoroOngoingNotifId);
+    } catch (e, st) {
+      logError('cancelOngoingPomodoroCountdown', e, st);
+    }
+  }
+
+  Future<void> cancelPomodoroEnd() async {
+    try {
+      await _plugin.cancel(_pomodoroDoneNotifId);
+      await _plugin.cancel(_pomodoroOngoingNotifId);
+    } catch (e, st) {
+      logError('cancelPomodoroEnd', e, st);
     }
   }
 }

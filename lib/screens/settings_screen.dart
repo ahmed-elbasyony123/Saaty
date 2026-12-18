@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../services/backup_service.dart';
 import '../services/haptic_service.dart';
+import '../services/sound_service.dart';
 import '../services/clerk_auth_service.dart';
 import '../services/google_calendar_sync_service.dart';
 import '../services/quiet_window_service.dart';
@@ -23,6 +24,8 @@ class SettingsScreen extends StatefulWidget {
   final Future<void> Function() onRescheduleReminders;
   final Future<void> Function({required bool onboardingDone}) onClearLocalData;
   final Future<void> Function() onResetCloudAccount;
+  final VoidCallback? onReplayTour;
+  final Future<void> Function()? onBackupRestored;
 
   const SettingsScreen({
     super.key,
@@ -39,6 +42,8 @@ class SettingsScreen extends StatefulWidget {
     required this.onRescheduleReminders,
     required this.onClearLocalData,
     required this.onResetCloudAccount,
+    this.onReplayTour,
+    this.onBackupRestored,
   });
 
   @override
@@ -1005,7 +1010,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 onPressed: () async {
                                   final res = await BackupService.restoreFromJson(ctrl.text);
                                   if (res.settings != null) {
-                                    widget.onSettingsChanged(res.settings!);
+                                    await widget.onSettingsChanged(res.settings!);
+                                  }
+                                  if (res.ok) {
+                                    await widget.onBackupRestored?.call();
                                   }
                                   if (dCtx.mounted) Navigator.of(dCtx).pop();
                                   if (context.mounted) {
@@ -1040,14 +1048,100 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: const Text('الاهتزاز التفاعلي (Haptic Feedback)'),
                 subtitle: const Text('اهتزازات خفيفة عند الضغط والإنجاز'),
                 value: s.hapticsEnabled,
-                onChanged: (v) {
-                  HapticService.select();
-                  widget.onSettingsChanged(
+                onChanged: (v) async {
+                  await HapticService.instance.setEnabled(v);
+                  await widget.onSettingsChanged(
                     s.copyWith(hapticsEnabled: v),
                   );
-                  if (v) HapticService.tap();
+                  if (v) HapticService.medium();
                 },
               ),
+              if (s.hapticsEnabled)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      await HapticService.success();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('تم إرسال نبضة اختبار الاهتزاز ✓'),
+                          duration: Duration(seconds: 1),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.vibration_rounded, size: 18),
+                    label: const Text('اختبار الاهتزاز'),
+                  ),
+                ),
+              const Divider(),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('المؤثرات الصوتية (Sound Effects)'),
+                subtitle: const Text('نغمات خفيفة عند البدء والانتهاء والإنجاز'),
+                value: s.soundsEnabled,
+                onChanged: (v) async {
+                  await SoundService.instance.setEnabled(v);
+                  await widget.onSettingsChanged(
+                    s.copyWith(soundsEnabled: v),
+                  );
+                  if (v) SoundService.select();
+                },
+              ),
+              if (s.soundsEnabled)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      SoundService.celebrate();
+                    },
+                    icon: const Icon(Icons.volume_up_rounded, size: 18),
+                    label: const Text('اختبار الصوت'),
+                  ),
+                ),
+              const Divider(),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('قلب الهاتف للتركيز (Flip to Focus)'),
+                subtitle: const Text(
+                  'اقلب هاتفك على وجهه لبدء جلسة البومودورو تلقائياً',
+                ),
+                value: s.flipToFocusEnabled,
+                onChanged: (v) async {
+                  HapticService.select();
+                  await widget.onSettingsChanged(
+                    s.copyWith(flipToFocusEnabled: v),
+                  );
+                },
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('الوضع الصارم افتراضياً (Hard Mode 🔒)'),
+                subtitle: const Text(
+                  'تثبيت الشاشة ومنع الخروج أثناء البومودورو (+25% XP)',
+                ),
+                value: s.hardModeDefault,
+                onChanged: (v) async {
+                  HapticService.select();
+                  await widget.onSettingsChanged(
+                    s.copyWith(hardModeDefault: v),
+                  );
+                },
+              ),
+              if (widget.onReplayTour != null) ...[
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.explore_outlined),
+                  title: const Text('إعادة الجولة التعريفية للتطبيق'),
+                  subtitle: const Text('تعرّف على جميع الشاشات والميزات خطوة بخطوة'),
+                  trailing: const Icon(Icons.chevron_left_rounded),
+                  onTap: () {
+                    HapticService.tap();
+                    widget.onReplayTour!();
+                  },
+                ),
+              ],
             ],
           ),
         ),

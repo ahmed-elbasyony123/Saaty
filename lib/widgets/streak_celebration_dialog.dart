@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../services/haptic_service.dart';
+import '../services/sound_service.dart';
 import 'saaty_lottie.dart';
 import 'tactile_button.dart';
 
@@ -27,6 +28,7 @@ class _StreakCelebrationDialogState extends State<StreakCelebrationDialog>
   void initState() {
     super.initState();
     HapticService.success();
+    SoundService.celebrate();
     _confettiCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1800),

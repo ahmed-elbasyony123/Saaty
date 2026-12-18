@@ -13,8 +13,8 @@
 
     <ImageView
         android:id="@+id/focus_mascot"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
         android:src="@drawable/widget_mascot_happy"
         android:contentDescription="ساعو" />
 
@@ -42,6 +42,16 @@
             android:textColor="#FFFFFFFF"
             android:textSize="13sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/focus_subtask_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text="⏱ 25 دقيقة تركيز"
+            android:textColor="#FF5EEAD4"
+            android:textSize="11sp" />
     </LinearLayout>
 
     <TextView
@@ -54,7 +64,7 @@
         android:paddingTop="9dp"
         android:paddingBottom="9dp"
         android:background="@drawable/widget_btn_pill"
-        android:text="▶ ابدأ بومودورو"
+        android:text="▶ ابدأ 25 د"
         android:textColor="#FFFFFFFF"
         android:textSize="11sp"
         android:textStyle="bold" />

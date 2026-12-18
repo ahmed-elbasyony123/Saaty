@@ -4,8 +4,10 @@ import '../models/app_models.dart';
 import '../widgets/saaty_lottie.dart';
 import '../widgets/tactile_button.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../services/haptic_service.dart';
 import '../services/social_league_service.dart';
+import '../services/daily_quest_service.dart';
 import '../services/streak_service.dart';
 import '../widgets/streak_celebration_dialog.dart';
 
@@ -18,6 +20,8 @@ class StreaksScreen extends StatefulWidget {
   final VoidCallback? onOpenShop;
   final VoidCallback? onOpenFocusRooms;
   final VoidCallback? onLeagueOpened;
+  final List<DailyQuest> dailyQuests;
+  final ValueChanged<DailyQuest>? onClaimDailyQuest;
 
   const StreaksScreen({
     super.key,
@@ -29,6 +33,8 @@ class StreaksScreen extends StatefulWidget {
     this.onOpenShop,
     this.onOpenFocusRooms,
     this.onLeagueOpened,
+    this.dailyQuests = const [],
+    this.onClaimDailyQuest,
   });
 
   @override
@@ -39,6 +45,8 @@ class _StreaksScreenState extends State<StreaksScreen>
     with SingleTickerProviderStateMixin {
   int _subTab = 0; // 0: المسار والسلسلة | 1: الدوري (Leaderboard)
   late AnimationController _flameCtrl;
+  static const String _chestsPrefsKey = 'saaty_claimed_chests_v1';
+  static const String _friendQuestWeekKey = 'saaty_friend_quest_week_v1';
   final Set<int> _claimedChests = {};
   List<LeaderboardPlayer>? _livePlayers;
   bool _loadingLeague = false;
@@ -54,11 +62,53 @@ class _StreaksScreenState extends State<StreaksScreen>
   @override
   void initState() {
     super.initState();
+    _loadClaimedRewards();
     _loadLiveLeague();
     _flameCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1100),
     )..repeat(reverse: true);
+  }
+
+
+  String _currentWeekKey() {
+    final now = DateTime.now();
+    final dayOfYear = now.difference(DateTime(now.year, 1, 1)).inDays + 1;
+    final week = ((dayOfYear - now.weekday + 10) / 7).floor();
+    return '${now.year}-W$week';
+  }
+
+  Future<void> _loadClaimedRewards() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedChests = prefs.getStringList(_chestsPrefsKey) ?? const [];
+      final savedWeek = prefs.getString(_friendQuestWeekKey);
+      if (!mounted) return;
+      setState(() {
+        for (final item in savedChests) {
+          final parsed = int.tryParse(item);
+          if (parsed != null) _claimedChests.add(parsed);
+        }
+        _questClaimed = savedWeek == _currentWeekKey();
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _persistClaimedChest(int idx) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        _chestsPrefsKey,
+        _claimedChests.map((e) => e.toString()).toList(),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _persistFriendQuestClaimed() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_friendQuestWeekKey, _currentWeekKey());
+    } catch (_) {}
   }
 
   Future<void> _loadLiveLeague() async {
@@ -288,7 +338,302 @@ class _StreaksScreenState extends State<StreaksScreen>
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
+
+          // Level & 8-League Progression Card
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: cs.outlineVariant, width: 1.5),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cs.primaryContainer,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        'المستوى ${widget.summary.level}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 13,
+                          color: cs.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${widget.summary.leagueEmoji} ${widget.summary.leagueName}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (widget.summary.streakMultiplier > 1.0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _duoOrange.withOpacity(0.16),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '×${widget.summary.streakMultiplier.toStringAsFixed(2)} XP',
+                          style: const TextStyle(
+                            color: _duoOrangeDark,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: widget.summary.levelProgress,
+                    minHeight: 10,
+                    backgroundColor: cs.surfaceContainerHighest,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${widget.summary.currentLevelXp} / ${widget.summary.nextLevelXpRequired} XP للمستوى التالي',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    if (widget.summary.nextLeagueName != null)
+                      Text(
+                        'باقي ${widget.summary.xpToNextLeague} XP لـ ${widget.summary.nextLeagueName}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: cs.primary,
+                        ),
+                      )
+                    else
+                      Text(
+                        'أعلى دوري! 👑',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: cs.primary,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Daily Quests Card
+          if (widget.dailyQuests.isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: cs.surface,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: cs.outlineVariant, width: 1.5),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text(
+                        '🎯 مهام اليوم المتجددة',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _duoGold.withOpacity(0.18),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${widget.dailyQuests.where((q) => q.completed).length}/${widget.dailyQuests.length} مكتمل',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFFB45309),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ...widget.dailyQuests.map((q) {
+                    final done = q.completed;
+                    final claimed = q.claimed;
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: claimed
+                            ? _duoGreen.withOpacity(0.08)
+                            : cs.surfaceContainerHighest.withOpacity(0.45),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: done && !claimed
+                              ? _duoGold
+                              : (claimed
+                                  ? _duoGreen.withOpacity(0.45)
+                                  : cs.outlineVariant),
+                          width: done && !claimed ? 1.6 : 1,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(q.emoji, style: const TextStyle(fontSize: 22)),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      q.title,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    Text(
+                                      q.subtitle,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              if (claimed)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _duoGreen.withOpacity(0.16),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Text(
+                                    'تم الاستلام ✓',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: _duoGreenDark,
+                                    ),
+                                  ),
+                                )
+                              else if (done)
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: _duoGold,
+                                    foregroundColor: Colors.black87,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: widget.onClaimDailyQuest == null
+                                      ? null
+                                      : () => widget.onClaimDailyQuest!(q),
+                                  child: Text(
+                                    '+${q.xpReward} XP',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                )
+                              else
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: cs.primaryContainer.withOpacity(0.6),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    '+${q.xpReward} XP',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: cs.onPrimaryContainer,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: LinearProgressIndicator(
+                                    value: q.progress,
+                                    minHeight: 7,
+                                    backgroundColor: cs.outlineVariant
+                                        .withOpacity(0.45),
+                                    color: done ? _duoGreen : _duoBlue,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${q.current}/${q.target}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
 
           // 7-Day Weekly Streak Track
           Container(
@@ -417,6 +762,7 @@ class _StreaksScreenState extends State<StreaksScreen>
                       onPressed: () {
                         HapticService.success();
                         setState(() => _questClaimed = true);
+                        _persistFriendQuestClaimed();
                         widget.onClaimChestXp(150);
                         showDialog(
                           context: context,
@@ -667,6 +1013,7 @@ class _StreaksScreenState extends State<StreaksScreen>
                     if (isChest && unlocked && !claimed) {
                       HapticService.success();
                       setState(() => _claimedChests.add(i));
+                      _persistClaimedChest(i);
                       final reward = i == 2 ? 50 : 100;
                       widget.onClaimChestXp(reward);
                       showDialog(

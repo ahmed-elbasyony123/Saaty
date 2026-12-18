@@ -68,7 +68,7 @@ class NotionService {
           },
           'children': children,
         }),
-      );
+      ).timeout(const Duration(seconds: 15));
 
       if (res.statusCode >= 200 && res.statusCode < 300) {
         return NotionSyncResult(

@@ -18,6 +18,7 @@ class BackupService {
     required List<CategoryDef> categories,
     required List<TagDef> tags,
     required List<QuietWindow> quietWindows,
+    List<PomodoroSession> pomodoroSessions = const [],
     DateTime? exportedAt,
   }) {
     // Never write secrets to the shared backup (PIN hash, encryption
@@ -26,7 +27,9 @@ class BackupService {
       ..remove('pinHash')
       ..remove('e2eePassphrase')
       ..remove('notionToken')
-      ..remove('syncUserId');
+      ..remove('syncUserId')
+      ..remove('supabaseUrl')
+      ..remove('supabaseAnonKey');
 
     return {
       'app': 'saaty',
@@ -45,6 +48,7 @@ class BackupService {
       'categories': categories.map((c) => c.toJson()).toList(),
       'tags': tags.map((t) => t.toJson()).toList(),
       'quiet_windows': quietWindows.map((w) => w.toJson()).toList(),
+      'pomodoro_sessions': pomodoroSessions.map((p) => p.toDbMap()).toList(),
     };
   }
 
@@ -85,6 +89,8 @@ class BackupService {
     final categories = await TaxonomyService.loadCategories();
     final tags = await TaxonomyService.loadTags(categories);
     final quietWindows = await QuietWindowService.instance.load();
+    final pomodoroSessions =
+        await DatabaseService.instance.getAllPomodoroSessions();
     final payload = buildBackupPayload(
       settings: settings,
       entries: entries,
@@ -93,6 +99,7 @@ class BackupService {
       categories: categories,
       tags: tags,
       quietWindows: quietWindows,
+      pomodoroSessions: pomodoroSessions,
     );
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
@@ -123,6 +130,8 @@ class BackupService {
           pinHash: current.pinHash,
           e2eePassphrase: current.e2eePassphrase,
           notionToken: current.notionToken,
+          supabaseUrl: current.supabaseUrl,
+          supabaseAnonKey: current.supabaseAnonKey,
         );
         await SettingsService().saveSettings(restoredSettings);
       }
@@ -153,6 +162,16 @@ class BackupService {
               Goal.fromDbMap(item, milestones: msList),
             );
             goalCount++;
+          }
+        }
+      }
+
+      if (data['pomodoro_sessions'] is List) {
+        for (final item in (data['pomodoro_sessions'] as List)) {
+          if (item is Map<String, dynamic>) {
+            await DatabaseService.instance.insertPomodoroSession(
+              PomodoroSession.fromDbMap(item),
+            );
           }
         }
       }

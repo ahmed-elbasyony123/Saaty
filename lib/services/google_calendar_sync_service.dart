@@ -87,7 +87,13 @@ class GoogleCalendarSyncService {
       },
     );
 
-    final res = await http.get(uri, headers: headers);
+    final http.Response res;
+    try {
+      res = await http.get(uri, headers: headers).timeout(const Duration(seconds: 15));
+    } catch (e, st) {
+      logError('fetchEventsForDate', e, st);
+      return [];
+    }
     if (res.statusCode != 200) return [];
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     final items = (data['items'] as List<dynamic>? ?? []);
@@ -107,7 +113,13 @@ class GoogleCalendarSyncService {
           id: item['id'] as String? ?? 'ev_${startDt.millisecondsSinceEpoch}',
           date: dateKey,
           startHour: startDt.hour,
-          endHour: endDt?.hour ?? (startDt.hour + 1).clamp(0, 23),
+          endHour: () {
+            if (endDt == null) return (startDt.hour + 1).clamp(1, 24);
+            if (endDt.day != startDt.day && endDt.hour == 0) return 24;
+            return endDt.hour <= startDt.hour
+                ? (startDt.hour + 1).clamp(1, 24)
+                : endDt.hour;
+          }(),
           title: item['summary'] as String? ?? 'اجتماع في جوجل كالندر',
         ),
       );
@@ -148,7 +160,7 @@ class GoogleCalendarSyncService {
             ),
             headers: jsonHeaders,
             body: body,
-          );
+          ).timeout(const Duration(seconds: 15));
 
       http.Response res;
       if (calendarActionFor(entry.calendarEventId) ==
@@ -161,7 +173,7 @@ class GoogleCalendarSyncService {
           ),
           headers: jsonHeaders,
           body: body,
-        );
+        ).timeout(const Duration(seconds: 15));
         if (shouldRecreateEvent(res.statusCode)) {
           res = await createNew();
         }
@@ -195,12 +207,18 @@ class GoogleCalendarSyncService {
   static Future<bool> openEntryInGoogleCalendar(JournalEntry entry) async {
     final parts = entry.date.split('-');
     if (parts.length != 3) return false;
-    final y = parts[0];
-    final m = parts[1];
-    final d = parts[2];
-    final startH = entry.hour.toString().padLeft(2, '0');
-    final endH = ((entry.hour + 1) % 24).toString().padLeft(2, '0');
-    final dates = '${y}${m}${d}T${startH}0000/${y}${m}${d}T${endH}0000';
+    final yi = int.tryParse(parts[0]);
+    final mi = int.tryParse(parts[1]);
+    final di = int.tryParse(parts[2]);
+    if (yi == null || mi == null || di == null) return false;
+    final startDt = DateTime(yi, mi, di, entry.hour);
+    final endDt = startDt.add(const Duration(hours: 1));
+    String fmtCal(DateTime dt) =>
+        '${dt.year.toString().padLeft(4, '0')}'
+        '${dt.month.toString().padLeft(2, '0')}'
+        '${dt.day.toString().padLeft(2, '0')}'
+        'T${dt.hour.toString().padLeft(2, '0')}0000';
+    final dates = '${fmtCal(startDt)}/${fmtCal(endDt)}';
 
     final uri = Uri.https('calendar.google.com', '/calendar/render', {
       'action': 'TEMPLATE',

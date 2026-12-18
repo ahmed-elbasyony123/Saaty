@@ -30,7 +30,7 @@ class DatabaseService {
     final fullPath = p.join(dbPath, 'saaty_v2.db');
     _db = await openDatabase(
       fullPath,
-      version: 6,
+      version: 7,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE journal_entries (
@@ -57,6 +57,7 @@ class DatabaseService {
             category TEXT NOT NULL,
             target_hours INTEGER NOT NULL,
             logged_hours INTEGER NOT NULL,
+            logged_minutes INTEGER NOT NULL DEFAULT 0,
             deadline TEXT,
             last_worked_date TEXT,
             updated_at INTEGER NOT NULL DEFAULT 0,
@@ -68,7 +69,8 @@ class DatabaseService {
             id TEXT PRIMARY KEY,
             goal_id TEXT NOT NULL,
             text TEXT NOT NULL,
-            done INTEGER NOT NULL
+            done INTEGER NOT NULL,
+            spent_minutes INTEGER NOT NULL DEFAULT 0
           )
         ''');
         await db.execute('''
@@ -89,6 +91,23 @@ class DatabaseService {
             updated_at INTEGER NOT NULL DEFAULT 0
           )
         ''');
+        await db.execute('''
+          CREATE TABLE pomodoro_sessions (
+            id TEXT PRIMARY KEY,
+            date TEXT NOT NULL,
+            started_at INTEGER NOT NULL,
+            duration_minutes INTEGER NOT NULL,
+            goal_id TEXT,
+            milestone_id TEXT,
+            task_text TEXT NOT NULL,
+            is_manual INTEGER NOT NULL DEFAULT 0,
+            xp_earned INTEGER NOT NULL DEFAULT 0,
+            hard_mode INTEGER NOT NULL DEFAULT 0
+          )
+        ''');
+        await db.execute(
+          'CREATE INDEX idx_pomo_date ON pomodoro_sessions (date)',
+        );
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -163,6 +182,46 @@ class DatabaseService {
             );
           } catch (e, st) {
             logError('dbUpgrade<6-health', e, st);
+          }
+        }
+        if (oldVersion < 7) {
+          try {
+            await db.execute(
+              'ALTER TABLE goals ADD COLUMN logged_minutes INTEGER NOT NULL DEFAULT 0',
+            );
+            await db.execute(
+              'UPDATE goals SET logged_minutes = logged_hours * 60 WHERE logged_minutes = 0 AND logged_hours > 0',
+            );
+          } catch (e, st) {
+            logError('dbUpgrade<7-goals-min', e, st);
+          }
+          try {
+            await db.execute(
+              'ALTER TABLE goal_milestones ADD COLUMN spent_minutes INTEGER NOT NULL DEFAULT 0',
+            );
+          } catch (e, st) {
+            logError('dbUpgrade<7-ms-min', e, st);
+          }
+          try {
+            await db.execute('''
+              CREATE TABLE IF NOT EXISTS pomodoro_sessions (
+                id TEXT PRIMARY KEY,
+                date TEXT NOT NULL,
+                started_at INTEGER NOT NULL,
+                duration_minutes INTEGER NOT NULL,
+                goal_id TEXT,
+                milestone_id TEXT,
+                task_text TEXT NOT NULL,
+                is_manual INTEGER NOT NULL DEFAULT 0,
+                xp_earned INTEGER NOT NULL DEFAULT 0,
+                hard_mode INTEGER NOT NULL DEFAULT 0
+              )
+            ''');
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_pomo_date ON pomodoro_sessions (date)',
+            );
+          } catch (e, st) {
+            logError('dbUpgrade<7-pomo', e, st);
           }
         }
       },
@@ -366,6 +425,34 @@ class DatabaseService {
       await txn.delete('goals');
       await txn.delete('calendar_events');
       await txn.delete('health_logs');
+      await txn.delete('pomodoro_sessions');
     });
+  }
+
+  Future<List<PomodoroSession>> getAllPomodoroSessions() async {
+    final db = await database;
+    final rows = await db.query(
+      'pomodoro_sessions',
+      orderBy: 'started_at DESC',
+    );
+    return rows.map(PomodoroSession.fromDbMap).toList();
+  }
+
+  Future<void> insertPomodoroSession(PomodoroSession session) async {
+    final db = await database;
+    await db.insert(
+      'pomodoro_sessions',
+      session.toDbMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deletePomodoroSession(String id) async {
+    final db = await database;
+    await db.delete(
+      'pomodoro_sessions',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 }

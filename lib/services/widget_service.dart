@@ -8,8 +8,11 @@ class WidgetService {
     required int focusMinutesToday,
     int streakDays = 0,
     String currentTask = 'العمل على أهم مهمة اليوم',
+    String currentSubtask = '',
+    int focusMinutes = 25,
     int startHour = 8,
     int checkinIntervalHours = 1,
+    bool preserveFocusWidget = false,
   }) async {
     try {
       final today = formatDateKey(DateTime.now());
@@ -59,11 +62,17 @@ class WidgetService {
         'saaty_next_checkin',
         'التنبيه القادم: ${formatHourArabic(nextHour)}',
       );
-      await HomeWidget.saveWidgetData<String>('saaty_current_task', currentTask);
+      if (!preserveFocusWidget) {
+        await HomeWidget.saveWidgetData<String>('saaty_current_task', currentTask);
+        await HomeWidget.saveWidgetData<String>('saaty_current_subtask', currentSubtask);
+        await HomeWidget.saveWidgetData<int>('saaty_focus_minutes', focusMinutes);
+      }
 
       await HomeWidget.updateWidget(androidName: 'SaatyHomeWidgetProvider');
-      await HomeWidget.updateWidget(androidName: 'SaatyStreakWidgetProvider');
-      await HomeWidget.updateWidget(androidName: 'SaatyFocusWidgetProvider');
+      if (!preserveFocusWidget) {
+        await HomeWidget.updateWidget(androidName: 'SaatyStreakWidgetProvider');
+        await HomeWidget.updateWidget(androidName: 'SaatyFocusWidgetProvider');
+      }
     } catch (e, st) {
       logError('updateHomeWidget', e, st);
     }

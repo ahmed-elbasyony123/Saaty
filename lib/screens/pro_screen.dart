@@ -7,7 +7,7 @@ class ProScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('ساعتي Pro')),
+      appBar: AppBar(title: const Text('مميزات ساعتي')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -25,55 +25,59 @@ class ProScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '✨ ساعتي Pro',
+                  '✨ جميع المميزات مفتوحة لك مجاناً',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 24,
+                    fontSize: 22,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
                 SizedBox(height: 6),
                 Text(
-                  'الميزات الأساسية مجانية للأبد — باقة Pro مصممة للمزامنة السحابية والذكاء الاصطناعي وتكاملات الإنتاجية.',
+                  'استمتع بكل أدوات التركيز والمزامنة والذكاء الاصطناعي في هذا الإصدار بدون أي قيود أو اشتراكات.',
                   style: TextStyle(color: Colors.white70, fontSize: 13),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 18),
-          _FeatureRow(
+          const _FeatureRow(
             icon: Icons.cloud_sync_rounded,
-            title: 'مزامنة سحابية لحظية بين الموبايل والويب',
-            subtitle: 'بياناتك محفوظة دائماً في المزامنة السحابية حتى عند تغيير جهازك.',
+            title: 'مزامنة سحابية آمنة وتشفير طرف لطرف',
+            subtitle: 'بياناتك محفوظة ويمكنك مزامنتها أو أخذ نسخة احتياطية منها في أي وقت.',
           ),
-          _FeatureRow(
+          const _FeatureRow(
             icon: Icons.auto_awesome,
-            title: 'مراجعات أسبوعية غير محدودة بالذكاء الاصطناعي',
-            subtitle: 'تحليل عميق لعاداتك وأوقات ذروة تركيزك عبر Gemini API.',
+            title: 'مراجعات أسبوعية ذكية وتحليل أهداف',
+            subtitle: 'تحليل عميق لعاداتك وسجل جلسات البومودورو وأوقات ذروة تركيزك.',
           ),
-          _FeatureRow(
-            icon: Icons.ac_unit_rounded,
-            title: 'درع تجميد سلسلة غير محدود ❄️',
-            subtitle: 'احمِ سلسلتك في أيام الإجازة والسفر بدون قلق.',
+          const _FeatureRow(
+            icon: Icons.lock_clock_rounded,
+            title: 'الوضع الصارم + قلب الهاتف للتركيز',
+            subtitle: 'تثبيت الشاشة ومؤثرات صوتية واهتزازات مدمجة لأقصى تركيز ممكن.',
           ),
           const SizedBox(height: 20),
-          FilledButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'جاهز للربط مع RevenueCat (purchases_flutter) عند النشر على Google Play وApp Store.',
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: cs.primaryContainer.withOpacity(0.45),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: cs.primary.withOpacity(0.35)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.verified_rounded, color: cs.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'كل المميزات مفعّلة بالكامل في حسابك الحالي — استمتع بالتجربة!',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: cs.onSurface,
+                    ),
                   ),
                 ),
-              );
-            },
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              backgroundColor: cs.primary,
-            ),
-            child: const Text(
-              'تفعيل باقة Pro (جاهز للربط مع المتجر)',
-              style: TextStyle(fontWeight: FontWeight.bold),
+              ],
             ),
           ),
         ],

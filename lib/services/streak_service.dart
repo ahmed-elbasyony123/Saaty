@@ -8,6 +8,12 @@ class StreakSummary {
   final int freezesUsed;
   final String leagueName;
   final String leagueEmoji;
+  final String? nextLeagueName;
+  final int xpToNextLeague;
+  final int level;
+  final int currentLevelXp;
+  final int nextLevelXpRequired;
+  final double streakMultiplier;
   final List<bool> last7DaysCompleted; // index 0 = 6 days ago .. index 6 = today
   final List<String> last7DaysLabels;
 
@@ -19,9 +25,27 @@ class StreakSummary {
     this.freezesUsed = 0,
     required this.leagueName,
     required this.leagueEmoji,
+    this.nextLeagueName,
+    this.xpToNextLeague = 0,
+    this.level = 1,
+    this.currentLevelXp = 0,
+    this.nextLevelXpRequired = 100,
+    this.streakMultiplier = 1.0,
     required this.last7DaysCompleted,
     required this.last7DaysLabels,
   });
+
+  double get levelProgress {
+    if (nextLevelXpRequired <= 0) return 1.0;
+    return (currentLevelXp / nextLevelXpRequired).clamp(0.0, 1.0);
+  }
+}
+
+class _LeagueTier {
+  final int minXp;
+  final String name;
+  final String emoji;
+  const _LeagueTier(this.minXp, this.name, this.emoji);
 }
 
 class StreakService {
@@ -35,14 +59,81 @@ class StreakService {
     'أحد',
   ];
 
+  static const List<_LeagueTier> _leagues = [
+    _LeagueTier(0, 'الدوري البرونزي', '🥉'),
+    _LeagueTier(300, 'الدوري الفضي', '🥈'),
+    _LeagueTier(900, 'الدوري الذهبي', '🥇'),
+    _LeagueTier(2000, 'الدوري البلاتيني', '💠'),
+    _LeagueTier(4000, 'الدوري الياقوتي', '🔴'),
+    _LeagueTier(7500, 'الدوري الزمردي', '🟢'),
+    _LeagueTier(13000, 'الدوري الماسي', '💎'),
+    _LeagueTier(25000, 'الدوري الأسطوري', '👑'),
+  ];
+
+  /// Multiplier awarded for maintaining a longer daily streak.
+  static double streakMultiplierFor(int streakDays) {
+    if (streakDays >= 30) return 1.5;
+    if (streakDays >= 14) return 1.4;
+    if (streakDays >= 7) return 1.25;
+    if (streakDays >= 3) return 1.1;
+    return 1.0;
+  }
+
+  /// Duration-scaled XP reward for a Pomodoro session, with bonuses for
+  /// longer deep-focus blocks, Hard Mode, and active daily streaks.
+  static int calculatePomodoroXp({
+    required int durationMinutes,
+    bool hardMode = false,
+    int currentStreak = 0,
+  }) {
+    final safeMin = durationMinutes.clamp(1, 360);
+    int base = safeMin * 2;
+    if (safeMin >= 60) {
+      base += 40;
+    } else if (safeMin >= 45) {
+      base += 20;
+    } else if (safeMin >= 25) {
+      base += 5;
+    }
+    var multiplier = streakMultiplierFor(currentStreak);
+    if (hardMode) {
+      multiplier += 0.25;
+    }
+    return (base * multiplier).round();
+  }
+
+  /// Computes level progression from [totalXp] using a progressive curve:
+  /// Level 1 needs 100 XP, Level 2 needs 160 XP, Level 3 needs 220 XP, etc.
+  static ({int level, int currentLevelXp, int nextLevelXpRequired})
+      computeLevel(int totalXp) {
+    var remaining = totalXp < 0 ? 0 : totalXp;
+    var level = 1;
+    var needed = 100;
+    while (remaining >= needed && level < 999) {
+      remaining -= needed;
+      level++;
+      needed = 100 + (level - 1) * 60;
+    }
+    return (
+      level: level,
+      currentLevelXp: remaining,
+      nextLevelXpRequired: needed,
+    );
+  }
+
   static StreakSummary compute({
     required List<JournalEntry> entries,
     required List<Goal> goals,
     required int totalPomodoros,
     required int bonusXp,
     int streakFreezes = 0,
+    List<PomodoroSession> pomodoroSessions = const [],
   }) {
-    final activeDates = entries.map((e) => e.date).toSet();
+    // Both journal entries and completed Pomodoro sessions keep the streak alive.
+    final activeDates = <String>{
+      ...entries.map((e) => e.date),
+      ...pomodoroSessions.map((p) => p.date),
+    };
     final now = DateTime.now();
 
     // Calculate current streak (today or yesterday counts as active).
@@ -68,7 +159,6 @@ class StreakService {
         cursor = cursor.subtract(const Duration(days: 1));
         continue;
       }
-      // Gap day: use a freeze only when it bridges to an earlier active day.
       if (freezesLeft > 0 &&
           earliest != null &&
           !cursor.isBefore(earliest)) {
@@ -106,39 +196,75 @@ class StreakService {
       last7Labels.add(_arabicWeekdays[(d.weekday - 1).clamp(0, 6)]);
     }
 
-    // XP calculation: 15 XP per logged hour + 25 XP per pomodoro + 50 XP per completed milestone + bonus
+    // XP calculation:
+    // - 15 XP per logged hour
+    // - Recorded Pomodoro sessions earn their exact duration-scaled xpEarned
+    // - Any legacy pomodoros before v7 keep 25 XP each
+    // - 50 XP per completed milestone + bonusXp
     final completedMilestones = goals.fold<int>(
       0,
       (sum, g) => sum + g.milestones.where((m) => m.done).length,
     );
-    // Weekly XP: 15 XP for each entry logged since Monday of this week.
+
+    final recordedPomoXp = pomodoroSessions.fold<int>(
+      0,
+      (sum, p) {
+        if (p.isManual) return sum;
+        return sum +
+            (p.xpEarned > 0
+                ? p.xpEarned
+                : calculatePomodoroXp(
+                    durationMinutes: p.durationMinutes,
+                    hardMode: p.hardMode,
+                  ));
+      },
+    );
+    final liveSessionsCount =
+        pomodoroSessions.where((p) => !p.isManual).length;
+    final legacyPomoCount =
+        (totalPomodoros - liveSessionsCount).clamp(0, 1000000);
+    final legacyPomoXp = legacyPomoCount * 25;
+
     final weekStart = DateTime(now.year, now.month, now.day)
         .subtract(Duration(days: now.weekday - 1));
     final weekStartKey = formatDateKey(weekStart);
     final weeklyEntries =
         entries.where((e) => e.date.compareTo(weekStartKey) >= 0).length;
-    final weeklyXp = weeklyEntries * 15;
+    final weeklyPomoXp = pomodoroSessions
+        .where((p) => !p.isManual && p.date.compareTo(weekStartKey) >= 0)
+        .fold<int>(
+          0,
+          (sum, p) =>
+              sum +
+              (p.xpEarned > 0
+                  ? p.xpEarned
+                  : calculatePomodoroXp(
+                      durationMinutes: p.durationMinutes,
+                      hardMode: p.hardMode,
+                    )),
+        );
+    final weeklyXp = (weeklyEntries * 15) + weeklyPomoXp;
 
     final totalXp = (entries.length * 15) +
-        (totalPomodoros * 25) +
+        recordedPomoXp +
+        legacyPomoXp +
         (completedMilestones * 50) +
         bonusXp;
 
-    String league = 'الدوري البرونزي';
-    String emoji = '🥉';
-    if (totalXp >= 1500) {
-      league = 'الدوري الماسي';
-      emoji = '💎';
-    } else if (totalXp >= 900) {
-      league = 'الدوري الياقوتي';
-      emoji = '🔴';
-    } else if (totalXp >= 450) {
-      league = 'الدوري الذهبي';
-      emoji = '🥇';
-    } else if (totalXp >= 200) {
-      league = 'الدوري الفضي';
-      emoji = '🥈';
+    // Resolve current & next league from the 8-tier ladder
+    var currentTierIdx = 0;
+    for (int i = 0; i < _leagues.length; i++) {
+      if (totalXp >= _leagues[i].minXp) {
+        currentTierIdx = i;
+      }
     }
+    final currentTier = _leagues[currentTierIdx];
+    final hasNext = currentTierIdx + 1 < _leagues.length;
+    final nextTier = hasNext ? _leagues[currentTierIdx + 1] : null;
+    final xpToNext =
+        nextTier != null ? (nextTier.minXp - totalXp).clamp(0, 1000000) : 0;
+
+    final lvl = computeLevel(totalXp);
 
     return StreakSummary(
       currentStreak: current,
@@ -146,8 +272,14 @@ class StreakService {
       totalXp: totalXp,
       weeklyXp: weeklyXp,
       freezesUsed: freezesUsed,
-      leagueName: league,
-      leagueEmoji: emoji,
+      leagueName: currentTier.name,
+      leagueEmoji: currentTier.emoji,
+      nextLeagueName: nextTier?.name,
+      xpToNextLeague: xpToNext,
+      level: lvl.level,
+      currentLevelXp: lvl.currentLevelXp,
+      nextLevelXpRequired: lvl.nextLevelXpRequired,
+      streakMultiplier: streakMultiplierFor(current),
       last7DaysCompleted: last7Done,
       last7DaysLabels: last7Labels,
     );

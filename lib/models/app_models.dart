@@ -1,5 +1,14 @@
 import 'dart:convert';
 
+String formatDurationMinutesArabic(int totalMinutes) {
+  final safe = totalMinutes < 0 ? 0 : totalMinutes;
+  final h = safe ~/ 60;
+  final m = safe % 60;
+  if (h == 0) return '$m د';
+  if (m == 0) return '$h س';
+  return '$h س $m د';
+}
+
 class JournalEntry {
   final String id;
   final String date; // YYYY-MM-DD
@@ -117,12 +126,14 @@ class GoalMilestone {
   final String goalId;
   final String text;
   final bool done;
+  final int spentMinutes;
 
   GoalMilestone({
     required this.id,
     required this.goalId,
     required this.text,
     this.done = false,
+    this.spentMinutes = 0,
   });
 
   GoalMilestone copyWith({
@@ -130,12 +141,14 @@ class GoalMilestone {
     String? goalId,
     String? text,
     bool? done,
+    int? spentMinutes,
   }) {
     return GoalMilestone(
       id: id ?? this.id,
       goalId: goalId ?? this.goalId,
       text: text ?? this.text,
       done: done ?? this.done,
+      spentMinutes: spentMinutes ?? this.spentMinutes,
     );
   }
 
@@ -144,6 +157,7 @@ class GoalMilestone {
         'goal_id': goalId,
         'text': text,
         'done': done ? 1 : 0,
+        'spent_minutes': spentMinutes,
       };
 
   factory GoalMilestone.fromDbMap(Map<String, dynamic> map) => GoalMilestone(
@@ -151,6 +165,7 @@ class GoalMilestone {
         goalId: map['goal_id'] as String,
         text: map['text'] as String,
         done: (map['done'] as num? ?? 0) == 1,
+        spentMinutes: (map['spent_minutes'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -160,6 +175,7 @@ class Goal {
   final String category;
   final int targetHours;
   final int loggedHours;
+  final int loggedMinutes;
   final String? deadline;
   final String? lastWorkedDate;
   final List<GoalMilestone> milestones;
@@ -172,18 +188,23 @@ class Goal {
     required this.category,
     required this.targetHours,
     this.loggedHours = 0,
+    int? loggedMinutes,
     this.deadline,
     this.lastWorkedDate,
     this.milestones = const [],
     int? updatedAt,
     this.deletedAt,
-  }) : updatedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
+  })  : loggedMinutes = loggedMinutes ?? (loggedHours * 60),
+        updatedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
 
   bool get isDeleted => deletedAt != null;
 
+  int get totalLoggedMinutes =>
+      loggedMinutes > 0 ? loggedMinutes : (loggedHours * 60);
+
   double get hoursProgress {
     if (targetHours <= 0) return 0;
-    return (loggedHours / targetHours).clamp(0.0, 1.0);
+    return (totalLoggedMinutes / (targetHours * 60.0)).clamp(0.0, 1.0);
   }
 
   double get progress {
@@ -217,7 +238,9 @@ class Goal {
     String? category,
     int? targetHours,
     int? loggedHours,
+    int? loggedMinutes,
     String? deadline,
+    bool clearDeadline = false,
     String? lastWorkedDate,
     List<GoalMilestone>? milestones,
     int? updatedAt,
@@ -229,7 +252,9 @@ class Goal {
       category: category ?? this.category,
       targetHours: targetHours ?? this.targetHours,
       loggedHours: loggedHours ?? this.loggedHours,
-      deadline: deadline ?? this.deadline,
+      loggedMinutes: loggedMinutes ??
+          (loggedHours != null ? loggedHours * 60 : this.loggedMinutes),
+      deadline: clearDeadline ? null : (deadline ?? this.deadline),
       lastWorkedDate: lastWorkedDate ?? this.lastWorkedDate,
       milestones: milestones ?? this.milestones,
       updatedAt: updatedAt ?? DateTime.now().millisecondsSinceEpoch,
@@ -243,6 +268,7 @@ class Goal {
         'category': category,
         'target_hours': targetHours,
         'logged_hours': loggedHours,
+        'logged_minutes': loggedMinutes,
         'deadline': deadline,
         'last_worked_date': lastWorkedDate,
         'updated_at': updatedAt,
@@ -273,11 +299,66 @@ class Goal {
         category: map['category'] as String? ?? 'عمل',
         targetHours: (map['target_hours'] as num?)?.toInt() ?? 10,
         loggedHours: (map['logged_hours'] as num?)?.toInt() ?? 0,
+        loggedMinutes: (map['logged_minutes'] as num?)?.toInt() ??
+            (((map['logged_hours'] as num?)?.toInt() ?? 0) * 60),
         deadline: map['deadline'] as String?,
         lastWorkedDate: map['last_worked_date'] as String?,
         milestones: milestones,
         updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
         deletedAt: (map['deleted_at'] as num?)?.toInt(),
+      );
+}
+
+class PomodoroSession {
+  final String id;
+  final String date; // YYYY-MM-DD
+  final int startedAt; // epoch ms
+  final int durationMinutes;
+  final String? goalId;
+  final String? milestoneId;
+  final String taskText;
+  final bool isManual;
+  final int xpEarned;
+  final bool hardMode;
+
+  PomodoroSession({
+    required this.id,
+    required this.date,
+    required this.startedAt,
+    required this.durationMinutes,
+    this.goalId,
+    this.milestoneId,
+    this.taskText = '',
+    this.isManual = false,
+    this.xpEarned = 0,
+    this.hardMode = false,
+  });
+
+  Map<String, dynamic> toDbMap() => {
+        'id': id,
+        'date': date,
+        'started_at': startedAt,
+        'duration_minutes': durationMinutes,
+        'goal_id': goalId,
+        'milestone_id': milestoneId,
+        'task_text': taskText,
+        'is_manual': isManual ? 1 : 0,
+        'xp_earned': xpEarned,
+        'hard_mode': hardMode ? 1 : 0,
+      };
+
+  factory PomodoroSession.fromDbMap(Map<String, dynamic> map) =>
+      PomodoroSession(
+        id: map['id'] as String,
+        date: map['date'] as String,
+        startedAt: (map['started_at'] as num?)?.toInt() ?? 0,
+        durationMinutes: (map['duration_minutes'] as num?)?.toInt() ?? 25,
+        goalId: map['goal_id'] as String?,
+        milestoneId: map['milestone_id'] as String?,
+        taskText: map['task_text'] as String? ?? '',
+        isManual: (map['is_manual'] as num? ?? 0) == 1,
+        xpEarned: (map['xp_earned'] as num?)?.toInt() ?? 0,
+        hardMode: (map['hard_mode'] as num? ?? 0) == 1,
       );
 }
 
@@ -363,6 +444,10 @@ class AppSettings {
   final int longBreakMinutes;
   final bool darkMode;
   final bool hapticsEnabled;
+  final bool soundsEnabled;
+  final bool flipToFocusEnabled;
+  final bool hardModeDefault;
+  final bool tourDone;
   final String supabaseUrl;
   final String supabaseAnonKey;
   final String syncUserId;
@@ -371,6 +456,8 @@ class AppSettings {
   final int totalPomodoros;
   final bool pomodoroMigrated;
   final int bonusXp;
+  final int spentXp;
+  final List<String> ownedShopItems;
   final String notionToken;
   final String notionDatabaseId;
   final bool onboardingDone;
@@ -402,6 +489,10 @@ class AppSettings {
     this.longBreakMinutes = 15,
     this.darkMode = false,
     this.hapticsEnabled = true,
+    this.soundsEnabled = true,
+    this.flipToFocusEnabled = false,
+    this.hardModeDefault = false,
+    this.tourDone = false,
     this.supabaseUrl = kDefaultSupabaseUrl,
     this.supabaseAnonKey = kDefaultSupabaseAnonKey,
     this.syncUserId = 'default_user',
@@ -410,6 +501,8 @@ class AppSettings {
     this.totalPomodoros = 0,
     this.pomodoroMigrated = false,
     this.bonusXp = 0,
+    this.spentXp = 0,
+    this.ownedShopItems = const [],
     this.notionToken = '',
     this.notionDatabaseId = '',
     this.onboardingDone = false,
@@ -463,6 +556,10 @@ class AppSettings {
     int? longBreakMinutes,
     bool? darkMode,
     bool? hapticsEnabled,
+    bool? soundsEnabled,
+    bool? flipToFocusEnabled,
+    bool? hardModeDefault,
+    bool? tourDone,
     String? supabaseUrl,
     String? supabaseAnonKey,
     String? syncUserId,
@@ -471,6 +568,8 @@ class AppSettings {
     int? totalPomodoros,
     bool? pomodoroMigrated,
     int? bonusXp,
+    int? spentXp,
+    List<String>? ownedShopItems,
     String? notionToken,
     String? notionDatabaseId,
     bool? onboardingDone,
@@ -503,6 +602,10 @@ class AppSettings {
       longBreakMinutes: longBreakMinutes ?? this.longBreakMinutes,
       darkMode: darkMode ?? this.darkMode,
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
+      soundsEnabled: soundsEnabled ?? this.soundsEnabled,
+      flipToFocusEnabled: flipToFocusEnabled ?? this.flipToFocusEnabled,
+      hardModeDefault: hardModeDefault ?? this.hardModeDefault,
+      tourDone: tourDone ?? this.tourDone,
       supabaseUrl: supabaseUrl ?? this.supabaseUrl,
       supabaseAnonKey: supabaseAnonKey ?? this.supabaseAnonKey,
       syncUserId: syncUserId ?? this.syncUserId,
@@ -511,6 +614,8 @@ class AppSettings {
       totalPomodoros: totalPomodoros ?? this.totalPomodoros,
       pomodoroMigrated: pomodoroMigrated ?? this.pomodoroMigrated,
       bonusXp: bonusXp ?? this.bonusXp,
+      spentXp: spentXp ?? this.spentXp,
+      ownedShopItems: ownedShopItems ?? this.ownedShopItems,
       notionToken: notionToken ?? this.notionToken,
       notionDatabaseId: notionDatabaseId ?? this.notionDatabaseId,
       onboardingDone: onboardingDone ?? this.onboardingDone,
@@ -544,6 +649,10 @@ class AppSettings {
         'longBreakMinutes': longBreakMinutes,
         'darkMode': darkMode,
         'hapticsEnabled': hapticsEnabled,
+        'soundsEnabled': soundsEnabled,
+        'flipToFocusEnabled': flipToFocusEnabled,
+        'hardModeDefault': hardModeDefault,
+        'tourDone': tourDone,
         'supabaseUrl': supabaseUrl,
         'supabaseAnonKey': supabaseAnonKey,
         'syncUserId': syncUserId,
@@ -552,6 +661,8 @@ class AppSettings {
         'totalPomodoros': totalPomodoros,
         'pomodoroMigrated': pomodoroMigrated,
         'bonusXp': bonusXp,
+        'spentXp': spentXp,
+        'ownedShopItems': ownedShopItems,
         'notionToken': notionToken,
         'notionDatabaseId': notionDatabaseId,
         'onboardingDone': onboardingDone,
@@ -588,6 +699,10 @@ class AppSettings {
         longBreakMinutes: (json['longBreakMinutes'] as num?)?.toInt() ?? 15,
         darkMode: json['darkMode'] as bool? ?? false,
         hapticsEnabled: json['hapticsEnabled'] as bool? ?? true,
+        soundsEnabled: json['soundsEnabled'] as bool? ?? true,
+        flipToFocusEnabled: json['flipToFocusEnabled'] as bool? ?? false,
+        hardModeDefault: json['hardModeDefault'] as bool? ?? false,
+        tourDone: json['tourDone'] as bool? ?? false,
         supabaseUrl: json['supabaseUrl'] as String? ?? kDefaultSupabaseUrl,
         supabaseAnonKey: json['supabaseAnonKey'] as String? ??
             kDefaultSupabaseAnonKey,
@@ -597,6 +712,10 @@ class AppSettings {
         totalPomodoros: (json['totalPomodoros'] as num?)?.toInt() ?? 0,
         pomodoroMigrated: json['pomodoroMigrated'] as bool? ?? false,
         bonusXp: (json['bonusXp'] as num?)?.toInt() ?? 0,
+        spentXp: (json['spentXp'] as num?)?.toInt() ?? 0,
+        ownedShopItems: (json['ownedShopItems'] is List)
+            ? (json['ownedShopItems'] as List).whereType<String>().toList()
+            : const [],
         notionToken: json['notionToken'] as String? ?? '',
         notionDatabaseId: json['notionDatabaseId'] as String? ?? '',
         onboardingDone: json['onboardingDone'] as bool? ?? false,

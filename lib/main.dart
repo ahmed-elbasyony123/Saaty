@@ -28,6 +28,7 @@ import 'screens/zen_timer_screen.dart';
 import 'services/notification_service.dart';
 import 'services/clerk_auth_service.dart';
 import 'state/app_controller.dart';
+import 'widgets/app_tour_overlay.dart';
 import 'widgets/clerk_session_bridge.dart';
 
 void main() {
@@ -214,6 +215,11 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                 keepSyncUserId: ClerkAuthService.instance.userId,
               ),
               onResetCloudAccount: c.resetCloudAccount,
+              onBackupRestored: c.reloadFromDatabase,
+              onReplayTour: () {
+                Navigator.of(ctx).pop();
+                c.updateSettings(c.settings.copyWith(tourDone: false));
+              },
             ),
           ),
         ),
@@ -284,18 +290,15 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
           ),
           home: c.loading
               ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-              : c.lockActive && !c.unlocked
-                  ? LockScreen(
-                      expectedPinHash: c.settings.pinHash,
-                      onUnlocked: c.markUnlocked,
+              : !c.settings.onboardingDone
+                  ? OnboardingScreen(
+                      initialSettings: c.settings,
+                      onCompleted: c.updateSettings,
                     )
-                  : !c.settings.onboardingDone
-                      ? OnboardingScreen(
-                          initialSettings: c.settings,
-                          onCompleted: c.updateSettings,
-                        )
-                      : Builder(
-                          builder: (ctx) => Scaffold(
+                  : Builder(
+                          builder: (ctx) => Stack(
+                            children: [
+                              Scaffold(
                             backgroundColor: cinemaMode ? const Color(0xFF0B1120) : null,
                             appBar: cinemaMode
                                 ? null
@@ -381,11 +384,16 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                                       todayCalendarEvents: c.todayCalendarEvents,
                                       currentTask: c.currentTask,
                                       currentGoalId: c.currentGoalId,
+                                      currentMilestoneId: c.currentMilestoneId,
                                       focusMinutesToday: c.focusMinutesToday,
                                       pomodorosToday: c.pomodorosToday,
+                                      currentStreak: streakSummary.currentStreak,
                                       cinemaMode: cinemaMode,
                                       onTaskChanged: c.setTask,
                                       onGoalChanged: c.setGoal,
+                                      onMilestoneChanged: c.setMilestone,
+                                      onToggleMilestone: c.toggleMilestone,
+                                      onRecordPomodoroSession: c.recordPomodoroSession,
                                       onStatsUpdated: (addMin, completedPomo) =>
                                           c.addFocusStats(addMin, completedPomo),
                                       onOpenCheckin: ({
@@ -466,15 +474,23 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                                       onOpenShop: () {
                                         Navigator.of(ctx).push(
                                           MaterialPageRoute(
-                                            builder: (_) => ShopScreen(
-                                              availableXp: streakSummary.totalXp,
-                                              settings: c.settings,
-                                              onUpdateSettings: c.updateSettings,
+                                            builder: (_) => ListenableBuilder(
+                                              listenable: c,
+                                              builder: (_, __) => ShopScreen(
+                                                availableXp: (c.streakSummary.totalXp -
+                                                        c.settings.spentXp)
+                                                    .clamp(0, 10000000),
+                                                settings: c.settings,
+                                                onUpdateSettings: c.updateSettings,
+                                              ),
                                             ),
                                           ),
                                         );
                                       },
                                       onCinemaModeChanged: c.setCinemaMode,
+                                      autoStartPomodoroSignal: c.autoStartPomodoroSignal,
+                                      onMinimizeTimer: c.minimizeTimer,
+                                      onUpdateFloatingTimer: c.updateFloatingTimer,
                                       onOpenZen: () {
                                         Navigator.of(ctx).push(
                                           MaterialPageRoute(
@@ -485,9 +501,17 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                                               mascotAccessory:
                                                   c.settings.mascotAccessory,
                                               onSessionCompleted: () async {
-                                                await c.addFocusStats(
-                                                  c.settings.focusMinutes,
-                                                  true,
+                                                await c.recordPomodoroSession(
+                                                  durationMinutes:
+                                                      c.settings.focusMinutes,
+                                                  goalId: c.currentGoalId,
+                                                  milestoneId:
+                                                      c.currentMilestoneId,
+                                                  taskText: c.currentTask,
+                                                  isManual: false,
+                                                  hardMode: false,
+                                                  alreadyCountedMinutesInTodayStats:
+                                                      false,
                                                 );
                                               },
                                             ),
@@ -531,10 +555,15 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                                       onOpenShop: () {
                                         Navigator.of(ctx).push(
                                           MaterialPageRoute(
-                                            builder: (_) => ShopScreen(
-                                              availableXp: streakSummary.totalXp,
-                                              settings: c.settings,
-                                              onUpdateSettings: c.updateSettings,
+                                            builder: (_) => ListenableBuilder(
+                                              listenable: c,
+                                              builder: (_, __) => ShopScreen(
+                                                availableXp: (c.streakSummary.totalXp -
+                                                        c.settings.spentXp)
+                                                    .clamp(0, 10000000),
+                                                settings: c.settings,
+                                                onUpdateSettings: c.updateSettings,
+                                              ),
                                             ),
                                           ),
                                         );
@@ -554,11 +583,15 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                                         );
                                       },
                                       onLeagueOpened: () => c.scheduleAutoCloudSync(),
+                                      dailyQuests: c.todayDailyQuests,
+                                      onClaimDailyQuest: c.claimDailyQuest,
                                     ),
                                     InsightsScreen(
                                       entries: c.entries,
                                       goals: c.goals,
                                       healthLogs: c.healthLogs,
+                                      pomodoroSessions: c.pomodoroSessions,
+                                      onDeletePomodoroSession: c.deletePomodoroSession,
                                       settings: c.settings,
                                       onFocusStaleGoal: c.focusGoal,
                                       onApplyAdaptivePomodoro: (fMin, bMin) {
@@ -708,6 +741,144 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                                       ),
                                     ],
                                   ),
+                              ),
+                              if (c.activeTimerRunning &&
+                                  c.timerMinimized &&
+                                  !cinemaMode)
+                                Positioned(
+                                  left: 16,
+                                  right: 16,
+                                  bottom: MediaQuery.of(ctx).size.width >= 800
+                                      ? 18
+                                      : 92,
+                                  child: Material(
+                                    elevation: 8,
+                                    borderRadius: BorderRadius.circular(20),
+                                    color: const Color(0xFF0F172A),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(20),
+                                      onTap: () {
+                                        HapticService.tap();
+                                        c.restoreFullTimer();
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 10,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                          border: Border.all(
+                                            color: const Color(0xFF14B8A6)
+                                                .withOpacity(0.55),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 34,
+                                              height: 34,
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFF14B8A6)
+                                                    .withOpacity(0.18),
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: const Icon(
+                                                Icons.timer_rounded,
+                                                color: Color(0xFF14B8A6),
+                                                size: 18,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    c.activeTimerPhaseLabel
+                                                            .isNotEmpty
+                                                        ? c.activeTimerPhaseLabel
+                                                        : 'تركيز',
+                                                    style: const TextStyle(
+                                                      color: Color(0xFF5EEAD4),
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    c.activeTimerTaskLabel
+                                                            .isNotEmpty
+                                                        ? c.activeTimerTaskLabel
+                                                        : 'جلسة تركيز جارية',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 5,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFF14B8A6),
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                              ),
+                                              child: ValueListenableBuilder<int>(
+                                                valueListenable:
+                                                    c.floatingTimerRemainingSec,
+                                                builder: (_, remSec, __) => Text(
+                                                  '${(remSec ~/ 60).toString().padLeft(2, '0')}:${(remSec % 60).toString().padLeft(2, '0')}',
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.w900,
+                                                    fontSize: 14,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            const Icon(
+                                              Icons.open_in_full_rounded,
+                                              color: Colors.white70,
+                                              size: 16,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              if (!c.settings.tourDone && !cinemaMode && !(c.lockActive && !c.unlocked))
+                                AppTourOverlay(
+                                  onSwitchTab: c.setTab,
+                                  onFinished: () => c.updateSettings(
+                                    c.settings.copyWith(tourDone: true),
+                                  ),
+                                ),
+                              if (c.lockActive && !c.unlocked)
+                                Positioned.fill(
+                                  child: LockScreen(
+                                    expectedPinHash: c.settings.pinHash,
+                                    onUnlocked: c.markUnlocked,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
         );

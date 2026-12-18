@@ -16,10 +16,15 @@ class SaatyFocusWidgetProvider : HomeWidgetProvider() {
         widgetData: SharedPreferences
     ) {
         try {
-            val startFocusIntent = HomeWidgetLaunchIntent.getActivity(
+            val openFocusIntent = HomeWidgetLaunchIntent.getActivity(
                 context,
                 MainActivity::class.java,
                 Uri.parse("saaty://focus")
+            )
+            val quickStartIntent = HomeWidgetLaunchIntent.getActivity(
+                context,
+                MainActivity::class.java,
+                Uri.parse("saaty://focus/start")
             )
             val mood = widgetData.getString("saaty_mood", "happy")
             val moodRes = when (mood) {
@@ -27,12 +32,24 @@ class SaatyFocusWidgetProvider : HomeWidgetProvider() {
                 "sad" -> R.drawable.widget_mascot_sad
                 else -> R.drawable.widget_mascot_happy
             }
+            val taskTitle = widgetData.getString("saaty_current_task", "العمل على أهم مهمة اليوم")
+                ?: "العمل على أهم مهمة اليوم"
+            val subtaskTitle = widgetData.getString("saaty_current_subtask", "") ?: ""
+            val focusMinutes = widgetData.all["saaty_focus_minutes"]?.toString()?.toIntOrNull() ?: 25
+            val subtitleText = if (subtaskTitle.isNotBlank()) {
+                "↳ $subtaskTitle"
+            } else {
+                "⏱ $focusMinutes دقيقة تركيز"
+            }
+
             appWidgetIds.forEach { widgetId ->
                 val views = RemoteViews(context.packageName, R.layout.saaty_focus_widget).apply {
                     setImageViewResource(R.id.focus_mascot, moodRes)
-                    setTextViewText(R.id.focus_task_title, widgetData.getString("saaty_current_task", "العمل على أهم مهمة اليوم"))
-                    setOnClickPendingIntent(R.id.focus_widget_root, startFocusIntent)
-                    setOnClickPendingIntent(R.id.focus_btn_start, startFocusIntent)
+                    setTextViewText(R.id.focus_task_title, taskTitle)
+                    setTextViewText(R.id.focus_subtask_title, subtitleText)
+                    setTextViewText(R.id.focus_btn_start, "▶ ابدأ $focusMinutes د")
+                    setOnClickPendingIntent(R.id.focus_widget_root, openFocusIntent)
+                    setOnClickPendingIntent(R.id.focus_btn_start, quickStartIntent)
                 }
                 appWidgetManager.updateAppWidget(widgetId, views)
             }

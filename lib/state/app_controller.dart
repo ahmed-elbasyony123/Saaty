@@ -6,11 +6,13 @@ import '../services/ai_autopilot_service.dart';
 import '../services/app_log.dart';
 import '../services/clerk_auth_service.dart';
 import '../services/cloud_sync_service.dart';
+import '../services/daily_quest_service.dart';
 import '../services/database_service.dart';
 import '../services/google_calendar_sync_service.dart';
 import '../services/haptic_service.dart';
 import '../services/notification_service.dart';
 import '../services/settings_service.dart';
+import '../services/sound_service.dart';
 import '../services/streak_service.dart';
 import '../services/widget_service.dart';
 import '../widgets/checkin_sheet.dart';
@@ -30,12 +32,22 @@ class AppController extends ChangeNotifier {
   AppSettings settings = AppSettings();
   List<JournalEntry> entries = [];
   List<Goal> goals = [];
+  List<PomodoroSession> pomodoroSessions = [];
   List<CalendarEventItem> todayCalendarEvents = [];
   String currentTask = 'العمل على أهم مهمة اليوم';
   String? currentGoalId;
+  String? currentMilestoneId;
   int focusMinutesToday = 0;
   int pomodorosToday = 0;
   bool cinemaMode = false;
+  bool activeTimerRunning = false;
+  bool timerMinimized = false;
+  final ValueNotifier<int> floatingTimerRemainingSec = ValueNotifier<int>(0);
+  int get activeTimerRemainingSec => floatingTimerRemainingSec.value;
+  String activeTimerPhaseLabel = '';
+  String activeTimerTaskLabel = '';
+  int autoStartPomodoroSignal = 0;
+  Set<String> claimedDailyQuestIds = {};
 
   bool _disposed = false;
   Timer? _autoSyncDebounce;
@@ -44,6 +56,7 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    floatingTimerRemainingSec.dispose();
     _disposed = true;
     _autoSyncDebounce?.cancel();
     super.dispose();
@@ -105,6 +118,7 @@ class AppController extends ChangeNotifier {
         totalPomodoros: settings.totalPomodoros,
         bonusXp: settings.bonusXp,
         streakFreezes: settings.streakFreezes,
+        pomodoroSessions: pomodoroSessions,
       );
 
   /// Saves the streak freezes that the last compute used to cover missed
@@ -118,6 +132,24 @@ class AppController extends ChangeNotifier {
   }
 
   bool get lockActive => settings.appLockEnabled && settings.pinHash.isNotEmpty;
+
+  List<DailyQuest> get todayDailyQuests => DailyQuestService.buildTodayQuests(
+        entries: entries,
+        pomodoroSessions: pomodoroSessions,
+        claimedIds: claimedDailyQuestIds,
+      );
+
+  String get currentSubtaskLabel {
+    if (currentGoalId == null || currentMilestoneId == null) return '';
+    for (final g in goals) {
+      if (g.id == currentGoalId) {
+        for (final m in g.milestones) {
+          if (m.id == currentMilestoneId) return m.text;
+        }
+      }
+    }
+    return '';
+  }
 
   // ---------- Startup ----------
 
@@ -153,13 +185,20 @@ class AppController extends ChangeNotifier {
           await DatabaseService.instance.getCalendarEventsForDate(todayKey);
       final loadedHealthLogs =
           await DatabaseService.instance.getAllHealthLogs();
+      final loadedPomodoroSessions =
+          await DatabaseService.instance.getAllPomodoroSessions();
+      claimedDailyQuestIds = await DailyQuestService.loadClaimedToday();
 
       settings = loadedSettings;
+      await HapticService.instance.load();
       await HapticService.instance.setEnabled(loadedSettings.hapticsEnabled);
+      await SoundService.instance.load();
+      await SoundService.instance.setEnabled(loadedSettings.soundsEnabled);
       entries = loadedEntries;
       goals = loadedGoals;
       todayCalendarEvents = calEvents;
       healthLogs = loadedHealthLogs;
+      pomodoroSessions = loadedPomodoroSessions;
       unlocked = !(loadedSettings.appLockEnabled &&
           loadedSettings.pinHash.isNotEmpty);
       currentGoalId = loadedGoals.isNotEmpty ? loadedGoals.first.id : null;
@@ -219,12 +258,15 @@ class AppController extends ChangeNotifier {
         totalPomodoros: settings.totalPomodoros,
         bonusXp: settings.bonusXp,
         streakFreezes: settings.streakFreezes,
+        pomodoroSessions: pomodoroSessions,
       );
       await WidgetService.updateHomeWidget(
         entries: entries,
         focusMinutesToday: focusMinutesToday,
         streakDays: sum.currentStreak,
         currentTask: currentTask,
+        currentSubtask: currentSubtaskLabel,
+        focusMinutes: settings.focusMinutes,
         startHour: settings.startHour,
         checkinIntervalHours: settings.checkinIntervalHours,
       );
@@ -253,7 +295,12 @@ class AppController extends ChangeNotifier {
         );
       }
     } else if (uri.host == 'focus') {
-      setTab(0);
+      tabIndex = 0;
+      timerMinimized = false;
+      if (uri.path == '/start') {
+        autoStartPomodoroSignal++;
+      }
+      _notify();
     }
   }
 
@@ -274,20 +321,104 @@ class AppController extends ChangeNotifier {
     _notify();
   }
 
+  Future<void> _refreshWidgets() async {
+    try {
+      await WidgetService.updateHomeWidget(
+        entries: entries,
+        focusMinutesToday: focusMinutesToday,
+        streakDays: streakSummary.currentStreak,
+        currentTask: currentTask,
+        currentSubtask: currentSubtaskLabel,
+        focusMinutes: settings.focusMinutes,
+        startHour: settings.startHour,
+        checkinIntervalHours: settings.checkinIntervalHours,
+      );
+    } catch (e, st) {
+      logError('refreshWidgets', e, st);
+    }
+  }
+
   void setTask(String task) {
     currentTask = task;
     _notify();
+    unawaited(_refreshWidgets());
   }
 
   void setGoal(String? goalId) {
-    currentGoalId = goalId;
+    if (currentGoalId != goalId) {
+      currentGoalId = goalId;
+      currentMilestoneId = null;
+      if (goalId != null) {
+        final match = goals.where((g) => g.id == goalId).toList();
+        if (match.isNotEmpty) {
+          currentTask = match.first.title;
+        }
+      }
+    }
     _notify();
+    unawaited(_refreshWidgets());
+  }
+
+  void setMilestone(String? milestoneId) {
+    currentMilestoneId = milestoneId;
+    _notify();
+    unawaited(_refreshWidgets());
   }
 
   void setCinemaMode(bool active) {
     if (cinemaMode == active) return;
     cinemaMode = active;
+    if (active) timerMinimized = false;
     _notify();
+  }
+
+  void updateFloatingTimer({
+    required bool running,
+    required int remainingSec,
+    required String phaseLabel,
+    required String taskLabel,
+  }) {
+    final prevMinimized = timerMinimized;
+    final structuralChange = activeTimerRunning != running ||
+        activeTimerPhaseLabel != phaseLabel ||
+        activeTimerTaskLabel != taskLabel;
+    activeTimerRunning = running;
+    activeTimerPhaseLabel = phaseLabel;
+    activeTimerTaskLabel = taskLabel;
+    if (!running) {
+      timerMinimized = false;
+    }
+    if (floatingTimerRemainingSec.value != remainingSec) {
+      floatingTimerRemainingSec.value = remainingSec;
+    }
+    if (structuralChange || prevMinimized != timerMinimized) {
+      _notify();
+    }
+  }
+
+  void minimizeTimer() {
+    if (!activeTimerRunning) return;
+    timerMinimized = true;
+    cinemaMode = false;
+    _notify();
+  }
+
+  void restoreFullTimer() {
+    if (!activeTimerRunning) return;
+    timerMinimized = false;
+    tabIndex = 0;
+    cinemaMode = true;
+    _notify();
+  }
+
+  Future<void> claimDailyQuest(DailyQuest quest) async {
+    if (!quest.completed || quest.claimed) return;
+    claimedDailyQuestIds = {...claimedDailyQuestIds, quest.id};
+    await DailyQuestService.markClaimedToday(quest.id);
+    await claimBonusXp(quest.xpReward);
+    HapticService.success();
+    SoundService.celebrate();
+    showSnack('تم استلام +${quest.xpReward} XP من مهمة "${quest.title}" 🎉');
   }
 
   void markUnlocked() {
@@ -314,16 +445,164 @@ class AppController extends ChangeNotifier {
     _notify();
     await _settingsService.saveTodayStats(focusMinutesToday, pomodorosToday);
     try {
-      await WidgetService.updateHomeWidget(
-        entries: entries,
-        focusMinutesToday: focusMinutesToday,
-        startHour: settings.startHour,
-        checkinIntervalHours: settings.checkinIntervalHours,
-      );
+      await _refreshWidgets();
     } catch (e, st) {
       logError('updateWidget', e, st);
     }
   }
+
+  /// Records a completed (or manually logged) Pomodoro session, credits the
+  /// elapsed minutes to the selected Goal and Subtask (Milestone), updates
+  /// daily/lifetime stats, and returns the XP earned.
+  Future<int> recordPomodoroSession({
+    required int durationMinutes,
+    String? goalId,
+    String? milestoneId,
+    String taskText = '',
+    String? dateKey,
+    bool isManual = false,
+    bool hardMode = false,
+    bool alreadyCountedMinutesInTodayStats = false,
+  }) async {
+    final safeMin = durationMinutes.clamp(1, 360);
+    final todayKey = formatDateKey(DateTime.now());
+    final sessionDate = dateKey ?? todayKey;
+    final xpEarned = isManual
+        ? 0
+        : StreakService.calculatePomodoroXp(
+            durationMinutes: safeMin,
+            hardMode: hardMode,
+            currentStreak: streakSummary.currentStreak,
+          );
+
+    final session = PomodoroSession(
+      id: 'p_${DateTime.now().millisecondsSinceEpoch}',
+      date: sessionDate,
+      startedAt: DateTime.now().millisecondsSinceEpoch,
+      durationMinutes: safeMin,
+      goalId: goalId,
+      milestoneId: milestoneId,
+      taskText: taskText.trim(),
+      isManual: isManual,
+      xpEarned: xpEarned,
+      hardMode: hardMode,
+    );
+    await DatabaseService.instance.insertPomodoroSession(session);
+
+    // Credit time to linked goal & milestone
+    if (goalId != null) {
+      final idx = goals.indexWhere((g) => g.id == goalId);
+      if (idx >= 0) {
+        final g = goals[idx];
+        final oldMin = g.totalLoggedMinutes;
+        final newMin = oldMin + safeMin;
+        final newHours = newMin ~/ 60;
+        final updatedMilestones = milestoneId == null
+            ? g.milestones
+            : g.milestones
+                .map((m) => m.id == milestoneId
+                    ? m.copyWith(spentMinutes: m.spentMinutes + safeMin)
+                    : m)
+                .toList();
+        await DatabaseService.instance.upsertGoal(
+          g.copyWith(
+            loggedMinutes: newMin,
+            loggedHours: newHours,
+            lastWorkedDate: sessionDate,
+            milestones: updatedMilestones,
+          ),
+        );
+      }
+    }
+
+    if (sessionDate == todayKey) {
+      if (!alreadyCountedMinutesInTodayStats) {
+        focusMinutesToday += safeMin;
+      }
+      pomodorosToday += 1;
+      await _settingsService.saveTodayStats(focusMinutesToday, pomodorosToday);
+    }
+
+    if (!isManual) {
+      settings = settings.copyWith(
+        totalPomodoros: settings.totalPomodoros + 1,
+      );
+      await _settingsService.saveSettings(settings);
+    }
+
+    goals = await DatabaseService.instance.getAllGoals();
+    pomodoroSessions = await DatabaseService.instance.getAllPomodoroSessions();
+    _notify();
+    scheduleAutoCloudSync();
+
+    try {
+      await _refreshWidgets();
+    } catch (e, st) {
+      logError('updateWidgetAfterPomo', e, st);
+    }
+    return xpEarned;
+  }
+
+  Future<void> deletePomodoroSession(PomodoroSession session) async {
+    await DatabaseService.instance.deletePomodoroSession(session.id);
+
+    if (session.goalId != null) {
+      final idx = goals.indexWhere((g) => g.id == session.goalId);
+      if (idx >= 0) {
+        final g = goals[idx];
+        final newMin =
+            (g.totalLoggedMinutes - session.durationMinutes).clamp(0, 6000000);
+        final updatedMilestones = session.milestoneId == null
+            ? g.milestones
+            : g.milestones
+                .map((m) => m.id == session.milestoneId
+                    ? m.copyWith(
+                        spentMinutes: (m.spentMinutes - session.durationMinutes)
+                            .clamp(0, 6000000),
+                      )
+                    : m)
+                .toList();
+        await DatabaseService.instance.upsertGoal(
+          g.copyWith(
+            loggedMinutes: newMin,
+            loggedHours: newMin ~/ 60,
+            milestones: updatedMilestones,
+          ),
+        );
+      }
+    }
+
+    final todayKey = formatDateKey(DateTime.now());
+    if (session.date == todayKey) {
+      focusMinutesToday =
+          (focusMinutesToday - session.durationMinutes).clamp(0, 100000);
+      pomodorosToday = (pomodorosToday - 1).clamp(0, 10000);
+      await _settingsService.saveTodayStats(focusMinutesToday, pomodorosToday);
+    }
+    if (!session.isManual && settings.totalPomodoros > 0) {
+      settings = settings.copyWith(
+        totalPomodoros: (settings.totalPomodoros - 1).clamp(0, 1000000),
+      );
+      await _settingsService.saveSettings(settings);
+    }
+
+    goals = await DatabaseService.instance.getAllGoals();
+    pomodoroSessions = await DatabaseService.instance.getAllPomodoroSessions();
+    _notify();
+    unawaited(_refreshWidgets());
+    showSnack('تم حذف الجلسة من السجل');
+  }
+
+  Future<void> reloadFromDatabase() async {
+    entries = await DatabaseService.instance.getAllEntries();
+    goals = await DatabaseService.instance.getAllGoals();
+    healthLogs = await DatabaseService.instance.getAllHealthLogs();
+    pomodoroSessions = await DatabaseService.instance.getAllPomodoroSessions();
+    claimedDailyQuestIds = await DailyQuestService.loadClaimedToday();
+    _notify();
+    unawaited(_refreshWidgets());
+  }
+
 
   // ---------- Journal entries ----------
 
@@ -376,12 +655,7 @@ class AppController extends ChangeNotifier {
     goals = await DatabaseService.instance.getAllGoals();
     await _consumeStreakFreezes();
     try {
-      await WidgetService.updateHomeWidget(
-        entries: entries,
-        focusMinutesToday: focusMinutesToday,
-        startHour: settings.startHour,
-        checkinIntervalHours: settings.checkinIntervalHours,
-      );
+      await _refreshWidgets();
     } catch (e, st) {
       logError('updateWidget', e, st);
     }
@@ -398,6 +672,7 @@ class AppController extends ChangeNotifier {
         totalPomodoros: settings.totalPomodoros,
         bonusXp: settings.bonusXp,
         streakFreezes: settings.streakFreezes,
+        pomodoroSessions: pomodoroSessions,
       );
       final ctx = navigatorKey.currentContext;
       if (ctx != null) {
@@ -420,14 +695,16 @@ class AppController extends ChangeNotifier {
   }) async {
     final idx = goals.indexWhere((g) => g.id == goalId);
     if (idx < 0) return;
-    final oldHours = goals[idx].loggedHours;
-    final newHours = (oldHours + delta).clamp(0, 100000);
+    final oldMin = goals[idx].totalLoggedMinutes;
+    final newMin = (oldMin + delta * 60).clamp(0, 6000000);
+    final newHours = newMin ~/ 60;
     final target = goals[idx].targetHours;
     final justCompleted = target > 0 &&
-        oldHours < target &&
-        newHours >= target;
+        oldMin < target * 60 &&
+        newMin >= target * 60;
     await DatabaseService.instance.upsertGoal(
       goals[idx].copyWith(
+        loggedMinutes: newMin,
         loggedHours: newHours,
         lastWorkedDate: touchDate ?? goals[idx].lastWorkedDate,
       ),
@@ -450,12 +727,7 @@ class AppController extends ChangeNotifier {
     entries = await DatabaseService.instance.getAllEntries();
     goals = await DatabaseService.instance.getAllGoals();
     try {
-      await WidgetService.updateHomeWidget(
-        entries: entries,
-        focusMinutesToday: focusMinutesToday,
-        startHour: settings.startHour,
-        checkinIntervalHours: settings.checkinIntervalHours,
-      );
+      await _refreshWidgets();
     } catch (e, st) {
       logError('updateWidget', e, st);
     }
@@ -543,6 +815,7 @@ class AppController extends ChangeNotifier {
   Future<void> updateSettings(AppSettings updated) async {
     settings = updated;
     await HapticService.instance.setEnabled(updated.hapticsEnabled);
+    await SoundService.instance.setEnabled(updated.soundsEnabled);
     _notify();
     await _settingsService.saveSettings(updated);
     await rescheduleRemindersNow();
@@ -634,10 +907,12 @@ class AppController extends ChangeNotifier {
     entries = [];
     goals = [];
     healthLogs = [];
+    pomodoroSessions = [];
     todayCalendarEvents = [];
     focusMinutesToday = 0;
     pomodorosToday = 0;
     currentGoalId = null;
+    currentMilestoneId = null;
     tabIndex = 0;
     cinemaMode = false;
     unlocked = true;
@@ -728,7 +1003,10 @@ class AppController extends ChangeNotifier {
   Future<void> deleteGoal(String id) async {
     await DatabaseService.instance.deleteGoal(id);
     goals = await DatabaseService.instance.getAllGoals();
-    if (currentGoalId == id) currentGoalId = null;
+    if (currentGoalId == id) {
+      currentGoalId = null;
+      currentMilestoneId = null;
+    }
     _notify();
     scheduleAutoCloudSync();
   }
@@ -754,16 +1032,18 @@ class AppController extends ChangeNotifier {
   Future<void> addHourToGoal(String goalId) async {
     final idx = goals.indexWhere((g) => g.id == goalId);
     if (idx < 0) return;
-    final oldHours = goals[idx].loggedHours;
-    final newHours = oldHours + 1;
+    final oldMin = goals[idx].totalLoggedMinutes;
+    final newMin = oldMin + 60;
+    final newHours = newMin ~/ 60;
     final target = goals[idx].targetHours;
     await DatabaseService.instance.upsertGoal(
       goals[idx].copyWith(
+        loggedMinutes: newMin,
         loggedHours: newHours,
         lastWorkedDate: formatDateKey(DateTime.now()),
       ),
     );
-    if (target > 0 && oldHours < target && newHours >= target) {
+    if (target > 0 && oldMin < target * 60 && newMin >= target * 60) {
       HapticService.success();
     }
     goals = await DatabaseService.instance.getAllGoals();
@@ -774,6 +1054,7 @@ class AppController extends ChangeNotifier {
   void focusGoal(Goal goal) {
     currentTask = goal.title;
     currentGoalId = goal.id;
+    currentMilestoneId = null;
     tabIndex = 0;
     _notify();
   }

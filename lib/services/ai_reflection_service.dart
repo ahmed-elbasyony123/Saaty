@@ -63,7 +63,7 @@ class AiReflectionService {
                     })
                 .toList(),
           }),
-        );
+        ).timeout(const Duration(seconds: 15));
         if (res.statusCode == 200) {
           final data = jsonDecode(res.body) as Map<String, dynamic>;
           return WeeklyReflection(

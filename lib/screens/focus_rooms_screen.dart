@@ -4,6 +4,9 @@ import 'package:share_plus/share_plus.dart';
 import '../models/app_models.dart';
 import '../services/focus_room_service.dart';
 import '../services/haptic_service.dart';
+import '../services/notification_service.dart';
+import '../services/pomodoro_service.dart';
+import '../services/sound_service.dart';
 
 class FocusRoomsScreen extends StatefulWidget {
   final AppSettings settings;
@@ -23,9 +26,10 @@ class FocusRoomsScreen extends StatefulWidget {
   State<FocusRoomsScreen> createState() => _FocusRoomsScreenState();
 }
 
-class _FocusRoomsScreenState extends State<FocusRoomsScreen> {
+class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBindingObserver {
   FocusRoom? _activeRoom;
   int _remainingSec = 0;
+  int? _endTimeEpochMs;
   bool _running = false;
   Timer? _ticker;
   Timer? _heartbeatTimer;
@@ -43,11 +47,48 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadRooms();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncRoomClock();
+    }
+  }
+
+  void _syncRoomClock() {
+    if (!mounted || !_running || _endTimeEpochMs == null) return;
+    final rem = PomodoroService.computeRemainingSeconds(
+      endTimeEpochMs: _endTimeEpochMs!,
+      nowEpochMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    if (rem <= 0) {
+      _ticker?.cancel();
+      _endTimeEpochMs = null;
+      unawaited(NotificationService.instance.cancelPomodoroEnd());
+      setState(() {
+        _remainingSec = 0;
+        _running = false;
+      });
+      HapticService.success();
+      SoundService.pomodoroComplete();
+      widget.onCompleteRoomSessionXp(30);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('أحسنت! أنهيت جلسة التركيز الجماعي (+30 XP) 🎉')),
+        );
+      }
+    } else if (rem != _remainingSec) {
+      setState(() => _remainingSec = rem);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(NotificationService.instance.cancelPomodoroEnd());
     _ticker?.cancel();
     _heartbeatTimer?.cancel();
     _membersTimer?.cancel();
@@ -105,29 +146,25 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> {
     _ticker?.cancel();
     _heartbeatTimer?.cancel();
     _membersTimer?.cancel();
+    final totalSec = room.durationMin * 60;
+    final endMs = DateTime.now().millisecondsSinceEpoch + (totalSec * 1000);
     setState(() {
       _activeRoom = room;
-      _remainingSec = room.durationMin * 60;
+      _remainingSec = totalSec;
+      _endTimeEpochMs = endMs;
       _running = true;
       _cheers.clear();
       _latestCheer = null;
       _members = [];
     });
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      if (_remainingSec > 0) {
-        setState(() => _remainingSec--);
-      } else {
-        _ticker?.cancel();
-        setState(() => _running = false);
-        widget.onCompleteRoomSessionXp(30);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('أحسنت! أنهيت جلسة التركيز الجماعي (+30 XP) 🎉')),
-          );
-        }
-      }
-    });
+    unawaited(
+      NotificationService.instance.schedulePomodoroEnd(
+        endTime: DateTime.fromMillisecondsSinceEpoch(endMs),
+        phase: PomodoroPhase.focus,
+        taskTitle: room.name,
+      ),
+    );
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _syncRoomClock());
     _heartbeatTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (_activeRoom == null) return;
       FocusRoomService.heartbeat(widget.settings, _activeRoom!.id);
@@ -148,6 +185,8 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> {
     _ticker?.cancel();
     _heartbeatTimer?.cancel();
     _membersTimer?.cancel();
+    _endTimeEpochMs = null;
+    unawaited(NotificationService.instance.cancelPomodoroEnd());
     setState(() {
       _activeRoom = null;
       _running = false;

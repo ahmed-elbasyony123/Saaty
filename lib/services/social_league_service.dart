@@ -59,7 +59,7 @@ class SocialLeagueService {
           'week_start': weekStart,
           'updated_at': DateTime.now().millisecondsSinceEpoch,
         }),
-      );
+      ).timeout(const Duration(seconds: 15));
       if (pushRes.statusCode < 200 || pushRes.statusCode >= 300) {
         logError(
           'weeklyLeaderboardPush',
@@ -74,7 +74,7 @@ class SocialLeagueService {
           '$baseUrl/rest/v1/saaty_leaderboard?week_start=eq.$weekStart&order=xp.desc&limit=30',
         ),
         headers: headers,
-      );
+      ).timeout(const Duration(seconds: 15));
 
       if (res.statusCode == 200) {
         final rows = jsonDecode(res.body) as List<dynamic>;

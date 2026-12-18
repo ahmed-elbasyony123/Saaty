@@ -9,6 +9,8 @@ class InsightsScreen extends StatefulWidget {
   final List<JournalEntry> entries;
   final List<Goal> goals;
   final List<HealthLog> healthLogs;
+  final List<PomodoroSession> pomodoroSessions;
+  final Future<void> Function(PomodoroSession session)? onDeletePomodoroSession;
   final AppSettings settings;
   final ValueChanged<Goal> onFocusStaleGoal;
   final void Function(int focusMin, int breakMin) onApplyAdaptivePomodoro;
@@ -20,6 +22,8 @@ class InsightsScreen extends StatefulWidget {
     required this.entries,
     required this.goals,
     this.healthLogs = const [],
+    this.pomodoroSessions = const [],
+    this.onDeletePomodoroSession,
     required this.settings,
     required this.onFocusStaleGoal,
     required this.onApplyAdaptivePomodoro,
@@ -536,6 +540,14 @@ class _InsightsScreenState extends State<InsightsScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 16),
+
+        // Goal & Subtask Time Breakdown
+        _buildGoalTimeBreakdownCard(context),
+        const SizedBox(height: 16),
+
+        // Pomodoro Session History
+        _buildPomodoroHistoryCard(context),
       ],
     );
   }
@@ -695,6 +707,385 @@ class _InsightsScreenState extends State<InsightsScreen> {
           ),
         );
       }).toList(),
+    );
+  }
+
+  String _fmtDuration(int totalMinutes) {
+    if (totalMinutes < 60) return '$totalMinutes د';
+    final h = totalMinutes ~/ 60;
+    final m = totalMinutes % 60;
+    return m == 0 ? '$h س' : '$h س $m د';
+  }
+
+  Widget _buildGoalTimeBreakdownCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final goalsWithTime = widget.goals
+        .where((g) =>
+            g.totalLoggedMinutes > 0 ||
+            g.milestones.any((m) => m.spentMinutes > 0))
+        .toList()
+      ..sort((a, b) => b.totalLoggedMinutes.compareTo(a.totalLoggedMinutes));
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: cs.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '🎯 تحليل وقت الأهداف والخطوات الفرعية',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'إجمالي الوقت المستغرق في كل هدف وتفاصيل خطواته الفرعية',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            if (goalsWithTime.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  'اربط جلسات البومودورو بأهدافك وخطواتك الفرعية لعرض التحليل هنا.',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+                ),
+              )
+            else
+              ...goalsWithTime.map((g) {
+                final totalMin = g.totalLoggedMinutes;
+                final targetMin = g.targetHours * 60;
+                final ratio = targetMin > 0
+                    ? (totalMin / targetMin).clamp(0.0, 1.0)
+                    : 0.0;
+                final activeMilestones = g.milestones
+                    .where((m) => m.spentMinutes > 0 || m.done)
+                    .toList();
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest.withOpacity(0.4),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: cs.outlineVariant),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              g.title,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cs.primaryContainer,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              _fmtDuration(totalMin),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: cs.onPrimaryContainer,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: ratio,
+                          minHeight: 7,
+                        ),
+                      ),
+                      if (activeMilestones.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        ...activeMilestones.map((m) => Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    m.done
+                                        ? Icons.check_circle_rounded
+                                        : Icons.subdirectory_arrow_left_rounded,
+                                    size: 15,
+                                    color: m.done
+                                        ? const Color(0xFF16A34A)
+                                        : cs.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      m.text,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: cs.onSurface,
+                                        decoration: m.done
+                                            ? TextDecoration.lineThrough
+                                            : null,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    _fmtDuration(m.spentMinutes),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: cs.primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )),
+                      ],
+                    ],
+                  ),
+                );
+              }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPomodoroHistoryCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final sessions = widget.pomodoroSessions;
+    final totalMinutes =
+        sessions.fold<int>(0, (sum, s) => sum + s.durationMinutes);
+    final goalMap = {for (final g in widget.goals) g.id: g};
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: cs.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    '🍅 سجل جلسات البومودورو',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                ),
+                if (sessions.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.secondaryContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '${sessions.length} جلسة • ${_fmtDuration(totalMinutes)}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: cs.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'الجلسات الحية تمنح XP، بينما الجلسات اليدوية تُسجل للوقت فقط بدون XP',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            if (sessions.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  'لا توجد جلسات بومودورو مسجلة بعد. ابدأ أول جلسة من الرئيسية!',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+                ),
+              )
+            else
+              ...sessions.take(30).map((session) {
+                final goal =
+                    session.goalId != null ? goalMap[session.goalId!] : null;
+                GoalMilestone? milestone;
+                if (goal != null && session.milestoneId != null) {
+                  for (final m in goal.milestones) {
+                    if (m.id == session.milestoneId) {
+                      milestone = m;
+                      break;
+                    }
+                  }
+                }
+                final titleText = session.taskText.trim().isNotEmpty
+                    ? session.taskText.trim()
+                    : (goal?.title ?? 'جلسة تركيز');
+                final subtitleParts = <String>[
+                  session.date,
+                  '${session.durationMinutes} د',
+                  if (goal != null && titleText != goal.title) goal.title,
+                  if (milestone != null) milestone.text,
+                ];
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest.withOpacity(0.35),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: cs.outlineVariant),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: session.isManual
+                              ? cs.surfaceContainerHighest
+                              : cs.primaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          session.isManual
+                              ? Icons.edit_calendar_rounded
+                              : (session.hardMode
+                                  ? Icons.lock_rounded
+                                  : Icons.timer_rounded),
+                          size: 20,
+                          color: session.isManual
+                              ? cs.onSurfaceVariant
+                              : cs.onPrimaryContainer,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              titleText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              subtitleParts.join(' • '),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: session.isManual
+                                  ? cs.surfaceContainerHighest
+                                  : const Color(0xFF16A34A).withOpacity(0.14),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              session.isManual
+                                  ? 'يدوية • 0 XP'
+                                  : '+${session.xpEarned} XP',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: session.isManual
+                                    ? cs.onSurfaceVariant
+                                    : const Color(0xFF15803D),
+                              ),
+                            ),
+                          ),
+                          if (widget.onDeletePomodoroSession != null)
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () async {
+                                final ok = await showDialog<bool>(
+                                  context: context,
+                                  builder: (dCtx) => AlertDialog(
+                                    title: const Text('حذف جلسة البومودورو؟'),
+                                    content: Text(
+                                      'سيتم حذف جلسة ${session.durationMinutes} دقيقة وخصم وقتها من الهدف المرتبط.',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.of(dCtx).pop(false),
+                                        child: const Text('إلغاء'),
+                                      ),
+                                      FilledButton(
+                                        onPressed: () =>
+                                            Navigator.of(dCtx).pop(true),
+                                        child: const Text('حذف'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (ok == true) {
+                                  await widget.onDeletePomodoroSession!(
+                                    session,
+                                  );
+                                }
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 18,
+                                  color: cs.error,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              }),
+          ],
+        ),
+      ),
     );
   }
 }

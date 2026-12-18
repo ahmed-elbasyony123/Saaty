@@ -57,6 +57,72 @@ if kt_files:
         )
         main_kt.write_text(kt_txt, encoding="utf-8")
         print("Updated MainActivity.kt to FlutterFragmentActivity for biometrics")
+    # Inject Hard Mode screen-pinning MethodChannel into MainActivity.kt
+    kt_txt = main_kt.read_text(encoding="utf-8")
+    if "com.saaty.app/hard_mode" not in kt_txt or "isScreenOn" not in kt_txt or "setKeepScreenOn" not in kt_txt:
+        kt_clean = f"""package {pkg}
+
+import android.content.Context
+import android.os.PowerManager
+import android.view.WindowManager
+import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterFragmentActivity() {{
+    private val hardModeChannel = "com.saaty.app/hard_mode"
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {{
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, hardModeChannel)
+            .setMethodCallHandler {{ call, result ->
+                when (call.method) {{
+                    "startLockTask" -> {{
+                        try {{
+                            startLockTask()
+                            result.success(true)
+                        }} catch (e: Exception) {{
+                            result.success(false)
+                        }}
+                    }}
+                    "stopLockTask" -> {{
+                        try {{
+                            stopLockTask()
+                        }} catch (_: Exception) {{
+                        }}
+                        result.success(true)
+                    }}
+                    "isScreenOn" -> {{
+                        try {{
+                            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                            result.success(pm.isInteractive)
+                        }} catch (_: Exception) {{
+                            result.success(true)
+                        }}
+                    }}
+                    "setKeepScreenOn" -> {{
+                        try {{
+                            val enabled = call.arguments as? Boolean ?: false
+                            runOnUiThread {{
+                                if (enabled) {{
+                                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                }} else {{
+                                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                }}
+                            }}
+                            result.success(true)
+                        }} catch (_: Exception) {{
+                            result.success(false)
+                        }}
+                    }}
+                    else -> result.notImplemented()
+                }}
+            }}
+    }}
+}}
+"""
+        main_kt.write_text(kt_clean, encoding="utf-8")
+        print("Injected Hard Mode MethodChannel into MainActivity.kt")
 
 # 4. Configure build.gradle(.kts): minSdk 23, desugar_jdk_libs 2.1.4, disable R8 shrinking on release, safe lint
 for gradle_name in ("build.gradle.kts", "build.gradle"):
