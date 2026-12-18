@@ -133,11 +133,25 @@ class SecurityService {
 
     if (cipherOrPlain.startsWith(_legacyPrefix)) {
       // Backward compatibility for texts encrypted by older versions.
+      final b64 = cipherOrPlain.substring(_legacyPrefix.length);
+      final key = _legacyKey(pass);
+      final iv = enc.IV.fromLength(16);
+      // Older versions used the default SIC mode with PKCS7 padding.
+      // Some encrypt + pointycastle versions fail to unpad SIC output, so
+      // decrypt without padding and strip the pad bytes by hand.
       try {
-        final key = _legacyKey(pass);
-        final iv = enc.IV.fromLength(16);
+        final unpadEncrypter =
+            enc.Encrypter(enc.AES(key, padding: null));
+        final bytes =
+            unpadEncrypter.decryptBytes(base64.decode(b64), iv: iv);
+        final unpadded = _stripPkcs7(bytes);
+        if (unpadded != null) return utf8.decode(unpadded);
+      } catch (e, st) {
+        logError('decrypt-legacy-nopad', e, st);
+      }
+      // Fallback: plain default decrypt for formats that need the library pad.
+      try {
         final encrypter = enc.Encrypter(enc.AES(key));
-        final b64 = cipherOrPlain.substring(_legacyPrefix.length);
         return encrypter.decrypt64(b64, iv: iv);
       } catch (e, st) {
         logError('decrypt-legacy', e, st);
@@ -149,6 +163,17 @@ class SecurityService {
   }
 
   // ---------- Helpers ----------
+
+  /// Removes PKCS7 padding bytes. Returns null when the pad is invalid.
+  static List<int>? _stripPkcs7(List<int> data) {
+    if (data.isEmpty) return null;
+    final pad = data.last;
+    if (pad < 1 || pad > 16 || pad > data.length) return null;
+    for (var i = data.length - pad; i < data.length; i++) {
+      if (data[i] != pad) return null;
+    }
+    return data.sublist(0, data.length - pad);
+  }
 
   static enc.Key _legacyKey(String passphrase) {
     final padded = passphrase.padRight(32, '#').substring(0, 32);

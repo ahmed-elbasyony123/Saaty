@@ -111,6 +111,7 @@ class _ZenTimerScreenState extends State<ZenTimerScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     TactileButton(
+                      enableHaptics: false,
                       label: _running ? 'إيقاف مؤقت' : 'استئناف',
                       icon: _running ? Icons.pause_rounded : Icons.play_arrow_rounded,
                       color: const Color(0xFF14B8A6),

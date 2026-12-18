@@ -7,6 +7,8 @@ cd "$(dirname "$0")/.."
 
 echo "==> Creating Android project files"
 flutter create . --platforms=android --org com.saaty.app
+# flutter create adds a default widget_test.dart that does not match this app.
+rm -f test/widget_test.dart
 
 echo "==> Applying Saaty Android config (manifest, widgets, Gradle rules)"
 if command -v python3 >/dev/null 2>&1; then

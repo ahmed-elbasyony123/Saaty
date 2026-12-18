@@ -173,6 +173,7 @@ class CloudSyncService {
       final headers = settings.supabaseHeaders(accessToken: accessToken);
       final userId = Uri.encodeComponent(settings.syncUserId);
       final skipped = <String>[];
+      final pushErrors = <String>[];
 
       // ---------- 1. Journal entries (paged) ----------
       final remoteRows = await _fetchAllRows(
@@ -276,6 +277,7 @@ class CloudSyncService {
           );
           if (res.statusCode >= 300) {
             logError('cloudSyncGoalsPush', '${res.statusCode}', null);
+            pushErrors.add('الأهداف (${res.statusCode})');
           } else {
             goalChanges += goalsToPush.length;
           }
@@ -328,10 +330,18 @@ class CloudSyncService {
           );
           if (res.statusCode >= 300) {
             logError('cloudSyncHealthPush', '${res.statusCode}', null);
+            pushErrors.add('سجلات الصحة (${res.statusCode})');
           } else {
             healthChanges += healthToPush.length;
           }
         }
+      }
+
+      if (pushErrors.isNotEmpty) {
+        return CloudSyncResult(
+          false,
+          'فشل رفع ${pushErrors.join(' و')} — تأكد من تنفيذ سطور SQL الجديدة في Supabase.',
+        );
       }
 
       final changes = pulled + toPush.length + goalChanges + healthChanges;

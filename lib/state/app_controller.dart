@@ -714,6 +714,7 @@ class AppController extends ChangeNotifier {
     await DatabaseService.instance.upsertGoal(goal);
     goals = await DatabaseService.instance.getAllGoals();
     _notify();
+    scheduleAutoCloudSync();
   }
 
   Future<void> deleteGoal(String id) async {
@@ -721,6 +722,7 @@ class AppController extends ChangeNotifier {
     goals = await DatabaseService.instance.getAllGoals();
     if (currentGoalId == id) currentGoalId = null;
     _notify();
+    scheduleAutoCloudSync();
   }
 
   Future<void> toggleMilestone(String goalId, String milestoneId, bool done) async {
@@ -738,6 +740,7 @@ class AppController extends ChangeNotifier {
     );
     goals = await DatabaseService.instance.getAllGoals();
     _notify();
+    scheduleAutoCloudSync();
   }
 
   Future<void> addHourToGoal(String goalId) async {
@@ -757,6 +760,7 @@ class AppController extends ChangeNotifier {
     }
     goals = await DatabaseService.instance.getAllGoals();
     _notify();
+    scheduleAutoCloudSync();
   }
 
   void focusGoal(Goal goal) {
@@ -772,5 +776,6 @@ class AppController extends ChangeNotifier {
     await DatabaseService.instance.upsertHealthLog(log);
     healthLogs = await DatabaseService.instance.getAllHealthLogs();
     _notify();
+    scheduleAutoCloudSync();
   }
 }

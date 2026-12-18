@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'dart:ui' show FontFeature;
 import '../models/app_models.dart';
 import '../services/haptic_service.dart';
+import '../services/pomodoro_service.dart';
 import '../widgets/saaty_lottie.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -59,7 +60,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _phaseIndex = 0;
+  PomodoroPhase _phase = PomodoroPhase.focus;
+  int _focusDoneInCycle = 0;
   int _remainingSec = 25 * 60;
   bool _running = false;
   Timer? _ticker;
@@ -81,7 +83,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (!_running &&
         oldWidget.settings.focusMinutes != widget.settings.focusMinutes &&
-        _phaseIndex == 0) {
+        _phase == PomodoroPhase.focus) {
       _remainingSec = widget.settings.focusMinutes * 60;
     }
   }
@@ -93,11 +95,12 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  int _phaseTotalSec() {
-    if (_phaseIndex == 1) return widget.settings.shortBreakMinutes * 60;
-    if (_phaseIndex == 2) return widget.settings.longBreakMinutes * 60;
-    return widget.settings.focusMinutes * 60;
-  }
+  int _phaseTotalSec() => PomodoroService.durationSeconds(
+        _phase,
+        focusMinutes: widget.settings.focusMinutes,
+        shortBreakMinutes: widget.settings.shortBreakMinutes,
+        longBreakMinutes: widget.settings.longBreakMinutes,
+      );
 
   void _toggleStartPause() {
     HapticService.medium();
@@ -113,20 +116,39 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       if (_remainingSec > 0) {
         setState(() => _remainingSec--);
-        if (_phaseIndex == 0 && _remainingSec % 60 == 0) {
+        if (_phase == PomodoroPhase.focus && _remainingSec % 60 == 0) {
           widget.onStatsUpdated(1, false);
         }
       } else {
         _ticker?.cancel();
-        setState(() => _running = false);
+        final finished = _phase;
+        final next = PomodoroService.advance(
+          finished: finished,
+          focusDoneInCycle: _focusDoneInCycle,
+        );
+        setState(() {
+          _running = false;
+          _phase = next.phase;
+          _focusDoneInCycle = next.focusDoneInCycle;
+          _remainingSec = _phaseTotalSec();
+        });
         widget.onCinemaModeChanged?.call(false);
-        if (_phaseIndex == 0) {
+        if (finished == PomodoroPhase.focus) {
           HapticService.success();
           widget.onStatsUpdated(0, true);
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('أحسنت! انتهت جلسة البومودورو 🎉')),
-          );
+        } else {
+          HapticService.medium();
         }
+        final nextLabel = PomodoroService.phaseLabelArabic(next.phase);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              finished == PomodoroPhase.focus
+                  ? 'أحسنت! انتهت جلسة التركيز — التالي: $nextLabel'
+                  : 'انتهت الراحة — جاهز لـ $nextLabel؟',
+            ),
+          ),
+        );
       }
     });
   }
@@ -146,7 +168,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _ticker?.cancel();
     setState(() {
       _running = false;
-      _phaseIndex = 0;
+      _phase = PomodoroPhase.focus;
       _remainingSec = widget.settings.focusMinutes * 60;
     });
     _toggleStartPause();
@@ -157,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
     const teal = Color(0xFF14B8A6);
     final total = _phaseTotalSec();
     final progress = total > 0 ? (_remainingSec / total).clamp(0.0, 1.0) : 0.0;
-    final label = _phaseIndex == 0 ? 'جلسة تركيز' : 'استراحة';
+    final label = PomodoroService.phaseLabelArabic(_phase);
     final task = _taskCtrl.text.trim();
     return Container(
       decoration: const BoxDecoration(

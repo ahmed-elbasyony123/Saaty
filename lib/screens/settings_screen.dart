@@ -941,9 +941,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: const Text('الاهتزاز التفاعلي (Haptic Feedback)'),
                 subtitle: const Text('اهتزازات خفيفة عند الضغط والإنجاز'),
                 value: s.hapticsEnabled,
-                onChanged: (v) async {
+                onChanged: (v) {
                   HapticService.select();
-                  await widget.onSettingsChanged(
+                  widget.onSettingsChanged(
                     s.copyWith(hapticsEnabled: v),
                   );
                   if (v) HapticService.tap();

@@ -12,6 +12,7 @@ class TactileButton extends StatefulWidget {
   final EdgeInsetsGeometry padding;
   final double borderRadius;
   final bool fullWidth;
+  final bool enableHaptics;
 
   const TactileButton({
     super.key,
@@ -24,6 +25,7 @@ class TactileButton extends StatefulWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
     this.borderRadius = 16,
     this.fullWidth = false,
+    this.enableHaptics = true,
   });
 
   @override
@@ -49,7 +51,7 @@ class _TactileButtonState extends State<TactileButton> {
       onTapUp: enabled
           ? (_) {
               setState(() => _pressed = false);
-              HapticService.tap();
+              if (widget.enableHaptics) HapticService.tap();
               widget.onPressed?.call();
             }
           : null,

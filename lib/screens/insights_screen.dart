@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../services/ai_autopilot_service.dart';
 import '../services/ai_reflection_service.dart';
+import '../services/weekly_stats_service.dart';
 
 class InsightsScreen extends StatefulWidget {
   final List<JournalEntry> entries;
@@ -44,6 +45,25 @@ class _InsightsScreenState extends State<InsightsScreen> {
     'تشتت': Color(0xFFEF4444),
   };
 
+  /// Palette for custom categories. The pick is stable for the same name.
+  static const _customPalette = <Color>[
+    Color(0xFF0284C7),
+    Color(0xFF9333EA),
+    Color(0xFFDB2777),
+    Color(0xFFCA8A04),
+    Color(0xFF0D9488),
+    Color(0xFFEA580C),
+    Color(0xFF65A30D),
+    Color(0xFF7C3AED),
+  ];
+
+  Color _colorFor(String category) {
+    final known = _catColors[category];
+    if (known != null) return known;
+    final sum = category.codeUnits.fold<int>(0, (a, b) => a + b);
+    return _customPalette[sum % _customPalette.length];
+  }
+
   @override
   void initState() {
     super.initState();
@@ -81,6 +101,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
 
     final staleGoals = widget.goals.where((g) => g.isStale).toList();
     final burnout = AiAutoPilotService.analyzeBurnout(widget.entries, healthLogs: widget.healthLogs);
+    final weekCompare = WeeklyStatsService.compare(widget.entries);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
@@ -271,6 +292,10 @@ class _InsightsScreenState extends State<InsightsScreen> {
         ),
         const SizedBox(height: 14),
 
+        // Week vs last week compare card
+        _buildWeekCompareCard(context, weekCompare),
+        const SizedBox(height: 14),
+
         // v9.5 Distraction Radar Card
         Builder(
           builder: (context) {
@@ -437,7 +462,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                                   value: entry.value.toDouble(),
                                   title: '$pct%',
                                   radius: 46,
-                                  color: _catColors[entry.key] ?? cs.primary,
+                                  color: _colorFor(entry.key),
                                   titleStyle: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.bold,
@@ -461,7 +486,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                                     width: 12,
                                     height: 12,
                                     decoration: BoxDecoration(
-                                      color: _catColors[entry.key] ?? cs.primary,
+                                      color: _colorFor(entry.key),
                                       shape: BoxShape.circle,
                                     ),
                                   ),
@@ -512,6 +537,95 @@ class _InsightsScreenState extends State<InsightsScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildWeekCompareCard(BuildContext context, WeekCompare c) {
+    final cs = Theme.of(context).colorScheme;
+    final hoursDelta = c.hoursDelta;
+    final focusDelta = c.focusDelta;
+
+    Widget row(String title, String value, String delta, Color deltaColor) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
+            Text(value, style: const TextStyle(fontSize: 13)),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 64,
+              child: Text(
+                delta,
+                textAlign: TextAlign.end,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: deltaColor,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final hoursText = hoursDelta == 0
+        ? 'ثابت'
+        : '${hoursDelta > 0 ? '▲ +' : '▼ '}$hoursDelta س';
+    final focusText = focusDelta.abs() < 0.05
+        ? 'ثابت'
+        : '${focusDelta > 0 ? '▲ +' : '▼ '}${focusDelta.toStringAsFixed(1)}';
+    final good = const Color(0xFF16A34A);
+    final bad = cs.error;
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: cs.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'هذا الأسبوع مقابل الأسبوع الماضي',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'آخر 7 أيام مقارنة بالـ 7 أيام السابقة',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            row(
+              'الساعات',
+              '${c.thisWeek.hours} مقابل ${c.lastWeek.hours}',
+              hoursText,
+              hoursDelta > 0 ? good : (hoursDelta < 0 ? bad : cs.onSurfaceVariant),
+            ),
+            row(
+              'متوسط التركيز',
+              '${c.thisWeek.avgFocus.toStringAsFixed(1)} مقابل ${c.lastWeek.avgFocus.toStringAsFixed(1)}',
+              focusText,
+              focusDelta > 0 ? good : (focusDelta < 0 ? bad : cs.onSurfaceVariant),
+            ),
+            row(
+              'أكثر تصنيف',
+              '${c.thisWeek.topCategory ?? '—'} (السابق: ${c.lastWeek.topCategory ?? '—'})',
+              '',
+              cs.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
