@@ -66,6 +66,14 @@ class PomodoroService {
     }
   }
 
+  /// Formats seconds as MM:SS (e.g. 1500 -> "25:00").
+  static String formatClock(int totalSeconds) {
+    final sec = totalSeconds < 0 ? 0 : totalSeconds;
+    final m = (sec ~/ 60).toString().padLeft(2, '0');
+    final s = (sec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
   static String phaseLabelArabic(PomodoroPhase phase) {
     switch (phase) {
       case PomodoroPhase.focus:

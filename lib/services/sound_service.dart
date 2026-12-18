@@ -142,6 +142,11 @@ class SoundService {
     );
   }
 
+  /// Pomodoro session complete chime.
+  static void pomodoroComplete() {
+    celebrate();
+  }
+
   /// Bright double sparkle when checking off a subtask/milestone.
   static void milestoneDone() {
     unawaited(

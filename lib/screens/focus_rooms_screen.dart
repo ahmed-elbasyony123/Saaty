@@ -161,7 +161,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
       NotificationService.instance.schedulePomodoroEnd(
         endTime: DateTime.fromMillisecondsSinceEpoch(endMs),
         phase: PomodoroPhase.focus,
-        taskTitle: room.name,
+        taskTitle: room.title,
       ),
     );
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _syncRoomClock());
