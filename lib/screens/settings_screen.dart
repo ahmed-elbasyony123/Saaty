@@ -631,13 +631,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onSelected: (_) {
                       HapticService.select();
                       if (opt.key == 'saaty_bell') {
-                        SoundService.instance.bellRing();
+                        SoundService.bellRing();
                       } else if (opt.key == 'saaty_chime') {
-                        SoundService.instance.celebrate();
+                        SoundService.celebrate();
                       } else if (opt.key == 'saaty_soft') {
-                        SoundService.instance.breakStart();
+                        SoundService.breakStart();
                       } else {
-                        SoundService.instance.tap();
+                        SoundService.tap();
                       }
                       widget.onSettingsChanged(
                         s.copyWith(notificationSoundKey: opt.key),
