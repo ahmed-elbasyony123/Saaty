@@ -23,6 +23,9 @@ class SoundService {
 
   AudioPlayer? _player;
   AudioPlayer? _tickPlayer;
+  AudioPlayer? _bigYahuPlayer;
+  bool _bigYahuPlaying = false;
+  bool get isBigYahuPlaying => _bigYahuPlaying;
   final Map<String, Uint8List> _cache = {};
 
   Future<void> load() async {
@@ -77,6 +80,54 @@ class SoundService {
     } catch (_) {
       // Never crash UI if audio device is unavailable (e.g. unit tests).
     }
+  }
+
+
+  // ---------------------------------------------------------------------------
+  // Mythic Big yahu Theme Audio (Plays full 22s track until user takes action)
+  // ---------------------------------------------------------------------------
+
+  static Future<void> playBigYahuTheme() async {
+    if (!instance._enabled) return;
+    try {
+      await stopBigYahuThemeImmediate();
+      final p = instance._bigYahuPlayer ??= AudioPlayer()
+        ..setReleaseMode(ReleaseMode.stop);
+      instance._bigYahuPlaying = true;
+      p.onPlayerComplete.listen((_) {
+        instance._bigYahuPlaying = false;
+      });
+      await p.setVolume(1.0);
+      try {
+        await p.play(AssetSource('sounds/big_yahu.mp3'));
+      } catch (_) {
+        await p.play(AssetSource('sounds/big_yahu.wav'));
+      }
+    } catch (_) {
+      instance._bigYahuPlaying = false;
+    }
+  }
+
+  static Future<void> stopBigYahuThemeImmediate() async {
+    instance._bigYahuPlaying = false;
+    try {
+      await instance._bigYahuPlayer?.stop();
+    } catch (_) {}
+  }
+
+  static Future<void> stopBigYahuThemeFadeOut() async {
+    if (!instance._bigYahuPlaying) return;
+    instance._bigYahuPlaying = false;
+    final p = instance._bigYahuPlayer;
+    if (p == null) return;
+    try {
+      for (double v = 0.8; v >= 0.0; v -= 0.2) {
+        await p.setVolume(v.clamp(0.0, 1.0));
+        await Future<void>.delayed(const Duration(milliseconds: 55));
+      }
+      await p.stop();
+      await p.setVolume(1.0);
+    } catch (_) {}
   }
 
   // ---------------------------------------------------------------------------

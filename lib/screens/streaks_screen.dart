@@ -8,14 +8,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/haptic_service.dart';
 import '../services/social_league_service.dart';
 import '../services/daily_quest_service.dart';
+import '../services/achievement_service.dart';
 import '../services/streak_service.dart';
 import '../widgets/saaty_cutscene_overlay.dart';
+import '../widgets/big_yahu_cutscene.dart';
 import '../widgets/streak_celebration_dialog.dart';
 
 class StreaksScreen extends StatefulWidget {
   final StreakSummary summary;
   final AppSettings settings;
   final int totalLoggedHours;
+  final List<JournalEntry> entries;
+  final List<Goal> goals;
+  final List<PomodoroSession> pomodoroSessions;
   final ValueChanged<int> onClaimChestXp;
   final bool isActive;
   final VoidCallback? onOpenShop;
@@ -31,6 +36,9 @@ class StreaksScreen extends StatefulWidget {
     required this.summary,
     required this.settings,
     required this.totalLoggedHours,
+    this.entries = const [],
+    this.goals = const [],
+    this.pomodoroSessions = const [],
     required this.onClaimChestXp,
     this.isActive = true,
     this.onOpenShop,
@@ -53,6 +61,9 @@ class _StreaksScreenState extends State<StreaksScreen>
   static const String _chestsPrefsKey = 'saaty_claimed_chests_v1';
   static const String _friendQuestWeekKey = 'saaty_friend_quest_week_v1';
   final Set<int> _claimedChests = {};
+  Set<String> _claimedAchievementKeys = {};
+  int _achFilter = 0; // 0: الكل | 1: جاهز للاستلام | 2: مكتمل
+  final GlobalKey _bigYahuBadgeKey = GlobalKey();
   List<LeaderboardPlayer>? _livePlayers;
   bool _loadingLeague = false;
   bool _questClaimed = false;
@@ -68,6 +79,7 @@ class _StreaksScreenState extends State<StreaksScreen>
   void initState() {
     super.initState();
     _loadClaimedRewards();
+    _loadClaimedAchievements();
     _loadLiveLeague();
     _flameCtrl = AnimationController(
       vsync: this,
@@ -75,6 +87,43 @@ class _StreaksScreenState extends State<StreaksScreen>
     )..repeat(reverse: true);
   }
 
+
+  Future<void> _loadClaimedAchievements() async {
+    final loaded = await AchievementService.loadClaimedKeys();
+    if (mounted) {
+      setState(() => _claimedAchievementKeys = loaded);
+    }
+  }
+
+  Future<void> _claimAchievementTier(AchievementProgress ach, int tierIndex) async {
+    final tier = ach.tiers[tierIndex];
+    HapticService.success();
+    final updated = await AchievementService.markTierClaimed(ach.id, tierIndex);
+    if (mounted) {
+      setState(() => _claimedAchievementKeys = updated);
+    }
+    widget.onClaimChestXp(tier.xpReward);
+    if (mounted) {
+      if (tier.isMythicBigYahu) {
+        Offset? targetCenter;
+        final box = _bigYahuBadgeKey.currentContext?.findRenderObject() as RenderBox?;
+        if (box != null) {
+          targetCenter = box.localToGlobal(box.size.center(Offset.zero));
+        }
+        await BigYahuCutsceneOverlay.show(
+          context,
+          badgeTargetGlobalCenter: targetCenter,
+        );
+      } else {
+        await SaatyCutsceneOverlay.showTreasureChest(
+          context,
+          title: '${ach.emoji} ${ach.title} (${tier.displayLabel} ${tier.rankEmoji})',
+          xpEarned: tier.xpReward,
+          accessoryKey: widget.settings.mascotAccessory,
+        );
+      }
+    }
+  }
 
   String _currentWeekKey() {
     final now = DateTime.now();
@@ -154,6 +203,15 @@ class _StreaksScreenState extends State<StreaksScreen>
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final achievements = AchievementService.compute(
+      summary: widget.summary,
+      settings: widget.settings,
+      entries: widget.entries,
+      goals: widget.goals,
+      pomodoroSessions: widget.pomodoroSessions,
+      claimedKeys: _claimedAchievementKeys,
+    );
+    final claimableAchCount = achievements.where((a) => a.hasClaimable).length;
     final players = _livePlayers ??
         StreakService.buildWeeklyLeaderboard(
           userName: widget.settings.displayName,
@@ -198,13 +256,20 @@ class _StreaksScreenState extends State<StreaksScreen>
         ],
         // Duolingo-style Sub-Tab Switcher
         SegmentedButton<int>(
-          segments: const [
-            ButtonSegment(
+          segments: [
+            const ButtonSegment(
               value: 0,
               icon: Icon(Icons.local_fire_department_rounded),
               label: Text('السلسلة'),
             ),
             ButtonSegment(
+              value: 2,
+              icon: const Icon(Icons.military_tech_rounded),
+              label: Text(
+                claimableAchCount > 0 ? 'الإنجازات ($claimableAchCount)' : 'الإنجازات',
+              ),
+            ),
+            const ButtonSegment(
               value: 1,
               icon: Icon(Icons.emoji_events_rounded),
               label: Text('الدوري'),
@@ -865,6 +930,8 @@ class _StreaksScreenState extends State<StreaksScreen>
           ),
           const SizedBox(height: 12),
           _buildWindingTrack(context),
+        ] else if (_subTab == 2) ...[
+          _buildAchievementsSection(context, achievements),
         ] else ...[
           // Duolingo Weekly League Leaderboard
           Container(
@@ -1144,6 +1211,342 @@ class _StreaksScreenState extends State<StreaksScreen>
           ),
         );
       }),
+    );
+  }
+
+  Widget _buildAchievementsSection(
+    BuildContext context,
+    List<AchievementProgress> achievements,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final totalTiers = achievements.fold<int>(0, (s, a) => s + a.tiers.length);
+    final unlockedTiers = achievements.fold<int>(0, (s, a) => s + a.unlockedCount);
+    final claimableList = achievements.where((a) => a.hasClaimable).toList();
+    final filtered = switch (_achFilter) {
+      1 => claimableList,
+      2 => achievements.where((a) => a.allCompleted).toList(),
+      _ => achievements,
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF7C3AED), Color(0xFF4F46E5)],
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+            ),
+            borderRadius: BorderRadius.circular(24),
+            border: const Border(
+              bottom: BorderSide(color: Color(0xFF3730A3), width: 5),
+            ),
+          ),
+          child: Row(
+            children: [
+              SaatyLottie(
+                assetName: 'mascot_proud.json',
+                size: 74,
+                accessoryKey: widget.settings.mascotAccessory,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'لوحة الإنجازات والأوسمة 🏆',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'فتحت $unlockedTiers من أصل $totalTiers شارة • ${claimableList.length} مكافأة جاهزة للاستلام',
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.92),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: totalTiers == 0 ? 0 : unlockedTiers / totalTiers,
+                        minHeight: 8,
+                        backgroundColor: Colors.white.withOpacity(0.22),
+                        valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFFFC800)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            ChoiceChip(
+              label: Text('الكل (${achievements.length})'),
+              selected: _achFilter == 0,
+              onSelected: (_) => setState(() => _achFilter = 0),
+            ),
+            ChoiceChip(
+              label: Text('جاهز للاستلام ✨ (${claimableList.length})'),
+              selected: _achFilter == 1,
+              onSelected: (_) => setState(() => _achFilter = 1),
+            ),
+            ChoiceChip(
+              label: Text('مكتمل 💎 (${achievements.where((a) => a.allCompleted).length})'),
+              selected: _achFilter == 2,
+              onSelected: (_) => setState(() => _achFilter = 2),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (filtered.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 28),
+            child: Center(
+              child: Text(
+                _achFilter == 1
+                    ? 'لا توجد مكافآت غير مستلمة حالياً — واصل التركيز لفتح الشارة التالية!'
+                    : 'واصل التقدّم لإكمال أول إنجاز ماسي 💎',
+                style: Theme.of(context).textTheme.bodyMedium,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ...filtered.map((ach) {
+          final accent = Color(ach.colorValue);
+          final tier = ach.displayTier;
+          final claimIdx = ach.nextClaimableTierIndex;
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: cs.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: claimIdx != null ? _duoGold : cs.outlineVariant,
+                width: claimIdx != null ? 2 : 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (ach.isBigYahuTrack)
+                      Container(
+                        key: _bigYahuBadgeKey,
+                        width: 60,
+                        height: 60,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: ach.allCompleted
+                                ? const [Color(0xFF0038B8), Color(0xFF1D4ED8)]
+                                : [
+                                    const Color(0xFF0038B8).withOpacity(0.22),
+                                    const Color(0xFF0F172A).withOpacity(0.15),
+                                  ],
+                          ),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: ach.allCompleted
+                                ? const Color(0xFF93C5FD)
+                                : const Color(0xFF0038B8).withOpacity(0.45),
+                            width: 1.8,
+                          ),
+                        ),
+                        child: Opacity(
+                          opacity: ach.allCompleted ? 1.0 : 0.45,
+                          child: const SaatyLottie(
+                            assetName: 'mascot_big_yahu.json',
+                            size: 54,
+                            moodOverride: SaatyMood.bigYahu,
+                          ),
+                        ),
+                      )
+                    else
+                      Container(
+                        width: 50,
+                        height: 50,
+                        decoration: BoxDecoration(
+                          color: accent.withOpacity(0.14),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Center(
+                          child: Text(ach.emoji, style: const TextStyle(fontSize: 26)),
+                        ),
+                      ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  ach.title,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${tier.rankEmoji} ${tier.displayLabel}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 11.5,
+                                  color: accent,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            ach.description,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                // 4 Tier Stars Row
+                Row(
+                  children: [
+                    for (int i = 0; i < ach.tiers.length; i++) ...[
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          decoration: BoxDecoration(
+                            color: i < ach.unlockedCount
+                                ? accent.withOpacity(0.16)
+                                : cs.surfaceContainerHighest.withOpacity(0.5),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: i < ach.unlockedCount
+                                  ? accent.withOpacity(0.5)
+                                  : Colors.transparent,
+                            ),
+                          ),
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  ach.tiers[i].customTitle != null
+                                      ? '${ach.tiers[i].rankEmoji} ${ach.tiers[i].customTitle}'
+                                      : '${ach.tiers[i].rankEmoji} ${ach.tiers[i].target}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: ach.tiers[i].customTitle != null ? 9.2 : 10.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: i < ach.unlockedCount
+                                        ? accent
+                                        : cs.onSurfaceVariant,
+                                  ),
+                                ),
+                                if (ach.tiers[i].customTitle != null)
+                                  Text(
+                                    '${(ach.tiers[i].target / 60).round()} س',
+                                    style: TextStyle(
+                                      fontSize: 8.8,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (i < ach.tiers.length - 1) const SizedBox(width: 6),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: LinearProgressIndicator(
+                              value: ach.displayProgress,
+                              minHeight: 8,
+                              backgroundColor: cs.surfaceContainerHighest,
+                              valueColor: AlwaysStoppedAnimation<Color>(accent),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${ach.currentValue} / ${tier.target} ${ach.unitLabel} • المكافأة: +${tier.xpReward} XP',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (claimIdx != null) ...[
+                      const SizedBox(width: 10),
+                      TactileButton(
+                        label: 'استلام +${ach.tiers[claimIdx].xpReward} ⚡',
+                        color: _duoGreen,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        borderRadius: 12,
+                        onPressed: () => _claimAchievementTier(ach, claimIdx),
+                      ),
+                    ] else if (ach.allCompleted) ...[
+                      const SizedBox(width: 10),
+                      const Chip(
+                        label: Text('مكتمل 💎', style: TextStyle(fontSize: 11)),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                    if (ach.isBigYahuTrack) ...[
+                      const SizedBox(width: 6),
+                      IconButton(
+                        tooltip: 'معاينة أنيميشن Big yahu',
+                        onPressed: () {
+                          Offset? targetCenter;
+                          final box = _bigYahuBadgeKey.currentContext?.findRenderObject() as RenderBox?;
+                          if (box != null) {
+                            targetCenter = box.localToGlobal(box.size.center(Offset.zero));
+                          }
+                          BigYahuCutsceneOverlay.show(
+                            context,
+                            badgeTargetGlobalCenter: targetCenter,
+                            isPreview: true,
+                          );
+                        },
+                        icon: const Icon(Icons.play_circle_fill_rounded, color: Color(0xFF0038B8)),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
     );
   }
 }

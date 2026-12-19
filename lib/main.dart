@@ -356,6 +356,12 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
           'indigo' => const Color(0xFF4F46E5),
           'ocean' => const Color(0xFF0284C7),
           'sunset' => const Color(0xFFEA580C),
+          'crimson' => const Color(0xFFDC2626),
+          'forest' => const Color(0xFF15803D),
+          'rose' => const Color(0xFFDB2777),
+          'amber' => const Color(0xFFD97706),
+          'midnight' => const Color(0xFF1E3A8A),
+          'royal' => const Color(0xFF7E22CE),
           _ => const Color(0xFF0F766E),
         };
         final lightScheme = ColorScheme.fromSeed(
@@ -669,6 +675,9 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                                       summary: streakSummary,
                                       settings: c.settings,
                                       totalLoggedHours: c.entries.length,
+                                      entries: c.entries,
+                                      goals: c.goals,
+                                      pomodoroSessions: c.pomodoroSessions,
                                       isActive: c.tabIndex == 2,
                                       onClaimChestXp: (xp) {
                                         c.claimBonusXp(xp);

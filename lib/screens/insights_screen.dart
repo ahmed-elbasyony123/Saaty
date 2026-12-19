@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
+import '../widgets/saaty_lottie.dart';
 import '../services/ai_autopilot_service.dart';
 import '../services/ai_reflection_service.dart';
 import '../services/weekly_stats_service.dart';
@@ -110,6 +111,42 @@ class _InsightsScreenState extends State<InsightsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+          ),
+          child: const Row(
+            children: [
+              SaatyLottie(
+                assetName: 'mascot_thinking.json',
+                size: 56,
+                moodOverride: SaatyMood.thinking,
+                interactive: true,
+              ),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'ساعو يحلل أنماط تركيزك 💡',
+                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'اكتشف أفضل ساعات إنتاجيتك وتوزيع وقتك الأسبوعي',
+                      style: TextStyle(fontSize: 11.5, color: Colors.grey),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
         if (widget.onOpenSummary != null || widget.onOpenHealthCoach != null) ...[
           Row(
             children: [

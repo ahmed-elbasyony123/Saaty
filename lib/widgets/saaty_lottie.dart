@@ -21,6 +21,9 @@ enum SaatyMood {
   strictGuard,
   party,
   detective,
+  bigYahu,
+  coffeeBreak,
+  champion,
 }
 
 /// Arabic display metadata for each [SaatyMood] (used in the 14-mood gallery).
@@ -40,6 +43,9 @@ extension SaatyMoodMeta on SaatyMood {
         SaatyMood.strictGuard => 'حارس الوضع الصارم',
         SaatyMood.party => 'حفلة ومكافآت',
         SaatyMood.detective => 'محقق وباحث',
+        SaatyMood.bigYahu => 'Big yahu الأسطوري',
+        SaatyMood.coffeeBreak => 'استراحة قهوة ☕',
+        SaatyMood.champion => 'بطل الدوري 🏆',
       };
 }
 
@@ -176,6 +182,15 @@ class _SaatyLottieState extends State<SaatyLottie>
   SaatyMood _resolveMood() {
     if (widget.moodOverride != null) return widget.moodOverride!;
     final name = widget.assetName.toLowerCase();
+    if (name.contains('big_yahu') || name.contains('bigyahu')) {
+      return SaatyMood.bigYahu;
+    }
+    if (name.contains('coffee') || name.contains('morning')) {
+      return SaatyMood.coffeeBreak;
+    }
+    if (name.contains('champion') || name.contains('trophy') || name.contains('league')) {
+      return SaatyMood.champion;
+    }
     if (name.contains('sleep') || name.contains('burnout') || name.contains('night')) {
       return SaatyMood.sleeping;
     }
@@ -219,9 +234,31 @@ class _SaatyLottieState extends State<SaatyLottie>
     final raw = widget.accessoryKey.isNotEmpty
         ? widget.accessoryKey
         : widget._legacyAccessory;
-    if (raw == 'crown' || raw == '👑') return 'crown';
-    if (raw == 'visor' || raw == '😎') return 'visor';
-    if (raw == 'halo' || raw == '🎉') return 'halo';
+    const valid = {
+      'crown',
+      'visor',
+      'halo',
+      'shades',
+      'headphones',
+      'grad_cap',
+      'wizard',
+      'scarf',
+      'wings',
+      'flag_eg',
+      'flag_ps',
+      'flag_sa',
+      'flag_ae',
+      'flag_ma',
+      'flag_jp',
+      'flag_kr',
+      'flag_de',
+      'flag_br',
+      'flag_it',
+    };
+    if (valid.contains(raw)) return raw;
+    if (raw == '👑') return 'crown';
+    if (raw == '😎') return 'shades';
+    if (raw == '🎉') return 'halo';
     final name = widget.assetName.toLowerCase();
     if (name.contains('crown')) return 'crown';
     if (name.contains('visor')) return 'visor';
@@ -433,6 +470,9 @@ class _SaatyRigPainter extends CustomPainter {
 
     // 2. Background Aura / Props (Strict Guard shield aura, Proud stars, Party confetti)
     _drawBackProps(canvas, bodyR, mood, timeSec);
+    if (accessory == 'wings') {
+      _drawDiamondWings(canvas, bodyR, timeSec);
+    }
 
     // 3. Halo accessory
     if (accessory == 'halo') {
@@ -459,9 +499,14 @@ class _SaatyRigPainter extends CustomPainter {
     // 6. Articulated Teal Arms
     _drawArms(canvas, bodyR, mood, timeSec);
 
-    // 7. Main Lineless Teal Geometric Clock Body
+    // 7. Main Lineless Geometric Clock Body (supports Option D Royal White & Blue for Big yahu)
+    final isBigYahu = mood == SaatyMood.bigYahu;
     final bodyRect = Rect.fromCircle(center: Offset.zero, radius: bodyR);
-    canvas.drawCircle(Offset.zero, bodyR, Paint()..color = _tealMain);
+    canvas.drawCircle(
+      Offset.zero,
+      bodyR,
+      Paint()..color = isBigYahu ? _faceWhite : _tealMain,
+    );
 
     canvas.save();
     canvas.clipPath(Path()..addOval(bodyRect));
@@ -474,7 +519,21 @@ class _SaatyRigPainter extends CustomPainter {
         ),
       );
     crescentPath.fillType = PathFillType.evenOdd;
-    canvas.drawPath(crescentPath, Paint()..color = _tealMid);
+    canvas.drawPath(
+      crescentPath,
+      Paint()..color = isBigYahu ? _faceRim : _tealMid,
+    );
+    if (isBigYahu) {
+      final royalBlue = Paint()..color = const Color(0xFF0038B8);
+      canvas.drawRect(
+        Rect.fromLTWH(-bodyR, -bodyR * 0.96, bodyR * 2, bodyR * 0.22),
+        royalBlue,
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(-bodyR, bodyR * 0.74, bodyR * 2, bodyR * 0.22),
+        royalBlue,
+      );
+    }
 
     canvas.save();
     canvas.translate(-bodyR * 0.48, -bodyR * 0.54);
@@ -553,10 +612,11 @@ class _SaatyRigPainter extends CustomPainter {
       );
     }
 
-    // 14. Dropping Golden Crown
+    // 14. Dropping Golden Crown & Extra Store Vector Accessories
     if (crownDrop > 0.01) {
       _drawGoldenCrown(canvas, bodyR, crownDrop);
     }
+    _drawExtraAccessory(canvas, bodyR, accessory, timeSec);
 
     // 15. Foreground Mood Props (Zzz, Lightbulb, Sound waves, Steam, Magnifying glass)
     _drawFrontProps(canvas, bodyR, mood, timeSec);
@@ -564,7 +624,347 @@ class _SaatyRigPainter extends CustomPainter {
     canvas.restore();
   }
 
+  void _drawDiamondWings(Canvas canvas, double r, double t) {
+    final flap = math.sin(t * 4.2) * 0.12;
+    for (final side in [-1.0, 1.0]) {
+      canvas.save();
+      canvas.translate(side * r * 0.88, -r * 0.06);
+      canvas.rotate(side * (-0.18 + flap));
+      final wingPath = Path()
+        ..moveTo(0, 0)
+        ..quadraticBezierTo(side * r * 0.58, -r * 0.62, side * r * 0.92, -r * 0.28)
+        ..quadraticBezierTo(side * r * 0.72, r * 0.06, side * r * 0.78, r * 0.24)
+        ..quadraticBezierTo(side * r * 0.42, r * 0.34, 0, r * 0.22)
+        ..close();
+      canvas.drawPath(wingPath, Paint()..color = const Color(0xFF38BDF8));
+      final innerPath = Path()
+        ..moveTo(side * r * 0.08, 0)
+        ..quadraticBezierTo(side * r * 0.44, -r * 0.38, side * r * 0.68, -r * 0.16)
+        ..quadraticBezierTo(side * r * 0.36, r * 0.16, side * r * 0.08, r * 0.12)
+        ..close();
+      canvas.drawPath(innerPath, Paint()..color = const Color(0xFFBAE6FD));
+      canvas.restore();
+    }
+  }
+
+  void _drawExtraAccessory(Canvas canvas, double r, String acc, double t) {
+    if (acc == 'shades') {
+      final framePaint = Paint()..color = const Color(0xFF0F172A);
+      final sheenPaint = Paint()
+        ..color = Colors.white.withOpacity(0.45)
+        ..strokeWidth = r * 0.07
+        ..strokeCap = StrokeCap.round;
+      // Bridge
+      canvas.drawLine(
+        Offset(-r * 0.14, -r * 0.12),
+        Offset(r * 0.14, -r * 0.12),
+        Paint()
+          ..color = const Color(0xFF0F172A)
+          ..strokeWidth = r * 0.10
+          ..strokeCap = StrokeCap.round,
+      );
+      for (final side in [-1.0, 1.0]) {
+        final rect = RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(side * r * 0.33, -r * 0.09),
+            width: r * 0.44,
+            height: r * 0.28,
+          ),
+          Radius.circular(r * 0.09),
+        );
+        canvas.drawRRect(rect, framePaint);
+        canvas.drawLine(
+          Offset(side * r * 0.33 - r * 0.10, -r * 0.16),
+          Offset(side * r * 0.33 + r * 0.02, -r * 0.02),
+          sheenPaint,
+        );
+      }
+    } else if (acc == 'headphones') {
+      // Studio over-ear band + teal/slate earcups
+      final bandPaint = Paint()
+        ..color = const Color(0xFF1E293B)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.16
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        Rect.fromCircle(center: Offset(0, -r * 0.02), radius: r * 1.12),
+        math.pi * 1.06,
+        math.pi * 0.88,
+        false,
+        bandPaint,
+      );
+      for (final side in [-1.0, 1.0]) {
+        final cup = RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(side * r * 1.06, -r * 0.02),
+            width: r * 0.26,
+            height: r * 0.56,
+          ),
+          Radius.circular(r * 0.12),
+        );
+        canvas.drawRRect(cup, Paint()..color = const Color(0xFF0F172A));
+        final accent = RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(side * r * 1.12, -r * 0.02),
+            width: r * 0.10,
+            height: r * 0.34,
+          ),
+          Radius.circular(r * 0.06),
+        );
+        canvas.drawRRect(accent, Paint()..color = const Color(0xFF22D3EE));
+      }
+    } else if (acc == 'grad_cap') {
+      // Mortarboard graduation cap + golden tassel
+      final capY = -r * 1.12;
+      final board = Path()
+        ..moveTo(0, capY - r * 0.26)
+        ..lineTo(r * 0.66, capY - r * 0.04)
+        ..lineTo(0, capY + r * 0.16)
+        ..lineTo(-r * 0.66, capY - r * 0.04)
+        ..close();
+      canvas.drawPath(board, Paint()..color = const Color(0xFF0F172A));
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(0, capY + r * 0.14), width: r * 0.62, height: r * 0.22),
+          Radius.circular(r * 0.06),
+        ),
+        Paint()..color = const Color(0xFF1E293B),
+      );
+      final sway = math.sin(t * 3.0) * r * 0.05;
+      canvas.drawLine(
+        Offset(r * 0.52, capY - r * 0.02),
+        Offset(r * 0.58 + sway, capY + r * 0.34),
+        Paint()
+          ..color = const Color(0xFFFFC800)
+          ..strokeWidth = r * 0.065
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawCircle(
+        Offset(r * 0.58 + sway, capY + r * 0.38),
+        r * 0.07,
+        Paint()..color = const Color(0xFFFFC800),
+      );
+    } else if (acc == 'wizard') {
+      final baseY = -r * 0.96;
+      // Brim
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(0, baseY), width: r * 1.45, height: r * 0.26),
+        Paint()..color = const Color(0xFF4C1D95),
+      );
+      // Pointed cone
+      final cone = Path()
+        ..moveTo(-r * 0.46, baseY)
+        ..quadraticBezierTo(-r * 0.10, baseY - r * 0.72, r * 0.16, baseY - r * 0.94)
+        ..quadraticBezierTo(r * 0.26, baseY - r * 0.42, r * 0.46, baseY)
+        ..close();
+      canvas.drawPath(cone, Paint()..color = const Color(0xFF6D28D9));
+      // Golden star band
+      canvas.drawCircle(
+        Offset(-r * 0.04, baseY - r * 0.36),
+        r * 0.09,
+        Paint()..color = const Color(0xFFFFC800),
+      );
+      canvas.drawCircle(
+        Offset(r * 0.14, baseY - r * 0.18),
+        r * 0.055,
+        Paint()..color = const Color(0xFFFDE047),
+      );
+    } else if (acc == 'scarf') {
+      // Cozy crimson hero scarf around lower rim
+      final scarfRect = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(0, r * 0.84), width: r * 1.38, height: r * 0.28),
+        Radius.circular(r * 0.14),
+      );
+      canvas.drawRRect(scarfRect, Paint()..color = const Color(0xFFDC2626));
+      final tail = RRect.fromRectAndRadius(
+        Rect.fromLTWH(r * 0.26, r * 0.88, r * 0.24, r * 0.42),
+        Radius.circular(r * 0.08),
+      );
+      canvas.drawRRect(tail, Paint()..color = const Color(0xFFB91C1C));
+      // Gold stripe
+      canvas.drawLine(
+        Offset(-r * 0.56, r * 0.84),
+        Offset(r * 0.56, r * 0.84),
+        Paint()
+          ..color = const Color(0xFFFFC800)
+          ..strokeWidth = r * 0.06
+          ..strokeCap = StrokeCap.round,
+      );
+    } else if (acc.startsWith('flag_')) {
+      _drawCountryFlag(canvas, r, acc, t);
+    }
+  }
+
+  void _drawStarOfDavid(Canvas canvas, Offset c, double rad, Color color, double lw) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = lw
+      ..strokeJoin = StrokeJoin.round;
+    for (final dir in [1.0, -1.0]) {
+      final path = Path();
+      for (int i = 0; i < 3; i++) {
+        final a = (i * 2 * math.pi) / 3 - (dir == 1.0 ? math.pi / 2 : -math.pi / 2);
+        final pt = Offset(c.dx + math.cos(a) * rad, c.dy + math.sin(a) * rad);
+        if (i == 0) {
+          path.moveTo(pt.dx, pt.dy);
+        } else {
+          path.lineTo(pt.dx, pt.dy);
+        }
+      }
+      path.close();
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  void _drawCountryFlag(Canvas canvas, double r, String acc, double t) {
+    final wave = math.sin(t * 5.2) * r * 0.06;
+    canvas.save();
+    canvas.translate(r * 1.14, -r * 0.36 + wave);
+    canvas.rotate(0.14 + math.sin(t * 5.2) * 0.07);
+
+    // Pole + golden finial
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(-r * 0.035, -r * 0.92, r * 0.07, r * 1.16),
+        Radius.circular(r * 0.035),
+      ),
+      Paint()..color = const Color(0xFFCBD5E1),
+    );
+    canvas.drawCircle(Offset(0, -r * 0.94), r * 0.065, Paint()..color = _goldBright);
+
+    final fw = r * 0.86;
+    final fh = r * 0.56;
+    final fy = -r * 0.88;
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(r * 0.03, fy, fw, fh),
+      Radius.circular(r * 0.06),
+    );
+
+    canvas.save();
+    canvas.clipRRect(rect);
+
+    void hBands(Color c1, Color c2, Color c3) {
+      canvas.drawRect(Rect.fromLTWH(r * 0.03, fy, fw, fh / 3), Paint()..color = c1);
+      canvas.drawRect(Rect.fromLTWH(r * 0.03, fy + fh / 3, fw, fh / 3), Paint()..color = c2);
+      canvas.drawRect(Rect.fromLTWH(r * 0.03, fy + (fh * 2) / 3, fw, fh / 3), Paint()..color = c3);
+    }
+
+    switch (acc) {
+      case 'flag_eg':
+        hBands(const Color(0xFFCE1126), Colors.white, const Color(0xFF0F172A));
+        canvas.drawCircle(Offset(r * 0.03 + fw * 0.5, fy + fh * 0.5), fh * 0.11, Paint()..color = const Color(0xFFC09300));
+        break;
+      case 'flag_ps':
+        hBands(const Color(0xFF0F172A), Colors.white, const Color(0xFF007A3D));
+        final tri = Path()
+          ..moveTo(r * 0.03, fy)
+          ..lineTo(r * 0.03 + fw * 0.36, fy + fh * 0.5)
+          ..lineTo(r * 0.03, fy + fh)
+          ..close();
+        canvas.drawPath(tri, Paint()..color = const Color(0xFFCE1126));
+        break;
+      case 'flag_sa':
+        canvas.drawRect(Rect.fromLTWH(r * 0.03, fy, fw, fh), Paint()..color = const Color(0xFF006C35));
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(r * 0.03 + fw * 0.5, fy + fh * 0.44), width: fw * 0.58, height: fh * 0.14),
+            Radius.circular(r * 0.04),
+          ),
+          Paint()..color = Colors.white,
+        );
+        canvas.drawLine(
+          Offset(r * 0.03 + fw * 0.24, fy + fh * 0.68),
+          Offset(r * 0.03 + fw * 0.76, fy + fh * 0.68),
+          Paint()..color = Colors.white..strokeWidth = fh * 0.07..strokeCap = StrokeCap.round,
+        );
+        break;
+      case 'flag_ae':
+        hBands(const Color(0xFF00732F), Colors.white, const Color(0xFF0F172A));
+        canvas.drawRect(Rect.fromLTWH(r * 0.03, fy, fw * 0.26, fh), Paint()..color = const Color(0xFFFF0000));
+        break;
+      case 'flag_ma':
+        canvas.drawRect(Rect.fromLTWH(r * 0.03, fy, fw, fh), Paint()..color = const Color(0xFFC1272D));
+        _drawMiniStar(canvas, Offset(r * 0.03 + fw * 0.5, fy + fh * 0.5), fh * 0.20, const Color(0xFF006233));
+        break;
+      case 'flag_jp':
+        canvas.drawRect(Rect.fromLTWH(r * 0.03, fy, fw, fh), Paint()..color = Colors.white);
+        canvas.drawCircle(Offset(r * 0.03 + fw * 0.5, fy + fh * 0.5), fh * 0.26, Paint()..color = const Color(0xFFBC002D));
+        break;
+      case 'flag_kr':
+        canvas.drawRect(Rect.fromLTWH(r * 0.03, fy, fw, fh), Paint()..color = Colors.white);
+        canvas.drawCircle(Offset(r * 0.03 + fw * 0.5, fy + fh * 0.48), fh * 0.22, Paint()..color = const Color(0xFFCD2E3A));
+        canvas.drawArc(
+          Rect.fromCircle(center: Offset(r * 0.03 + fw * 0.5, fy + fh * 0.48), radius: fh * 0.22),
+          0,
+          math.pi,
+          true,
+          Paint()..color = const Color(0xFF0047A0),
+        );
+        break;
+      case 'flag_de':
+        hBands(const Color(0xFF0F172A), const Color(0xFFDD0000), const Color(0xFFFFCE00));
+        break;
+      case 'flag_br':
+        canvas.drawRect(Rect.fromLTWH(r * 0.03, fy, fw, fh), Paint()..color = const Color(0xFF009C3B));
+        final diam = Path()
+          ..moveTo(r * 0.03 + fw * 0.5, fy + fh * 0.12)
+          ..lineTo(r * 0.03 + fw * 0.86, fy + fh * 0.5)
+          ..lineTo(r * 0.03 + fw * 0.5, fy + fh * 0.88)
+          ..lineTo(r * 0.03 + fw * 0.14, fy + fh * 0.5)
+          ..close();
+        canvas.drawPath(diam, Paint()..color = const Color(0xFFFFDF00));
+        canvas.drawCircle(Offset(r * 0.03 + fw * 0.5, fy + fh * 0.5), fh * 0.18, Paint()..color = const Color(0xFF002776));
+        break;
+      case 'flag_it':
+        canvas.drawRect(Rect.fromLTWH(r * 0.03, fy, fw / 3, fh), Paint()..color = const Color(0xFF009246));
+        canvas.drawRect(Rect.fromLTWH(r * 0.03 + fw / 3, fy, fw / 3, fh), Paint()..color = Colors.white);
+        canvas.drawRect(Rect.fromLTWH(r * 0.03 + (fw * 2) / 3, fy, fw / 3, fh), Paint()..color = const Color(0xFFCE2B37));
+        break;
+    }
+
+    // Subtle fabric sheen
+    canvas.drawRect(
+      Rect.fromLTWH(r * 0.03 + fw * 0.35, fy, fw * 0.16, fh),
+      Paint()..color = Colors.white.withOpacity(0.14),
+    );
+    canvas.restore();
+    canvas.restore();
+  }
+
   void _drawBackProps(Canvas canvas, double r, SaatyMood mood, double t) {
+    if (mood == SaatyMood.bigYahu) {
+      final pulse = 0.5 + 0.5 * math.sin(t * 4.5);
+      canvas.drawCircle(
+        Offset.zero,
+        r * (1.24 + pulse * 0.045),
+        Paint()
+          ..color = const Color(0xFF60A5FA).withOpacity(0.32 + pulse * 0.28)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = r * 0.055,
+      );
+      for (int i = 0; i < 4; i++) {
+        final a = t * 1.6 + i * (math.pi / 2);
+        _drawMiniStar(
+          canvas,
+          Offset(math.cos(a) * r * 1.35, math.sin(a) * r * 1.05 - r * 0.08),
+          r * 0.125,
+          i.isEven ? Colors.white : const Color(0xFF60A5FA),
+        );
+      }
+      return;
+    } else if (mood == SaatyMood.champion) {
+      for (int i = 0; i < 6; i++) {
+        final a = t * 1.9 + i * (math.pi / 3);
+        _drawMiniStar(
+          canvas,
+          Offset(math.cos(a) * r * 1.34, math.sin(a) * r * 1.05 - r * 0.12),
+          r * 0.12,
+          i.isEven ? _goldBright : _tealHighlight,
+        );
+      }
+      return;
+    }
     if (mood == SaatyMood.strictGuard) {
       // Pulsing security shield ring behind Strict Guard Saaty
       final pulse = 0.5 + 0.5 * math.sin(t * 5.0);
@@ -609,6 +1009,85 @@ class _SaatyRigPainter extends CustomPainter {
   }
 
   void _drawFrontProps(Canvas canvas, double r, SaatyMood mood, double t) {
+    if (mood == SaatyMood.bigYahu) {
+      // Crisp Star of David Crest Medal on Top Rim (Option D)
+      canvas.save();
+      canvas.translate(0, -r * 0.88);
+      canvas.drawCircle(Offset.zero, r * 0.20, Paint()..color = Colors.white);
+      canvas.drawCircle(
+        Offset.zero,
+        r * 0.20,
+        Paint()
+          ..color = const Color(0xFF0038B8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = r * 0.036,
+      );
+      _drawStarOfDavid(canvas, Offset.zero, r * 0.125, const Color(0xFF0038B8), r * 0.028);
+      canvas.restore();
+      return;
+    } else if (mood == SaatyMood.coffeeBreak) {
+      // Cozy steaming coffee mug in right hand
+      final bob = math.sin(t * 4.0) * r * 0.04;
+      final mx = r * 1.10;
+      final my = r * 0.20 + bob;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(mx, my), width: r * 0.34, height: r * 0.32),
+          Radius.circular(r * 0.07),
+        ),
+        Paint()..color = const Color(0xFFF8FAFC),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(mx, my - r * 0.02), width: r * 0.34, height: r * 0.10),
+          Radius.circular(r * 0.03),
+        ),
+        Paint()..color = const Color(0xFFD97706),
+      );
+      canvas.drawArc(
+        Rect.fromCenter(center: Offset(mx + r * 0.17, my), width: r * 0.14, height: r * 0.16),
+        -math.pi / 2,
+        math.pi,
+        false,
+        Paint()
+          ..color = const Color(0xFFF8FAFC)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = r * 0.045,
+      );
+      for (int i = 0; i < 2; i++) {
+        final p = (t * 0.7 + i * 0.5) % 1.0;
+        canvas.drawCircle(
+          Offset(mx - r * 0.06 + i * r * 0.12, my - r * 0.24 - p * r * 0.24),
+          r * 0.04 * (1 - p * 0.4),
+          Paint()..color = Colors.white.withOpacity((1.0 - p).clamp(0.0, 0.7)),
+        );
+      }
+      return;
+    } else if (mood == SaatyMood.champion) {
+      // Mini golden trophy held aloft on the right!
+      final bob = math.sin(t * 6.0) * r * 0.06;
+      final tx = r * 1.15;
+      final ty = -r * 0.52 + bob;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(tx, ty), width: r * 0.34, height: r * 0.30),
+          Radius.circular(r * 0.10),
+        ),
+        Paint()..color = _goldBright,
+      );
+      canvas.drawRect(
+        Rect.fromCenter(center: Offset(tx, ty + r * 0.20), width: r * 0.10, height: r * 0.14),
+        Paint()..color = _goldDeep,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(tx, ty + r * 0.28), width: r * 0.26, height: r * 0.08),
+          Radius.circular(r * 0.04),
+        ),
+        Paint()..color = _goldDeep,
+      );
+      return;
+    }
     if (mood == SaatyMood.sleeping) {
       // Floating Zzz letters drifting up-right
       for (int i = 0; i < 3; i++) {
@@ -928,6 +1407,8 @@ class _SaatyRigPainter extends CustomPainter {
         drawArm(Offset(r * 0.90, r * 0.08), Offset(r * 1.18, r * 0.42), Offset(r * 0.46, r * 0.52));
         break;
       case SaatyMood.proud:
+      case SaatyMood.bigYahu:
+      case SaatyMood.champion:
         // Both hands proudly on hips!
         drawArm(Offset(-r * 0.90, 0), Offset(-r * 1.32, r * 0.24), Offset(-r * 0.86, r * 0.50));
         drawArm(Offset(r * 0.90, 0), Offset(r * 1.32, r * 0.24), Offset(r * 0.86, r * 0.50));
@@ -956,6 +1437,16 @@ class _SaatyRigPainter extends CustomPainter {
         drawArm(Offset(r * 0.90, r * 0.08), Offset(r * 1.18, r * 0.20), Offset(r * 1.04, r * 0.42));
         break;
       case SaatyMood.relaxed:
+      case SaatyMood.bigYahu:
+      case SaatyMood.champion:
+        final cheerWave = math.sin(t * 10.0) * r * 0.09;
+        drawArm(Offset(-r * 0.90, -r * 0.05), Offset(-r * 1.24, -r * 0.34), Offset(-r * 1.15, -r * 0.72 + cheerWave));
+        drawArm(Offset(r * 0.90, -r * 0.05), Offset(r * 1.24, -r * 0.34), Offset(r * 1.15, -r * 0.72 - cheerWave));
+        break;
+      case SaatyMood.coffeeBreak:
+        drawArm(Offset(-r * 0.90, r * 0.08), Offset(-r * 1.20, r * 0.28), Offset(-r * 0.92, r * 0.48));
+        drawArm(Offset(r * 0.90, r * 0.06), Offset(r * 1.14, r * 0.16), Offset(r * 0.98, r * 0.22));
+        break;
       case SaatyMood.confident:
         final wave = math.sin(t * 4.5) * r * 0.07;
         drawArm(Offset(-r * 0.90, r * 0.06), Offset(-r * 1.22, r * 0.28), Offset(-r * 0.94, r * 0.48));
@@ -1155,6 +1646,8 @@ class _SaatyRigPainter extends CustomPainter {
       case SaatyMood.celebrating:
       case SaatyMood.party:
       case SaatyMood.proud:
+      case SaatyMood.bigYahu:
+      case SaatyMood.champion:
         final smilePath = Path()
           ..moveTo(-faceR * 0.26, my - faceR * 0.05)
           ..lineTo(faceR * 0.26, my - faceR * 0.05)
@@ -1206,6 +1699,7 @@ class _SaatyRigPainter extends CustomPainter {
       case SaatyMood.listening:
       case SaatyMood.stretching:
       case SaatyMood.relaxed:
+      case SaatyMood.coffeeBreak:
       case SaatyMood.confident:
         final p = Path()
           ..moveTo(-faceR * 0.22, my - faceR * 0.02)

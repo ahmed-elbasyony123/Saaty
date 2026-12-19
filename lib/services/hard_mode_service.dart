@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 
 /// Bridges Flutter to Android's native Screen Pinning (`startLockTask` /
-/// `stopLockTask`), OLED keep-screen-on, Pomodoro Foreground Service, and
-/// Floating Overlay Quick Check-in over other apps.
+/// `stopLockTask`), OLED keep-screen-on, Pomodoro Foreground Service,
+/// Floating Overlay Quick Check-in over other apps, and Battery level.
 class HardModeService {
   static const MethodChannel _channel = MethodChannel('com.saaty.app/hard_mode');
 
@@ -31,6 +31,17 @@ class HardModeService {
       return res ?? true;
     } catch (_) {
       return true;
+    }
+  }
+
+  /// Returns the current Android battery percentage (0..100), or null if unavailable.
+  static Future<int?> getBatteryLevel() async {
+    try {
+      final res = await _channel.invokeMethod<int>('getBatteryLevel');
+      if (res != null && res >= 0 && res <= 100) return res;
+      return null;
+    } catch (_) {
+      return null;
     }
   }
 

@@ -1,7 +1,7 @@
 name: saaty_journal
-description: تطبيق ساعتي (الإصدار 1.5.0) — تصميم مطوّر بخط عربي احترافي، أنميشنات Lottie تفاعلية لشخصية ساعو، أزرار ثلاثية الأبعاد، والخط الزمني البصري.
+description: تطبيق ساعتي (الإصدار 1.5.2) — تصميم مطوّر بخط عربي احترافي، أنميشنات ساعو التفاعلية، أزرار ثلاثية الأبعاد، ونظام الإنجازات الأسطوري.
 publish_to: 'none'
-version: 1.5.0+8
+version: 1.5.2+10
 
 environment:
   sdk: '>=3.6.2 <4.0.0'
@@ -52,3 +52,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/lottie/
+    - assets/sounds/

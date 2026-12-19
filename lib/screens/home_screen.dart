@@ -120,6 +120,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _startedByFlip = false;
   int _lastHandledAutoStartSignal = 0;
   bool _oledAodMode = false;
+  bool _showClockAndBattery = true;
+  int? _batteryLevel;
+  static const String _clockBatteryPrefKey = 'saaty_pomo_show_clock_battery';
   final FlipFocusService _flipService = FlipFocusService();
   Timer? _ticker;
   late TextEditingController _taskCtrl;
@@ -127,6 +130,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _loadClockBatteryPref();
+    _refreshBatteryLevel();
     WidgetsBinding.instance.addObserver(this);
     _remainingSec = widget.settings.focusMinutes * 60;
     _sessionTotalSec = _remainingSec;
@@ -1473,6 +1478,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ],
                       const Spacer(),
                       IconButton(
+                        tooltip: _showClockAndBattery
+                            ? 'إخفاء الساعة ونسبة البطارية'
+                            : 'إظهار الساعة ونسبة البطارية',
+                        onPressed: () {
+                          HapticService.tap();
+                          _toggleClockAndBattery();
+                        },
+                        icon: Icon(
+                          _showClockAndBattery
+                              ? Icons.battery_std_rounded
+                              : Icons.battery_unknown_rounded,
+                          color: _showClockAndBattery ? const Color(0xFF34D399) : Colors.white54,
+                          size: 20,
+                        ),
+                      ),
+                      IconButton(
                         tooltip: 'وضع OLED الدائم (شاشة سوداء موفّرة)',
                         onPressed: () {
                           HapticService.tap();
@@ -1510,10 +1531,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                     ],
                   ),
+                  if (_showClockAndBattery) ...[
+                    const SizedBox(height: 8),
+                    Center(child: _buildClockBatteryPill()),
+                  ],
                   const Spacer(),
                   SaatyLottie(
-                    assetName: _phase != PomodoroPhase.focus
-                        ? 'mascot_break_relax.json'
+                    assetName: _phase == PomodoroPhase.shortBreak
+                        ? 'mascot_coffee.json'
+                        : _phase == PomodoroPhase.longBreak
+                            ? 'mascot_stretching.json'
                         : (_running
                             ? (_hardMode
                                 ? 'mascot_strict_guard.json'
@@ -1876,7 +1903,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           child: Row(
             children: [
               SaatyLottie(
-                assetName: mascotAsset,
+                assetName: mascotAsset == 'mascot_welcome.json'
+                    ? (DateTime.now().hour >= 23 || DateTime.now().hour < 5
+                        ? 'mascot_sleeping.json'
+                        : (DateTime.now().hour >= 5 && DateTime.now().hour < 10
+                            ? 'mascot_coffee.json'
+                            : (loggedSlots == 0 && DateTime.now().hour >= 16
+                                ? 'mascot_bored.json'
+                                : mascotAsset)))
+                    : mascotAsset,
                 size: 60,
                 animate: true,
                 interactive: true,

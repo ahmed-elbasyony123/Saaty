@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../models/app_models.dart';
+import 'saaty_lottie.dart';
 import '../services/ai_autopilot_service.dart';
 import '../services/app_log.dart';
 import '../services/haptic_service.dart';
@@ -104,7 +105,16 @@ class _CheckinSheetState extends State<CheckinSheet> {
                     isDense: true,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
+              const Center(
+                child: SaatyLottie(
+                  assetName: 'mascot_listening.json',
+                  size: 62,
+                  moodOverride: SaatyMood.listening,
+                  interactive: true,
+                ),
+              ),
+              const SizedBox(height: 6),
                 const Text('الأيقونة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 const SizedBox(height: 6),
                 Wrap(
