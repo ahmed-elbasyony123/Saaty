@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,6 +12,7 @@ import '../services/daily_quest_service.dart';
 import '../services/database_service.dart';
 import '../services/google_calendar_sync_service.dart';
 import '../services/haptic_service.dart';
+import '../services/hard_mode_service.dart';
 import '../services/notification_service.dart';
 import '../services/settings_service.dart';
 import '../services/sound_service.dart';
@@ -262,11 +264,13 @@ class AppController extends ChangeNotifier {
           await saveEntry(entry, celebrateIfFirstToday: false);
         },
       );
+      await importPendingOverlayEntries();
       await NotificationService.instance.scheduleHourlyReminders(
         settings,
         busyHours: computeBusyHours(todayCalendarEvents),
         muteUntil: DateTime.now().add(const Duration(minutes: 65)),
       );
+      await _syncOverlayAlarms();
       await _syncStreakRiskReminder();
     } catch (e, st) {
       logError('initNotifications', e, st);
@@ -291,6 +295,7 @@ class AppController extends ChangeNotifier {
         focusMinutes: settings.focusMinutes,
         startHour: settings.startHour,
         checkinIntervalHours: settings.checkinIntervalHours,
+        isFocusingNow: activeTimerRunning,
       );
       final initialUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
       if (initialUri != null) handleWidgetUri(initialUri);
@@ -354,6 +359,7 @@ class AppController extends ChangeNotifier {
         focusMinutes: settings.focusMinutes,
         startHour: settings.startHour,
         checkinIntervalHours: settings.checkinIntervalHours,
+        isFocusingNow: activeTimerRunning,
       );
     } catch (e, st) {
       logError('refreshWidgets', e, st);
@@ -924,6 +930,7 @@ class AppController extends ChangeNotifier {
       await NotificationService.instance.syncStreakRiskReminder(
         hasActivityToday: hasActivityToday,
         currentStreak: streakSummary.currentStreak,
+        soundKey: settings.notificationSoundKey,
       );
     } catch (e, st) {
       logError('syncStreakRiskReminder', e, st);
@@ -978,12 +985,80 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  Future<void> _syncOverlayAlarms() async {
+    try {
+      if (settings.overlayCheckinEnabled && settings.hourlyEnabled) {
+        final ok = await HardModeService.canDrawOverlays();
+        if (ok) {
+          await HardModeService.scheduleOverlayCheckins(
+            startHour: settings.startHour,
+            endHour: settings.endHour,
+            intervalHours: settings.checkinIntervalHours,
+          );
+          return;
+        }
+      }
+      await HardModeService.cancelOverlayCheckins();
+    } catch (e, st) {
+      logError('syncOverlayAlarms', e, st);
+    }
+  }
+
+  /// Imports any quick check-ins submitted via Android's native floating overlay
+  /// pop-up into SQLite and refreshes widgets.
+  Future<int> importPendingOverlayEntries() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final raw = prefs.getString('saaty_pending_overlay_entries');
+      if (raw == null || raw.trim().isEmpty || raw.trim() == '[]') return 0;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List || decoded.isEmpty) {
+        await prefs.remove('saaty_pending_overlay_entries');
+        return 0;
+      }
+      int imported = 0;
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final text = (item['text'] as String?)?.trim() ?? '';
+        if (text.isEmpty) continue;
+        final hour = ((item['hour'] as num?)?.toInt() ?? DateTime.now().hour).clamp(0, 23);
+        final date = (item['date'] as String?)?.trim();
+        final dateKey = (date != null && date.isNotEmpty) ? date : formatDateKey(DateTime.now());
+        final catRaw = (item['category'] as String?)?.trim() ?? '';
+        final auto = AiAutoPilotService.classifyText(text, goals);
+        final entry = JournalEntry(
+          id: (item['id'] as String?) ?? 'ov_${DateTime.now().millisecondsSinceEpoch}_$imported',
+          date: dateKey,
+          hour: hour,
+          text: text,
+          category: catRaw.isNotEmpty ? catRaw : auto.category,
+          mood: auto.mood,
+        );
+        await DatabaseService.instance.upsertEntry(entry);
+        imported++;
+      }
+      await prefs.remove('saaty_pending_overlay_entries');
+      if (imported > 0) {
+        entries = await DatabaseService.instance.getAllEntries();
+        _notify();
+        unawaited(_refreshWidgets());
+        unawaited(_syncStreakRiskReminder());
+      }
+      return imported;
+    } catch (e, st) {
+      logError('importPendingOverlayEntries', e, st);
+      return 0;
+    }
+  }
+
   Future<void> rescheduleRemindersNow() async {
     try {
       await NotificationService.instance.scheduleHourlyReminders(
         settings,
         busyHours: computeBusyHours(todayCalendarEvents),
       );
+      await _syncOverlayAlarms();
       await _syncStreakRiskReminder();
     } catch (e, st) {
       logError('rescheduleReminders', e, st);

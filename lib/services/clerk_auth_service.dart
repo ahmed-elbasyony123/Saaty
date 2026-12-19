@@ -1,4 +1,5 @@
 import 'package:clerk_flutter/clerk_flutter.dart';
+import 'package:flutter/widgets.dart';
 
 /// Holds the current Clerk session so services can read the user id and token.
 class ClerkAuthService {
@@ -15,6 +16,10 @@ class ClerkAuthService {
   /// Clerk login is active only when a publishable key is set.
   static bool get isConfigured => publishableKey.trim().isNotEmpty;
 
+  /// Optional callback registered by SaatyApp to re-probe internet and mount
+  /// ClerkAuth when the device comes back online.
+  VoidCallback? onRetryConnection;
+
   ClerkAuthState? _auth;
 
   ClerkAuthState? get authState => _auth;
@@ -22,6 +27,16 @@ class ClerkAuthService {
   bool get isSignedIn => _auth?.user != null;
 
   String? get userId => _auth?.user?.id;
+
+  /// Safe lookup of [ClerkAuthState] that returns null when the app is running
+  /// offline (where [ClerkAuth] is intentionally skipped so startup never hangs).
+  static ClerkAuthState? maybeOf(BuildContext context) {
+    try {
+      return ClerkAuth.of(context);
+    } catch (_) {
+      return null;
+    }
+  }
 
   void attach(ClerkAuthState auth) {
     _auth = auth;

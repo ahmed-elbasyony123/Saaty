@@ -1,4 +1,4 @@
-"""Configures AndroidManifest, coreLibraryDesugaring, ProGuard/R8 safety, lint, Foreground Service, and Home Widgets after `flutter create . --platforms=android`."""
+"""Configures AndroidManifest, coreLibraryDesugaring, ProGuard/R8 safety, lint, Foreground Service, Overlay Check-in, Custom Sounds, and Home Widgets after `flutter create . --platforms=android`."""
 from pathlib import Path
 import re
 import shutil
@@ -12,7 +12,7 @@ android_main = android_app / "src" / "main"
 shutil.copy2(cfg / "AndroidManifest.xml", android_main / "AndroidManifest.xml")
 print("Updated AndroidManifest.xml")
 
-# 2. Copy Home Widget XML resources & res/raw/keep.xml
+# 2. Copy Home Widget XML resources, custom WAV sounds, & res/raw/keep.xml
 layout_dir = android_main / "res" / "layout"
 xml_dir = android_main / "res" / "xml"
 raw_dir = android_main / "res" / "raw"
@@ -23,15 +23,22 @@ drawable_dir = android_main / "res" / "drawable"
 drawable_dir.mkdir(parents=True, exist_ok=True)
 for d_file in sorted(cfg.glob("widget_*.xml")):
     shutil.copy2(d_file, drawable_dir / d_file.name)
-for l_name in ("saaty_widget.xml", "saaty_streak_widget.xml", "saaty_focus_widget.xml"):
+for l_name in (
+    "saaty_widget.xml",
+    "saaty_streak_widget.xml",
+    "saaty_streak_widget_compact.xml",
+    "saaty_focus_widget.xml",
+):
     shutil.copy2(cfg / l_name, layout_dir / l_name)
 for x_name in ("saaty_widget_info.xml", "saaty_streak_widget_info.xml", "saaty_focus_widget_info.xml"):
     shutil.copy2(cfg / x_name, xml_dir / x_name)
+for wav_file in sorted(cfg.glob("saaty_*.wav")):
+    shutil.copy2(wav_file, raw_dir / wav_file.name)
 shutil.copy2(cfg / "keep.xml", raw_dir / "keep.xml")
 shutil.copy2(cfg / "proguard-rules.pro", android_app / "proguard-rules.pro")
-print("Installed Home Widget XML, keep.xml, and proguard-rules.pro")
+print("Installed Home Widget XML, custom WAV notification sounds, keep.xml, and proguard-rules.pro")
 
-# 3. Detect package name from MainActivity.kt and install Kotlin providers & Foreground Service
+# 3. Detect package name from MainActivity.kt and install Kotlin providers, Foreground Service & Overlay Check-in
 kt_files = list((android_main / "kotlin").rglob("MainActivity.kt"))
 if kt_files:
     main_kt = kt_files[0]
@@ -43,12 +50,14 @@ if kt_files:
         "SaatyStreakWidgetProvider",
         "SaatyFocusWidgetProvider",
         "SaatyTimerForegroundService",
+        "SaatyOverlayCheckinService",
+        "SaatyOverlayReceiver",
     ):
         tmpl = (cfg / f"{prov}.kt.tmpl").read_text(encoding="utf-8")
         (main_kt.parent / f"{prov}.kt").write_text(
             tmpl.replace("__PACKAGE_NAME__", pkg), encoding="utf-8"
         )
-    print(f"Installed 3 Android Home Widget providers + Timer Foreground Service in package {pkg}")
+    print(f"Installed 3 Android Home Widget providers + Timer Foreground Service + Overlay Check-in in package {pkg}")
     # Ensure MainActivity extends FlutterFragmentActivity for local_auth biometrics
     if "FlutterActivity" in kt_txt and "FlutterFragmentActivity" not in kt_txt:
         kt_txt = kt_txt.replace(
@@ -62,20 +71,23 @@ if kt_files:
         )
         main_kt.write_text(kt_txt, encoding="utf-8")
         print("Updated MainActivity.kt to FlutterFragmentActivity for biometrics")
-    # Inject Hard Mode + Foreground Timer MethodChannel into MainActivity.kt
+    # Inject Hard Mode + Foreground Timer + Overlay Check-in MethodChannel into MainActivity.kt
     kt_txt = main_kt.read_text(encoding="utf-8")
     if (
         "com.saaty.app/hard_mode" not in kt_txt
         or "isScreenOn" not in kt_txt
         or "setKeepScreenOn" not in kt_txt
         or "startForegroundTimer" not in kt_txt
+        or "showOverlayCheckin" not in kt_txt
     ):
         kt_clean = f"""package {pkg}
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -131,11 +143,13 @@ class MainActivity : FlutterFragmentActivity() {{
                         try {{
                             val args = call.arguments as? Map<*, *>
                             val endTimeMs = (args?.get("endTimeMs") as? Number)?.toLong() ?: 0L
+                            val totalSec = (args?.get("totalSec") as? Number)?.toInt() ?: 0
                             val title = args?.get("title") as? String ?: "🍅 جلسة تركيز جارية"
                             val body = args?.get("body") as? String ?: "المؤقت يعمل في الخلفية"
                             val intent = Intent(this, SaatyTimerForegroundService::class.java).apply {{
                                 action = SaatyTimerForegroundService.ACTION_START
                                 putExtra(SaatyTimerForegroundService.EXTRA_END_TIME_MS, endTimeMs)
+                                putExtra(SaatyTimerForegroundService.EXTRA_TOTAL_SEC, totalSec)
                                 putExtra(SaatyTimerForegroundService.EXTRA_TITLE, title)
                                 putExtra(SaatyTimerForegroundService.EXTRA_BODY, body)
                             }}
@@ -157,6 +171,79 @@ class MainActivity : FlutterFragmentActivity() {{
                             result.success(false)
                         }}
                     }}
+                    "canDrawOverlays" -> {{
+                        try {{
+                            val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
+                                Settings.canDrawOverlays(this)
+                            }} else {{
+                                true
+                            }}
+                            result.success(ok)
+                        }} catch (_: Exception) {{
+                            result.success(false)
+                        }}
+                    }}
+                    "requestOverlayPermission" -> {{
+                        try {{
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
+                                val intent = Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:$packageName")
+                                ).apply {{
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }}
+                                startActivity(intent)
+                            }}
+                            result.success(true)
+                        }} catch (_: Exception) {{
+                            result.success(false)
+                        }}
+                    }}
+                    "showOverlayCheckin" -> {{
+                        try {{
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {{
+                                result.success(false)
+                                return@setMethodCallHandler
+                            }}
+                            val args = call.arguments as? Map<*, *>
+                            val hour = (args?.get("hour") as? Number)?.toInt() ?: 0
+                            val prompt = args?.get("prompt") as? String
+                                ?: "مرّت ساعة! قولي عملت إيه دلوقتي ⏱"
+                            val intent = Intent(this, SaatyOverlayCheckinService::class.java).apply {{
+                                putExtra(SaatyOverlayCheckinService.EXTRA_HOUR, hour)
+                                putExtra(SaatyOverlayCheckinService.EXTRA_PROMPT, prompt)
+                            }}
+                            startService(intent)
+                            result.success(true)
+                        }} catch (_: Exception) {{
+                            result.success(false)
+                        }}
+                    }}
+                    "scheduleOverlayCheckins" -> {{
+                        try {{
+                            val args = call.arguments as? Map<*, *>
+                            val startHour = (args?.get("startHour") as? Number)?.toInt() ?: 8
+                            val endHour = (args?.get("endHour") as? Number)?.toInt() ?: 23
+                            val intervalHours = (args?.get("intervalHours") as? Number)?.toInt() ?: 1
+                            SaatyOverlayReceiver.scheduleOverlayAlarms(
+                                this,
+                                startHour,
+                                endHour,
+                                intervalHours
+                            )
+                            result.success(true)
+                        }} catch (_: Exception) {{
+                            result.success(false)
+                        }}
+                    }}
+                    "cancelOverlayCheckins" -> {{
+                        try {{
+                            SaatyOverlayReceiver.cancelOverlayAlarms(this)
+                            result.success(true)
+                        }} catch (_: Exception) {{
+                            result.success(false)
+                        }}
+                    }}
                     else -> result.notImplemented()
                 }}
             }}
@@ -164,7 +251,7 @@ class MainActivity : FlutterFragmentActivity() {{
 }}
 """
         main_kt.write_text(kt_clean, encoding="utf-8")
-        print("Injected Hard Mode + Foreground Timer MethodChannel into MainActivity.kt")
+        print("Injected Hard Mode + Foreground Timer + Overlay Check-in MethodChannel into MainActivity.kt")
 
 # 4. Configure build.gradle(.kts): minSdk 23, desugar_jdk_libs 2.1.4, disable R8 shrinking on release, safe lint
 for gradle_name in ("build.gradle.kts", "build.gradle"):

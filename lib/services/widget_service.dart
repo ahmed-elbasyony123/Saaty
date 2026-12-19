@@ -12,10 +12,12 @@ class WidgetService {
     int focusMinutes = 50,
     int startHour = 8,
     int checkinIntervalHours = 1,
+    bool isFocusingNow = false,
     bool preserveFocusWidget = false,
   }) async {
     try {
-      final today = formatDateKey(DateTime.now());
+      final now = DateTime.now();
+      final today = formatDateKey(now);
       final todayEntries = entries.where((e) => e.date == today).toList()
         ..sort((a, b) => b.hour.compareTo(a.hour));
 
@@ -23,32 +25,63 @@ class WidgetService {
           ? '${formatHourArabic(todayEntries.first.hour)}: ${todayEntries.first.text}'
           : 'لم تسجّل أي ساعة اليوم بعد — اضغط للتسجيل';
       final interval = normalizeCheckinInterval(checkinIntervalHours);
-      final currentSlot =
-          slotStartForHour(DateTime.now().hour, startHour, interval);
+      final currentSlot = slotStartForHour(now.hour, startHour, interval);
       var nextHour = currentSlot + interval;
       if (nextHour > 23) nextHour = startHour;
 
-      // Saaty mood for the Duolingo-style widgets.
+      // Dynamic mood-aware Saaty across all 3 widgets!
+      final bool isLateNight = now.hour >= 23 || now.hour < 6;
       final String mood;
       final String moodText;
       final String daysWord = streakDays == 1 ? 'يوم' : 'أيام';
-      if (todayEntries.isNotEmpty) {
+
+      if (isFocusingNow) {
+        mood = 'focused';
+        moodText = 'وضع التركيز شغّال — كمّل يا بطل ⚡';
+      } else if (isLateNight) {
+        mood = 'sleeping';
+        moodText = todayEntries.isNotEmpty
+            ? 'يوم رائع! ساعو بيستعد للنوم 😴'
+            : 'وقت الراحة.. نتقابل بكرة بنشاط 🌙';
+      } else if (focusMinutesToday >= 45 && todayEntries.isNotEmpty) {
+        mood = 'focused';
+        moodText = 'أداء ناري! $focusMinutesToday د تركيز اليوم ⚡';
+      } else if (todayEntries.isNotEmpty) {
         mood = 'happy';
         moodText = streakDays > 0
             ? 'عاش! سلسلتك $streakDays $daysWord مستمرة 🔥'
-            : 'عاش! سجّلت أول فترة اليوم 🔥';
-      } else if (streakDays > 0) {
+            : 'عاش! سجّلت ${todayEntries.length} ساعات اليوم 🔥';
+      } else if (streakDays > 0 && now.hour >= 14) {
         mood = 'worried';
         moodText = 'سلسلتك $streakDays $daysWord في خطر! سجّل دلوقتي ⏳';
-      } else if (entries.isNotEmpty) {
+      } else if (streakDays > 0) {
+        mood = 'worried';
+        moodText = 'حافظ على سلسلتك ($streakDays $daysWord) اليوم ⏳';
+      } else if (entries.isNotEmpty || now.hour >= 13) {
         mood = 'sad';
-        moodText = 'وحشتني.. ارجع ابدأ سلسلة جديدة اليوم';
+        moodText = 'ساعو مستنيك.. سجّل أول ساعة اليوم!';
       } else {
         mood = 'happy';
-        moodText = 'أهلاً بيك! ابدأ سلسلتك الأولى اليوم 🔥';
+        moodText = 'صباح النشاط! ابدأ سلسلتك الأولى 🔥';
       }
 
+      // Focus widget prefers visor-Saaty when ready/focusing, sleeping at night, or worried when behind.
+      final String focusMood = isLateNight
+          ? 'sleeping'
+          : (isFocusingNow || focusMinutesToday > 0 || todayEntries.isNotEmpty)
+              ? 'focused'
+              : (streakDays > 0 ? 'worried' : 'focused');
+
+      // Streak widget highlights streak urgency & celebration directly.
+      final String streakMood = isLateNight
+          ? 'sleeping'
+          : todayEntries.isNotEmpty
+              ? 'happy'
+              : (streakDays > 0 ? 'worried' : 'sad');
+
       await HomeWidget.saveWidgetData<String>('saaty_mood', mood);
+      await HomeWidget.saveWidgetData<String>('saaty_focus_mood', focusMood);
+      await HomeWidget.saveWidgetData<String>('saaty_streak_mood', streakMood);
       await HomeWidget.saveWidgetData<String>('saaty_mood_text', moodText);
       await HomeWidget.saveWidgetData<String>('saaty_streak', '🔥 $streakDays يوم');
       await HomeWidget.saveWidgetData<String>('saaty_streak_short', '🔥 $streakDays');

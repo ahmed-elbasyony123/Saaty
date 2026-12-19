@@ -2,8 +2,8 @@ import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 import '../services/clerk_auth_service.dart';
 
-/// Keeps [ClerkAuthService] in sync with the ClerkAuth widget tree.
-/// Must be placed below a [ClerkAuth] widget.
+/// Keeps [ClerkAuthService] in sync with the ClerkAuth widget tree when online,
+/// and degrades safely to a no-op pass-through when offline.
 class ClerkSessionBridge extends StatefulWidget {
   final Widget child;
   final ValueChanged<String?>? onUserIdChanged;
@@ -26,7 +26,8 @@ class _ClerkSessionBridgeState extends State<ClerkSessionBridge> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final auth = ClerkAuth.of(context);
+    final auth = ClerkAuthService.maybeOf(context);
+    if (auth == null) return;
     if (!identical(auth, _auth)) {
       _auth?.removeListener(_handleAuthChanged);
       _auth = auth;

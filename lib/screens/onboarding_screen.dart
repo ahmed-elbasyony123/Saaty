@@ -325,7 +325,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   List<Widget> _loginStep(ColorScheme cs, bool showClerk) => [
         const Center(
           child: SaatyLottie(
-            assetName: 'mascot_welcome.json',
+            assetName: 'mascot_thinking.json',
             size: 110,
             fallbackIcon: Icons.cloud_sync_rounded,
             fallbackColor: Color(0xFF1B9CE5),

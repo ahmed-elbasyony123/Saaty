@@ -5,30 +5,33 @@
     android:layout_height="match_parent"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:paddingLeft="14dp"
-    android:paddingRight="14dp"
-    android:paddingTop="12dp"
-    android:paddingBottom="12dp"
+    android:paddingLeft="12dp"
+    android:paddingRight="12dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp"
     android:background="@drawable/widget_bg_dark">
 
     <ImageView
         android:id="@+id/focus_mascot"
-        android:layout_width="56dp"
-        android:layout_height="56dp"
-        android:src="@drawable/widget_mascot_happy"
+        android:layout_width="50dp"
+        android:layout_height="50dp"
+        android:src="@drawable/widget_mascot_focused"
         android:contentDescription="ساعو" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_weight="1"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="9dp"
         android:layout_marginEnd="8dp"
         android:orientation="vertical">
 
         <TextView
-            android:layout_width="wrap_content"
+            android:id="@+id/focus_kicker"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:singleLine="true"
+            android:ellipsize="end"
             android:text="جلسة التركيز القادمة"
             android:textColor="#FF5EEAD4"
             android:textSize="10sp"
@@ -39,11 +42,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:maxLines="1"
+            android:singleLine="true"
             android:ellipsize="end"
             android:text="العمل على أهم مهمة اليوم"
             android:textColor="#FFFFFFFF"
-            android:textSize="13.5sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView
@@ -51,24 +54,26 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:maxLines="1"
+            android:singleLine="true"
             android:ellipsize="end"
             android:text="⏱ 50 دقيقة تركيز"
             android:textColor="#FFCBD5E1"
-            android:textSize="11sp" />
+            android:textSize="10.5sp" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/focus_btn_start"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:paddingLeft="15dp"
-        android:paddingRight="15dp"
-        android:paddingTop="10dp"
-        android:paddingBottom="10dp"
+        android:singleLine="true"
+        android:gravity="center"
+        android:paddingLeft="13dp"
+        android:paddingRight="13dp"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp"
         android:background="@drawable/widget_btn_pill"
         android:text="▶ ابدأ 50 د"
         android:textColor="#FFFFFFFF"
-        android:textSize="12sp"
+        android:textSize="11.5sp"
         android:textStyle="bold" />
 </LinearLayout>

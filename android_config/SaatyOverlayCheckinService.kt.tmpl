@@ -1,0 +1,376 @@
+package __PACKAGE_NAME__
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+class SaatyOverlayCheckinService : Service() {
+    companion object {
+        const val EXTRA_HOUR = "extra_hour"
+        const val EXTRA_PROMPT = "extra_prompt"
+        const val PREFS_NAME = "FlutterSharedPreferences"
+        const val PENDING_KEY = "flutter.saaty_pending_overlay_entries"
+    }
+
+    private var windowManager: WindowManager? = null
+    private var rootOverlay: View? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (rootOverlay != null) {
+            return START_NOT_STICKY
+        }
+        val cal = Calendar.getInstance()
+        val defaultHour = if (cal.get(Calendar.HOUR_OF_DAY) == 0) 23 else cal.get(Calendar.HOUR_OF_DAY) - 1
+        val targetHour = intent?.getIntExtra(EXTRA_HOUR, defaultHour) ?: defaultHour
+        val promptTitle = intent?.getStringExtra(EXTRA_PROMPT)
+            ?: "مرّت ساعة! قولي عملت إيه دلوقتي ⏱"
+
+        showOverlayCard(targetHour, promptTitle)
+        return START_NOT_STICKY
+    }
+
+    private fun dp(v: Int): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    private fun showOverlayCard(targetHour: Int, promptTitle: String) {
+        try {
+            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            windowManager = wm
+
+            val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_PHONE
+            }
+
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                overlayType,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.CENTER
+                dimAmount = 0.55f
+                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+            }
+
+            val backdrop = FrameLayout(this).apply {
+                setBackgroundColor(Color.parseColor("#66000000"))
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setPadding(dp(20), dp(24), dp(20), dp(24))
+                setOnClickListener { dismissOverlay() }
+            }
+
+            val cardBg = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(22).toFloat()
+                setColor(Color.parseColor("#FF0F172A"))
+                setStroke(dp(1), Color.parseColor("#552DD4BF"))
+            }
+
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = cardBg
+                setPadding(dp(18), dp(16), dp(18), dp(16))
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                isClickable = true
+            }
+
+            // Header Row: Saaty Mascot + Title + Close X
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            val mascot = ImageView(this).apply {
+                setImageResource(R.drawable.widget_mascot_happy)
+                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
+            }
+
+            val titleCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(10)
+                    marginEnd = dp(8)
+                }
+            }
+
+            val titleTv = TextView(this).apply {
+                text = promptTitle
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                setTypeface(typeface, Typeface.BOLD)
+            }
+
+            val hourLabel = formatHourArabic(targetHour)
+            val subTv = TextView(this).apply {
+                text = "تسجيل سريع لساعة $hourLabel • ساعتي"
+                setTextColor(Color.parseColor("#FF5EEAD4"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            }
+
+            titleCol.addView(titleTv)
+            titleCol.addView(subTv)
+
+            val closeBtn = TextView(this).apply {
+                text = "✕"
+                setTextColor(Color.parseColor("#FF94A3B8"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                setOnClickListener { dismissOverlay() }
+            }
+
+            header.addView(mascot)
+            header.addView(titleCol)
+            header.addView(closeBtn)
+            card.addView(header)
+
+            // Quick Category Chips
+            val categories = listOf("عمل", "مذاكرة", "مشاريع", "راحة")
+            var selectedCategory = "عمل"
+            val chipViews = mutableListOf<TextView>()
+
+            fun styleChip(tv: TextView, active: Boolean) {
+                val bg = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(16).toFloat()
+                    if (active) {
+                        setColor(Color.parseColor("#FF0D9488"))
+                        setStroke(dp(1), Color.parseColor("#FF5EEAD4"))
+                    } else {
+                        setColor(Color.parseColor("#FF1E293B"))
+                        setStroke(dp(1), Color.parseColor("#FF334155"))
+                    }
+                }
+                tv.background = bg
+                tv.setTextColor(if (active) Color.WHITE else Color.parseColor("#FFCBD5E1"))
+            }
+
+            val chipsRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
+            }
+
+            categories.forEach { cat ->
+                val chip = TextView(this).apply {
+                    text = cat
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTypeface(typeface, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                    layoutParams = LinearLayout.LayoutParams(
+                        0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        1f
+                    ).apply {
+                        marginEnd = dp(6)
+                    }
+                    setOnClickListener {
+                        selectedCategory = cat
+                        chipViews.forEachIndexed { idx, view ->
+                            styleChip(view, categories[idx] == selectedCategory)
+                        }
+                    }
+                }
+                styleChip(chip, cat == selectedCategory)
+                chipViews.add(chip)
+                chipsRow.addView(chip)
+            }
+            card.addView(chipsRow)
+
+            // Input EditText
+            val inputBg = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.parseColor("#FF1E293B"))
+                setStroke(dp(1), Color.parseColor("#FF334155"))
+            }
+
+            val input = EditText(this).apply {
+                hint = "اكتب باختصار ماذا أنجزت..."
+                setHintTextColor(Color.parseColor("#FF64748B"))
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                background = inputBg
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                minLines = 2
+                maxLines = 4
+                gravity = Gravity.TOP or Gravity.START
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
+            }
+            card.addView(input)
+
+            // Action Buttons Row
+            val actionsRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(14) }
+            }
+
+            val skipBtn = TextView(this).apply {
+                text = "لاحقاً"
+                setTextColor(Color.parseColor("#FF94A3B8"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                setOnClickListener { dismissOverlay() }
+            }
+
+            val submitBg = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.parseColor("#FF14B8A6"))
+            }
+
+            val submitBtn = TextView(this).apply {
+                text = "حفظ الإنجاز ✓"
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                setTypeface(typeface, Typeface.BOLD)
+                background = submitBg
+                setPadding(dp(20), dp(10), dp(20), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = dp(8) }
+                setOnClickListener {
+                    val txt = input.text?.toString()?.trim() ?: ""
+                    if (txt.isEmpty()) {
+                        Toast.makeText(
+                            this@SaatyOverlayCheckinService,
+                            "اكتب إنجازك أولاً",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@setOnClickListener
+                    }
+                    savePendingEntry(targetHour, txt, selectedCategory)
+                    Toast.makeText(
+                        this@SaatyOverlayCheckinService,
+                        "تم حفظ إنجازك في ساعتي ✓",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    dismissOverlay()
+                }
+            }
+
+            actionsRow.addView(skipBtn)
+            actionsRow.addView(submitBtn)
+            card.addView(actionsRow)
+
+            val cardLp = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+            backdrop.addView(card, cardLp)
+
+            rootOverlay = backdrop
+            wm.addView(backdrop, params)
+
+            input.requestFocus()
+            input.postDelayed({
+                try {
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                    imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+                } catch (_: Exception) {}
+            }, 150)
+        } catch (_: Exception) {
+            dismissOverlay()
+        }
+    }
+
+    private fun savePendingEntry(hour: Int, text: String, category: String) {
+        try {
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val existingRaw = prefs.getString(PENDING_KEY, "[]") ?: "[]"
+            val arr = try {
+                JSONArray(existingRaw)
+            } catch (_: Exception) {
+                JSONArray()
+            }
+            val nowMs = System.currentTimeMillis()
+            val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMs))
+            val obj = JSONObject().apply {
+                put("id", "ov_$nowMs")
+                put("date", dateKey)
+                put("hour", hour)
+                put("text", text)
+                put("category", category)
+                put("createdAt", nowMs)
+            }
+            arr.put(obj)
+            prefs.edit().putString(PENDING_KEY, arr.toString()).apply()
+        } catch (_: Exception) {}
+    }
+
+    private fun formatHourArabic(hour24: Int): String {
+        val suffix = if (hour24 >= 12) "م" else "ص"
+        val h12 = if (hour24 % 12 == 0) 12 else hour24 % 12
+        return "$h12:00 $suffix"
+    }
+
+    private fun dismissOverlay() {
+        try {
+            rootOverlay?.let { view ->
+                windowManager?.removeView(view)
+            }
+        } catch (_: Exception) {}
+        rootOverlay = null
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        try {
+            rootOverlay?.let { view ->
+                windowManager?.removeView(view)
+            }
+        } catch (_: Exception) {}
+        rootOverlay = null
+        super.onDestroy()
+    }
+}

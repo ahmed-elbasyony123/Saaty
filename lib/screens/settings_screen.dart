@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../services/backup_service.dart';
 import '../services/haptic_service.dart';
+import '../services/hard_mode_service.dart';
+import '../services/notification_service.dart';
 import '../services/sound_service.dart';
 import '../widgets/saaty_cutscene_overlay.dart';
 import '../services/clerk_auth_service.dart';
@@ -324,7 +326,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final gUser = GoogleCalendarSyncService.instance.currentUser;
     final s = widget.settings;
     final clerkAuth =
-        ClerkAuthService.isConfigured ? ClerkAuth.of(context) : null;
+        ClerkAuthService.isConfigured ? ClerkAuthService.maybeOf(context) : null;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -610,6 +612,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 14),
+              const Text(
+                'نغمة الإشعار المخصصة 🎵',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: kNotificationSoundOptions.map((opt) {
+                  final selected =
+                      normalizeNotificationSoundKey(s.notificationSoundKey) ==
+                          opt.key;
+                  return ChoiceChip(
+                    label: Text(opt.label),
+                    selected: selected,
+                    onSelected: (_) {
+                      HapticService.select();
+                      if (opt.key == 'saaty_bell') {
+                        SoundService.instance.bellRing();
+                      } else if (opt.key == 'saaty_chime') {
+                        SoundService.instance.celebrate();
+                      } else if (opt.key == 'saaty_soft') {
+                        SoundService.instance.breakStart();
+                      } else {
+                        SoundService.instance.tap();
+                      }
+                      widget.onSettingsChanged(
+                        s.copyWith(notificationSoundKey: opt.key),
+                      );
+                    },
+                  );
+                }).toList(),
+              ),
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
@@ -619,9 +655,73 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     widget.onTestReminder();
                   },
                   icon: const Icon(Icons.notifications_active_outlined),
-                  label: const Text('جرّب إشعار الرد السريع الآن'),
+                  label: const Text('جرّب الإشعار بصوته المخصص الآن'),
                 ),
               ),
+              const SizedBox(height: 14),
+              const Divider(),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('نافذة تسجيل عائمة فوق التطبيقات 🪟'),
+                subtitle: const Text(
+                  'بدل الإشعار العادي: تظهر بطاقة سريعة فوق التطبيق اللي فاتحه تكتب فيها إنجازك وتضغط حفظ فتختفي فوراً',
+                ),
+                value: s.overlayCheckinEnabled,
+                onChanged: (v) async {
+                  HapticService.select();
+                  if (v) {
+                    final hasPerm = await HardModeService.canDrawOverlays();
+                    if (!hasPerm) {
+                      await HardModeService.requestOverlayPermission();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'فعّل إذن "الظهور فوق التطبيقات" لساعتي ثم ارجع هنا ✓',
+                            ),
+                          ),
+                        );
+                      }
+                    }
+                  }
+                  await widget.onSettingsChanged(
+                    s.copyWith(overlayCheckinEnabled: v),
+                  );
+                },
+              ),
+              if (s.overlayCheckinEnabled) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        onPressed: () async {
+                          HapticService.select();
+                          final hasPerm = await HardModeService.canDrawOverlays();
+                          if (!hasPerm) {
+                            await HardModeService.requestOverlayPermission();
+                            return;
+                          }
+                          final prevHour =
+                              DateTime.now().hour == 0 ? 23 : DateTime.now().hour - 1;
+                          final shown = await HardModeService.showOverlayCheckin(
+                            hour: prevHour,
+                            prompt: 'تجربة النافذة العائمة! عملت إيه دلوقتي؟ ✨',
+                          );
+                          if (!shown && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('تأكد من تفعيل إذن الظهور فوق التطبيقات أولاً'),
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.layers_outlined),
+                        label: const Text('جرّب النافذة العائمة الآن ✨'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 14),
               const Divider(),
               SwitchListTile(

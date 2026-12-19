@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+
+    <!-- Soft floor shadow -->
+    <path android:fillColor="#280F172A"
+        android:pathData="M60,111 m-27,0 a27,5 0 1,0 54,0 a27,5 0 1,0 -54,0" />
+
+    <!-- Legs & Golden Shoes -->
+    <path android:fillColor="#FF0F766E" android:pathData="M45,93 L51,93 L51,103 L45,103 Z" />
+    <path android:fillColor="#FF0F766E" android:pathData="M69,93 L75,93 L75,103 L69,103 Z" />
+    <path android:fillColor="#FFF59E0B" android:pathData="M46,105 m-9,0 a9,5 0 1,0 18,0 a9,5 0 1,0 -18,0" />
+    <path android:fillColor="#FFFFC800" android:pathData="M46,103.5 m-8,0 a8,3.6 0 1,0 16,0 a8,3.6 0 1,0 -16,0" />
+    <path android:fillColor="#FFF59E0B" android:pathData="M74,105 m-9,0 a9,5 0 1,0 18,0 a9,5 0 1,0 -18,0" />
+    <path android:fillColor="#FFFFC800" android:pathData="M74,103.5 m-8,0 a8,3.6 0 1,0 16,0 a8,3.6 0 1,0 -16,0" />
+
+    <!-- Top snooze button -->
+    <path android:fillColor="#FF0F766E" android:pathData="M57,25 L63,25 L63,34 L57,34 Z" />
+    <path android:fillColor="#FFFFC800" android:pathData="M51,22 L69,22 Q72,22 72,25 Q72,28 69,28 L51,28 Q48,28 48,25 Q48,22 51,22 Z" />
+
+    <!-- Twin Golden Alarm Bells -->
+    <path android:strokeColor="#FF0F766E" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M41,42 L34,34" />
+    <path android:fillColor="#FFF59E0B" android:pathData="M24,42 A13,13 0 0,1 43,25 Z" />
+    <path android:fillColor="#FFFFC800" android:pathData="M25,40 A11.5,11.5 0 0,1 41,26 Z" />
+
+    <path android:strokeColor="#FF0F766E" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M79,42 L86,34" />
+    <path android:fillColor="#FFF59E0B" android:pathData="M77,25 A13,13 0 0,1 96,42 Z" />
+    <path android:fillColor="#FFFFC800" android:pathData="M79,26 A11.5,11.5 0 0,1 95,40 Z" />
+
+    <!-- Floating Zzz sleep letters -->
+    <path android:strokeColor="#FF93C5FD" android:strokeWidth="2.8" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M90,26 L98,26 L90,34 L98,34" />
+    <path android:strokeColor="#FFBAE6FD" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M101,15 L107,15 L101,21 L107,21" />
+
+    <!-- Relaxed droopy arms -->
+    <path android:strokeColor="#FF0F766E" android:strokeWidth="6.5" android:strokeLineCap="round"
+        android:pathData="M28,68 Q22,78 26,86" />
+    <path android:fillColor="#FF14B8A6" android:pathData="M26,86 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path android:strokeColor="#FF0F766E" android:strokeWidth="6.5" android:strokeLineCap="round"
+        android:pathData="M92,68 Q98,78 94,86" />
+    <path android:fillColor="#FF14B8A6" android:pathData="M94,86 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+
+    <!-- Main Teal Geometric Body (slightly calmer night teal) -->
+    <path android:fillColor="#FF0F766E"
+        android:pathData="M60,65 m-34,0 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0" />
+    <path android:fillColor="#FF0D9488"
+        android:pathData="M58,62 m-32,0 a32,32 0 1,0 64,0 a32,32 0 1,0 -64,0" />
+    <path android:strokeColor="#665EEAD4" android:strokeWidth="3.5" android:strokeLineCap="round"
+        android:pathData="M39,43 Q44,38 50,36" />
+
+    <!-- Off-White Clock Face -->
+    <path android:fillColor="#FFE2E8F0"
+        android:pathData="M60,65 m-26.5,0 a26.5,26.5 0 1,0 53,0 a26.5,26.5 0 1,0 -53,0" />
+    <path android:fillColor="#FFF8FAFC"
+        android:pathData="M60,66 m-25,0 a25,25 0 1,0 50,0 a25,25 0 1,0 -50,0" />
+
+    <!-- Clock Ticks -->
+    <path android:strokeColor="#FFCBD5E1" android:strokeWidth="2.2" android:strokeLineCap="round"
+        android:pathData="M60,43 L60,46.5 M60,85.5 L60,89 M38,66 L41.5,66 M78.5,66 L82,66" />
+
+    <!-- Peaceful closed sleeping eyes -->
+    <path android:strokeColor="#FF0F172A" android:strokeWidth="3.2" android:strokeLineCap="round"
+        android:pathData="M43,62 Q49,67 55,62" />
+    <path android:strokeColor="#FF0F172A" android:strokeWidth="3.2" android:strokeLineCap="round"
+        android:pathData="M65,62 Q71,67 77,62" />
+
+    <!-- Rosy cheeks -->
+    <path android:fillColor="#55F472B6" android:pathData="M44,70 m-3.5,0 a3.5,2.2 0 1,0 7,0 a3.5,2.2 0 1,0 -7,0" />
+    <path android:fillColor="#55F472B6" android:pathData="M76,70 m-3.5,0 a3.5,2.2 0 1,0 7,0 a3.5,2.2 0 1,0 -7,0" />
+
+    <!-- Tiny peaceful snore O-mouth -->
+    <path android:fillColor="#FF0F172A" android:pathData="M60,75 m-3.2,0 a3.2,3.8 0 1,0 6.4,0 a3.2,3.8 0 1,0 -6.4,0" />
+</vector>

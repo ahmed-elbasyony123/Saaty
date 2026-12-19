@@ -16,6 +16,20 @@ const String kDailyRecapPayload = 'daily_recap';
 const String kPomodoroDonePayload = 'pomodoro_done';
 const String kStreakRiskPayload = 'streak_risk';
 
+/// Supported custom Android notification sound keys (matching res/raw/*.wav).
+const List<({String key, String label, String subtitle})> kNotificationSoundOptions = [
+  (key: 'saaty_bell', label: 'جرس ساعو 🔔', subtitle: 'نغمة دافئة ومبهجة مثل دوولينجو'),
+  (key: 'saaty_chime', label: 'رنين كريستال ✨', subtitle: 'نغمة سريعة ومشرقة تشد الانتباه'),
+  (key: 'saaty_soft', label: 'قطرة هادئة 🌿', subtitle: 'نغمة كاليمبا ناعمة وغير مزعجة'),
+  (key: 'default', label: 'صوت النظام 🔊', subtitle: 'نغمة الإشعارات الافتراضية للهاتف'),
+];
+
+String normalizeNotificationSoundKey(String? raw) {
+  const valid = {'saaty_bell', 'saaty_chime', 'saaty_soft', 'default'};
+  if (raw != null && valid.contains(raw)) return raw;
+  return 'saaty_bell';
+}
+
 @pragma('vm:entry-point')
 Future<void> notificationTapBackground(NotificationResponse response) async {
   try {
@@ -62,6 +76,110 @@ class NotificationService {
   void Function(int hour)? onOpenCheckinRequested;
   void Function()? onOpenRecapRequested;
   Future<void> Function(int hour, String replyText)? onInlineReplySaved;
+
+  static const List<({String title, String body})> _morningMessages = [
+    (
+      title: 'صباح النشاط! ☀️ بدأت يومك بإيه؟',
+      body: 'سجّل أول إنجاز في 5 ثواني وخلّي ساعو فرحان بيك.',
+    ),
+    (
+      title: 'ساعو بيصبّح عليك ☕ عملت إيه الساعة دي؟',
+      body: 'رد من الإشعار مباشرة بدون ما تفتح التطبيق!',
+    ),
+    (
+      title: 'بداية قوية ليومك 🚀 إيه أول خطوة خلصتها؟',
+      body: 'توثيق أول ساعات الصبح بيضاعف التزامك باقي اليوم.',
+    ),
+    (
+      title: 'ساعة عدّت من الصبح ⏱ طمنّي على إنجازك',
+      body: 'حتى لو خطوة صغيرة.. سجّلها دلوقتي في ساعتي.',
+    ),
+  ];
+
+  static const List<({String title, String body})> _middayMessages = [
+    (
+      title: 'نص اليوم جيه! ⚡ أنجزت إيه في الساعة اللي فاتت؟',
+      body: 'اضغط "سجّل بسرعة" واكتب سطر واحد بس.',
+    ),
+    (
+      title: 'ساعو بيطمن عليك 👀 ماشي على الخطة؟',
+      body: 'وقفة 5 ثواني تسجّل فيها وقتك وتكمل بتركيز.',
+    ),
+    (
+      title: 'استراحة سريعة مع ساعو 🍅 خلصت إيه دلوقتي؟',
+      body: 'كل ساعة بتسجلها بتقرّبك من هدفك خطوة.',
+    ),
+    (
+      title: 'إيه الأخبار يا بطل؟ 💪 سجّل الساعة اللي فاتت',
+      body: 'رد من الإشعار مباشرة وهيتحفظ تلقائياً في يومياتك.',
+    ),
+  ];
+
+  static const List<({String title, String body})> _afternoonMessages = [
+    (
+      title: 'لسه في وقت تبدع! 🔥 عملت إيه آخر ساعة؟',
+      body: 'سلسلتك مستمرة بيك.. اكتب إنجازك في ثانية.',
+    ),
+    (
+      title: 'ساعو ماسك الساعة ⏰ فين إنجاز الفترة دي؟',
+      body: 'سواء شغل أو مذاكرة أو راحة — سجّلها عشان يومك يكتمل.',
+    ),
+    (
+      title: 'كمّل بنفس الحماس 🎯 إيه اللي أنجزته دلوقتي؟',
+      body: 'اسحب الإشعار واضغط "سجّل بسرعة" بدون ما تسيب شغلك.',
+    ),
+    (
+      title: 'ساعة كمان عدّت! ✨ خلّي يومك متوثّق صح',
+      body: 'ساعو بيحسبلك نقاط XP مع كل ساعة بتسجلها.',
+    ),
+  ];
+
+  static const List<({String title, String body})> _eveningMessages = [
+    (
+      title: 'مساء الإنجاز 🌙 قفّلت إيه في الساعة اللي فاتت؟',
+      body: 'سجّل آخر خطواتك عشان ملخص اليوم يطلع مظبوط.',
+    ),
+    (
+      title: 'قبل ما اليوم يخلص ✨ ساعو مستني تحديثك!',
+      body: 'سطر واحد يحفظ مجهودك ويحمي سلسلتك اليومية 🔥',
+    ),
+    (
+      title: 'ختامها مسك 🏆 أنجزت إيه الفترة دي؟',
+      body: 'رد مباشرة من الإشعار وكمّل يومك براحتك.',
+    ),
+    (
+      title: 'ساعو بيسألك آخر سؤال 📝 عملت إيه دلوقتي؟',
+      body: 'كل دقيقة بتفرق.. وثّق ساعتك في ثانيتين.',
+    ),
+  ];
+
+  ({String title, String body}) _pickVariedMessage({
+    required int hour,
+    required int weekday,
+    required int interval,
+    required ReminderMode mode,
+  }) {
+    final List<({String title, String body})> pool;
+    if (hour >= 5 && hour < 12) {
+      pool = _morningMessages;
+    } else if (hour >= 12 && hour < 17) {
+      pool = _middayMessages;
+    } else if (hour >= 17 && hour < 21) {
+      pool = _afternoonMessages;
+    } else {
+      pool = _eveningMessages;
+    }
+    final picked = pool[(hour + weekday * 3) % pool.length];
+    final prefix = mode == ReminderMode.alarm ? '⏰ ' : '📝 ';
+    if (interval > 1) {
+      final span = interval == 2 ? 'ساعتين' : '$interval ساعات';
+      return (
+        title: '$prefix${picked.title}',
+        body: 'مرّت $span — ${picked.body}',
+      );
+    }
+    return (title: '$prefix${picked.title}', body: picked.body);
+  }
 
   Future<void> initialize({
     void Function(int hour)? onOpenCheckin,
@@ -113,16 +231,26 @@ class NotificationService {
     }
   }
 
-  NotificationDetails _buildDetails(ReminderMode mode) {
+  NotificationDetails _buildDetails(
+    ReminderMode mode, {
+    String soundKey = 'saaty_bell',
+  }) {
     final isAlarm = mode == ReminderMode.alarm;
+    final cleanSound = normalizeNotificationSoundKey(soundKey);
+    final customSound = cleanSound == 'default'
+        ? null
+        : RawResourceAndroidNotificationSound(cleanSound);
+    final channelId = isAlarm
+        ? 'saaty_alarm_${cleanSound}_v3'
+        : 'saaty_notif_${cleanSound}_v3';
     final androidDetails = AndroidNotificationDetails(
-      isAlarm ? 'saaty_alarm_channel_v2' : 'saaty_notif_channel_v2',
-      isAlarm ? 'منبّه ساعتي كل ساعة' : 'إشعارات ساعتي الهادئة',
+      channelId,
+      isAlarm ? 'منبّه ساعتي ($cleanSound)' : 'إشعارات ساعتي ($cleanSound)',
       channelDescription: isAlarm
-          ? 'منبّه بصوت واضح مع رد سريع لتسجيل إنجاز الساعة الماضية'
-          : 'إشعار هادئ مع رد سريع لتسجيل الساعة بدون فتح التطبيق',
-      importance: isAlarm ? Importance.max : Importance.defaultImportance,
-      priority: isAlarm ? Priority.max : Priority.defaultPriority,
+          ? 'منبّه بصوت ساعتي المخصص مع رد سريع لتسجيل إنجاز الساعة'
+          : 'إشعار لطيف بصوت ساعتي المخصص مع رد سريع بدون فتح التطبيق',
+      importance: isAlarm ? Importance.max : Importance.high,
+      priority: isAlarm ? Priority.max : Priority.high,
       fullScreenIntent: false,
       category: isAlarm
           ? AndroidNotificationCategory.alarm
@@ -131,6 +259,7 @@ class NotificationService {
           ? AudioAttributesUsage.alarm
           : AudioAttributesUsage.notification,
       playSound: true,
+      sound: customSound,
       enableVibration: true,
       actions: const <AndroidNotificationAction>[
         AndroidNotificationAction(
@@ -147,12 +276,6 @@ class NotificationService {
       ],
     );
     return NotificationDetails(android: androidDetails);
-  }
-
-  String _reminderTitleFor(int interval) {
-    if (interval == 1) return 'مرّت ساعة — ماذا أنجزت؟';
-    if (interval == 2) return 'مرّت ساعتين — ماذا أنجزت؟';
-    return 'مرّت $interval ساعات — سجّل إنجازك';
   }
 
   Future<void> scheduleHourlyReminders(
@@ -187,65 +310,67 @@ class NotificationService {
       }
 
       final nowLocal = DateTime.now();
-      final details = _buildDetails(settings.reminderMode);
+      final details = _buildDetails(
+        settings.reminderMode,
+        soundKey: settings.notificationSoundKey,
+      );
       final quietWindows = await QuietWindowService.instance.load();
-      final title = _reminderTitleFor(interval);
 
       int id = 100;
-      if (settings.hourlyEnabled)
-      for (int h = settings.startHour; h <= settings.endHour; h += interval) {
-        if (settings.smartDndEnabled) {
-          var busy = false;
-          for (int x = h; x < h + interval && x <= settings.endHour; x++) {
-            if (busyHours.contains(x)) {
-              busy = true;
-              break;
+      if (settings.hourlyEnabled) {
+        for (int h = settings.startHour; h <= settings.endHour; h += interval) {
+          if (settings.smartDndEnabled) {
+            var busy = false;
+            for (int x = h; x < h + interval && x <= settings.endHour; x++) {
+              if (busyHours.contains(x)) {
+                busy = true;
+                break;
+              }
             }
+            if (busy) continue;
           }
-          if (busy) continue;
-        }
-        // The reminder at [h] asks about the slot that started [interval]
-        // hours before it (clamped to the day start).
-        final slotStart = (h - interval >= settings.startHour)
-            ? h - interval
-            : settings.startHour;
-        // Schedule one repeating alarm per weekday so quiet windows can mute
-        // only the chosen days.
-        for (int wd = 1; wd <= 7; wd++) {
-          if (quietWindows.any((w) => w.blocksSlot(wd, h))) continue;
-          var targetLocal = _nextWeekdayHour(nowLocal, wd, h);
-          // If muted (user is active in-app or running a Pomodoro), push this
-          // slot to next week so today's interruption is silently skipped while
-          // later slots today and future weeks stay intact.
-          if (muteUntil != null && targetLocal.isBefore(muteUntil)) {
-            targetLocal = targetLocal.add(const Duration(days: 7));
-          }
-          // Convert phone's real local wall-clock time to exact UTC TZDateTime
-          final scheduled = tz.TZDateTime.from(targetLocal, tz.UTC);
-          try {
-            await _plugin.zonedSchedule(
-              id++,
-              settings.reminderMode == ReminderMode.alarm
-                  ? '⏰ $title'
-                  : '📝 $title',
-              'رد مباشرة من الإشعار أو اضغط لفتح جورنال ساعتي.',
-              scheduled,
-              details,
-              androidScheduleMode: scheduleMode,
-              uiLocalNotificationDateInterpretation:
-                  UILocalNotificationDateInterpretation.absoluteTime,
-              matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-              payload: 'hourly_checkin:$slotStart',
+          final slotStart = (h - interval >= settings.startHour)
+              ? h - interval
+              : settings.startHour;
+          for (int wd = 1; wd <= 7; wd++) {
+            if (quietWindows.any((w) => w.blocksSlot(wd, h))) continue;
+            var targetLocal = _nextWeekdayHour(nowLocal, wd, h);
+            if (muteUntil != null && targetLocal.isBefore(muteUntil)) {
+              targetLocal = targetLocal.add(const Duration(days: 7));
+            }
+            final scheduled = tz.TZDateTime.from(targetLocal, tz.UTC);
+            final msg = _pickVariedMessage(
+              hour: h,
+              weekday: wd,
+              interval: interval,
+              mode: settings.reminderMode,
             );
-          } catch (e, st) {
-            logError('scheduleHourlyReminders', e, st);
+            try {
+              await _plugin.zonedSchedule(
+                id++,
+                msg.title,
+                msg.body,
+                scheduled,
+                details,
+                androidScheduleMode: scheduleMode,
+                uiLocalNotificationDateInterpretation:
+                    UILocalNotificationDateInterpretation.absoluteTime,
+                matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+                payload: 'hourly_checkin:$slotStart',
+              );
+            } catch (e, st) {
+              logError('scheduleHourlyReminders', e, st);
+            }
           }
         }
       }
 
       // Evening recap: one calm notification per day at the chosen hour.
       if (settings.recapEnabled) {
-        final recapDetails = _buildDetails(ReminderMode.notification);
+        final recapDetails = _buildDetails(
+          ReminderMode.notification,
+          soundKey: settings.notificationSoundKey,
+        );
         final recapHour = settings.recapHour.clamp(0, 23);
         for (int wd = 1; wd <= 7; wd++) {
           if (quietWindows.any((w) => w.blocksSlot(wd, recapHour))) continue;
@@ -283,7 +408,7 @@ class NotificationService {
     return target;
   }
 
-  Future<void> showTestRecap() async {
+  Future<void> showTestRecap({String soundKey = 'saaty_bell'}) async {
     if (!_initialized) {
       await initialize();
     }
@@ -292,7 +417,7 @@ class NotificationService {
         998,
         RecapService.title,
         RecapService.genericBody,
-        _buildDetails(ReminderMode.notification),
+        _buildDetails(ReminderMode.notification, soundKey: soundKey),
         payload: kDailyRecapPayload,
       );
     } catch (e, st) {
@@ -300,20 +425,27 @@ class NotificationService {
     }
   }
 
-  Future<void> showTestReminder(ReminderMode mode) async {
+  Future<void> showTestReminder(
+    ReminderMode mode, {
+    String soundKey = 'saaty_bell',
+  }) async {
     if (!_initialized) {
       await initialize();
     }
     try {
-      final prevHour =
-          (DateTime.now().hour - 1) < 0 ? 23 : DateTime.now().hour - 1;
+      final now = DateTime.now();
+      final prevHour = (now.hour - 1) < 0 ? 23 : now.hour - 1;
+      final msg = _pickVariedMessage(
+        hour: now.hour,
+        weekday: (now.second % 7) + 1,
+        interval: 1,
+        mode: mode,
+      );
       await _plugin.show(
         999,
-        mode == ReminderMode.alarm
-            ? '⏰ تجربة منبّه ساعتي!'
-            : '📝 تجربة إشعار ساعتي (مع رد سريع)',
-        'اسحب الإشعار للأسفل واضغط "سجّل بسرعة" للكتابة مباشرة بدون فتح التطبيق!',
-        _buildDetails(mode),
+        msg.title,
+        msg.body,
+        _buildDetails(mode, soundKey: soundKey),
         payload: 'hourly_checkin:$prevHour',
       );
     } catch (e, st) {
@@ -332,6 +464,7 @@ class NotificationService {
     required PomodoroPhase phase,
     String taskTitle = '',
     bool showOngoing = true,
+    String soundKey = 'saaty_chime',
   }) async {
     if (!_initialized) {
       await initialize();
@@ -352,8 +485,13 @@ class NotificationService {
         logError('canScheduleExactPomodoro', e, st);
       }
 
-      const androidDetails = AndroidNotificationDetails(
-        'saaty_pomodoro_channel_v1',
+      final cleanSound = normalizeNotificationSoundKey(soundKey);
+      final customSound = cleanSound == 'default'
+          ? null
+          : RawResourceAndroidNotificationSound(cleanSound);
+
+      final androidDetails = AndroidNotificationDetails(
+        'saaty_pomodoro_${cleanSound}_v3',
         'تنبيهات مؤقت البومودورو',
         channelDescription: 'تنبيه عند انتهاء جلسة التركيز أو الاستراحة',
         importance: Importance.max,
@@ -361,9 +499,10 @@ class NotificationService {
         category: AndroidNotificationCategory.alarm,
         audioAttributesUsage: AudioAttributesUsage.alarm,
         playSound: true,
+        sound: customSound,
         enableVibration: true,
       );
-      const details = NotificationDetails(android: androidDetails);
+      final details = NotificationDetails(android: androidDetails);
 
       final isFocus = phase == PomodoroPhase.focus;
       final cleanTask = taskTitle.trim();
@@ -475,6 +614,7 @@ class NotificationService {
   Future<void> syncStreakRiskReminder({
     required bool hasActivityToday,
     required int currentStreak,
+    String soundKey = 'saaty_bell',
   }) async {
     if (!_initialized) return;
     try {
@@ -499,22 +639,27 @@ class NotificationService {
       } catch (e, st) {
         logError('canScheduleExactStreakRisk', e, st);
       }
-      const androidDetails = AndroidNotificationDetails(
-        'saaty_streak_risk_v1',
+      final cleanSound = normalizeNotificationSoundKey(soundKey);
+      final customSound = cleanSound == 'default'
+          ? null
+          : RawResourceAndroidNotificationSound(cleanSound);
+      final androidDetails = AndroidNotificationDetails(
+        'saaty_streak_risk_${cleanSound}_v3',
         'تنبيه حماية السلسلة',
         channelDescription: 'تذكير مسائي عندما تكون سلسلتك اليومية في خطر',
         importance: Importance.high,
         priority: Priority.high,
         category: AndroidNotificationCategory.reminder,
         playSound: true,
+        sound: customSound,
         enableVibration: true,
       );
       await _plugin.zonedSchedule(
         _streakRiskNotifId,
         '🔥 سلسلتك ($currentStreak أيام) في خطر!',
-        'سجّل ساعة واحدة أو جلسة تركيز قبل منتصف الليل للحفاظ على سلسلتك.',
+        'ساعو قلقان عليك! سجّل ساعة واحدة قبل منتصف الليل للحفاظ على سلسلتك.',
         tz.TZDateTime.from(target, tz.UTC),
-        const NotificationDetails(android: androidDetails),
+        NotificationDetails(android: androidDetails),
         androidScheduleMode: scheduleMode,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,

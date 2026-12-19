@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -116,6 +117,8 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
   StreamController<Uri?>? _clerkDeepLinks;
   StreamSubscription<Uri>? _appLinksSub;
   ClerkAuthConfig? _clerkConfig;
+  bool _clerkOnline = false;
+  bool _probingClerk = false;
   String? _pendingRoomCode;
 
   /// OAuth redirect URI for Google/GitHub sign-in. It matches the AndroidManifest
@@ -216,6 +219,26 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
     _controller.addListener(_onControllerChanged);
     _controller.init();
     _initAppDeepLinks();
+    ClerkAuthService.instance.onRetryConnection = _probeClerkConnectivity;
+    unawaited(_probeClerkConnectivity());
+  }
+
+  /// Checks fast DNS reachability without blocking app startup.
+  /// Only mounts [ClerkAuth] when online so the app opens instantly offline.
+  Future<void> _probeClerkConnectivity() async {
+    if (_clerkConfig == null || _clerkOnline || _probingClerk) return;
+    _probingClerk = true;
+    try {
+      final res = await InternetAddress.lookup('clerk.com')
+          .timeout(const Duration(seconds: 2));
+      if (res.isNotEmpty && res.first.rawAddress.isNotEmpty && mounted) {
+        setState(() => _clerkOnline = true);
+      }
+    } catch (_) {
+      // Offline — stay unblocked and let the user use Saaty locally.
+    } finally {
+      _probingClerk = false;
+    }
   }
 
   void _onControllerChanged() {
@@ -237,6 +260,8 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
         _controller.rescheduleRemindersNow();
       }
     } else if (state == AppLifecycleState.resumed) {
+      unawaited(_controller.importPendingOverlayEntries());
+      if (!_clerkOnline) unawaited(_probeClerkConnectivity());
       if (!_controller.activeTimerRunning) {
         _controller.suppressHourlyUntil(
           DateTime.now().add(const Duration(minutes: 65)),
@@ -269,8 +294,8 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                 await c.updateSettings(s);
               },
               onTestReminder: () => NotificationService.instance
-                  .showTestReminder(c.settings.reminderMode),
-              onTestRecap: () => NotificationService.instance.showTestRecap(),
+                  .showTestReminder(c.settings.reminderMode, soundKey: c.settings.notificationSoundKey),
+              onTestRecap: () => NotificationService.instance.showTestRecap(soundKey: c.settings.notificationSoundKey),
               onSendToNotion: () async {
                 final res = await NotionService.publishDayToNotion(
                   settings: c.settings,
@@ -503,7 +528,7 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                                       ),
                                       onTestReminder: () => NotificationService
                                           .instance
-                                          .showTestReminder(c.settings.reminderMode),
+                                          .showTestReminder(c.settings.reminderMode, soundKey: c.settings.notificationSoundKey),
                                       onOpenFocusRooms: () {
                                         Navigator.of(ctx).push(
                                           MaterialPageRoute(
@@ -984,7 +1009,7 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
         );
 
         final clerkConfig = _clerkConfig;
-        if (clerkConfig == null) return app;
+        if (clerkConfig == null || !_clerkOnline) return app;
         return ClerkAuth(
           config: clerkConfig,
           child: app,

@@ -3,11 +3,26 @@ package __PACKAGE_NAME__
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Bundle
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
+import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
 
 class SaatyStreakWidgetProvider : HomeWidgetProvider() {
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        try {
+            val widgetData = HomeWidgetPlugin.getData(context)
+            onUpdate(context, appWidgetManager, intArrayOf(appWidgetId), widgetData)
+        } catch (_: Exception) {}
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -16,18 +31,32 @@ class SaatyStreakWidgetProvider : HomeWidgetProvider() {
     ) {
         try {
             val openAppIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
-            val mood = widgetData.getString("saaty_mood", "happy")
+            val mood = widgetData.getString("saaty_streak_mood", null)
+                ?: widgetData.getString("saaty_mood", "happy")
             val moodRes = when (mood) {
+                "focused" -> R.drawable.widget_mascot_focused
+                "sleeping" -> R.drawable.widget_mascot_sleeping
                 "worried" -> R.drawable.widget_mascot_worried
                 "sad" -> R.drawable.widget_mascot_sad
                 else -> R.drawable.widget_mascot_happy
             }
+            val streakShort = widgetData.getString("saaty_streak_short", "🔥 0")
+            val hoursShort = widgetData.getString("saaty_hours_short", "0 ساعات اليوم")
+            val moodText = widgetData.getString("saaty_mood_text", "عاش! سلسلتك مستمرة 🔥")
+
             appWidgetIds.forEach { widgetId ->
-                val views = RemoteViews(context.packageName, R.layout.saaty_streak_widget).apply {
+                val opts = appWidgetManager.getAppWidgetOptions(widgetId)
+                val minWidth = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 260)
+                val layoutRes = if (minWidth in 1..229) {
+                    R.layout.saaty_streak_widget_compact
+                } else {
+                    R.layout.saaty_streak_widget
+                }
+                val views = RemoteViews(context.packageName, layoutRes).apply {
                     setImageViewResource(R.id.streak_mascot, moodRes)
-                    setTextViewText(R.id.streak_big_num, widgetData.getString("saaty_streak_short", "🔥 0"))
-                    setTextViewText(R.id.streak_hours_today, widgetData.getString("saaty_hours_short", "0 ساعات اليوم"))
-                    setTextViewText(R.id.streak_mood_text, widgetData.getString("saaty_mood_text", "عاش! سلسلتك مستمرة 🔥"))
+                    setTextViewText(R.id.streak_big_num, streakShort)
+                    setTextViewText(R.id.streak_hours_today, hoursShort)
+                    setTextViewText(R.id.streak_mood_text, moodText)
                     setOnClickPendingIntent(R.id.streak_widget_root, openAppIntent)
                 }
                 appWidgetManager.updateAppWidget(widgetId, views)

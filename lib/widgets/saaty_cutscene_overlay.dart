@@ -241,6 +241,106 @@ class SaatyCutsceneOverlay extends StatefulWidget {
                     );
                   },
                 ),
+                const SizedBox(height: 6),
+                _ShowcaseTile(
+                  emoji: '🎭',
+                  title: 'معرض حركات ساعو (14 حركة متحركة)',
+                  subtitle: 'شاهد وجرّب كل تعبيرات وحركات ساعو التفاعلية',
+                  color: const Color(0xFF0EA5E9),
+                  onTap: () {
+                    Navigator.of(sheetCtx).pop();
+                    showMoodGallerySheet(
+                      context,
+                      accessoryKey: accessoryKey,
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+
+  /// Opens a 2-column live 60fps animated gallery showcasing all 14 Saaty moods.
+  static Future<void> showMoodGallerySheet(
+    BuildContext context, {
+    String accessoryKey = '',
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetCtx) {
+        final cs = Theme.of(sheetCtx).colorScheme;
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.78,
+          minChildSize: 0.5,
+          maxChildSize: 0.92,
+          builder: (_, scrollCtrl) => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '🎭 معرض حركات ساعو (14 حركة)',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'اضغط على أي شخصية عشان ساعو يقفز ويرنّ الجرسين!',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: GridView.builder(
+                    controller: scrollCtrl,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 0.95,
+                    ),
+                    itemCount: SaatyMood.values.length,
+                    itemBuilder: (_, idx) {
+                      final mood = SaatyMood.values[idx];
+                      return Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: cs.surfaceContainerHighest.withOpacity(0.45),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: cs.outlineVariant),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            SaatyLottie(
+                              assetName: 'mascot_welcome.json',
+                              size: 96,
+                              moodOverride: mood,
+                              accessoryKey: accessoryKey,
+                              interactive: true,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              mood.arabicLabel,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
               ],
             ),
           ),

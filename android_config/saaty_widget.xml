@@ -4,7 +4,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="15dp"
+    android:gravity="center_vertical"
+    android:padding="13dp"
     android:background="@drawable/widget_bg_dark">
 
     <!-- Top Header: V2 Saaty + Status + Streak Pill -->
@@ -16,8 +17,8 @@
 
         <ImageView
             android:id="@+id/widget_mascot"
-            android:layout_width="54dp"
-            android:layout_height="54dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:src="@drawable/widget_mascot_happy"
             android:contentDescription="ساعو" />
 
@@ -25,7 +26,7 @@
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="9dp"
             android:layout_marginEnd="6dp"
             android:orientation="vertical">
 
@@ -37,43 +38,48 @@
                 android:ellipsize="end"
                 android:text="عاش! سلسلتك مستمرة 🔥"
                 android:textColor="#FFFFFFFF"
-                android:textSize="13.5sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/widget_count"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="2dp"
+                android:singleLine="true"
+                android:ellipsize="end"
                 android:text="0 ساعات مسجّلة • 0 د تركيز"
                 android:textColor="#FF94A3B8"
-                android:textSize="11sp" />
+                android:textSize="10.5sp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/widget_streak"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp"
-            android:paddingTop="5dp"
-            android:paddingBottom="5dp"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:paddingLeft="9dp"
+            android:paddingRight="9dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
             android:background="@drawable/widget_badge_orange"
             android:text="🔥 0 يوم"
             android:textColor="#FFFFC800"
-            android:textSize="11.5sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 
     <!-- Frosted Inner Card: Last Logged Activity -->
     <LinearLayout
+        android:id="@+id/widget_last_log_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:paddingLeft="12dp"
-        android:paddingRight="12dp"
-        android:paddingTop="9dp"
-        android:paddingBottom="9dp"
+        android:layout_marginTop="9dp"
+        android:paddingLeft="11dp"
+        android:paddingRight="11dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
         android:background="@drawable/widget_card_inner"
         android:orientation="vertical">
 
@@ -85,14 +91,14 @@
             android:ellipsize="end"
             android:text="اضغط لتسجيل إنجاز الساعة الماضية"
             android:textColor="#FFE2E8F0"
-            android:textSize="12sp" />
+            android:textSize="11.5sp" />
     </LinearLayout>
 
     <!-- Footer: Next Check-in + Tactile Pill CTA -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="9dp"
         android:orientation="horizontal"
         android:gravity="center_vertical">
 
@@ -101,26 +107,28 @@
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"
-            android:maxLines="1"
+            android:singleLine="true"
             android:ellipsize="end"
+            android:layout_marginEnd="8dp"
             android:text="التنبيه القادم قريباً"
             android:textColor="#FF5EEAD4"
-            android:textSize="11sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_btn_log"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:paddingLeft="15dp"
-            android:paddingRight="15dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp"
+            android:singleLine="true"
+            android:gravity="center"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:paddingTop="7dp"
+            android:paddingBottom="7dp"
             android:background="@drawable/widget_btn_pill"
             android:text="+ سجّل الساعة"
             android:textColor="#FFFFFFFF"
-            android:textSize="12sp"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

@@ -20,7 +20,7 @@ void main() {
         ownedShopItems: const ['theme:indigo', 'acc:crown'],
         hardModeDefault: true,
         flipToFocusEnabled: true,
-        soundsEnabled: true,
+        soundEffectsEnabled: true,
       ),
       entries: [
         JournalEntry(

@@ -431,6 +431,8 @@ const String kDefaultSupabaseAnonKey = String.fromEnvironment(
 
 class AppSettings {
   final ReminderMode reminderMode;
+  final String notificationSoundKey;
+  final bool overlayCheckinEnabled;
   final int startHour;
   final int endHour;
   final bool hourlyEnabled;
@@ -478,6 +480,8 @@ class AppSettings {
 
   AppSettings({
     this.reminderMode = ReminderMode.alarm,
+    this.notificationSoundKey = 'saaty_bell',
+    this.overlayCheckinEnabled = false,
     this.startHour = 8,
     this.endHour = 23,
     this.hourlyEnabled = true,
@@ -547,6 +551,8 @@ class AppSettings {
 
   AppSettings copyWith({
     ReminderMode? reminderMode,
+    String? notificationSoundKey,
+    bool? overlayCheckinEnabled,
     int? startHour,
     int? endHour,
     bool? hourlyEnabled,
@@ -594,6 +600,8 @@ class AppSettings {
   }) {
     return AppSettings(
       reminderMode: reminderMode ?? this.reminderMode,
+      notificationSoundKey: notificationSoundKey ?? this.notificationSoundKey,
+      overlayCheckinEnabled: overlayCheckinEnabled ?? this.overlayCheckinEnabled,
       startHour: startHour ?? this.startHour,
       endHour: endHour ?? this.endHour,
       hourlyEnabled: hourlyEnabled ?? this.hourlyEnabled,
@@ -645,6 +653,8 @@ class AppSettings {
 
   Map<String, dynamic> toJson() => {
         'reminderMode': reminderMode.name,
+        'notificationSoundKey': notificationSoundKey,
+        'overlayCheckinEnabled': overlayCheckinEnabled,
         'startHour': startHour,
         'endHour': endHour,
         'hourlyEnabled': hourlyEnabled,
@@ -695,6 +705,8 @@ class AppSettings {
         reminderMode: json['reminderMode'] == 'notification'
             ? ReminderMode.notification
             : ReminderMode.alarm,
+        notificationSoundKey: (json['notificationSoundKey'] as String?) ?? 'saaty_bell',
+        overlayCheckinEnabled: json['overlayCheckinEnabled'] as bool? ?? false,
         startHour: (json['startHour'] as num?)?.toInt() ?? 8,
         endHour: (json['endHour'] as num?)?.toInt() ?? 23,
         hourlyEnabled: json['hourlyEnabled'] as bool? ?? true,

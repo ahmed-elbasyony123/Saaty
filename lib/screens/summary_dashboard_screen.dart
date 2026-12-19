@@ -122,7 +122,7 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
                 Row(
                   children: [
                     SaatyLottie(
-                      assetName: totalHours > 0 ? 'mascot_pomo_done.json' : 'mascot_empty_state.json',
+                      assetName: totalHours > 0 ? 'mascot_proud.json' : 'mascot_thinking.json', interactive: true,
                       size: 88,
                       accessoryEmoji: widget.mascotAccessory,
                     ),

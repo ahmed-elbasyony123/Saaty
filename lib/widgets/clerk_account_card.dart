@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
+import '../services/clerk_auth_service.dart';
 
 /// Login card shown in Settings/Onboarding when sign-in is configured.
 class ClerkAccountCard extends StatelessWidget {
@@ -56,7 +57,50 @@ class ClerkAccountCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final auth = ClerkAuth.of(context);
+    final auth = ClerkAuthService.maybeOf(context);
+    if (auth == null) {
+      return Card(
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: cs.outlineVariant),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'تسجيل الدخول',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'التطبيق يعمل حالياً بدون إنترنت. اتصل بالإنترنت لتسجيل الدخول ومزامنة يومياتك.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    ClerkAuthService.instance.onRetryConnection?.call();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('جاري التحقق من الاتصال بالإنترنت...'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.wifi_find_rounded),
+                  label: const Text('إعادة المحاولة عند توفر الإنترنت'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return ListenableBuilder(
       listenable: auth,
@@ -143,7 +187,8 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final auth = ClerkAuth.of(context);
+    final auth = ClerkAuthService.maybeOf(context);
+    if (auth == null) return;
     if (!identical(auth, _auth)) {
       _auth?.removeListener(_handleAuthChanged);
       _auth = auth;

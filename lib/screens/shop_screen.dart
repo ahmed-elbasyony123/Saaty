@@ -95,8 +95,9 @@ class ShopScreen extends StatelessWidget {
         children: [
           Center(
             child: SaatyLottie(
-              assetName: 'mascot_welcome.json',
-              size: 130,
+              assetName: 'mascot_party.json',
+              size: 134,
+              interactive: true,
               accessoryEmoji: settings.mascotAccessory,
             ),
           ),

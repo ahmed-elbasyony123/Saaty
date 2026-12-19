@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 
 /// Bridges Flutter to Android's native Screen Pinning (`startLockTask` /
-/// `stopLockTask`), OLED keep-screen-on, and optional Pomodoro Foreground
-/// Service. Fails silently on platforms where these APIs are unavailable.
+/// `stopLockTask`), OLED keep-screen-on, Pomodoro Foreground Service, and
+/// Floating Overlay Quick Check-in over other apps.
 class HardModeService {
   static const MethodChannel _channel = MethodChannel('com.saaty.app/hard_mode');
 
@@ -49,10 +49,12 @@ class HardModeService {
     required int endTimeEpochMs,
     required String title,
     required String body,
+    int totalSec = 0,
   }) async {
     try {
       final res = await _channel.invokeMethod<bool>('startForegroundTimer', {
         'endTimeMs': endTimeEpochMs,
+        'totalSec': totalSec,
         'title': title,
         'body': body,
       });
@@ -66,6 +68,69 @@ class HardModeService {
   static Future<void> stopForegroundTimer() async {
     try {
       await _channel.invokeMethod<void>('stopForegroundTimer');
+    } catch (_) {
+      // Ignore on unsupported platforms.
+    }
+  }
+
+  /// Returns true if the app has Android's SYSTEM_ALERT_WINDOW permission.
+  static Future<bool> canDrawOverlays() async {
+    try {
+      final res = await _channel.invokeMethod<bool>('canDrawOverlays');
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opens Android's "Display over other apps" settings screen for Saaty.
+  static Future<bool> requestOverlayPermission() async {
+    try {
+      final res = await _channel.invokeMethod<bool>('requestOverlayPermission');
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Displays the floating check-in pop-up immediately over other apps.
+  static Future<bool> showOverlayCheckin({
+    required int hour,
+    String? prompt,
+  }) async {
+    try {
+      final res = await _channel.invokeMethod<bool>('showOverlayCheckin', {
+        'hour': hour,
+        if (prompt != null) 'prompt': prompt,
+      });
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Schedules native Android overlay check-in pop-ups at the user's check-in hours.
+  static Future<bool> scheduleOverlayCheckins({
+    required int startHour,
+    required int endHour,
+    required int intervalHours,
+  }) async {
+    try {
+      final res = await _channel.invokeMethod<bool>('scheduleOverlayCheckins', {
+        'startHour': startHour,
+        'endHour': endHour,
+        'intervalHours': intervalHours,
+      });
+      return res == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Cancels any scheduled native overlay check-in pop-ups.
+  static Future<void> cancelOverlayCheckins() async {
+    try {
+      await _channel.invokeMethod<void>('cancelOverlayCheckins');
     } catch (_) {
       // Ignore on unsupported platforms.
     }

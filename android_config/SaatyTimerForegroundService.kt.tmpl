@@ -9,50 +9,178 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import org.json.JSONObject
 
 class SaatyTimerForegroundService : Service() {
     companion object {
-        const val CHANNEL_ID = "saaty_pomodoro_fgs_v1"
+        const val CHANNEL_ID = "saaty_pomodoro_fgs_v2"
         const val NOTIF_ID = 904
+        private const val POMODORO_DONE_NOTIF_ID = 901
+        private const val PREFS_NAME = "FlutterSharedPreferences"
+        private const val ACTION_PREF_KEY = "flutter.saaty_fgs_timer_action"
+
         const val ACTION_START = "com.saaty.app.ACTION_START_TIMER_FGS"
+        const val ACTION_PAUSE = "com.saaty.app.ACTION_PAUSE_TIMER_FGS"
+        const val ACTION_RESUME = "com.saaty.app.ACTION_RESUME_TIMER_FGS"
+        const val ACTION_CANCEL = "com.saaty.app.ACTION_CANCEL_TIMER_FGS"
         const val ACTION_STOP = "com.saaty.app.ACTION_STOP_TIMER_FGS"
+
         const val EXTRA_END_TIME_MS = "endTimeMs"
+        const val EXTRA_TOTAL_SEC = "totalSec"
         const val EXTRA_TITLE = "title"
         const val EXTRA_BODY = "body"
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var endTimeMs: Long = 0L
+    private var totalSec: Int = 0
+    private var pausedRemainingSec: Int = 0
+    private var isPaused: Boolean = false
+    private var baseTitle: String = "🍅 جلسة تركيز جارية"
+    private var baseBody: String = "المؤقت يعمل في الخلفية"
+
+    private val tickRunnable = object : Runnable {
+        override fun run() {
+            if (isPaused) return
+            val remSec = computeRemainingSec()
+            if (remSec <= 0) {
+                stopServiceClean()
+                return
+            }
+            updateNotification(remSec)
+            handler.postDelayed(this, 1000L)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: ACTION_START
-        if (action == ACTION_STOP) {
+        when (action) {
+            ACTION_STOP -> {
+                stopServiceClean()
+                return START_NOT_STICKY
+            }
+            ACTION_CANCEL -> {
+                cancelScheduledDoneNotif()
+                persistAction("cancel", 0, 0L)
+                stopServiceClean()
+                return START_NOT_STICKY
+            }
+            ACTION_PAUSE -> {
+                if (!isPaused) {
+                    pausedRemainingSec = computeRemainingSec()
+                    isPaused = true
+                    handler.removeCallbacks(tickRunnable)
+                    cancelScheduledDoneNotif()
+                    persistAction("pause", pausedRemainingSec, 0L)
+                    updateNotification(pausedRemainingSec)
+                }
+                return START_STICKY
+            }
+            ACTION_RESUME -> {
+                if (isPaused && pausedRemainingSec > 0) {
+                    isPaused = false
+                    endTimeMs = System.currentTimeMillis() + (pausedRemainingSec * 1000L)
+                    persistAction("resume", pausedRemainingSec, endTimeMs)
+                    updateNotification(pausedRemainingSec)
+                    handler.removeCallbacks(tickRunnable)
+                    handler.postDelayed(tickRunnable, 1000L)
+                }
+                return START_STICKY
+            }
+            else -> {
+                // ACTION_START
+                endTimeMs = intent?.getLongExtra(EXTRA_END_TIME_MS, 0L) ?: 0L
+                val passedTotal = intent?.getIntExtra(EXTRA_TOTAL_SEC, 0) ?: 0
+                baseTitle = intent?.getStringExtra(EXTRA_TITLE) ?: "🍅 جلسة تركيز جارية"
+                baseBody = intent?.getStringExtra(EXTRA_BODY) ?: "المؤقت يعمل في الخلفية"
+                isPaused = false
+                val remSec = computeRemainingSec()
+                totalSec = if (passedTotal > 0) passedTotal else remSec.coerceAtLeast(1)
+                pausedRemainingSec = remSec
+                clearPersistedAction()
+
+                ensureChannel()
+                val notif = buildNotification(remSec)
+                if (Build.VERSION.SDK_INT >= 34) {
+                    startForeground(
+                        NOTIF_ID,
+                        notif,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    )
+                } else {
+                    startForeground(NOTIF_ID, notif)
+                }
+                handler.removeCallbacks(tickRunnable)
+                if (remSec > 0) {
+                    handler.postDelayed(tickRunnable, 1000L)
+                }
+                return START_STICKY
+            }
+        }
+    }
+
+    private fun computeRemainingSec(): Int {
+        if (isPaused) return pausedRemainingSec.coerceAtLeast(0)
+        val diffMs = endTimeMs - System.currentTimeMillis()
+        if (diffMs <= 0L) return 0
+        return ((diffMs + 999L) / 1000L).toInt()
+    }
+
+    private fun formatCountdown(sec: Int): String {
+        val safe = sec.coerceAtLeast(0)
+        val h = safe / 3600
+        val m = (safe % 3600) / 60
+        val s = safe % 60
+        return if (h > 0) {
+            String.format("%d:%02d:%02d", h, m, s)
+        } else {
+            String.format("%02d:%02d", m, s)
+        }
+    }
+
+    private fun cancelScheduledDoneNotif() {
+        try {
+            val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            mgr.cancel(POMODORO_DONE_NOTIF_ID)
+        } catch (_: Exception) {}
+    }
+
+    private fun persistAction(action: String, remainingSec: Int, newEndTimeMs: Long) {
+        try {
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val obj = JSONObject().apply {
+                put("action", action)
+                put("remainingSec", remainingSec)
+                put("endTimeMs", newEndTimeMs)
+                put("ts", System.currentTimeMillis())
+            }
+            prefs.edit().putString(ACTION_PREF_KEY, obj.toString()).apply()
+        } catch (_: Exception) {}
+    }
+
+    private fun clearPersistedAction() {
+        try {
+            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().remove(ACTION_PREF_KEY).apply()
+        } catch (_: Exception) {}
+    }
+
+    private fun stopServiceClean() {
+        handler.removeCallbacks(tickRunnable)
+        try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
             } else {
                 @Suppress("DEPRECATION")
                 stopForeground(true)
             }
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        val endTimeMs = intent?.getLongExtra(EXTRA_END_TIME_MS, 0L) ?: 0L
-        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "🍅 جلسة تركيز جارية"
-        val body = intent?.getStringExtra(EXTRA_BODY) ?: "المؤقت يعمل في الخلفية — افتح ساعتي للمتابعة"
-
-        ensureChannel()
-        val notif = buildNotification(title, body, endTimeMs)
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(
-                NOTIF_ID,
-                notif,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(NOTIF_ID, notif)
-        }
-        return START_NOT_STICKY
+        } catch (_: Exception) {}
+        stopSelf()
     }
 
     private fun ensureChannel() {
@@ -62,18 +190,40 @@ class SaatyTimerForegroundService : Service() {
             if (existing == null) {
                 val ch = NotificationChannel(
                     CHANNEL_ID,
-                    "خدمة مؤقت البومودورو في الخلفية",
-                    NotificationManager.IMPORTANCE_LOW
+                    "العدّاد الحي للبومودورو (الخلفية)",
+                    NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
-                    description = "يحافظ على استمرار مؤقت البومودورو عند إغلاق التطبيق أو تفعيل توفير البطارية"
+                    description = "يعرض العدّاد التنازلي الحي للبومودورو مع أزرار الإيقاف المؤقت والإلغاء"
+                    setSound(null, null)
+                    enableVibration(false)
                     setShowBadge(false)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
                 mgr.createNotificationChannel(ch)
             }
         }
     }
 
-    private fun buildNotification(title: String, body: String, endTimeMs: Long): Notification {
+    private fun updateNotification(remainingSec: Int) {
+        try {
+            val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            mgr.notify(NOTIF_ID, buildNotification(remainingSec))
+        } catch (_: Exception) {}
+    }
+
+    private fun serviceActionIntent(action: String, reqCode: Int): PendingIntent {
+        val intent = Intent(this, SaatyTimerForegroundService::class.java).apply {
+            this.action = action
+        }
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        return PendingIntent.getService(this, reqCode, intent, flags)
+    }
+
+    private fun buildNotification(remainingSec: Int): Notification {
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -82,7 +232,7 @@ class SaatyTimerForegroundService : Service() {
         } else {
             PendingIntent.FLAG_UPDATE_CURRENT
         }
-        val pi = if (launchIntent != null) {
+        val contentPi = if (launchIntent != null) {
             PendingIntent.getActivity(this, 0, launchIntent, pendingFlags)
         } else {
             null
@@ -95,27 +245,73 @@ class SaatyTimerForegroundService : Service() {
             Notification.Builder(this)
         }
 
+        val formatted = formatCountdown(remainingSec)
+        val displayTitle = if (isPaused) {
+            "⏸ متوقف مؤقتاً • $formatted"
+        } else {
+            "$baseTitle • ⏱ $formatted"
+        }
+        val displayBody = if (isPaused) {
+            "$baseTitle — اضغط استئناف للمتابعة"
+        } else {
+            baseBody
+        }
+
         builder
-            .setContentTitle(title)
-            .setContentText(body)
+            .setContentTitle(displayTitle)
+            .setContentText(displayBody)
             .setSmallIcon(applicationInfo.icon)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_PROGRESS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
 
-        if (pi != null) {
-            builder.setContentIntent(pi)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         }
 
-        if (endTimeMs > System.currentTimeMillis()) {
+        if (contentPi != null) {
+            builder.setContentIntent(contentPi)
+        }
+
+        if (totalSec > 0) {
+            val elapsed = (totalSec - remainingSec).coerceIn(0, totalSec)
+            builder.setProgress(totalSec, elapsed, false)
+        }
+
+        if (!isPaused && endTimeMs > System.currentTimeMillis()) {
             builder.setUsesChronometer(true)
             builder.setWhen(endTimeMs)
             builder.setShowWhen(true)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 builder.setChronometerCountDown(true)
             }
+        } else {
+            builder.setUsesChronometer(false)
+            builder.setShowWhen(false)
         }
 
+        // Action 1: Pause or Resume
+        val togglePi = if (isPaused) {
+            serviceActionIntent(ACTION_RESUME, 101)
+        } else {
+            serviceActionIntent(ACTION_PAUSE, 102)
+        }
+        val toggleLabel = if (isPaused) "▶ استئناف" else "⏸ إيقاف مؤقت"
+        val toggleIcon = if (isPaused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause
+        @Suppress("DEPRECATION")
+        builder.addAction(toggleIcon, toggleLabel, togglePi)
+
+        // Action 2: Cancel
+        val cancelPi = serviceActionIntent(ACTION_CANCEL, 103)
+        @Suppress("DEPRECATION")
+        builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "✕ إلغاء", cancelPi)
+
         return builder.build()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(tickRunnable)
+        super.onDestroy()
     }
 }
