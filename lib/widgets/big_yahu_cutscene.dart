@@ -109,11 +109,11 @@ class _BigYahuCutsceneDialogState extends State<_BigYahuCutsceneDialog>
     final t = _ctrl.value * _totalSec;
     if (t >= 1.8 && !_heroBurstFired) {
       _heroBurstFired = true;
-      HapticService.heavy();
+      HapticService.medium();
     }
     if (t >= 7.05 && !_impactFired) {
       _impactFired = true;
-      HapticService.celebrate();
+      HapticService.success();
       _seedImpactSparks();
     }
   }

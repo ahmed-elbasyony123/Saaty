@@ -1230,6 +1230,89 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _toggleStartPause();
   }
 
+  Future<void> _loadClockBatteryPref() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getBool(_clockBatteryPrefKey);
+      if (saved != null && mounted) {
+        setState(() => _showClockAndBattery = saved);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleClockAndBattery() async {
+    final next = !_showClockAndBattery;
+    setState(() => _showClockAndBattery = next);
+    if (next) _refreshBatteryLevel();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_clockBatteryPrefKey, next);
+    } catch (_) {}
+  }
+
+  Future<void> _refreshBatteryLevel() async {
+    final pct = await HardModeService.getBatteryLevel();
+    if (mounted && pct != null) {
+      setState(() => _batteryLevel = pct);
+    }
+  }
+
+  Widget _buildClockBatteryPill() {
+    if (!_showClockAndBattery) return const SizedBox.shrink();
+    final now = DateTime.now();
+    final hh = now.hour.toString().padLeft(2, '0');
+    final mm = now.minute.toString().padLeft(2, '0');
+    final bat = _batteryLevel;
+    final batColor = bat == null
+        ? Colors.white70
+        : (bat <= 20
+            ? const Color(0xFFEF4444)
+            : (bat <= 45 ? const Color(0xFFF59E0B) : const Color(0xFF34D399)));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.10),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withOpacity(0.16)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.access_time_rounded, color: Colors.white70, size: 14),
+          const SizedBox(width: 4),
+          Text(
+            '$hh:$mm',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          if (bat != null) ...[
+            const SizedBox(width: 10),
+            Icon(
+              bat <= 20
+                  ? Icons.battery_alert_rounded
+                  : (bat <= 50 ? Icons.battery_4_bar_rounded : Icons.battery_full_rounded),
+              color: batColor,
+              size: 15,
+            ),
+            const SizedBox(width: 2),
+            Text(
+              '$bat%',
+              style: TextStyle(
+                color: batColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   void _setOledAodMode(bool enabled) {
     if (_oledAodMode == enabled) return;
     setState(() => _oledAodMode = enabled);

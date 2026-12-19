@@ -117,7 +117,6 @@ class _StreaksScreenState extends State<StreaksScreen>
       } else {
         await SaatyCutsceneOverlay.showTreasureChest(
           context,
-          title: '${ach.emoji} ${ach.title} (${tier.displayLabel} ${tier.rankEmoji})',
           xpEarned: tier.xpReward,
           accessoryKey: widget.settings.mascotAccessory,
         );
