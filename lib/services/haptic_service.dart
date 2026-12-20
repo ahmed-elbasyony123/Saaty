@@ -34,6 +34,10 @@ class HapticService {
   }
 
   Future<void> _probeCapabilities() async {
+    if (!_isMobile) {
+      _capsLoaded = true;
+      return;
+    }
     if (_capsLoaded) return;
     try {
       final has = await Vibration.hasVibrator() == true;
@@ -64,10 +68,10 @@ class HapticService {
 
   static Future<void> _vibrate(
     int ms, {
-    if (!_isMobile) return;
     int amplitude = 255,
     Future<void> Function()? fallback,
   }) async {
+    if (!_isMobile) return;
     if (!instance._enabled) return;
     // Always fire the platform semantic feedback synchronously for zero-latency feel,
     // then drive the hardware motor with Vibration for full Android strength.
@@ -93,10 +97,10 @@ class HapticService {
 
   static Future<void> _vibratePattern(
     List<int> pattern, {
-    if (!_isMobile) return;
     List<int>? intensities,
     Future<void> Function()? fallback,
   }) async {
+    if (!_isMobile) return;
     if (!instance._enabled) return;
     await instance._probeCapabilities();
     try {

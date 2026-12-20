@@ -15,10 +15,10 @@ class FlipFocusService {
   bool get isFaceDown => _isFaceDown;
 
   void start({
-    if (!Platform.isAndroid && !Platform.isIOS) return;
     required void Function() onFaceDown,
     required void Function() onFaceUp,
   }) {
+    if (!Platform.isAndroid && !Platform.isIOS) return;
     stop();
     try {
       _sub = accelerometerEventStream(samplingPeriod: const Duration(milliseconds: 200)).listen(

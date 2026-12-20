@@ -188,6 +188,7 @@ class NotificationService {
     void Function()? onOpenRecap,
     Future<void> Function(int hour, String replyText)? onInlineReply,
   }) async {
+    if (!_isMobile) return;
     onOpenCheckinRequested = onOpenCheckin;
     onOpenRecapRequested = onOpenRecap;
     onInlineReplySaved = onInlineReply;
@@ -411,6 +412,7 @@ class NotificationService {
   }
 
   Future<void> showTestRecap({String soundKey = 'saaty_bell'}) async {
+    if (!_isMobile) return;
     if (!_initialized) {
       await initialize();
     }
@@ -431,6 +433,7 @@ class NotificationService {
     ReminderMode mode, {
     String soundKey = 'saaty_bell',
   }) async {
+    if (!_isMobile) return;
     if (!_initialized) {
       await initialize();
     }
@@ -595,6 +598,7 @@ class NotificationService {
   }
 
   Future<void> cancelOngoingPomodoroCountdown() async {
+    if (!_isMobile) return;
     try {
       await _plugin.cancel(_pomodoroOngoingNotifId);
     } catch (e, st) {
@@ -603,6 +607,7 @@ class NotificationService {
   }
 
   Future<void> cancelPomodoroEnd() async {
+    if (!_isMobile) return;
     try {
       await _plugin.cancel(_pomodoroDoneNotifId);
       await _plugin.cancel(_pomodoroOngoingNotifId);
