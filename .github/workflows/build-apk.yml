@@ -136,6 +136,12 @@ jobs:
           if (Test-Path $mainCpp) {
             (Get-Content $mainCpp) -replace 'L"saaty_journal"', 'L"Saaty"' | Set-Content $mainCpp
           }
+          $cmakeFile = "windows/CMakeLists.txt"
+          if (Test-Path $cmakeFile) {
+            $cmake = Get-Content $cmakeFile -Raw
+            $cmake = $cmake -replace '(project\([^\)]+\))', "`$1`nadd_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)"
+            Set-Content $cmakeFile $cmake
+          }
       - name: Get dependencies
         run: flutter pub get
       - name: Build Windows Release (.exe)
