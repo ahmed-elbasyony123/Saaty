@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
@@ -48,6 +49,7 @@ class SoundService {
   AudioPlayer _createPlayer() {
     final p = AudioPlayer();
     p.setReleaseMode(ReleaseMode.stop);
+    if (Platform.isAndroid) {
     p.setAudioContext(
       AudioContext(
         android: const AudioContextAndroid(
@@ -59,6 +61,7 @@ class SoundService {
         ),
       ),
     );
+    }
     return p;
   }
 

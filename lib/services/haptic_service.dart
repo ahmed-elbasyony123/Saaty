@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -59,8 +60,11 @@ class HapticService {
     }
   }
 
+  static bool get _isMobile => Platform.isAndroid || Platform.isIOS;
+
   static Future<void> _vibrate(
     int ms, {
+    if (!_isMobile) return;
     int amplitude = 255,
     Future<void> Function()? fallback,
   }) async {
@@ -89,6 +93,7 @@ class HapticService {
 
   static Future<void> _vibratePattern(
     List<int> pattern, {
+    if (!_isMobile) return;
     List<int>? intensities,
     Future<void> Function()? fallback,
   }) async {

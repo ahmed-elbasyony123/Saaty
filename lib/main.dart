@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:sqflite_common_ffi/sqflite_common_ffi.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:app_links/app_links.dart';
@@ -75,6 +77,13 @@ void _configureErrorUi() {
   };
 }
 
+void _initDesktopDatabase() {
+  if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  }
+}
+
 Future<void> main() async {
   if (_kSentryDsn.trim().isNotEmpty) {
     await SentryFlutter.init(
@@ -85,6 +94,7 @@ Future<void> main() async {
       },
       appRunner: () {
         sentryEnabled = true;
+        _initDesktopDatabase();
         _configureErrorUi();
         runApp(const SaatyApp());
       },
@@ -95,6 +105,7 @@ Future<void> main() async {
   runZonedGuarded(
     () {
       WidgetsFlutterBinding.ensureInitialized();
+      _initDesktopDatabase();
       _configureErrorUi();
       runApp(const SaatyApp());
     },
@@ -827,7 +838,7 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                                       child: Center(
                                         child: ConstrainedBox(
                                           constraints:
-                                              const BoxConstraints(maxWidth: 760),
+                                              const BoxConstraints(maxWidth: 920),
                                           child: content,
                                         ),
                                       ),
