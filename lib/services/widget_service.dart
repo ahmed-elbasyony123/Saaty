@@ -1,4 +1,3 @@
-import 'dart:io' show Platform;
 import 'package:home_widget/home_widget.dart';
 import '../models/app_models.dart';
 import 'app_log.dart';
@@ -16,7 +15,6 @@ class WidgetService {
     bool isFocusingNow = false,
     bool preserveFocusWidget = false,
   }) async {
-    if (!Platform.isAndroid && !Platform.isIOS) return;
     try {
       final now = DateTime.now();
       final today = formatDateKey(now);

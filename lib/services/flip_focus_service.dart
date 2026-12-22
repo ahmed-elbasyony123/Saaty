@@ -1,4 +1,3 @@
-import 'dart:io' show Platform;
 import 'dart:async';
 import 'package:sensors_plus/sensors_plus.dart';
 
@@ -18,7 +17,6 @@ class FlipFocusService {
     required void Function() onFaceDown,
     required void Function() onFaceUp,
   }) {
-    if (!Platform.isAndroid && !Platform.isIOS) return;
     stop();
     try {
       _sub = accelerometerEventStream(samplingPeriod: const Duration(milliseconds: 200)).listen(

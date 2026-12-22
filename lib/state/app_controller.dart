@@ -1,4 +1,3 @@
-import 'dart:io' show Platform;
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -298,13 +297,11 @@ class AppController extends ChangeNotifier {
         checkinIntervalHours: settings.checkinIntervalHours,
         isFocusingNow: activeTimerRunning,
       );
-      if (Platform.isAndroid || Platform.isIOS) {
-        final initialUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
-        if (initialUri != null) handleWidgetUri(initialUri);
-        HomeWidget.widgetClicked.listen((uri) {
-          if (uri != null) handleWidgetUri(uri);
-        });
-      }
+      final initialUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
+      if (initialUri != null) handleWidgetUri(initialUri);
+      HomeWidget.widgetClicked.listen((uri) {
+        if (uri != null) handleWidgetUri(uri);
+      });
     } catch (e, st) {
       logError('initWidgets', e, st);
     }

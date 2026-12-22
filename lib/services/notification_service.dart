@@ -1,4 +1,3 @@
-import 'dart:io' show Platform;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz;
@@ -73,7 +72,6 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;
-  bool get _isMobile => Platform.isAndroid || Platform.isIOS;
 
   void Function(int hour)? onOpenCheckinRequested;
   void Function()? onOpenRecapRequested;
@@ -188,7 +186,6 @@ class NotificationService {
     void Function()? onOpenRecap,
     Future<void> Function(int hour, String replyText)? onInlineReply,
   }) async {
-    if (!_isMobile) return;
     onOpenCheckinRequested = onOpenCheckin;
     onOpenRecapRequested = onOpenRecap;
     onInlineReplySaved = onInlineReply;
@@ -412,7 +409,6 @@ class NotificationService {
   }
 
   Future<void> showTestRecap({String soundKey = 'saaty_bell'}) async {
-    if (!_isMobile) return;
     if (!_initialized) {
       await initialize();
     }
@@ -433,7 +429,6 @@ class NotificationService {
     ReminderMode mode, {
     String soundKey = 'saaty_bell',
   }) async {
-    if (!_isMobile) return;
     if (!_initialized) {
       await initialize();
     }
@@ -598,7 +593,6 @@ class NotificationService {
   }
 
   Future<void> cancelOngoingPomodoroCountdown() async {
-    if (!_isMobile) return;
     try {
       await _plugin.cancel(_pomodoroOngoingNotifId);
     } catch (e, st) {
@@ -607,7 +601,6 @@ class NotificationService {
   }
 
   Future<void> cancelPomodoroEnd() async {
-    if (!_isMobile) return;
     try {
       await _plugin.cancel(_pomodoroDoneNotifId);
       await _plugin.cancel(_pomodoroOngoingNotifId);

@@ -1,4 +1,3 @@
-import 'dart:io' show Platform;
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -34,10 +33,6 @@ class HapticService {
   }
 
   Future<void> _probeCapabilities() async {
-    if (!_isMobile) {
-      _capsLoaded = true;
-      return;
-    }
     if (_capsLoaded) return;
     try {
       final has = await Vibration.hasVibrator() == true;
@@ -64,14 +59,11 @@ class HapticService {
     }
   }
 
-  static bool get _isMobile => Platform.isAndroid || Platform.isIOS;
-
   static Future<void> _vibrate(
     int ms, {
     int amplitude = 255,
     Future<void> Function()? fallback,
   }) async {
-    if (!_isMobile) return;
     if (!instance._enabled) return;
     // Always fire the platform semantic feedback synchronously for zero-latency feel,
     // then drive the hardware motor with Vibration for full Android strength.
@@ -100,7 +92,6 @@ class HapticService {
     List<int>? intensities,
     Future<void> Function()? fallback,
   }) async {
-    if (!_isMobile) return;
     if (!instance._enabled) return;
     await instance._probeCapabilities();
     try {
