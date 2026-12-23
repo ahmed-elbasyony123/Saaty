@@ -40,7 +40,7 @@ bash scripts/prepare_android.sh   # flutter create + إعداد أندرويد +
 flutter run                        # أو: flutter build apk --release --split-per-abi
 ```
 
-نفس السكربت يستخدمه ملف GitHub Actions (`.github/workflows/build-apk.yml`) لإصدار الـ APK.
+نفس السكربت يستخدمه ملف GitHub Actions (`.github/workflows/release.yml`) لإصدار التطبيق.
 
 ### تشغيل الاختبارات
 

@@ -1,4 +1,4 @@
-name: Build & Publish Saaty Official Release APK
+name: Build & Publish Saaty Release
 
 on:
   push:
@@ -15,6 +15,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history is required for Sentry `set_commits: auto`.
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -70,6 +73,28 @@ jobs:
               exit 1
             fi
           fi
+      - name: Read app version from pubspec.yaml
+        id: app_meta
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          raw_version=$(grep -E '^version:' pubspec.yaml | head -n1 | sed -E 's/^version:[[:space:]]*//; s/[[:space:]]*$//')
+          app_version="${raw_version%%+*}"
+          app_build="${raw_version#*+}"
+          if [ -z "$app_version" ] || [ -z "$app_build" ] || [ "$app_version" = "$raw_version" ]; then
+            echo "::error::Could not parse version: X.Y.Z+B from pubspec.yaml (got: '$raw_version')"
+            exit 1
+          fi
+          echo "version=$app_version" >> "$GITHUB_OUTPUT"
+          echo "build=$app_build" >> "$GITHUB_OUTPUT"
+          echo "sentry_release=saaty_journal@${app_version}+${app_build}" >> "$GITHUB_OUTPUT"
+          if [ -n "$SENTRY_AUTH_TOKEN" ]; then
+            echo "has_sentry_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_sentry_token=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::SENTRY_AUTH_TOKEN secret is not set; Sentry release & symbol upload will be skipped."
+          fi
+          echo "Parsed app version: ${app_version}+${app_build}"
       - name: Run Flutter tests
         run: flutter test
       - name: Build Lightweight Split-ABI Release APKs
@@ -79,6 +104,8 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          APP_VERSION: ${{ steps.app_meta.outputs.version }}
+          APP_BUILD: ${{ steps.app_meta.outputs.build }}
         run: >-
           flutter build apk --release --split-per-abi
           --dart-define="GOOGLE_SERVER_CLIENT_ID=$GOOGLE_SERVER_CLIENT_ID"
@@ -87,6 +114,32 @@ jobs:
           --dart-define="SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-sb_publishable_mny6Sx7puhqBI9PoO-nt4g_z1SWuSug}"
           --dart-define="GITHUB_REPO=${{ github.repository }}"
           --dart-define="SENTRY_DSN=$SENTRY_DSN"
+          --dart-define="APP_VERSION=$APP_VERSION"
+          --dart-define="APP_BUILD=$APP_BUILD"
+      - name: Create Sentry Release & Associate Commits
+        if: startsWith(github.ref, 'refs/tags/v') && steps.app_meta.outputs.has_sentry_token == 'true'
+        uses: getsentry/action-release@v3
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: owly-software
+          SENTRY_PROJECT: saaty
+        with:
+          environment: production
+          version: ${{ steps.app_meta.outputs.sentry_release }}
+          set_commits: auto
+      - name: Upload Android ProGuard Mapping to Sentry (if present)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.app_meta.outputs.has_sentry_token == 'true'
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: owly-software
+          SENTRY_PROJECT: saaty
+        run: |
+          if [ -f build/app/outputs/mapping/release/mapping.txt ]; then
+            curl -sL https://sentry.io/get-cli/ | sh
+            sentry-cli upload-proguard build/app/outputs/mapping/release/mapping.txt
+          else
+            echo "No ProGuard mapping.txt found (R8 minification is currently disabled in scripts/setup_android.py); skipping upload."
+          fi
       - name: Rename APKs cleanly for Release
         run: |
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/app/outputs/flutter-apk/Saaty-Android-arm64.apk
@@ -118,3 +171,13 @@ jobs:
           files: |
             build/app/outputs/flutter-apk/Saaty-Android-arm64.apk
             build/app/outputs/flutter-apk/Saaty-Android-armv7.apk
+
+# Note (Saaty Desktop / Windows v1 — see issue #13):
+# Once `windows/` is committed to this repo:
+# 1. Add a `build_windows` job on `windows-latest` installing `Microsoft.VisualStudio.Component.VC.ATL`,
+#    passing `APP_VERSION`, `APP_BUILD`, `GOOGLE_DESKTOP_CLIENT_ID`, `GOOGLE_DESKTOP_CLIENT_SECRET`,
+#    `CLERK_PUBLISHABLE_KEY`, `SUPABASE_*`, and `SENTRY_DSN`, uploading Windows PDBs via
+#    `sentry-cli debug-files upload` when `SENTRY_AUTH_TOKEN` is set, and producing
+#    `Saaty-Windows-Setup.exe` + `Saaty-Windows-Portable.zip`.
+# 2. Move `softprops/action-gh-release@v2` into a `publish_release` job with
+#    `needs: [build_android, build_windows]` so all assets publish together on `refs/tags/v*`.

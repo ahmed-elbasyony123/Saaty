@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saaty_journal/models/app_models.dart';
 import 'package:saaty_journal/services/streak_service.dart';
@@ -18,6 +19,19 @@ void main() {
       expect(UpdateCheckService.isNewerVersion('1.5.0', 'v1.5.0+10'), isFalse);
       expect(UpdateCheckService.isNewerVersion('1.5.0', '1.4.9'), isFalse);
       expect(UpdateCheckService.isNewerVersion('2.0.0', '1.9.9'), isFalse);
+    });
+  });
+
+  group('App version defaults', () {
+    test('match pubspec.yaml version and build number', () {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      final match = RegExp(
+        r'^version:\s*([^\s+]+)\+(\d+)\s*$',
+        multiLine: true,
+      ).firstMatch(pubspec);
+      expect(match, isNotNull, reason: 'pubspec.yaml must define version: X.Y.Z+B');
+      expect(kCurrentAppVersion, match!.group(1));
+      expect(kCurrentAppBuild, match.group(2));
     });
   });
 

@@ -3,8 +3,19 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_log.dart';
 
-/// Current semantic version of the app (kept in sync with pubspec.yaml).
-const String kCurrentAppVersion = '1.5.0';
+/// Current semantic version of the app (kept in sync with pubspec.yaml via
+/// `--dart-define=APP_VERSION=...` in CI; unit-tested against pubspec.yaml).
+const String kCurrentAppVersion = String.fromEnvironment(
+  'APP_VERSION',
+  defaultValue: '1.5.2',
+);
+
+/// Current build number of the app (kept in sync with pubspec.yaml via
+/// `--dart-define=APP_BUILD=...` in CI; unit-tested against pubspec.yaml).
+const String kCurrentAppBuild = String.fromEnvironment(
+  'APP_BUILD',
+  defaultValue: '10',
+);
 
 /// GitHub repository (`owner/repo`) injected at build time via
 /// `--dart-define=GITHUB_REPO=owner/repo`.

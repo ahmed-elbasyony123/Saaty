@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -29,6 +30,7 @@ import 'screens/shop_screen.dart';
 import 'screens/zen_timer_screen.dart';
 import 'services/notification_service.dart';
 import 'services/clerk_auth_service.dart';
+import 'services/update_check_service.dart';
 import 'state/app_controller.dart';
 import 'widgets/app_tour_overlay.dart';
 import 'widgets/clerk_session_bridge.dart';
@@ -81,7 +83,8 @@ Future<void> main() async {
       (options) {
         options.dsn = _kSentryDsn.trim();
         options.tracesSampleRate = 0.1;
-        options.release = 'saaty_journal@1.5.0+8';
+        options.release = 'saaty_journal@$kCurrentAppVersion+$kCurrentAppBuild';
+        options.environment = kReleaseMode ? 'production' : 'development';
       },
       appRunner: () {
         sentryEnabled = true;
