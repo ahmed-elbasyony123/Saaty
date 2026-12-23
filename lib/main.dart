@@ -8,6 +8,7 @@ import 'package:clerk_auth/clerk_auth.dart' as clerk;
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'models/app_models.dart';
+import 'platform/platform.dart';
 import 'screens/goals_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/insights_screen.dart';
@@ -77,6 +78,9 @@ void _configureErrorUi() {
 }
 
 Future<void> main() async {
+  AppDependencies.current = AppDependencies.forCapabilities(
+    PlatformCapabilities.current(),
+  );
   if (_kSentryDsn.trim().isNotEmpty) {
     await SentryFlutter.init(
       (options) {
@@ -107,7 +111,9 @@ Future<void> main() async {
 }
 
 class SaatyApp extends StatefulWidget {
-  const SaatyApp({super.key});
+  const SaatyApp({super.key, this.dependencies});
+
+  final AppDependencies? dependencies;
 
   @override
   State<SaatyApp> createState() => _SaatyAppState();
@@ -217,7 +223,7 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _controller = AppController();
+    _controller = AppController(dependencies: widget.dependencies);
     _controller.addListener(_onControllerChanged);
     _controller.init();
     _initAppDeepLinks();
@@ -490,9 +496,11 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                                   ),
                             body: LayoutBuilder(
                               builder: (context, constraints) {
-                                // Auto-activate Wear OS watch interface on smartwatch screens
-                                if (constraints.maxWidth < 300 &&
-                                    constraints.maxHeight < 340) {
+                                // Auto-activate Wear OS watch interface on smartwatch screens (Android only)
+                                if (c.capabilities.shouldAutoActivateWatchMode(
+                                  maxWidth: constraints.maxWidth,
+                                  maxHeight: constraints.maxHeight,
+                                )) {
                                   return WatchScreen(
                                     focusMinutes: c.settings.focusMinutes,
                                     streakDays: streakSummary.currentStreak,
@@ -565,20 +573,22 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                                           ),
                                         );
                                       },
-                                      onOpenWatchMode: () {
-                                        Navigator.of(ctx).push(
-                                          MaterialPageRoute(
-                                            builder: (_) => WatchScreen(
-                                              focusMinutes: c.settings.focusMinutes,
-                                              streakDays: streakSummary.currentStreak,
-                                              goals: c.goals,
-                                              onQuickLog: (entry) => c.saveEntry(entry),
-                                              onExitWatchPreview: () =>
-                                                  Navigator.of(ctx).pop(),
-                                            ),
-                                          ),
-                                        );
-                                      },
+                                      onOpenWatchMode: c.capabilities.supportsWatchMode
+                                          ? () {
+                                              Navigator.of(ctx).push(
+                                                MaterialPageRoute(
+                                                  builder: (_) => WatchScreen(
+                                                    focusMinutes: c.settings.focusMinutes,
+                                                    streakDays: streakSummary.currentStreak,
+                                                    goals: c.goals,
+                                                    onQuickLog: (entry) => c.saveEntry(entry),
+                                                    onExitWatchPreview: () =>
+                                                        Navigator.of(ctx).pop(),
+                                                  ),
+                                                ),
+                                              );
+                                            }
+                                          : null,
                                       onOpenSummary: () {
                                         Navigator.of(ctx).push(
                                           MaterialPageRoute(

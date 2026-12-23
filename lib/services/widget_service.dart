@@ -1,5 +1,6 @@
 import 'package:home_widget/home_widget.dart';
 import '../models/app_models.dart';
+import '../platform/platform.dart';
 import 'app_log.dart';
 
 class WidgetService {
@@ -15,6 +16,7 @@ class WidgetService {
     bool isFocusingNow = false,
     bool preserveFocusWidget = false,
   }) async {
+    if (!AppDependencies.current.capabilities.supportsHomeWidgets) return;
     try {
       final now = DateTime.now();
       final today = formatDateKey(now);

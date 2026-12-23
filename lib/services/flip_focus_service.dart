@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:sensors_plus/sensors_plus.dart';
+import '../platform/platform.dart';
 
 /// Detects when the user places the phone face-down on a flat surface
 /// ("Flip to Focus") and when they pick it back up face-up, using a 1.5-second
@@ -18,6 +19,7 @@ class FlipFocusService {
     required void Function() onFaceUp,
   }) {
     stop();
+    if (!AppDependencies.current.capabilities.supportsFlipToFocus) return;
     try {
       _sub = accelerometerEventStream(samplingPeriod: const Duration(milliseconds: 200)).listen(
         (event) {

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 import '../models/app_models.dart';
+import '../platform/platform.dart';
 import '../widgets/saaty_lottie.dart';
 import '../widgets/tactile_button.dart';
 
@@ -257,7 +257,7 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
                 if (distractionHours > 0) '⚠️ ساعات التشتت: $distractionHours س',
                 '📊 متوسط التركيز: ${avgFocus.toStringAsFixed(1)} / 4',
               ].join('\n');
-              Share.share(shareText);
+              AppDependencies.current.files.shareText(shareText);
             },
           ),
         ],

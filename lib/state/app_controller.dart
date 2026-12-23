@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
+import '../platform/platform.dart';
 import '../services/ai_autopilot_service.dart';
 import '../services/app_log.dart';
 import '../services/clerk_auth_service.dart';
@@ -25,6 +26,11 @@ import '../widgets/streak_celebration_dialog.dart';
 
 /// Holds all app state and actions. The UI listens to this object.
 class AppController extends ChangeNotifier {
+  AppController({AppDependencies? dependencies})
+      : dependencies = dependencies ?? AppDependencies.current;
+
+  final AppDependencies dependencies;
+  PlatformCapabilities get capabilities => dependencies.capabilities;
   final SettingsService _settingsService = SettingsService();
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> messengerKey =
@@ -277,6 +283,7 @@ class AppController extends ChangeNotifier {
     }
     unawaited(checkForAppUpdate(force: false));
 
+    if (!capabilities.supportsHomeWidgets) return;
     try {
       final sum = StreakService.compute(
         entries: entries,
@@ -349,6 +356,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _refreshWidgets() async {
+    if (!capabilities.supportsHomeWidgets) return;
     try {
       await WidgetService.updateHomeWidget(
         entries: entries,
@@ -511,13 +519,14 @@ class AppController extends ChangeNotifier {
     bool alreadyCountedMinutesInTodayStats = false,
   }) async {
     final safeMin = durationMinutes.clamp(1, 360);
+    final effectiveHardMode = capabilities.effectiveHardMode(hardMode);
     final todayKey = formatDateKey(DateTime.now());
     final sessionDate = dateKey ?? todayKey;
     final xpEarned = isManual
         ? 0
         : StreakService.calculatePomodoroXp(
             durationMinutes: safeMin,
-            hardMode: hardMode,
+            hardMode: effectiveHardMode,
             currentStreak: streakSummary.currentStreak,
           );
 
@@ -531,7 +540,7 @@ class AppController extends ChangeNotifier {
       taskText: taskText.trim(),
       isManual: isManual,
       xpEarned: xpEarned,
-      hardMode: hardMode,
+      hardMode: effectiveHardMode,
     );
     await DatabaseService.instance.insertPomodoroSession(session);
 
@@ -896,7 +905,9 @@ class AppController extends ChangeNotifier {
       showSnack('تم الربط بحساب ${user.email}');
     } else {
       showSnack(
-        'تعذر تسجيل الدخول — تأكد من إعداد OAuth SHA-1 في Google Cloud',
+        capabilities.isAndroid
+            ? 'تعذر تسجيل الدخول — تأكد من إعداد OAuth SHA-1 في Google Cloud'
+            : 'مزامنة Google Calendar غير متاحة بعد على هذا النظام',
       );
     }
     _notify();
@@ -986,6 +997,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _syncOverlayAlarms() async {
+    if (!capabilities.supportsOverlayPermission) return;
     try {
       if (settings.overlayCheckinEnabled && settings.hourlyEnabled) {
         final ok = await HardModeService.canDrawOverlays();
@@ -1007,6 +1019,7 @@ class AppController extends ChangeNotifier {
   /// Imports any quick check-ins submitted via Android's native floating overlay
   /// pop-up into SQLite and refreshes widgets.
   Future<int> importPendingOverlayEntries() async {
+    if (!capabilities.supportsOverlayPermission) return 0;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
@@ -1099,17 +1112,19 @@ class AppController extends ChangeNotifier {
     unlocked = true;
     _notify();
     await rescheduleRemindersNow();
-    try {
-      await WidgetService.updateHomeWidget(
-        entries: entries,
-        focusMinutesToday: 0,
-        streakDays: 0,
-        currentTask: currentTask,
-        startHour: settings.startHour,
-        checkinIntervalHours: settings.checkinIntervalHours,
-      );
-    } catch (e, st) {
-      logError('resetLocalDataWidget', e, st);
+    if (capabilities.supportsHomeWidgets) {
+      try {
+        await WidgetService.updateHomeWidget(
+          entries: entries,
+          focusMinutesToday: 0,
+          streakDays: 0,
+          currentTask: currentTask,
+          startHour: settings.startHour,
+          checkinIntervalHours: settings.checkinIntervalHours,
+        );
+      } catch (e, st) {
+        logError('resetLocalDataWidget', e, st);
+      }
     }
   }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vibration/vibration.dart';
+import '../platform/platform.dart';
 
 /// Central haptic feedback service for the whole app.
 ///
@@ -21,8 +22,14 @@ class HapticService {
   bool _hasVibrator = false;
   bool _hasAmplitudeControl = false;
 
+  static bool get _supported => AppDependencies.current.capabilities.supportsHaptics;
+
   /// Reads the saved switch value and detects device vibrator capabilities.
   Future<void> load() async {
+    if (!_supported) {
+      _enabled = false;
+      return;
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       _enabled = prefs.getBool(prefsKey) ?? true;
@@ -33,7 +40,7 @@ class HapticService {
   }
 
   Future<void> _probeCapabilities() async {
-    if (_capsLoaded) return;
+    if (_capsLoaded || !_supported) return;
     try {
       final has = await Vibration.hasVibrator() == true;
       _hasVibrator = has;
@@ -50,6 +57,10 @@ class HapticService {
 
   /// Saves the switch value. Does not vibrate.
   Future<void> setEnabled(bool value) async {
+    if (!_supported) {
+      _enabled = false;
+      return;
+    }
     _enabled = value;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -64,7 +75,7 @@ class HapticService {
     int amplitude = 255,
     Future<void> Function()? fallback,
   }) async {
-    if (!instance._enabled) return;
+    if (!_supported || !instance._enabled) return;
     // Always fire the platform semantic feedback synchronously for zero-latency feel,
     // then drive the hardware motor with Vibration for full Android strength.
     await instance._probeCapabilities();
@@ -92,7 +103,7 @@ class HapticService {
     List<int>? intensities,
     Future<void> Function()? fallback,
   }) async {
-    if (!instance._enabled) return;
+    if (!_supported || !instance._enabled) return;
     await instance._probeCapabilities();
     try {
       if (instance._hasVibrator) {

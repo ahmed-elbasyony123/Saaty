@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../models/app_models.dart';
+import '../platform/platform.dart';
 import 'saaty_lottie.dart';
 import '../services/ai_autopilot_service.dart';
 import '../services/app_log.dart';
@@ -49,6 +50,9 @@ class _CheckinSheetState extends State<CheckinSheet> {
   bool _speechAvailable = false;
   bool _autoClassified = false;
 
+  bool get _supportsVoice =>
+      AppDependencies.current.capabilities.supportsVoiceDictation;
+
   @override
   void initState() {
     super.initState();
@@ -59,7 +63,9 @@ class _CheckinSheetState extends State<CheckinSheet> {
     _textController = TextEditingController(
       text: widget.existingEntry?.text ?? widget.prefillText ?? '',
     );
-    _initSpeech();
+    if (_supportsVoice) {
+      _initSpeech();
+    }
     _loadTaxonomy();
   }
 
@@ -351,7 +357,9 @@ class _CheckinSheetState extends State<CheckinSheet> {
 
   @override
   void dispose() {
-    _speech.stop();
+    if (_supportsVoice) {
+      _speech.stop();
+    }
     _textController.dispose();
     super.dispose();
   }
@@ -549,17 +557,21 @@ class _CheckinSheetState extends State<CheckinSheet> {
               decoration: InputDecoration(
                 labelText: _isListening
                     ? 'جاري الاستماع لصوتك...'
-                    : 'اكتب أو سجّل صوتياً ما أنجزته',
+                    : (_supportsVoice
+                        ? 'اكتب أو سجّل صوتياً ما أنجزته'
+                        : 'اكتب ما أنجزته'),
                 hintText: 'مثلاً: أنهيت جزء من المشروع أو ذاكرت فصل جديد...',
                 border: const OutlineInputBorder(),
-                suffixIcon: IconButton(
-                  tooltip: _isListening ? 'إيقاف التسجيل' : 'تسجيل صوتي',
-                  onPressed: _toggleListening,
-                  icon: Icon(
-                    _isListening ? Icons.mic : Icons.mic_none,
-                    color: _isListening ? Colors.red : null,
-                  ),
-                ),
+                suffixIcon: _supportsVoice
+                    ? IconButton(
+                        tooltip: _isListening ? 'إيقاف التسجيل' : 'تسجيل صوتي',
+                        onPressed: _toggleListening,
+                        icon: Icon(
+                          _isListening ? Icons.mic : Icons.mic_none,
+                          color: _isListening ? Colors.red : null,
+                        ),
+                      )
+                    : null,
               ),
             ),
             if (_autoClassified)

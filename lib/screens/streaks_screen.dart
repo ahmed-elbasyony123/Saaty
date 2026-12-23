@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import '../models/app_models.dart';
 import '../widgets/saaty_lottie.dart';
 import '../widgets/tactile_button.dart';
-import 'package:share_plus/share_plus.dart';
+import '../platform/platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/haptic_service.dart';
 import '../services/social_league_service.dart';
@@ -870,7 +870,7 @@ class _StreaksScreenState extends State<StreaksScreen>
                       tooltip: 'دعوة صديق',
                       onPressed: () {
                         HapticService.tap();
-                        Share.share(
+                        AppDependencies.current.files.shareText(
                           'انضم معي لتحدي الأسبوع في تطبيق ساعتي! كود التحدي: ${widget.settings.friendQuestCode}',
                         );
                       },

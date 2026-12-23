@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 import '../models/app_models.dart';
+import '../platform/platform.dart';
 import '../services/focus_room_service.dart';
 import '../services/haptic_service.dart';
 import '../services/notification_service.dart';
@@ -252,7 +252,9 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
     final room = res.data!;
     final code = res.message;
     if (mounted) {
-      Share.share('انضم معي الآن في غرفة التركيز "${room.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/$code\nالكود: $code');
+      await AppDependencies.current.files.shareText(
+        'انضم معي الآن في غرفة التركيز "${room.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/$code\nالكود: $code',
+      );
     }
     await _enterRoom(room);
   }
@@ -305,7 +307,9 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
             IconButton(
               tooltip: 'مشاركة كود الغرفة',
               onPressed: () {
-                Share.share('انضم معي الآن في غرفة التركيز "${r.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/${r.code}\nالكود: ${r.code}');
+                AppDependencies.current.files.shareText(
+                  'انضم معي الآن في غرفة التركيز "${r.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/${r.code}\nالكود: ${r.code}',
+                );
               },
               icon: const Icon(Icons.share_outlined),
             ),

@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/app_models.dart';
+import '../platform/platform.dart';
 import 'ai_autopilot_service.dart';
 import 'app_log.dart';
 import 'database_service.dart';
@@ -189,6 +190,14 @@ class NotificationService {
     onOpenCheckinRequested = onOpenCheckin;
     onOpenRecapRequested = onOpenRecap;
     onInlineReplySaved = onInlineReply;
+    if (!AppDependencies.current.capabilities.isAndroid) {
+      await AppDependencies.current.notifications.initialize(
+        onOpenCheckin: onOpenCheckin,
+        onOpenRecap: onOpenRecap,
+        onInlineReply: onInlineReply,
+      );
+      return;
+    }
     try {
       tz.initializeTimeZones();
 
@@ -409,6 +418,7 @@ class NotificationService {
   }
 
   Future<void> showTestRecap({String soundKey = 'saaty_bell'}) async {
+    if (!AppDependencies.current.capabilities.isAndroid) return;
     if (!_initialized) {
       await initialize();
     }
@@ -429,6 +439,7 @@ class NotificationService {
     ReminderMode mode, {
     String soundKey = 'saaty_bell',
   }) async {
+    if (!AppDependencies.current.capabilities.isAndroid) return;
     if (!_initialized) {
       await initialize();
     }
@@ -466,6 +477,7 @@ class NotificationService {
     bool showOngoing = true,
     String soundKey = 'saaty_chime',
   }) async {
+    if (!AppDependencies.current.capabilities.isAndroid) return;
     if (!_initialized) {
       await initialize();
     }
@@ -593,6 +605,7 @@ class NotificationService {
   }
 
   Future<void> cancelOngoingPomodoroCountdown() async {
+    if (!AppDependencies.current.capabilities.isAndroid) return;
     try {
       await _plugin.cancel(_pomodoroOngoingNotifId);
     } catch (e, st) {
@@ -601,6 +614,11 @@ class NotificationService {
   }
 
   Future<void> cancelPomodoroEnd() async {
+    if (!AppDependencies.current.capabilities.isAndroid) {
+      await AppDependencies.current.notifications.cancel(_pomodoroDoneNotifId);
+      await AppDependencies.current.notifications.cancel(_pomodoroOngoingNotifId);
+      return;
+    }
     try {
       await _plugin.cancel(_pomodoroDoneNotifId);
       await _plugin.cancel(_pomodoroOngoingNotifId);

@@ -34,6 +34,8 @@ dependencies:
   clerk_flutter: ^0.0.18-beta
   clerk_auth: ^0.0.18-beta
   sentry_flutter: ^9.30.2
+  flutter_secure_storage: ^10.3.4
+  wakelock_plus: ^1.4.0
 
 dev_dependencies:
   flutter_test:

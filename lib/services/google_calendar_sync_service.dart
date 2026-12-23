@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
+import '../platform/platform.dart';
 import 'app_log.dart';
 
 enum CalendarUpsertAction { create, update }
@@ -18,17 +18,7 @@ class GoogleCalendarSyncService {
   static final GoogleCalendarSyncService instance =
       GoogleCalendarSyncService._();
 
-  // Set with: --dart-define=GOOGLE_SERVER_CLIENT_ID=<web client id>
-  static const String _serverClientId =
-      String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
-
-  final GoogleSignIn _googleSignIn = GoogleSignIn(
-    scopes: const [
-      'email',
-      'https://www.googleapis.com/auth/calendar.events',
-    ],
-    serverClientId: _serverClientId.isEmpty ? null : _serverClientId,
-  );
+  GoogleCalendarAuthAdapter get _auth => AppDependencies.current.calendarAuth;
 
   /// With an existing event id we update that event; without one we create.
   static CalendarUpsertAction calendarActionFor(String? eventId) {
@@ -40,39 +30,18 @@ class GoogleCalendarSyncService {
   static bool shouldRecreateEvent(int statusCode) =>
       statusCode == 404 || statusCode == 410;
 
-  GoogleSignInAccount? get currentUser => _googleSignIn.currentUser;
-  bool get isSignedIn => _googleSignIn.currentUser != null;
+  CalendarAuthSession? get currentUser => _auth.currentSession;
+  bool get isSignedIn => _auth.isSignedIn;
 
-  Future<GoogleSignInAccount?> trySilentSignIn() async {
-    try {
-      return await _googleSignIn.signInSilently();
-    } catch (e, st) {
-      logError('trySilentSignIn', e, st);
-      return null;
-    }
-  }
+  Future<CalendarAuthSession?> trySilentSignIn() => _auth.trySilentSignIn();
 
-  Future<GoogleSignInAccount?> signIn() async {
-    try {
-      return await _googleSignIn.signIn();
-    } catch (e, st) {
-      logError('googleSignIn', e, st);
-      return null;
-    }
-  }
+  Future<CalendarAuthSession?> signIn() => _auth.signIn();
 
-  Future<void> signOut() async {
-    try {
-      await _googleSignIn.signOut();
-    } catch (e, st) {
-      logError('googleSignOut', e, st);
-    }
-  }
+  Future<void> signOut() => _auth.signOut();
 
   Future<List<CalendarEventItem>> fetchEventsForDate(DateTime date) async {
-    final user = _googleSignIn.currentUser;
-    if (user == null) return [];
-    final headers = await user.authHeaders;
+    final headers = await _auth.getAuthHeaders();
+    if (headers == null) return [];
     final startOfDay = DateTime(date.year, date.month, date.day).toUtc();
     final endOfDay = startOfDay.add(const Duration(days: 1));
 
@@ -132,13 +101,12 @@ class GoogleCalendarSyncService {
   /// duplicate is created. If the event was deleted in Google, a new one is
   /// created and its id is returned.
   Future<CalendarSyncResult> syncEntryToCalendar(JournalEntry entry) async {
-    final user = _googleSignIn.currentUser;
-    if (user == null) {
+    final headers = await _auth.getAuthHeaders();
+    if (headers == null) {
       final opened = await openEntryInGoogleCalendar(entry);
       return CalendarSyncResult(opened, entry.calendarEventId);
     }
     try {
-      final headers = await user.authHeaders;
       final parts = entry.date.split('-').map(int.parse).toList();
       final startDt = DateTime(parts[0], parts[1], parts[2], entry.hour, 0);
       final endDt = startDt.add(const Duration(hours: 1));

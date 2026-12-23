@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 import '../models/app_models.dart';
+import '../platform/platform.dart';
 import 'app_log.dart';
 import 'database_service.dart';
 import 'quiet_window_service.dart';
@@ -107,7 +107,10 @@ class BackupService {
   static Future<void> shareBackup(AppSettings settings) async {
     final jsonStr = await exportAllToJson(settings);
     await Clipboard.setData(ClipboardData(text: jsonStr));
-    await Share.share(jsonStr, subject: 'نسخة احتياطية — تطبيق ساعتي');
+    await AppDependencies.current.files.shareText(
+      jsonStr,
+      subject: 'نسخة احتياطية — تطبيق ساعتي',
+    );
   }
 
   static Future<({bool ok, String message, AppSettings? settings})> restoreFromJson(

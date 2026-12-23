@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../platform/platform.dart';
 import '../services/haptic_service.dart';
 import '../services/security_service.dart';
 import '../widgets/saaty_lottie.dart';
@@ -23,6 +24,9 @@ class _LockScreenState extends State<LockScreen>
   String? _error;
   late AnimationController _shakeCtrl;
 
+  bool get _supportsBiometrics =>
+      AppDependencies.current.capabilities.supportsBiometrics;
+
   @override
   void initState() {
     super.initState();
@@ -30,7 +34,9 @@ class _LockScreenState extends State<LockScreen>
       vsync: this,
       duration: const Duration(milliseconds: 360),
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _tryBiometric());
+    if (_supportsBiometrics) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _tryBiometric());
+    }
   }
 
   @override
@@ -128,7 +134,10 @@ class _LockScreenState extends State<LockScreen>
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    _error ?? 'أدخل رمز PIN المكوّن من 4 أرقام أو استخدم البصمة',
+                    _error ??
+                        (_supportsBiometrics
+                            ? 'أدخل رمز PIN المكوّن من 4 أرقام أو استخدم البصمة'
+                            : 'أدخل رمز PIN المكوّن من 4 أرقام'),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13,
@@ -202,7 +211,10 @@ class _LockScreenState extends State<LockScreen>
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
-                            _buildKey('', icon: Icons.fingerprint_rounded, onTap: _tryBiometric),
+                            if (_supportsBiometrics)
+                              _buildKey('', icon: Icons.fingerprint_rounded, onTap: _tryBiometric)
+                            else
+                              const SizedBox(width: 72, height: 72),
                             _buildKey('0', onTap: () => _onDigit('0')),
                             _buildKey('', icon: Icons.backspace_outlined, onTap: _onBackspace),
                           ],

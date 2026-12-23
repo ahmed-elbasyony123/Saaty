@@ -1,7 +1,6 @@
-import 'dart:io';
-import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
+import '../platform/platform.dart';
 
 class ExportService {
   static String buildObsidianMarkdown({
@@ -68,17 +67,12 @@ class ExportService {
       opened = false;
     }
     if (opened) return true;
-    try {
-      final dir = Directory.systemTemp.createTempSync('saaty_export');
-      final file = File('${dir.path}/$name.md');
-      file.writeAsStringSync(md);
-      await Share.shareXFiles(
-        [XFile(file.path, mimeType: 'text/markdown')],
-        subject: '$name.md',
-      );
-    } catch (_) {
-      await Share.share(md, subject: '$name.md');
-    }
+    await AppDependencies.current.files.saveTextFile(
+      suggestedName: '$name.md',
+      content: md,
+      mimeType: 'text/markdown',
+      allowedExtensions: const ['md'],
+    );
     return false;
   }
 }

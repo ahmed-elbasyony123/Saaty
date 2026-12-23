@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:ui' show FontFeature;
 import '../models/app_models.dart';
+import '../platform/platform.dart';
 import '../services/flip_focus_service.dart';
 import '../services/hard_mode_service.dart';
 import '../services/haptic_service.dart';
@@ -124,24 +125,39 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int? _batteryLevel;
   static const String _clockBatteryPrefKey = 'saaty_pomo_show_clock_battery';
   final FlipFocusService _flipService = FlipFocusService();
+  late final KeepAwakeLease _keepAwakeLease =
+      KeepAwakeLease(AppDependencies.current.keepAwake);
+  PlatformCapabilities get _caps => AppDependencies.current.capabilities;
+  bool get _supportsHardMode => _caps.supportsHardMode;
+  bool get _effectiveHardMode => _supportsHardMode && _hardMode;
   Timer? _ticker;
   late TextEditingController _taskCtrl;
+
+  void _syncKeepAwake() {
+    unawaited(_keepAwakeLease.sync(shouldKeepAwake: _running || _oledAodMode));
+  }
 
   @override
   void initState() {
     super.initState();
     _loadClockBatteryPref();
-    _refreshBatteryLevel();
+    if (_caps.supportsBatteryLevel) {
+      _refreshBatteryLevel();
+    }
     WidgetsBinding.instance.addObserver(this);
     _remainingSec = widget.settings.focusMinutes * 60;
     _sessionTotalSec = _remainingSec;
-    _hardMode = widget.settings.hardModeDefault;
+    _hardMode = _supportsHardMode && widget.settings.hardModeDefault;
     _taskCtrl = TextEditingController(text: widget.currentTask);
     _syncFlipListener();
     unawaited(_restorePomodoroState());
   }
 
   void _syncFlipListener() {
+    if (!_caps.supportsFlipToFocus) {
+      _flipService.stop();
+      return;
+    }
     if (widget.settings.flipToFocusEnabled) {
       if (!_flipService.isListening) {
         _flipService.start(
@@ -166,7 +182,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _onPhoneFlippedUp() {
     if (!mounted || !_running) return;
-    if (_hardMode && _phase == PomodoroPhase.focus) {
+    if (_effectiveHardMode && _phase == PomodoroPhase.focus) {
       SoundService.warning();
       HapticService.error();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -184,7 +200,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (_running && _hardMode && _phase == PomodoroPhase.focus && _leftAppAtMs != null) {
+      if (_running && _effectiveHardMode && _phase == PomodoroPhase.focus && _leftAppAtMs != null) {
         final awaySec =
             (DateTime.now().millisecondsSinceEpoch - _leftAppAtMs!) ~/ 1000;
         _leftAppAtMs = null;
@@ -214,11 +230,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!_running) {
         _flipService.stop();
       }
-      if (_running && _hardMode && _phase == PomodoroPhase.focus) {
+      if (_running && _effectiveHardMode && _phase == PomodoroPhase.focus) {
         final pausedAt = DateTime.now().millisecondsSinceEpoch;
         unawaited(
           HardModeService.isScreenInteractive().then((screenOn) {
-            if (screenOn && _running && _hardMode && _phase == PomodoroPhase.focus) {
+            if (screenOn && _running && _effectiveHardMode && _phase == PomodoroPhase.focus) {
               _leftAppAtMs = pausedAt;
             }
           }),
@@ -276,6 +292,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _remainingSec = _phaseTotalSec();
           _sessionTotalSec = _remainingSec;
         });
+        _syncKeepAwake();
         _notifyFloatingTimer();
         return true;
       }
@@ -291,6 +308,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _running = false;
           _remainingSec = remSec.clamp(1, _sessionTotalSec > 0 ? _sessionTotalSec : 7200);
         });
+        _syncKeepAwake();
         unawaited(_persistPomodoroState());
         _notifyFloatingTimer();
         return true;
@@ -306,6 +324,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _endTimeEpochMs = newEndMs;
           _remainingSec = computedRem;
         });
+        _syncKeepAwake();
         unawaited(_persistPomodoroState());
         unawaited(
           NotificationService.instance.schedulePomodoroEnd(
@@ -339,7 +358,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (!_running &&
         oldWidget.settings.hardModeDefault != widget.settings.hardModeDefault) {
-      _hardMode = widget.settings.hardModeDefault;
+      _hardMode = _supportsHardMode && widget.settings.hardModeDefault;
     }
     if (!_running &&
         _endTimeEpochMs == null &&
@@ -379,12 +398,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _flipService.stop();
-    if (_hardMode && _running) {
+    if (_effectiveHardMode && _running) {
       unawaited(HardModeService.stopScreenPinning());
     }
-    if (_oledAodMode) {
-      unawaited(HardModeService.setKeepScreenOn(false));
-    }
+    unawaited(_keepAwakeLease.release());
     if (_running) {
       unawaited(HardModeService.stopForegroundTimer());
     }
@@ -478,10 +495,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       });
       if (wasRunning && savedEndMs != null) {
         widget.onCinemaModeChanged?.call(true);
+        _syncKeepAwake();
         _notifyFloatingTimer();
         _startUiTicker();
         _syncWithClock();
       } else {
+        _syncKeepAwake();
         _notifyFloatingTimer();
       }
     } catch (_) {
@@ -560,7 +579,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _completeCurrentPhase() async {
     _ticker?.cancel();
     _endTimeEpochMs = null;
-    final effectiveHardMode = _hardMode && !_hardModeBroken;
+    final effectiveHardMode = _effectiveHardMode && !_hardModeBroken;
     _hardModeBroken = false;
     _leftAppAtMs = null;
     _startedByFlip = false;
@@ -592,6 +611,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _remainingSec = _phaseTotalSec();
       _sessionTotalSec = _remainingSec;
     });
+    _syncKeepAwake();
     _notifyFloatingTimer();
     widget.onCinemaModeChanged?.call(false);
 
@@ -1099,6 +1119,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       unawaited(HardModeService.stopForegroundTimer());
       unawaited(NotificationService.instance.cancelPomodoroEnd());
       setState(() => _running = false);
+      _syncKeepAwake();
       unawaited(_persistPomodoroState());
       _notifyFloatingTimer();
       return;
@@ -1120,9 +1141,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _sessionTotalSec = _phaseTotalSec();
       }
     });
+    _syncKeepAwake();
     _notifyFloatingTimer();
     widget.onCinemaModeChanged?.call(true);
-    if (_hardMode && _phase == PomodoroPhase.focus) {
+    if (_effectiveHardMode && _phase == PomodoroPhase.focus) {
       unawaited(HardModeService.startScreenPinning());
     }
     unawaited(_persistPomodoroState());
@@ -1213,6 +1235,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _remainingSec = _phaseTotalSec();
       _sessionTotalSec = _remainingSec;
     });
+    _syncKeepAwake();
     _notifyFloatingTimer();
   }
 
@@ -1251,6 +1274,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshBatteryLevel() async {
+    if (!_caps.supportsBatteryLevel) return;
     final pct = await HardModeService.getBatteryLevel();
     if (mounted && pct != null) {
       setState(() => _batteryLevel = pct);
@@ -1289,7 +1313,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
-          if (bat != null) ...[
+          if (_caps.supportsBatteryLevel && bat != null) ...[
             const SizedBox(width: 10),
             Icon(
               bat <= 20
@@ -1316,7 +1340,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _setOledAodMode(bool enabled) {
     if (_oledAodMode == enabled) return;
     setState(() => _oledAodMode = enabled);
-    unawaited(HardModeService.setKeepScreenOn(enabled));
+    _syncKeepAwake();
   }
 
   /// Pure-black AMOLED Always-On Focus Mode with slow minute-based pixel shift
@@ -1433,9 +1457,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final label = PomodoroService.phaseLabelArabic(_phase);
     final task = _taskCtrl.text.trim();
     return PopScope(
-      canPop: !(_hardMode && _running && _phase == PomodoroPhase.focus),
+      canPop: !(_effectiveHardMode && _running && _phase == PomodoroPhase.focus),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _hardMode && _running) {
+        if (!didPop && _effectiveHardMode && _running) {
           SoundService.warning();
           HapticService.error();
           ScaffoldMessenger.of(context).showSnackBar(
@@ -1491,7 +1515,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           ],
                         ),
                       ),
-                      if (_hardMode && _phase == PomodoroPhase.focus) ...[
+                      if (_effectiveHardMode && _phase == PomodoroPhase.focus) ...[
                         const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -1535,7 +1559,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ],
                           ),
                         ),
-                      ] else if (_hardMode && _phase != PomodoroPhase.focus) ...[
+                      ] else if (_effectiveHardMode && _phase != PomodoroPhase.focus) ...[
                         const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -1561,17 +1585,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ],
                       const Spacer(),
                       IconButton(
-                        tooltip: _showClockAndBattery
-                            ? 'إخفاء الساعة ونسبة البطارية'
-                            : 'إظهار الساعة ونسبة البطارية',
+                        tooltip: _caps.supportsBatteryLevel
+                            ? (_showClockAndBattery
+                                ? 'إخفاء الساعة ونسبة البطارية'
+                                : 'إظهار الساعة ونسبة البطارية')
+                            : (_showClockAndBattery
+                                ? 'إخفاء الساعة'
+                                : 'إظهار الساعة'),
                         onPressed: () {
                           HapticService.tap();
                           _toggleClockAndBattery();
                         },
                         icon: Icon(
-                          _showClockAndBattery
-                              ? Icons.battery_std_rounded
-                              : Icons.battery_unknown_rounded,
+                          _caps.supportsBatteryLevel
+                              ? (_showClockAndBattery
+                                  ? Icons.battery_std_rounded
+                                  : Icons.battery_unknown_rounded)
+                              : (_showClockAndBattery
+                                  ? Icons.access_time_filled_rounded
+                                  : Icons.access_time_rounded),
                           color: _showClockAndBattery ? const Color(0xFF34D399) : Colors.white54,
                           size: 20,
                         ),
@@ -1588,7 +1620,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           size: 20,
                         ),
                       ),
-                      if (!(_hardMode && _phase == PomodoroPhase.focus) &&
+                      if (!(_effectiveHardMode && _phase == PomodoroPhase.focus) &&
                           widget.onMinimizeTimer != null)
                         IconButton(
                           tooltip: 'تصغير للشريط العائم',
@@ -1625,7 +1657,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         : _phase == PomodoroPhase.longBreak
                             ? 'mascot_stretching.json'
                         : (_running
-                            ? (_hardMode
+                            ? (_effectiveHardMode
                                 ? 'mascot_strict_guard.json'
                                 : 'mascot_focus_zen.json')
                             : 'mascot_welcome.json'),
@@ -2222,32 +2254,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  FilterChip(
-                    selected: _hardMode,
-                    onSelected: (v) {
-                      HapticService.select();
-                      SoundService.select();
-                      setState(() => _hardMode = v);
-                    },
-                    avatar: Icon(
-                      _hardMode ? Icons.lock_rounded : Icons.lock_open_rounded,
-                      size: 15,
-                      color: _hardMode ? Colors.white : cs.primary,
-                    ),
-                    label: Text(
-                      _hardMode ? 'الوضع الصارم مفعّل (+25% XP)' : 'الوضع الصارم',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: _hardMode ? Colors.white : cs.onSurface,
+                  if (_supportsHardMode)
+                    FilterChip(
+                      selected: _hardMode,
+                      onSelected: (v) {
+                        HapticService.select();
+                        SoundService.select();
+                        setState(() => _hardMode = v);
+                      },
+                      avatar: Icon(
+                        _hardMode ? Icons.lock_rounded : Icons.lock_open_rounded,
+                        size: 15,
+                        color: _hardMode ? Colors.white : cs.primary,
                       ),
+                      label: Text(
+                        _hardMode ? 'الوضع الصارم مفعّل (+25% XP)' : 'الوضع الصارم',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: _hardMode ? Colors.white : cs.onSurface,
+                        ),
+                      ),
+                      selectedColor: const Color(0xFFDC2626),
+                      backgroundColor: Colors.white.withOpacity(0.9),
+                      checkmarkColor: Colors.white,
+                      visualDensity: VisualDensity.compact,
                     ),
-                    selectedColor: const Color(0xFFDC2626),
-                    backgroundColor: Colors.white.withOpacity(0.9),
-                    checkmarkColor: Colors.white,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  if (widget.settings.flipToFocusEnabled)
+                  if (_caps.supportsFlipToFocus && widget.settings.flipToFocusEnabled)
                     Chip(
                       avatar: const Icon(Icons.screen_rotation_rounded,
                           size: 15),

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:encrypt/encrypt.dart' as enc;
 import 'package:local_auth/local_auth.dart';
+import '../platform/platform.dart';
 import 'app_log.dart';
 
 class SecurityService {
@@ -20,6 +21,7 @@ class SecurityService {
   static const _encryptIterations = 8000;
 
   static Future<bool> authenticateWithBiometrics() async {
+    if (!AppDependencies.current.capabilities.supportsBiometrics) return false;
     try {
       final canCheck = await _auth.canCheckBiometrics;
       final isSupported = await _auth.isDeviceSupported();

@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import '../platform/platform.dart';
 
 /// Bridges Flutter to Android's native Screen Pinning (`startLockTask` /
 /// `stopLockTask`), OLED keep-screen-on, Pomodoro Foreground Service,
@@ -6,7 +7,10 @@ import 'package:flutter/services.dart';
 class HardModeService {
   static const MethodChannel _channel = MethodChannel('com.saaty.app/hard_mode');
 
+  static PlatformCapabilities get _caps => AppDependencies.current.capabilities;
+
   static Future<bool> startScreenPinning() async {
+    if (!_caps.supportsScreenPinning) return false;
     try {
       final res = await _channel.invokeMethod<bool>('startLockTask');
       return res == true;
@@ -16,6 +20,7 @@ class HardModeService {
   }
 
   static Future<void> stopScreenPinning() async {
+    if (!_caps.supportsScreenPinning) return;
     try {
       await _channel.invokeMethod<void>('stopLockTask');
     } catch (_) {
@@ -26,6 +31,7 @@ class HardModeService {
   /// Returns false when the Android display is turned off (sleep/lock), so
   /// Hard Mode does not penalize the user for turning off their screen.
   static Future<bool> isScreenInteractive() async {
+    if (!_caps.supportsHardMode) return true;
     try {
       final res = await _channel.invokeMethod<bool>('isScreenOn');
       return res ?? true;
@@ -36,6 +42,7 @@ class HardModeService {
 
   /// Returns the current Android battery percentage (0..100), or null if unavailable.
   static Future<int?> getBatteryLevel() async {
+    if (!_caps.supportsBatteryLevel) return null;
     try {
       final res = await _channel.invokeMethod<int>('getBatteryLevel');
       if (res != null && res >= 0 && res <= 100) return res;
@@ -45,13 +52,9 @@ class HardModeService {
     }
   }
 
-  /// Keeps the screen awake (used by the OLED Always-On Focus Mode).
+  /// Keeps the screen awake via the OS-neutral [KeepAwakeAdapter].
   static Future<void> setKeepScreenOn(bool enabled) async {
-    try {
-      await _channel.invokeMethod<bool>('setKeepScreenOn', enabled);
-    } catch (_) {
-      // Ignore on unsupported platforms.
-    }
+    await AppDependencies.current.keepAwake.setEnabled(enabled);
   }
 
   /// Starts the optional Android foreground service to keep the Pomodoro timer
@@ -62,6 +65,7 @@ class HardModeService {
     required String body,
     int totalSec = 0,
   }) async {
+    if (!_caps.supportsForegroundTimerService) return false;
     try {
       final res = await _channel.invokeMethod<bool>('startForegroundTimer', {
         'endTimeMs': endTimeEpochMs,
@@ -77,6 +81,7 @@ class HardModeService {
 
   /// Stops the Android Pomodoro foreground service if running.
   static Future<void> stopForegroundTimer() async {
+    if (!_caps.supportsForegroundTimerService) return;
     try {
       await _channel.invokeMethod<void>('stopForegroundTimer');
     } catch (_) {
@@ -86,6 +91,7 @@ class HardModeService {
 
   /// Returns true if the app has Android's SYSTEM_ALERT_WINDOW permission.
   static Future<bool> canDrawOverlays() async {
+    if (!_caps.supportsOverlayPermission) return false;
     try {
       final res = await _channel.invokeMethod<bool>('canDrawOverlays');
       return res == true;
@@ -96,6 +102,7 @@ class HardModeService {
 
   /// Opens Android's "Display over other apps" settings screen for Saaty.
   static Future<bool> requestOverlayPermission() async {
+    if (!_caps.supportsOverlayPermission) return false;
     try {
       final res = await _channel.invokeMethod<bool>('requestOverlayPermission');
       return res == true;
@@ -109,6 +116,7 @@ class HardModeService {
     required int hour,
     String? prompt,
   }) async {
+    if (!_caps.supportsOverlayPermission) return false;
     try {
       final res = await _channel.invokeMethod<bool>('showOverlayCheckin', {
         'hour': hour,
@@ -126,6 +134,7 @@ class HardModeService {
     required int endHour,
     required int intervalHours,
   }) async {
+    if (!_caps.supportsOverlayPermission) return false;
     try {
       final res = await _channel.invokeMethod<bool>('scheduleOverlayCheckins', {
         'startHour': startHour,
@@ -140,6 +149,7 @@ class HardModeService {
 
   /// Cancels any scheduled native overlay check-in pop-ups.
   static Future<void> cancelOverlayCheckins() async {
+    if (!_caps.supportsOverlayPermission) return;
     try {
       await _channel.invokeMethod<void>('cancelOverlayCheckins');
     } catch (_) {

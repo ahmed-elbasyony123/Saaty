@@ -1,6 +1,7 @@
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
+import '../platform/platform.dart';
 import '../services/backup_service.dart';
 import '../services/haptic_service.dart';
 import '../services/hard_mode_service.dart';
@@ -323,6 +324,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final caps = AppDependencies.current.capabilities;
     final gUser = GoogleCalendarSyncService.instance.currentUser;
     final s = widget.settings;
     final clerkAuth =
@@ -658,69 +660,71 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   label: const Text('جرّب الإشعار بصوته المخصص الآن'),
                 ),
               ),
-              const SizedBox(height: 14),
-              const Divider(),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('نافذة تسجيل عائمة فوق التطبيقات 🪟'),
-                subtitle: const Text(
-                  'بدل الإشعار العادي: تظهر بطاقة سريعة فوق التطبيق اللي فاتحه تكتب فيها إنجازك وتضغط حفظ فتختفي فوراً',
-                ),
-                value: s.overlayCheckinEnabled,
-                onChanged: (v) async {
-                  HapticService.select();
-                  if (v) {
-                    final hasPerm = await HardModeService.canDrawOverlays();
-                    if (!hasPerm) {
-                      await HardModeService.requestOverlayPermission();
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'فعّل إذن "الظهور فوق التطبيقات" لساعتي ثم ارجع هنا ✓',
+              if (caps.supportsOverlayPermission) ...[
+                const SizedBox(height: 14),
+                const Divider(),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('نافذة تسجيل عائمة فوق التطبيقات 🪟'),
+                  subtitle: const Text(
+                    'بدل الإشعار العادي: تظهر بطاقة سريعة فوق التطبيق اللي فاتحه تكتب فيها إنجازك وتضغط حفظ فتختفي فوراً',
+                  ),
+                  value: s.overlayCheckinEnabled,
+                  onChanged: (v) async {
+                    HapticService.select();
+                    if (v) {
+                      final hasPerm = await HardModeService.canDrawOverlays();
+                      if (!hasPerm) {
+                        await HardModeService.requestOverlayPermission();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'فعّل إذن "الظهور فوق التطبيقات" لساعتي ثم ارجع هنا ✓',
+                              ),
                             ),
-                          ),
-                        );
+                          );
+                        }
                       }
                     }
-                  }
-                  await widget.onSettingsChanged(
-                    s.copyWith(overlayCheckinEnabled: v),
-                  );
-                },
-              ),
-              if (s.overlayCheckinEnabled) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.tonalIcon(
-                        onPressed: () async {
-                          HapticService.select();
-                          final hasPerm = await HardModeService.canDrawOverlays();
-                          if (!hasPerm) {
-                            await HardModeService.requestOverlayPermission();
-                            return;
-                          }
-                          final prevHour =
-                              DateTime.now().hour == 0 ? 23 : DateTime.now().hour - 1;
-                          final shown = await HardModeService.showOverlayCheckin(
-                            hour: prevHour,
-                            prompt: 'تجربة النافذة العائمة! عملت إيه دلوقتي؟ ✨',
-                          );
-                          if (!shown && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('تأكد من تفعيل إذن الظهور فوق التطبيقات أولاً'),
-                              ),
-                            );
-                          }
-                        },
-                        icon: const Icon(Icons.layers_outlined),
-                        label: const Text('جرّب النافذة العائمة الآن ✨'),
-                      ),
-                    ),
-                  ],
+                    await widget.onSettingsChanged(
+                      s.copyWith(overlayCheckinEnabled: v),
+                    );
+                  },
                 ),
+                if (s.overlayCheckinEnabled) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          onPressed: () async {
+                            HapticService.select();
+                            final hasPerm = await HardModeService.canDrawOverlays();
+                            if (!hasPerm) {
+                              await HardModeService.requestOverlayPermission();
+                              return;
+                            }
+                            final prevHour =
+                                DateTime.now().hour == 0 ? 23 : DateTime.now().hour - 1;
+                            final shown = await HardModeService.showOverlayCheckin(
+                              hour: prevHour,
+                              prompt: 'تجربة النافذة العائمة! عملت إيه دلوقتي؟ ✨',
+                            );
+                            if (!shown && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('تأكد من تفعيل إذن الظهور فوق التطبيقات أولاً'),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.layers_outlined),
+                          label: const Text('جرّب النافذة العائمة الآن ✨'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
               const SizedBox(height: 14),
               const Divider(),
@@ -882,7 +886,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('قفل التطبيق بالبصمة / PIN'),
+                title: Text(
+                  caps.supportsBiometrics
+                      ? 'قفل التطبيق بالبصمة / PIN'
+                      : 'قفل التطبيق برمز PIN',
+                ),
                 value: _localLockEnabled,
                 onChanged: (v) {
                   final hasPin = _savedPinHash.isNotEmpty ||
@@ -1180,38 +1188,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   s.copyWith(darkMode: v),
                 ),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('الاهتزاز التفاعلي (Haptic Feedback)'),
-                subtitle: const Text('اهتزازات خفيفة عند الضغط والإنجاز'),
-                value: s.hapticsEnabled,
-                onChanged: (v) async {
-                  await HapticService.instance.setEnabled(v);
-                  await widget.onSettingsChanged(
-                    s.copyWith(hapticsEnabled: v),
-                  );
-                  if (v) HapticService.medium();
-                },
-              ),
-              if (s.hapticsEnabled)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      await HapticService.success();
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('تم إرسال نبضة اختبار الاهتزاز ✓'),
-                          duration: Duration(seconds: 1),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.vibration_rounded, size: 18),
-                    label: const Text('اختبار الاهتزاز'),
-                  ),
+              if (caps.supportsHaptics) ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('الاهتزاز التفاعلي (Haptic Feedback)'),
+                  subtitle: const Text('اهتزازات خفيفة عند الضغط والإنجاز'),
+                  value: s.hapticsEnabled,
+                  onChanged: (v) async {
+                    await HapticService.instance.setEnabled(v);
+                    await widget.onSettingsChanged(
+                      s.copyWith(hapticsEnabled: v),
+                    );
+                    if (v) HapticService.medium();
+                  },
                 ),
-              const Divider(),
+                if (s.hapticsEnabled)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        await HapticService.success();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('تم إرسال نبضة اختبار الاهتزاز ✓'),
+                            duration: Duration(seconds: 1),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.vibration_rounded, size: 18),
+                      label: const Text('اختبار الاهتزاز'),
+                    ),
+                  ),
+                const Divider(),
+              ],
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('المؤثرات الصوتية (Sound Effects)'),
@@ -1236,49 +1246,55 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     label: const Text('اختبار الصوت'),
                   ),
                 ),
-              const Divider(),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('قلب الهاتف للتركيز (Flip to Focus)'),
-                subtitle: const Text(
-                  'اقلب هاتفك على وجهه لبدء جلسة البومودورو تلقائياً',
+              if (caps.supportsFlipToFocus ||
+                  caps.supportsHardMode ||
+                  caps.supportsForegroundTimerService)
+                const Divider(),
+              if (caps.supportsFlipToFocus)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('قلب الهاتف للتركيز (Flip to Focus)'),
+                  subtitle: const Text(
+                    'اقلب هاتفك على وجهه لبدء جلسة البومودورو تلقائياً',
+                  ),
+                  value: s.flipToFocusEnabled,
+                  onChanged: (v) async {
+                    HapticService.select();
+                    await widget.onSettingsChanged(
+                      s.copyWith(flipToFocusEnabled: v),
+                    );
+                  },
                 ),
-                value: s.flipToFocusEnabled,
-                onChanged: (v) async {
-                  HapticService.select();
-                  await widget.onSettingsChanged(
-                    s.copyWith(flipToFocusEnabled: v),
-                  );
-                },
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('الوضع الصارم افتراضياً (Hard Mode 🔒)'),
-                subtitle: const Text(
-                  'تثبيت الشاشة ومنع الخروج أثناء البومودورو (+25% XP)',
+              if (caps.supportsHardMode)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('الوضع الصارم افتراضياً (Hard Mode 🔒)'),
+                  subtitle: const Text(
+                    'تثبيت الشاشة ومنع الخروج أثناء البومودورو (+25% XP)',
+                  ),
+                  value: s.hardModeDefault,
+                  onChanged: (v) async {
+                    HapticService.select();
+                    await widget.onSettingsChanged(
+                      s.copyWith(hardModeDefault: v),
+                    );
+                  },
                 ),
-                value: s.hardModeDefault,
-                onChanged: (v) async {
-                  HapticService.select();
-                  await widget.onSettingsChanged(
-                    s.copyWith(hardModeDefault: v),
-                  );
-                },
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('تشغيل المؤقت كخدمة أمامية (Foreground Service)'),
-                subtitle: const Text(
-                  'يحافظ على استمرار مؤقت البومودورو في الخلفية حتى عند إغلاق التطبيق أو توفير البطارية',
+              if (caps.supportsForegroundTimerService)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('تشغيل المؤقت كخدمة أمامية (Foreground Service)'),
+                  subtitle: const Text(
+                    'يحافظ على استمرار مؤقت البومودورو في الخلفية حتى عند إغلاق التطبيق أو توفير البطارية',
+                  ),
+                  value: s.foregroundTimerServiceEnabled,
+                  onChanged: (v) async {
+                    HapticService.select();
+                    await widget.onSettingsChanged(
+                      s.copyWith(foregroundTimerServiceEnabled: v),
+                    );
+                  },
                 ),
-                value: s.foregroundTimerServiceEnabled,
-                onChanged: (v) async {
-                  HapticService.select();
-                  await widget.onSettingsChanged(
-                    s.copyWith(foregroundTimerServiceEnabled: v),
-                  );
-                },
-              ),
               if (widget.onReplayTour != null) ...[
                 const Divider(),
                 ListTile(
