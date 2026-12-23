@@ -26,7 +26,7 @@ class AndroidGoogleCalendarAuthAdapter extends GoogleCalendarAuthAdapter {
 
   @override
   CalendarAuthSession? get currentSession {
-    final user = _client.currentUser;
+    final user = _googleSignIn?.currentUser;
     if (user == null) return null;
     if (_session != null && _session!.email == user.email) return _session;
     return CalendarAuthSession(email: user.email, authHeaders: const {});

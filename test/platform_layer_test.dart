@@ -220,6 +220,8 @@ void main() {
       expect(deps.miniMode, isA<NoopMiniModeController>());
       expect(deps.files, isA<AndroidFileTransferAdapter>());
       expect(deps.calendarAuth, isA<AndroidGoogleCalendarAuthAdapter>());
+      expect(deps.calendarAuth.currentSession, isNull);
+      expect(deps.calendarAuth.isSignedIn, isFalse);
       expect(deps.secrets, isA<FlutterSecureSecretStore>());
     });
 

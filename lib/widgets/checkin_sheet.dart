@@ -45,7 +45,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
   List<TagDef> _tags = List.of(TaxonomyService.defaultTags);
   bool _editingTaxonomy = false;
 
-  final stt.SpeechToText _speech = stt.SpeechToText();
+  stt.SpeechToText? _speech;
   bool _isListening = false;
   bool _speechAvailable = false;
   bool _autoClassified = false;
@@ -305,7 +305,8 @@ class _CheckinSheetState extends State<CheckinSheet> {
 
   Future<void> _initSpeech() async {
     try {
-      final ok = await _speech.initialize(
+      final speech = _speech ??= stt.SpeechToText();
+      final ok = await speech.initialize(
         onStatus: (status) {
           if (status == 'done' || status == 'notListening') {
             if (mounted) setState(() => _isListening = false);
@@ -323,8 +324,10 @@ class _CheckinSheetState extends State<CheckinSheet> {
   }
 
   Future<void> _toggleListening() async {
+    final speech = _speech;
+    if (speech == null) return;
     if (_isListening) {
-      await _speech.stop();
+      await speech.stop();
       setState(() => _isListening = false);
       return;
     }
@@ -340,7 +343,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
     }
     final existingText = _textController.text.trim();
     setState(() => _isListening = true);
-    await _speech.listen(
+    await speech.listen(
       localeId: 'ar_EG',
       onResult: (result) {
         final spoken = result.recognizedWords.trim();
@@ -357,9 +360,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
 
   @override
   void dispose() {
-    if (_supportsVoice) {
-      _speech.stop();
-    }
+    _speech?.stop();
     _textController.dispose();
     super.dispose();
   }

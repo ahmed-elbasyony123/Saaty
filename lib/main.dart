@@ -284,6 +284,7 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
     _appLinksSub?.cancel();
     _clerkDeepLinks?.close();
     _controller.removeListener(_onControllerChanged);
+    unawaited(_controller.dependencies.keepAwake.disable());
     _controller.dispose();
     super.dispose();
   }
