@@ -98,11 +98,7 @@ class SoundService {
         instance._bigYahuPlaying = false;
       });
       await p.setVolume(1.0);
-      try {
-        await p.play(AssetSource('sounds/big_yahu.mp3'));
-      } catch (_) {
-        await p.play(AssetSource('sounds/big_yahu.wav'));
-      }
+      await p.play(AssetSource('sounds/big_yahu.mp3'));
     } catch (_) {
       instance._bigYahuPlaying = false;
     }
