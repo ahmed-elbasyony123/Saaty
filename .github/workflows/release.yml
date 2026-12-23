@@ -29,14 +29,14 @@ jobs:
           sudo rm -rf /opt/hostedtoolcache/CodeQL
           sudo rm -rf /usr/local/share/boost
           sudo rm -rf "$AGENT_TOOLSDIRECTORY/CodeQL"
-          sudo docker image prune --all --force || true
+          sudo docker images --format '{{.Repository}}:{{.Tag}}' | grep -v 'getsentry' | xargs -r sudo docker rmi -f || true
           echo "=== Disk space after cleanup ==="
           df -h /
       - uses: actions/checkout@v4
         with:
           # Full history is required for Sentry `set_commits: auto`.
           fetch-depth: 0
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
