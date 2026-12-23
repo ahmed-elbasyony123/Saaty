@@ -30,7 +30,6 @@ dependencies:
   encrypt: ^5.0.3
   crypto: ^3.0.3
   lottie: ^3.1.2
-  google_fonts: ^6.2.1
   app_links: ^6.3.2
   clerk_flutter: ^0.0.18-beta
   clerk_auth: ^0.0.18-beta
@@ -53,3 +52,21 @@ flutter:
   assets:
     - assets/lottie/
     - assets/sounds/
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo-Light.ttf
+          weight: 300
+        - asset: assets/fonts/Cairo-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Cairo-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Cairo-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Cairo-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Cairo-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/Cairo-Black.ttf
+          weight: 900

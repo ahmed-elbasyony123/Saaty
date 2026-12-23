@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:app_links/app_links.dart';
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
@@ -399,7 +398,7 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
             useMaterial3: true,
             colorScheme: lightScheme,
             scaffoldBackgroundColor: const Color(0xFFF8F7F4),
-            textTheme: GoogleFonts.cairoTextTheme(ThemeData.light().textTheme),
+            fontFamily: 'Cairo',
             cardTheme: CardThemeData(
               elevation: 0,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -409,7 +408,7 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
             useMaterial3: true,
             colorScheme: darkScheme.copyWith(surface: const Color(0xFF1E293B)),
             scaffoldBackgroundColor: const Color(0xFF0F172A),
-            textTheme: GoogleFonts.cairoTextTheme(ThemeData.dark().textTheme),
+            fontFamily: 'Cairo',
             cardTheme: CardThemeData(
               elevation: 0,
               color: const Color(0xFF1E293B),
