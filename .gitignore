@@ -3,3 +3,8 @@ android/key.properties
 android/app/upload-keystore.jks
 *.jks
 *.keystore
+
+# Flutter / Dart build artifacts
+.dart_tool/
+.flutter-plugins-dependencies
+build/
