@@ -292,6 +292,7 @@ class NotificationService {
     Set<int> busyHours = const {},
     DateTime? muteUntil,
   }) async {
+    if (!AppDependencies.current.capabilities.isAndroid) return;
     if (!_initialized) return;
     try {
       final pending = await _plugin.pendingNotificationRequests();
@@ -560,6 +561,7 @@ class NotificationService {
     required PomodoroPhase phase,
     String taskTitle = '',
   }) async {
+    if (!AppDependencies.current.capabilities.isAndroid) return;
     if (!_initialized) return;
     final remainingMs =
         endTime.millisecondsSinceEpoch - DateTime.now().millisecondsSinceEpoch;
@@ -634,6 +636,7 @@ class NotificationService {
     required int currentStreak,
     String soundKey = 'saaty_bell',
   }) async {
+    if (!AppDependencies.current.capabilities.isAndroid) return;
     if (!_initialized) return;
     try {
       if (hasActivityToday || currentStreak <= 0) {

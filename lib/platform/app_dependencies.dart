@@ -85,17 +85,17 @@ class AppDependencies {
       );
     }
 
-    return AppDependencies(
+    return AppDependencies.fake(
       capabilities: capabilities,
-      keepAwake: keepAwake ?? NoopKeepAwakeAdapter(),
-      notifications: notifications ?? NoopNotificationTransport(),
-      window: window ?? NoopWindowService(),
-      tray: tray ?? NoopTrayService(),
-      startup: startup ?? NoopStartupService(),
-      miniMode: miniMode ?? NoopMiniModeController(),
-      files: files ?? NoopFileTransferAdapter(),
-      calendarAuth: calendarAuth ?? NoopGoogleCalendarAuthAdapter(),
-      secrets: secrets ?? InMemorySecretStore(),
+      keepAwake: keepAwake,
+      notifications: notifications,
+      window: window,
+      tray: tray,
+      startup: startup,
+      miniMode: miniMode,
+      files: files,
+      calendarAuth: calendarAuth,
+      secrets: secrets,
     );
   }
 

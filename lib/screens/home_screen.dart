@@ -129,7 +129,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       KeepAwakeLease(AppDependencies.current.keepAwake);
   PlatformCapabilities get _caps => AppDependencies.current.capabilities;
   bool get _supportsHardMode => _caps.supportsHardMode;
-  bool get _effectiveHardMode => _supportsHardMode && _hardMode;
+  bool get _effectiveHardMode => _caps.effectiveHardMode(_hardMode);
   Timer? _ticker;
   late TextEditingController _taskCtrl;
 
@@ -147,7 +147,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _remainingSec = widget.settings.focusMinutes * 60;
     _sessionTotalSec = _remainingSec;
-    _hardMode = _supportsHardMode && widget.settings.hardModeDefault;
+    _hardMode = _caps.effectiveHardMode(widget.settings.hardModeDefault);
     _taskCtrl = TextEditingController(text: widget.currentTask);
     _syncFlipListener();
     unawaited(_restorePomodoroState());
@@ -358,7 +358,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (!_running &&
         oldWidget.settings.hardModeDefault != widget.settings.hardModeDefault) {
-      _hardMode = _supportsHardMode && widget.settings.hardModeDefault;
+      _hardMode = _caps.effectiveHardMode(widget.settings.hardModeDefault);
     }
     if (!_running &&
         _endTimeEpochMs == null &&
@@ -436,7 +436,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           'loggedFocusMinutes': _loggedFocusMinutes,
           'phaseIndex': _phase.index,
           'focusDoneInCycle': _focusDoneInCycle,
-          'hardMode': _hardMode,
+          'hardMode': _effectiveHardMode,
           'hardModeBroken': _hardModeBroken,
         }),
       );
@@ -482,7 +482,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _focusDoneInCycle = restoredCycle;
         _sessionTotalSec = restoredTotal;
         _loggedFocusMinutes = restoredLogged;
-        _hardMode = restoredHardMode;
+        _hardMode = _caps.effectiveHardMode(restoredHardMode);
         _hardModeBroken = restoredHardBroken;
         if (wasRunning && savedEndMs != null) {
           _endTimeEpochMs = savedEndMs;
@@ -1069,7 +1069,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _requestStopOrPause() async {
-    if (_running && _hardMode && _phase == PomodoroPhase.focus) {
+    if (_running && _effectiveHardMode && _phase == PomodoroPhase.focus) {
       SoundService.warning();
       HapticService.medium();
       final confirm = await showDialog<bool>(
@@ -1422,7 +1422,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       ),
                     ],
-                    if (_hardMode && _phase == PomodoroPhase.focus) ...[
+                    if (_effectiveHardMode && _phase == PomodoroPhase.focus) ...[
                       const SizedBox(height: 10),
                       Icon(
                         Icons.lock_rounded,

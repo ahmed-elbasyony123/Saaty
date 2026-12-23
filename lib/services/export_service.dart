@@ -67,12 +67,17 @@ class ExportService {
       opened = false;
     }
     if (opened) return true;
-    await AppDependencies.current.files.saveTextFile(
+    final files = AppDependencies.current.files;
+    final savedPath = await files.saveTextFile(
       suggestedName: '$name.md',
       content: md,
       mimeType: 'text/markdown',
       allowedExtensions: const ['md'],
     );
+    if (savedPath == null && AppDependencies.current.capabilities.isDesktop) {
+      // Desktop native Save File dialog lands in #37; avoid silently dropping export.
+      await files.shareText(md, subject: '$name.md');
+    }
     return false;
   }
 }

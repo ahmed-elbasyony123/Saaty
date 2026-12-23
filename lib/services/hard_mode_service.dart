@@ -1,11 +1,13 @@
 import 'package:flutter/services.dart';
+import '../platform/android/android_keep_awake_adapter.dart';
 import '../platform/platform.dart';
 
 /// Bridges Flutter to Android's native Screen Pinning (`startLockTask` /
 /// `stopLockTask`), OLED keep-screen-on, Pomodoro Foreground Service,
 /// Floating Overlay Quick Check-in over other apps, and Battery level.
 class HardModeService {
-  static const MethodChannel _channel = MethodChannel('com.saaty.app/hard_mode');
+  static const MethodChannel _channel =
+      MethodChannel(AndroidKeepAwakeAdapter.channelName);
 
   static PlatformCapabilities get _caps => AppDependencies.current.capabilities;
 

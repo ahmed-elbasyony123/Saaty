@@ -106,7 +106,9 @@ class BackupService {
 
   static Future<void> shareBackup(AppSettings settings) async {
     final jsonStr = await exportAllToJson(settings);
-    await Clipboard.setData(ClipboardData(text: jsonStr));
+    if (!AppDependencies.current.capabilities.isDesktop) {
+      await Clipboard.setData(ClipboardData(text: jsonStr));
+    }
     await AppDependencies.current.files.shareText(
       jsonStr,
       subject: 'نسخة احتياطية — تطبيق ساعتي',

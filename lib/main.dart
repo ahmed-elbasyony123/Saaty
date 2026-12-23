@@ -222,6 +222,9 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    if (widget.dependencies != null) {
+      AppDependencies.current = widget.dependencies!;
+    }
     WidgetsBinding.instance.addObserver(this);
     _controller = AppController(dependencies: widget.dependencies);
     _controller.addListener(_onControllerChanged);
