@@ -259,8 +259,10 @@ class SaatyMetrics {
       sidebarWidth: iconOnly ? sidebarCollapsedWidth : sidebarExpandedWidth,
       sidebarIconOnly: iconOnly,
       contentMaxWidth: _lerp(940, 1140, t),
-      timerRingSize: _lerp(180, 220, t),
-      countdownFontSize: _lerp(26, 32, t),
+      // The timer is the hero of the home screen: a 260 px ring with 60 px
+      // digits at full width, scaling down but never to body size.
+      timerRingSize: _lerp(200, 260, t),
+      countdownFontSize: _lerp(40, 60, t),
       kpiFontSize: _lerp(22, 28, t),
       cardPadding: _lerp(16, 22, t),
       slotPadding: _lerp(10, 14, t),

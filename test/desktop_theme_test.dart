@@ -64,8 +64,8 @@ void main() {
       expect(m.sidebarIconOnly, isTrue);
       expect(m.sidebarWidth, 72);
       expect(m.contentMaxWidth, 940);
-      expect(m.timerRingSize, 180);
-      expect(m.countdownFontSize, 26);
+      expect(m.timerRingSize, 200);
+      expect(m.countdownFontSize, 40);
       expect(m.kpiFontSize, 22);
     });
 
@@ -75,14 +75,14 @@ void main() {
       expect(at.sidebarIconOnly, isFalse);
       expect(at.sidebarWidth, 240);
       expect(at.contentMaxWidth, 940);
-      expect(at.timerRingSize, 180);
+      expect(at.timerRingSize, 200);
     });
 
     test('1280 px and wider holds the maximum metrics', () {
       final at = SaatyMetrics.forWidth(1280);
       expect(at.contentMaxWidth, 1140);
-      expect(at.timerRingSize, 220);
-      expect(at.countdownFontSize, 32);
+      expect(at.timerRingSize, 260);
+      expect(at.countdownFontSize, 60);
       expect(at.kpiFontSize, 28);
       expect(SaatyMetrics.forWidth(1920), at);
     });
