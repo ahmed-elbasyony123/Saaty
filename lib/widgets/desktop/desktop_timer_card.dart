@@ -93,6 +93,21 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
     text: widget.taskName,
   );
 
+  /// True while the field holds text the card has not saved yet, so the save
+  /// affordance only appears when there is something to save.
+  bool _dirty = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _task.addListener(_onTaskTyped);
+  }
+
+  void _onTaskTyped() {
+    final dirty = _task.text.trim() != widget.taskName;
+    if (dirty != _dirty) setState(() => _dirty = dirty);
+  }
+
   @override
   void didUpdateWidget(covariant DesktopTimerCard oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -105,6 +120,7 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
 
   @override
   void dispose() {
+    _task.removeListener(_onTaskTyped);
     _task.dispose();
     super.dispose();
   }
@@ -143,11 +159,13 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
         hintStyle: SaatyType.bodyStyle(palette.inkTertiary, size: 14),
         filled: false,
         border: InputBorder.none,
-        suffixIcon: IconButton(
-          tooltip: 'حفظ المهمة',
-          icon: Icon(Icons.check, size: 16, color: palette.accent),
-          onPressed: _commitTask,
-        ),
+        suffixIcon: _dirty
+            ? IconButton(
+                tooltip: 'حفظ المهمة',
+                icon: Icon(Icons.check, size: 16, color: palette.accent),
+                onPressed: _commitTask,
+              )
+            : null,
       ),
     );
   }

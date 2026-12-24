@@ -4,6 +4,7 @@ import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import '../platform/platform.dart';
+import '../theme/desktop_theme.dart';
 import '../screens/focus_rooms_screen.dart';
 import '../screens/onboarding_screen.dart';
 import '../services/clerk_auth_service.dart';
@@ -217,15 +218,11 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
       listenable: Listenable.merge([_controller, _authBootstrap]),
       builder: (context, _) {
         final c = _controller;
-        final seedColor = _seedColorForKey(c.settings.themeColorKey);
-        final lightScheme = ColorScheme.fromSeed(
-          seedColor: seedColor,
-          brightness: Brightness.light,
-        );
-        final darkScheme = ColorScheme.fromSeed(
-          seedColor: seedColor,
-          brightness: Brightness.dark,
-        );
+        // One source of truth for colour: the shell reads the palette from the
+        // active theme, so the theme itself has to come from the same tokens.
+        // A seeded ColorScheme here would give the window two palettes, which
+        // is how the chrome ended up dark on a light build.
+        final accent = _seedColorForKey(c.settings.themeColorKey);
 
         final home = widget.homeOverride ??
             (c.loading
@@ -258,30 +255,13 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
               GlobalCupertinoLocalizations.delegate,
             ],
             themeMode: c.settings.darkMode ? ThemeMode.dark : ThemeMode.light,
-            theme: ThemeData(
-              useMaterial3: true,
-              colorScheme: lightScheme,
-              scaffoldBackgroundColor: const Color(0xFFF8F7F4),
-              fontFamily: 'Cairo',
-              cardTheme: CardThemeData(
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
+            theme: buildDesktopTheme(
+              brightness: Brightness.light,
+              accent: accent,
             ),
-            darkTheme: ThemeData(
-              useMaterial3: true,
-              colorScheme: darkScheme.copyWith(surface: const Color(0xFF1E293B)),
-              scaffoldBackgroundColor: const Color(0xFF0F172A),
-              fontFamily: 'Cairo',
-              cardTheme: CardThemeData(
-                elevation: 0,
-                color: const Color(0xFF1E293B),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
+            darkTheme: buildDesktopTheme(
+              brightness: Brightness.dark,
+              accent: accent,
             ),
             home: home,
           ),

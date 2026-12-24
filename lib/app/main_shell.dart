@@ -635,104 +635,120 @@ class _FloatingTimerPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = controller;
+    final desktop = MediaQuery.of(context).size.width >= 800;
+    if (desktop) {
+      // A compact pill at the bottom of the content area. The sidebar lives on
+      // the right in RTL, so anchoring to the left edge clears it entirely
+      // instead of drawing a bar across the whole window and over Settings.
+      return Positioned(
+        left: 24,
+        bottom: 18,
+        width: 320,
+        child: _pillBody(context, c),
+      );
+    }
     return Positioned(
       left: 16,
       right: 16,
-      bottom: MediaQuery.of(context).size.width >= 800 ? 18 : 92,
-      child: Material(
-        elevation: 8,
+      bottom: 92,
+      child: _pillBody(context, c),
+    );
+  }
+
+  Widget _pillBody(BuildContext context, AppController c) {
+    return Material(
+      elevation: 8,
+      borderRadius: BorderRadius.circular(20),
+      color: const Color(0xFF0F172A),
+      child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        color: const Color(0xFF0F172A),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () {
-            HapticService.tap();
-            c.restoreFullTimer();
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: const Color(0xFF14B8A6).withValues(alpha: 0.55),
-              ),
+        onTap: () {
+          HapticService.tap();
+          c.restoreFullTimer();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: const Color(0xFF14B8A6).withValues(alpha: 0.55),
             ),
-            child: Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF14B8A6).withValues(alpha: 0.18),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.timer_rounded,
-                    color: Color(0xFF14B8A6),
-                    size: 18,
-                  ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF14B8A6).withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        c.activeTimerPhaseLabel.isNotEmpty
-                            ? c.activeTimerPhaseLabel
-                            : 'تركيز',
-                        style: const TextStyle(
-                          color: Color(0xFF5EEAD4),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        c.activeTimerTaskLabel.isNotEmpty
-                            ? c.activeTimerTaskLabel
-                            : 'جلسة تركيز جارية',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
+                child: const Icon(
+                  Icons.timer_rounded,
+                  color: Color(0xFF14B8A6),
+                  size: 18,
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF14B8A6),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: ValueListenableBuilder<int>(
-                    valueListenable: c.floatingTimerRemainingSec,
-                    builder: (_, remSec, __) => Text(
-                      '${(remSec ~/ 60).toString().padLeft(2, '0')}:${(remSec % 60).toString().padLeft(2, '0')}',
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      c.activeTimerPhaseLabel.isNotEmpty
+                          ? c.activeTimerPhaseLabel
+                          : 'تركيز',
+                      style: const TextStyle(
+                        color: Color(0xFF5EEAD4),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      c.activeTimerTaskLabel.isNotEmpty
+                          ? c.activeTimerTaskLabel
+                          : 'جلسة تركيز جارية',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 14,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
                       ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF14B8A6),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: ValueListenableBuilder<int>(
+                  valueListenable: c.floatingTimerRemainingSec,
+                  builder: (_, remSec, __) => Text(
+                    '${(remSec ~/ 60).toString().padLeft(2, '0')}:${(remSec % 60).toString().padLeft(2, '0')}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 14,
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
-                const Icon(
-                  Icons.open_in_full_rounded,
-                  color: Colors.white70,
-                  size: 16,
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.open_in_full_rounded,
+                color: Colors.white70,
+                size: 16,
+              ),
+            ],
           ),
         ),
       ),
