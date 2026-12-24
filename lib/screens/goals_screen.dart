@@ -17,6 +17,8 @@ class GoalsScreen extends StatelessWidget {
       onToggleMilestone;
   final ValueChanged<String> onAddHour;
   final ValueChanged<Goal> onFocusGoal;
+  final void Function(String goalId, int oldIndex, int newIndex)
+  onReorderMilestones;
 
   const GoalsScreen({
     super.key,
@@ -28,6 +30,7 @@ class GoalsScreen extends StatelessWidget {
     required this.onToggleMilestone,
     required this.onAddHour,
     required this.onFocusGoal,
+    required this.onReorderMilestones,
   });
 
   void _openGoalDialog(BuildContext context, {Goal? existing}) {
@@ -534,51 +537,79 @@ class GoalsScreen extends StatelessWidget {
                         _forecastLine(context, g),
                         if (g.milestones.isNotEmpty) ...[
                           const SizedBox(height: 8),
-                          ...g.milestones.map(
-                            (m) => CheckboxListTile(
-                              value: m.done,
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              title: Text(
-                                m.text,
-                                style: TextStyle(
-                                  decoration: m.done
-                                      ? TextDecoration.lineThrough
-                                      : null,
-                                ),
-                              ),
-                              secondary: m.spentMinutes > 0
-                                  ? Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: cs.primaryContainer
-                                            .withOpacity(0.6),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        '⏱ ${formatDurationMinutesArabic(m.spentMinutes)}',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: cs.onPrimaryContainer,
+                          // Long-press a subtask to drag it into a new order.
+                          ReorderableListView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            buildDefaultDragHandles: false,
+                            itemCount: g.milestones.length,
+                            onReorder: (oldIndex, newIndex) {
+                              HapticService.tap();
+                              onReorderMilestones(g.id, oldIndex, newIndex);
+                            },
+                            itemBuilder: (context, i) {
+                              final m = g.milestones[i];
+                              return ReorderableDelayedDragStartListener(
+                                key: ValueKey('${g.id}_${m.id}'),
+                                index: i,
+                                child: CheckboxListTile(
+                                  value: m.done,
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  title: Text(
+                                    m.text,
+                                    style: TextStyle(
+                                      decoration: m.done
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                    ),
+                                  ),
+                                  secondary: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (m.spentMinutes > 0)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: cs.primaryContainer
+                                                .withOpacity(0.6),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                          child: Text(
+                                            '⏱ ${formatDurationMinutesArabic(m.spentMinutes)}',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: cs.onPrimaryContainer,
+                                            ),
+                                          ),
                                         ),
+                                      const SizedBox(width: 2),
+                                      Icon(
+                                        Icons.drag_indicator_rounded,
+                                        size: 18,
+                                        color: cs.outline,
                                       ),
-                                    )
-                                  : null,
-                              onChanged: (v) {
-                                if (v == true) {
-                                  HapticService.success();
-                                  SoundService.milestoneDone();
-                                } else {
-                                  HapticService.tap();
-                                }
-                                onToggleMilestone(g.id, m.id, v ?? false);
-                              },
-                            ),
+                                    ],
+                                  ),
+                                  onChanged: (v) {
+                                    if (v == true) {
+                                      HapticService.success();
+                                      SoundService.milestoneDone();
+                                    } else {
+                                      HapticService.tap();
+                                    }
+                                    onToggleMilestone(g.id, m.id, v ?? false);
+                                  },
+                                ),
+                              );
+                            },
                           ),
                         ],
                         const SizedBox(height: 8),

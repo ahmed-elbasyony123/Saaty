@@ -52,6 +52,7 @@ class HomeScreen extends StatefulWidget {
     bool isManual,
     bool hardMode,
     bool alreadyCountedMinutesInTodayStats,
+    List<PomodoroSegment> segments,
   })?
   onRecordPomodoroSession;
   final void Function(int addMinutes, bool completedPomodoro) onStatsUpdated;
@@ -154,6 +155,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _phase == PomodoroPhase.focus &&
       (_running || _remainingSec < _sessionTotalSec);
   late TextEditingController _taskCtrl;
+
+  /// The stretches of the running session already left behind, oldest first.
+  /// The subtask on screen is not in here yet: its stretch is still running.
+  final List<PomodoroSegment> _closedSegments = [];
+
+  /// The timer's logged focus minutes when the subtask on screen took over.
+  int _segmentStartLoggedMinutes = 0;
 
   void _syncKeepAwake() {
     unawaited(_keepAwakeLease.sync(shouldKeepAwake: _running || _oledAodMode));
@@ -473,6 +481,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           'cycleDate': _cycleDateKey,
           'hardMode': _effectiveHardMode,
           'hardModeBroken': _hardModeBroken,
+          'segments': _closedSegments.map((s) => s.toJson()).toList(),
+          'segmentStartLoggedMinutes': _segmentStartLoggedMinutes,
         }),
       );
     } catch (_) {
@@ -512,6 +522,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final restoredLogged = (map['loggedFocusMinutes'] as num?)?.toInt() ?? 0;
       final restoredHardMode = map['hardMode'] == true;
       final restoredHardBroken = map['hardModeBroken'] == true;
+      final restoredSegments = decodePomodoroSegments(map['segments']);
+      final restoredSegmentStart =
+          (map['segmentStartLoggedMinutes'] as num?)?.toInt() ?? 0;
 
       if (!mounted) return;
       final resumed = wasRunning && savedEndMs != null;
@@ -519,6 +532,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _focusDoneInCycle = restoredCycle;
         _hardMode = _caps.effectiveHardMode(restoredHardMode);
         _hardModeBroken = restoredHardBroken;
+        _closedSegments
+          ..clear()
+          ..addAll(restoredSegments);
+        _segmentStartLoggedMinutes = restoredSegmentStart.clamp(
+          0,
+          restoredLogged,
+        );
         _timer.restore(
           phase: restoredPhase,
           sessionTotalSec: restoredTotal,
@@ -586,6 +606,68 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Minutes this session has logged on the subtask that is on screen now.
+  int get _activeSegmentMinutes {
+    final spent = _loggedFocusMinutes - _segmentStartLoggedMinutes;
+    return spent < 0 ? 0 : spent;
+  }
+
+  /// Banks the minutes spent on the subtask on screen so the next stretch is
+  /// counted from now on, against whatever subtask comes next.
+  void _closeActiveSegment() {
+    final minutes = _activeSegmentMinutes;
+    if (minutes > 0) {
+      _closedSegments.add(
+        PomodoroSegment(
+          goalId: widget.currentGoalId,
+          milestoneId: widget.currentMilestoneId,
+          minutes: minutes,
+        ),
+      );
+    }
+    _segmentStartLoggedMinutes = _loggedFocusMinutes;
+  }
+
+  /// Every stretch of the running session, the one on screen included.
+  List<PomodoroSegment> _sessionSegments() {
+    final segments = <PomodoroSegment>[..._closedSegments];
+    final minutes = _activeSegmentMinutes;
+    if (minutes > 0) {
+      segments.add(
+        PomodoroSegment(
+          goalId: widget.currentGoalId,
+          milestoneId: widget.currentMilestoneId,
+          minutes: minutes,
+        ),
+      );
+    }
+    return segments;
+  }
+
+  void _resetSegments() {
+    _closedSegments.clear();
+    _segmentStartLoggedMinutes = 0;
+  }
+
+  /// Finishes the current subtask without stopping the timer and carries the
+  /// rest of the Pomodoro on another one. [markDone] ticks the subtask off on
+  /// the way out.
+  Future<void> _switchSubtask(
+    BuildContext context, {
+    bool markDone = false,
+  }) async {
+    HapticService.tap();
+    final goalId = widget.currentGoalId;
+    final milestoneId = widget.currentMilestoneId;
+    if (markDone && goalId != null && milestoneId != null) {
+      SoundService.milestoneDone();
+      widget.onToggleMilestone?.call(goalId, milestoneId, true);
+    }
+    _closeActiveSegment();
+    if (mounted) setState(() {});
+    await _openGoalMilestonePicker(context);
+  }
+
   Goal? get _selectedGoal {
     final id = widget.currentGoalId;
     if (id == null) return null;
@@ -606,6 +688,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _completeCurrentPhase() async {
+    // Read the split before the timer rolls over to the next phase: advancing
+    // resets the logged focus minutes it is measured against.
+    final splitSegments = _sessionSegments();
+    _resetSegments();
     _timer.stopAt();
     final effectiveHardMode = _effectiveHardMode && !_hardModeBroken;
     _hardModeBroken = false;
@@ -660,6 +746,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           isManual: false,
           hardMode: effectiveHardMode,
           alreadyCountedMinutesInTodayStats: true,
+          segments: splitSegments,
         );
       } else {
         widget.onStatsUpdated(0, true);
@@ -894,6 +981,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     SoundService.focusPause();
     _timer.stopAt();
+    _resetSegments();
     _hardModeBroken = false;
     _leftAppAtMs = null;
     _startedByFlip = false;
@@ -910,6 +998,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// One-tap start: begins a focus Pomodoro session right away.
   void _startPomodoroNow() {
+    _resetSegments();
     setState(() {
       _timer.advanceTo(
         PomodoroPhase.focus,
@@ -1049,6 +1138,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onNotifyFloatingTimer: _notifyFloatingTimer,
       onRequestStopOrPause: _requestStopOrPause,
       onOpenGoalMilestonePicker: () => _openGoalMilestonePicker(context),
+      canSplitSession: _sessionInProgress && _phase == PomodoroPhase.focus,
+      segmentMinutes: _activeSegmentMinutes,
+      onSwitchSubtask: () => _switchSubtask(context),
+      onCompleteSubtaskAndSwitch: () =>
+          _switchSubtask(context, markDone: true),
       onReset: _resetTimer,
       onCancelSession: _resetTimer,
       onSaveSession: _saveSessionToJournal,

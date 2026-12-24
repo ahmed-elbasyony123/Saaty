@@ -319,6 +319,33 @@ class JournalGoalsController {
     hooks.scheduleCloudSync();
   }
 
+  /// Moves one subtask inside its goal and stores the new order.
+  ///
+  /// [newIndex] is the slot a reorderable list reports, which counts the gap
+  /// the row was dropped into before it was lifted out, so moving down is one
+  /// slot less than the reported index.
+  Future<void> reorderMilestones(
+    String goalId,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    final idx = state.goals.indexWhere((g) => g.id == goalId);
+    if (idx < 0) return;
+    final goal = state.goals[idx];
+    final milestones = [...goal.milestones];
+    if (oldIndex < 0 || oldIndex >= milestones.length) return;
+    var target = newIndex > oldIndex ? newIndex - 1 : newIndex;
+    if (target < 0) target = 0;
+    if (target >= milestones.length) target = milestones.length - 1;
+    if (target == oldIndex) return;
+    final moved = milestones.removeAt(oldIndex);
+    milestones.insert(target, moved);
+    await dependencies.data.upsertGoal(goal.copyWith(milestones: milestones));
+    state.goals = await dependencies.data.getAllGoals();
+    hooks.onChanged();
+    hooks.scheduleCloudSync();
+  }
+
   Future<void> addHourToGoal(String goalId) async {
     final idx = state.goals.indexWhere((g) => g.id == goalId);
     if (idx < 0) return;

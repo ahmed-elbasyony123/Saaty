@@ -158,4 +158,138 @@ void main() {
     expect(appliedSettings, hasLength(1));
     expect(snacks.single, contains('50'));
   });
+
+  test('a session split across two subtasks credits each its own minutes',
+      () async {
+    final timer = build();
+    await data.upsertGoal(
+      Goal(
+        id: 'g1',
+        title: 'Learn',
+        category: 'study',
+        targetHours: 10,
+        milestones: [
+          GoalMilestone(id: 'mA', goalId: 'g1', text: 'A'),
+          GoalMilestone(id: 'mB', goalId: 'g1', text: 'B'),
+        ],
+      ),
+    );
+    state.goals = await data.getAllGoals();
+
+    await timer.recordPomodoroSession(
+      durationMinutes: 50,
+      goalId: 'g1',
+      milestoneId: 'mB',
+      segments: [
+        PomodoroSegment(goalId: 'g1', milestoneId: 'mA', minutes: 10),
+        PomodoroSegment(goalId: 'g1', milestoneId: 'mB', minutes: 40),
+      ],
+    );
+
+    final goal = (await data.getAllGoals()).single;
+    expect(goal.totalLoggedMinutes, 50);
+    expect(goal.milestones.firstWhere((m) => m.id == 'mA').spentMinutes, 10);
+    expect(goal.milestones.firstWhere((m) => m.id == 'mB').spentMinutes, 40);
+    expect(state.pomodoroSessions.single.segments, hasLength(2));
+  });
+
+  test('the issue example: 10m A + 40m B then 40m B is 10m A and 80m B',
+      () async {
+    final timer = build();
+    await data.upsertGoal(
+      Goal(
+        id: 'g1',
+        title: 'Learn',
+        category: 'study',
+        targetHours: 10,
+        milestones: [
+          GoalMilestone(id: 'mA', goalId: 'g1', text: 'A'),
+          GoalMilestone(id: 'mB', goalId: 'g1', text: 'B'),
+        ],
+      ),
+    );
+    state.goals = await data.getAllGoals();
+
+    await timer.recordPomodoroSession(
+      durationMinutes: 50,
+      goalId: 'g1',
+      milestoneId: 'mB',
+      segments: [
+        PomodoroSegment(goalId: 'g1', milestoneId: 'mA', minutes: 10),
+        PomodoroSegment(goalId: 'g1', milestoneId: 'mB', minutes: 40),
+      ],
+    );
+    await timer.recordPomodoroSession(
+      durationMinutes: 40,
+      goalId: 'g1',
+      milestoneId: 'mB',
+      segments: [
+        PomodoroSegment(goalId: 'g1', milestoneId: 'mB', minutes: 40),
+      ],
+    );
+
+    final goal = (await data.getAllGoals()).single;
+    expect(goal.totalLoggedMinutes, 90);
+    expect(goal.milestones.firstWhere((m) => m.id == 'mA').spentMinutes, 10);
+    expect(goal.milestones.firstWhere((m) => m.id == 'mB').spentMinutes, 80);
+  });
+
+  test('a session that switched to another goal credits both goals',
+      () async {
+    final timer = build();
+    await data.upsertGoal(
+      Goal(id: 'g1', title: 'One', category: 'work', targetHours: 10),
+    );
+    await data.upsertGoal(
+      Goal(id: 'g2', title: 'Two', category: 'work', targetHours: 10),
+    );
+    state.goals = await data.getAllGoals();
+
+    await timer.recordPomodoroSession(
+      durationMinutes: 50,
+      goalId: 'g2',
+      segments: [
+        PomodoroSegment(goalId: 'g1', minutes: 20),
+        PomodoroSegment(goalId: 'g2', minutes: 30),
+      ],
+    );
+
+    final goals = await data.getAllGoals();
+    expect(goals.firstWhere((g) => g.id == 'g1').totalLoggedMinutes, 20);
+    expect(goals.firstWhere((g) => g.id == 'g2').totalLoggedMinutes, 30);
+  });
+
+  test('deleting a split session takes the minutes back off every subtask',
+      () async {
+    final timer = build();
+    await data.upsertGoal(
+      Goal(
+        id: 'g1',
+        title: 'Learn',
+        category: 'study',
+        targetHours: 10,
+        milestones: [
+          GoalMilestone(id: 'mA', goalId: 'g1', text: 'A'),
+          GoalMilestone(id: 'mB', goalId: 'g1', text: 'B'),
+        ],
+      ),
+    );
+    state.goals = await data.getAllGoals();
+    await timer.recordPomodoroSession(
+      durationMinutes: 50,
+      goalId: 'g1',
+      milestoneId: 'mB',
+      segments: [
+        PomodoroSegment(goalId: 'g1', milestoneId: 'mA', minutes: 10),
+        PomodoroSegment(goalId: 'g1', milestoneId: 'mB', minutes: 40),
+      ],
+    );
+
+    await timer.deletePomodoroSession(state.pomodoroSessions.single);
+
+    final goal = (await data.getAllGoals()).single;
+    expect(goal.totalLoggedMinutes, 0);
+    expect(goal.milestones.every((m) => m.spentMinutes == 0), isTrue);
+    expect(state.pomodoroSessions, isEmpty);
+  });
 }

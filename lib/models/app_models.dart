@@ -314,6 +314,90 @@ class Goal {
       );
 }
 
+/// One stretch of a Pomodoro session spent on a single subtask.
+///
+/// A session is split when the user finishes the active subtask while the
+/// timer keeps running and carries on with another one: each stretch keeps the
+/// subtask that was on screen while its minutes were spent.
+class PomodoroSegment {
+  final String? goalId;
+  final String? milestoneId;
+  final int minutes;
+
+  PomodoroSegment({this.goalId, this.milestoneId, required this.minutes});
+
+  Map<String, dynamic> toJson() => {
+        'goal_id': goalId,
+        'milestone_id': milestoneId,
+        'minutes': minutes,
+      };
+
+  factory PomodoroSegment.fromJson(Map<String, dynamic> map) => PomodoroSegment(
+        goalId: map['goal_id'] as String?,
+        milestoneId: map['milestone_id'] as String?,
+        minutes: (map['minutes'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// Reads a stored segment list, either as the database's JSON string or as the
+/// list a restored session carries. A malformed split reads as no split: it
+/// must never cost the session itself.
+List<PomodoroSegment> decodePomodoroSegments(Object? raw) {
+  Object? source = raw;
+  if (source is String) {
+    if (source.isEmpty) return const [];
+    try {
+      source = jsonDecode(source);
+    } catch (_) {
+      return const [];
+    }
+  }
+  if (source is! List) return const [];
+  return source
+      .whereType<Map>()
+      .map((m) => PomodoroSegment.fromJson(Map<String, dynamic>.from(m)))
+      .toList();
+}
+
+/// Minutes a finished session credits to each goal and each subtask.
+///
+/// [segments] are the stretches the session spent on each subtask. Whatever
+/// they do not claim (a session that was never split, or a split that adds up
+/// to less than the session) falls to the session's own [goalId] and
+/// [milestoneId].
+({Map<String, int> byGoal, Map<String, int> byMilestone}) pomodoroAttribution({
+  required int totalMinutes,
+  List<PomodoroSegment> segments = const [],
+  String? goalId,
+  String? milestoneId,
+}) {
+  final byGoal = <String, int>{};
+  final byMilestone = <String, int>{};
+  var claimed = 0;
+  for (final segment in segments) {
+    if (segment.minutes <= 0) continue;
+    claimed += segment.minutes;
+    final goal = segment.goalId;
+    if (goal != null && goal.isNotEmpty) {
+      byGoal[goal] = (byGoal[goal] ?? 0) + segment.minutes;
+    }
+    final milestone = segment.milestoneId;
+    if (milestone != null && milestone.isNotEmpty) {
+      byMilestone[milestone] = (byMilestone[milestone] ?? 0) + segment.minutes;
+    }
+  }
+  final unclaimed = totalMinutes - claimed;
+  if (unclaimed > 0) {
+    if (goalId != null && goalId.isNotEmpty) {
+      byGoal[goalId] = (byGoal[goalId] ?? 0) + unclaimed;
+    }
+    if (milestoneId != null && milestoneId.isNotEmpty) {
+      byMilestone[milestoneId] = (byMilestone[milestoneId] ?? 0) + unclaimed;
+    }
+  }
+  return (byGoal: byGoal, byMilestone: byMilestone);
+}
+
 class PomodoroSession {
   final String id;
   final String date; // YYYY-MM-DD
@@ -326,6 +410,10 @@ class PomodoroSession {
   final int xpEarned;
   final bool hardMode;
 
+  /// The subtasks this session was split across, oldest stretch first.
+  /// Empty for a session that stayed on one subtask the whole way.
+  final List<PomodoroSegment> segments;
+
   PomodoroSession({
     required this.id,
     required this.date,
@@ -337,6 +425,7 @@ class PomodoroSession {
     this.isManual = false,
     this.xpEarned = 0,
     this.hardMode = false,
+    this.segments = const [],
   });
 
   Map<String, dynamic> toDbMap() => {
@@ -350,6 +439,9 @@ class PomodoroSession {
         'is_manual': isManual ? 1 : 0,
         'xp_earned': xpEarned,
         'hard_mode': hardMode ? 1 : 0,
+        'segments_json': segments.isEmpty
+            ? null
+            : jsonEncode(segments.map((s) => s.toJson()).toList()),
       };
 
   factory PomodoroSession.fromDbMap(Map<String, dynamic> map) =>
@@ -364,6 +456,7 @@ class PomodoroSession {
         isManual: (map['is_manual'] as num? ?? 0) == 1,
         xpEarned: (map['xp_earned'] as num?)?.toInt() ?? 0,
         hardMode: (map['hard_mode'] as num? ?? 0) == 1,
+        segments: decodePomodoroSegments(map['segments_json']),
       );
 }
 
