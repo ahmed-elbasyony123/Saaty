@@ -8,3 +8,6 @@ android/app/upload-keystore.jks
 .dart_tool/
 .flutter-plugins-dependencies
 build/
+
+# Windows build artifacts
+windows/flutter/ephemeral/
