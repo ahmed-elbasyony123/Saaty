@@ -1,0 +1,350 @@
+import 'package:flutter/material.dart';
+
+import '../../models/app_tabs.dart';
+import '../../services/update_check_service.dart';
+import '../../theme/desktop_theme.dart';
+import '../../theme/desktop_tokens.dart';
+
+/// The shell's own navigation column.
+///
+/// In RTL it sits at the right of the window, next to the content, and it is
+/// the only place navigation lives: five destinations on top, the utilities
+/// pinned to the bottom. Below [SaatyMetrics.collapseBelow] the window gives it
+/// 68 px and it drops to icons; above, 224 px with labels.
+class DesktopSidebar extends StatelessWidget {
+  const DesktopSidebar({
+    super.key,
+    required this.tabs,
+    required this.activeTab,
+    required this.metrics,
+    required this.onSelectTab,
+    this.onQuickCheckin,
+    this.onOpenSettings,
+    this.onLock,
+    this.streakDays,
+    this.syncLabel,
+    this.sectionLabel = 'الأقسام',
+    this.showVersionFooter = true,
+  });
+
+  /// Destinations in the order they should appear, already filtered by the
+  /// user's settings.
+  final List<SaatyTab> tabs;
+  final SaatyTab activeTab;
+  final SaatyMetrics metrics;
+  final ValueChanged<int> onSelectTab;
+
+  final VoidCallback? onQuickCheckin;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onLock;
+
+  /// Shown in the brand header when there is a streak to show.
+  final int? streakDays;
+
+  /// One line of cloud-sync state for the footer, or null to hide it.
+  final String? syncLabel;
+
+  /// Small heading over the destinations.
+  final String sectionLabel;
+
+  /// Shows the desktop build line at the very bottom, as the mockups do.
+  final bool showVersionFooter;
+
+  bool get _iconOnly => metrics.sidebarIconOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = SaatyPaletteScope.paletteOf(context);
+
+    // A rounded panel inset from the window edge, not a strip welded to it.
+    return SizedBox(
+      width: metrics.sidebarWidth + SaatyMetrics.sidebarInset,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          0,
+          SaatyMetrics.sidebarInset,
+          SaatyMetrics.sidebarInset,
+          SaatyMetrics.sidebarInset,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: palette.sidebar,
+            borderRadius: BorderRadius.circular(SaatyShape.cardRadius),
+            border: Border.all(
+              color: palette.border,
+              width: SaatyShape.hairline,
+            ),
+          ),
+          child: _panel(context, palette),
+        ),
+      ),
+    );
+  }
+
+  Widget _panel(BuildContext context, SaatyPalette palette) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!_iconOnly)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: Text(
+              sectionLabel,
+              style: SaatyType.labelStyle(palette.inkTertiary, size: 11),
+            ),
+          )
+        else
+          const SizedBox(height: 10),
+        const SizedBox(height: 2),
+        for (final tab in tabs)
+          _SidebarDestination(
+            tab: tab,
+            selected: tab == activeTab,
+            iconOnly: _iconOnly,
+            palette: palette,
+            onTap: () => onSelectTab(tab.index),
+          ),
+        const Spacer(),
+        Divider(
+          height: 1,
+          thickness: SaatyShape.hairline,
+          color: palette.border,
+        ),
+        if (onQuickCheckin != null)
+          _SidebarAction(
+            icon: Icons.add_circle_outline,
+            label: 'تسجيل سريع',
+            iconOnly: _iconOnly,
+            palette: palette,
+            onTap: onQuickCheckin!,
+          ),
+        if (onLock != null)
+          _SidebarAction(
+            icon: Icons.lock_outline,
+            label: 'قفل الآن',
+            iconOnly: _iconOnly,
+            palette: palette,
+            onTap: onLock!,
+          ),
+        // Settings is a destination, not a utility: it is pinned above the
+        // version line so it is always reachable from anywhere in the shell.
+        if (onOpenSettings != null)
+          _SidebarDestination(
+            icon: Icons.settings_outlined,
+            selectedIcon: Icons.settings,
+            label: 'الإعدادات',
+            selected: false,
+            iconOnly: _iconOnly,
+            palette: palette,
+            onTap: onOpenSettings!,
+          ),
+        if (syncLabel != null) _syncFooter(palette),
+        if (showVersionFooter && !_iconOnly)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'نسخة سطح المكتب',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SaatyType.bodyStyle(palette.inkTertiary, size: 11),
+                  ),
+                ),
+                Text(
+                  'v$kCurrentAppVersion',
+                  style: SaatyType.bodyStyle(palette.inkTertiary, size: 11),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  Widget _syncFooter(SaatyPalette palette) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        _iconOnly ? 0 : 16,
+        8,
+        _iconOnly ? 0 : 16,
+        0,
+      ),
+      child: _iconOnly
+          ? Center(
+              child: Tooltip(
+                message: syncLabel!,
+                child: Icon(
+                  Icons.cloud_outlined,
+                  size: 16,
+                  color: palette.inkTertiary,
+                ),
+              ),
+            )
+          : Text(
+              syncLabel!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: SaatyType.bodyStyle(palette.inkTertiary, size: 11),
+            ),
+    );
+  }
+}
+
+class _SidebarDestination extends StatefulWidget {
+  const _SidebarDestination({
+    this.tab,
+    this.icon,
+    this.selectedIcon,
+    this.label,
+    required this.selected,
+    required this.iconOnly,
+    required this.palette,
+    required this.onTap,
+  }) : assert(tab != null || (icon != null && label != null));
+
+  final SaatyTab? tab;
+
+  /// Used for destinations that are not one of the five tabs, such as settings.
+  final IconData? icon;
+  final IconData? selectedIcon;
+  final String? label;
+  final bool selected;
+  final bool iconOnly;
+  final SaatyPalette palette;
+  final VoidCallback onTap;
+
+  @override
+  State<_SidebarDestination> createState() => _SidebarDestinationState();
+}
+
+class _SidebarDestinationState extends State<_SidebarDestination> {
+  bool _hovering = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final selected = widget.selected;
+    final background = selected
+        ? palette.accent.withValues(alpha: 0.14)
+        : _hovering
+        ? palette.hover
+        : Colors.transparent;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovering = true),
+        onExit: (_) => setState(() => _hovering = false),
+        child: Material(
+          color: background,
+          borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
+            onTap: widget.onTap,
+            child: Container(
+              height: 40,
+              padding: EdgeInsets.symmetric(
+                horizontal: widget.iconOnly ? 0 : 12,
+              ),
+              alignment: widget.iconOnly
+                  ? Alignment.center
+                  : AlignmentDirectional.centerStart,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    selected
+                        ? (widget.selectedIcon ?? widget.tab!.selectedIcon)
+                        : (widget.icon ?? widget.tab!.icon),
+                    size: 18,
+                    color: selected ? palette.accent : palette.inkSecondary,
+                  ),
+                  if (!widget.iconOnly) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        widget.label ?? widget.tab!.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: SaatyType.labelStyle(
+                          selected ? palette.inkPrimary : palette.inkSecondary,
+                          size: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarAction extends StatelessWidget {
+  const _SidebarAction({
+    required this.icon,
+    required this.label,
+    required this.iconOnly,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool iconOnly;
+  final SaatyPalette palette;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      child: Tooltip(
+        message: label,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
+            hoverColor: palette.hover,
+            onTap: onTap,
+            child: Container(
+              height: 38,
+              padding: EdgeInsets.symmetric(horizontal: iconOnly ? 0 : 12),
+              alignment: iconOnly
+                  ? Alignment.center
+                  : AlignmentDirectional.centerStart,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 17, color: palette.inkTertiary),
+                  if (!iconOnly) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: SaatyType.bodyStyle(
+                          palette.inkTertiary,
+                          size: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

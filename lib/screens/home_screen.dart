@@ -4,6 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
+import '../theme/desktop_theme.dart';
+import '../theme/desktop_tokens.dart';
+import '../widgets/desktop/desktop_home_grid.dart';
+import '../widgets/desktop/desktop_home_widgets.dart';
+import '../widgets/desktop/desktop_timer_card.dart';
 import '../state/coordinators/timer_session_controller.dart';
 import '../platform/platform.dart';
 import '../services/flip_focus_service.dart';
@@ -140,7 +145,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _session.addListener(_onSessionChanged);
     _completions = _session.completions.listen(_onPhaseCompleted);
-    _session.setHardMode(_caps.effectiveHardMode(widget.settings.hardModeDefault));
+    _session.setHardMode(
+      _caps.effectiveHardMode(widget.settings.hardModeDefault),
+    );
     _taskCtrl = TextEditingController(text: widget.currentTask);
     _syncFlipListener();
     _maybeHandleAutoStartSignal();
@@ -313,7 +320,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       accessoryKey: widget.settings.mascotAccessory,
     );
     if (!mounted || res == null) return;
-    if (res.markMilestoneDone && activeGoal != null && activeMilestone != null) {
+    if (res.markMilestoneDone &&
+        activeGoal != null &&
+        activeMilestone != null) {
       widget.onToggleMilestone?.call(activeGoal.id, activeMilestone.id, true);
     }
     if (res.action == 'start_break') {
@@ -485,6 +494,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _startPomodoroNow() {
     _session.startFocusSessionNow();
   }
+
   Future<void> _loadClockBatteryPref() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -591,6 +601,163 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   /// Full-screen, calm focus view shown while a focus session runs.
+  /// The desktop home: four stat cards, then the timer as the hero at seven
+  /// twelfths beside the day timeline at five twelfths.
+  Widget _buildDesktop(BuildContext context, SaatyMetrics metrics) {
+    final now = DateTime.now();
+    final todayKey = formatDateKey(now);
+    final interval = normalizeCheckinInterval(
+      widget.settings.checkinIntervalHours,
+    );
+    final slotStarts = buildDaySlotStarts(
+      widget.settings.startHour,
+      widget.settings.endHour,
+      interval,
+    );
+    final todayLogs = widget.entries.where((e) => e.date == todayKey).toList();
+    final currentSlot =
+        now.hour < widget.settings.startHour ||
+            now.hour > widget.settings.endHour
+        ? now.hour
+        : slotStartForHour(now.hour, widget.settings.startHour, interval);
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: DesktopHomeGrid(
+        statRow: DesktopStatRow(
+          cards: [
+            DesktopStatCard(
+              label: 'تركيز اليوم',
+              value: _desktopHours(widget.focusMinutesToday),
+              unit: 'ساعة',
+            ),
+            DesktopStatCard(
+              label: 'جلسات مكتملة',
+              value: '${widget.pomodorosToday}',
+              unit: 'جلسة',
+            ),
+            DesktopStatCard(
+              label: 'أطول سلسلة',
+              value: '${widget.currentStreak}',
+              unit: 'يوم',
+            ),
+            // There is no energy reading in the app yet, so the card shows an
+            // empty state rather than a plausible-looking percentage.
+            const DesktopStatCard(label: 'الطاقة الآن'),
+          ],
+        ),
+        timerCard: DesktopTimerCard(
+          phaseLabel: _session.phase == PomodoroPhase.focus
+              ? 'جلسة تركيز'
+              : 'راحة',
+          sessionLabel: null,
+          remaining: _desktopClock(_remainingSec),
+          taskName: widget.currentTask.isEmpty
+              ? 'ما الذي تعمل عليه؟'
+              : widget.currentTask,
+          meta: '${widget.settings.focusMinutes} دقيقة',
+          progress: _sessionTotalSec == 0
+              ? 0
+              : (1 - _remainingSec / _sessionTotalSec).clamp(0.0, 1.0),
+          isRunning: _session.running,
+          onToggle: _toggleStartPause,
+          onEnd: _saveSessionToJournal,
+          onTaskChanged: widget.onTaskChanged,
+          currentGoalId: widget.currentGoalId,
+          goals: [
+            for (final goal in widget.goals)
+              DesktopTimerGoal(id: goal.id, label: goal.title),
+          ],
+          onGoalChanged: widget.onGoalChanged,
+        ),
+        timelineCard: _desktopTimeline(
+          context,
+          slotStarts: slotStarts,
+          interval: interval,
+          currentSlot: currentSlot,
+          todayLogs: todayLogs,
+        ),
+      ),
+    );
+  }
+
+  static String _desktopClock(int seconds) {
+    final m = (seconds ~/ 60).toString().padLeft(2, '0');
+    final s = (seconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  static String _desktopHours(int minutes) {
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    return m == 0 ? '$h' : '$h:${m.toString().padLeft(2, '0')}';
+  }
+
+  Widget _desktopTimeline(
+    BuildContext context, {
+    required List<int> slotStarts,
+    required int interval,
+    required int currentSlot,
+    required List<JournalEntry> todayLogs,
+  }) {
+    final palette = SaatyPaletteScope.paletteOf(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+      decoration: BoxDecoration(
+        color: palette.card,
+        borderRadius: BorderRadius.circular(SaatyShape.cardRadius),
+        border: Border.all(color: palette.border, width: SaatyShape.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                'فترات اليوم',
+                style: SaatyType.headingStyle(palette.inkPrimary, size: 15),
+              ),
+              const Spacer(),
+              Text(
+                '${slotStarts.length} فترة',
+                style: SaatyType.bodyStyle(palette.inkTertiary, size: 11),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (var i = 0; i < slotStarts.length; i++)
+            DesktopTimelineRow(
+              time: '${slotStarts[i].toString().padLeft(2, '0')}:00',
+              status: _desktopSlotStatus(slotStarts[i], interval, todayLogs),
+              category: _desktopSlotCategory(
+                slotStarts[i],
+                interval,
+                todayLogs,
+              ),
+              current: slotStarts[i] == currentSlot,
+              showRail: i != slotStarts.length - 1,
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _desktopSlotStatus(int slot, int interval, List<JournalEntry> logs) {
+    final matches = logs
+        .where((e) => e.hour >= slot && e.hour < slot + interval)
+        .toList();
+    if (matches.isEmpty) return 'فترة فارغة';
+    return matches.map((e) => e.text).where((t) => t.isNotEmpty).join(' · ');
+  }
+
+  String _desktopSlotCategory(int slot, int interval, List<JournalEntry> logs) {
+    final matches = logs
+        .where((e) => e.hour >= slot && e.hour < slot + interval)
+        .toList();
+    if (matches.isEmpty) return 'فارغة';
+    return matches.first.category;
+  }
+
   Widget _buildCinemaView(BuildContext context) {
     return HomeCinemaView(
       remainingSec: _remainingSec,
@@ -618,8 +785,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       canSplitSession: _sessionInProgress && _phase == PomodoroPhase.focus,
       segmentMinutes: _session.segmentMinutes,
       onSwitchSubtask: () => _switchSubtask(context),
-      onCompleteSubtaskAndSwitch: () =>
-          _switchSubtask(context, markDone: true),
+      onCompleteSubtaskAndSwitch: () => _switchSubtask(context, markDone: true),
       onReset: _resetTimer,
       onCancelSession: _resetTimer,
       onSaveSession: _saveSessionToJournal,
@@ -651,6 +817,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (widget.cinemaMode) return _buildCinemaView(context);
+    final desktop = SaatyPaletteScope.maybeMetricsOf(context);
+    if (desktop != null) return _buildDesktop(context, desktop);
     final cs = Theme.of(context).colorScheme;
     final now = DateTime.now();
     final todayKey = formatDateKey(now);

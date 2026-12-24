@@ -24,8 +24,17 @@ class _FakeDriver implements WindowDriver {
   int closeCalls = 0;
   bool alwaysOnTop = false;
 
+  bool customTitleBar = false;
+  int dragCalls = 0;
+
   @override
   Future<void> ensureInitialized() async => initialized = true;
+
+  @override
+  Future<void> useCustomTitleBar() async => customTitleBar = true;
+
+  @override
+  Future<void> startDragging() async => dragCalls++;
 
   @override
   Future<void> setMinimumSize(Size size) async => minimumSize = size;
@@ -91,6 +100,35 @@ void main() {
     expect(driver.bounds.left, (1920 - DesktopShellPolicy.defaultWidth) / 2);
     expect(driver.showCalls, 1);
     expect(driver.focusCalls, 1);
+  });
+
+  test('the OS frame is hidden before the window is ever shown', () async {
+    final driver = _FakeDriver();
+    final service = DesktopWindowService(
+        driver: driver,
+        store: InMemoryWindowBoundsStore(),
+        isSupported: true,
+      );
+
+    await service.initialize();
+
+    expect(driver.customTitleBar, isTrue,
+        reason: 'the app draws its own 38 px title bar');
+    expect(driver.showCalls, 1);
+  });
+
+  test('dragging the app title bar moves the window', () async {
+    final driver = _FakeDriver();
+    final service = DesktopWindowService(
+        driver: driver,
+        store: InMemoryWindowBoundsStore(),
+        isSupported: true,
+      );
+    await service.initialize();
+
+    await service.startDragging();
+
+    expect(driver.dragCalls, 1);
   });
 
   test('a saved position is restored on the next launch', () async {

@@ -21,6 +21,8 @@ class _RecordingWindow implements WindowService {
   @override
   Future<void> toggleMaximize() async {}
   @override
+  Future<void> startDragging() async {}
+  @override
   Future<void> close() async => calls.add('close');
   @override
   Future<void> setAlwaysOnTop(bool alwaysOnTop) async {}

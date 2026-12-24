@@ -39,6 +39,10 @@ abstract class WindowService {
   /// Registers what happens when the user clicks the close button. The shell
   /// decides there whether that means "hide to the tray" or "quit".
   void onCloseRequested(void Function() handler);
+
+  /// Starts an OS window drag from the app's own title bar. A platform with no
+  /// custom chrome keeps the default body: there is nothing to drag.
+  Future<void> startDragging() async {}
 }
 
 abstract class TrayService {
@@ -135,7 +139,10 @@ class NoopTrayService extends TrayService {
     required bool inMiniMode,
   }) async {}
   @override
-  Future<void> notifyFallback({required String title, required String body}) async {}
+  Future<void> notifyFallback({
+    required String title,
+    required String body,
+  }) async {}
   @override
   Future<void> dispose() async {}
 }
