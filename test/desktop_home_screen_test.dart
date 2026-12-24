@@ -46,7 +46,7 @@ void main() {
       cinemaMode: false,
       onTaskChanged: (_) {},
       onGoalChanged: (_) {},
-      onOpenCheckin: ({hour, prefillText, prefillGoalId}) {},
+      onOpenCheckin: ({dateKey, hour, prefillText, prefillGoalId}) {},
       onTestReminder: () {},
     );
     return MaterialApp(
