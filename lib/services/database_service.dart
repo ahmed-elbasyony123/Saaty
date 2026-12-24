@@ -1,9 +1,10 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import '../models/app_models.dart';
+import '../platform/app_data_store.dart';
 import 'app_log.dart';
 
-class DatabaseService {
+class DatabaseService implements AppDataStore {
   DatabaseService._();
   static final DatabaseService instance = DatabaseService._();
 
