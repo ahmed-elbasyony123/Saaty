@@ -1,0 +1,36 @@
+import 'package:flutter/widgets.dart';
+
+/// Effects a coordinator needs from the session it lives in.
+///
+/// The facade builds one of these and hands the same instance to every
+/// coordinator, so a coordinator can trigger a widget refresh, a snackbar, a
+/// debounced cloud sync or a reminder reschedule without holding a reference
+/// to `AppController` (and without a cycle back into it).
+class SessionHooks {
+  const SessionHooks({
+    required this.onChanged,
+    required this.refreshWidgets,
+    required this.showSnack,
+    required this.scheduleCloudSync,
+    required this.syncStreakRiskReminder,
+    required this.navigatorContext,
+  });
+
+  /// Repaints listeners when session state changed.
+  final void Function() onChanged;
+
+  /// Pushes the current session state into the home widget, if supported.
+  final Future<void> Function() refreshWidgets;
+
+  /// Shows a snackbar through the app's scaffold messenger.
+  final void Function(String message) showSnack;
+
+  /// Requests a debounced background cloud sync.
+  final void Function() scheduleCloudSync;
+
+  /// Re-evaluates the evening "streak at risk" reminder.
+  final Future<void> Function() syncStreakRiskReminder;
+
+  /// Current navigator context, when a widget tree is mounted.
+  final BuildContext? Function() navigatorContext;
+}
