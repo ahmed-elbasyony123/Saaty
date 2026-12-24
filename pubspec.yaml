@@ -12,8 +12,13 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  flutter_local_notifications: ^17.2.3
-  timezone: ^0.9.4
+  # 19.x is the first line that ships the Windows implementation, which is what
+  # the desktop reminder toasts are built on (#30). It also removed the
+  # deprecated `uiLocalNotificationDateInterpretation` argument from
+  # `zonedSchedule`, so the Android call sites were updated with the bump.
+  flutter_local_notifications: ^19.5.0
+  flutter_local_notifications_windows: ^1.0.3
+  timezone: ^0.10.0
   sqflite: ^2.3.3+1
   path: ^1.9.0
   shared_preferences: ^2.3.2

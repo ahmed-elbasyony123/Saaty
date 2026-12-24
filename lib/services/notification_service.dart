@@ -10,26 +10,18 @@ import 'database_service.dart';
 import 'pomodoro_service.dart';
 import 'quiet_window_service.dart';
 import 'recap_service.dart';
+import 'reminder_copy.dart';
+import 'reminder_sound.dart';
+import 'reminder_toast_plan.dart';
 import 'widget_service.dart';
 
-const String kQuickReplyActionId = 'quick_reply_hour';
-const String kDailyRecapPayload = 'daily_recap';
-const String kPomodoroDonePayload = 'pomodoro_done';
-const String kStreakRiskPayload = 'streak_risk';
-
-/// Supported custom Android notification sound keys (matching res/raw/*.wav).
-const List<({String key, String label, String subtitle})> kNotificationSoundOptions = [
-  (key: 'saaty_bell', label: 'جرس ساعو 🔔', subtitle: 'نغمة دافئة ومبهجة مثل دوولينجو'),
-  (key: 'saaty_chime', label: 'رنين كريستال ✨', subtitle: 'نغمة سريعة ومشرقة تشد الانتباه'),
-  (key: 'saaty_soft', label: 'قطرة هادئة 🌿', subtitle: 'نغمة كاليمبا ناعمة وغير مزعجة'),
-  (key: 'default', label: 'صوت النظام 🔊', subtitle: 'نغمة الإشعارات الافتراضية للهاتف'),
-];
-
-String normalizeNotificationSoundKey(String? raw) {
-  const valid = {'saaty_bell', 'saaty_chime', 'saaty_soft', 'default'};
-  if (raw != null && valid.contains(raw)) return raw;
-  return 'saaty_bell';
-}
+// Payloads, sound keys and the reminder wording live in pure files so the
+// scheduler, the Windows toast plan and the tests can use them without the
+// notification plugin; re-exported here because this is where the rest of
+// the app imports them from.
+export 'reminder_copy.dart' show pickReminderMessage, streakRiskMessage;
+export 'reminder_sound.dart';
+export 'reminder_toast_plan.dart';
 
 @pragma('vm:entry-point')
 Future<void> notificationTapBackground(NotificationResponse response) async {
@@ -58,10 +50,8 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
 }
 
 int _parseHourFromPayload(String? payload) {
-  if (payload != null && payload.startsWith('hourly_checkin:')) {
-    final parsed = int.tryParse(payload.split(':').last);
-    if (parsed != null && parsed >= 0 && parsed <= 23) return parsed;
-  }
+  final parsed = tryParseCheckinHour(payload);
+  if (parsed != null) return parsed;
   final h = DateTime.now().hour;
   return h == 0 ? 23 : h - 1;
 }
@@ -77,110 +67,6 @@ class NotificationService {
   void Function(int hour)? onOpenCheckinRequested;
   void Function()? onOpenRecapRequested;
   Future<void> Function(int hour, String replyText)? onInlineReplySaved;
-
-  static const List<({String title, String body})> _morningMessages = [
-    (
-      title: 'صباح النشاط! ☀️ بدأت يومك بإيه؟',
-      body: 'سجّل أول إنجاز في 5 ثواني وخلّي ساعو فرحان بيك.',
-    ),
-    (
-      title: 'ساعو بيصبّح عليك ☕ عملت إيه الساعة دي؟',
-      body: 'رد من الإشعار مباشرة بدون ما تفتح التطبيق!',
-    ),
-    (
-      title: 'بداية قوية ليومك 🚀 إيه أول خطوة خلصتها؟',
-      body: 'توثيق أول ساعات الصبح بيضاعف التزامك باقي اليوم.',
-    ),
-    (
-      title: 'ساعة عدّت من الصبح ⏱ طمنّي على إنجازك',
-      body: 'حتى لو خطوة صغيرة.. سجّلها دلوقتي في ساعتي.',
-    ),
-  ];
-
-  static const List<({String title, String body})> _middayMessages = [
-    (
-      title: 'نص اليوم جيه! ⚡ أنجزت إيه في الساعة اللي فاتت؟',
-      body: 'اضغط "سجّل بسرعة" واكتب سطر واحد بس.',
-    ),
-    (
-      title: 'ساعو بيطمن عليك 👀 ماشي على الخطة؟',
-      body: 'وقفة 5 ثواني تسجّل فيها وقتك وتكمل بتركيز.',
-    ),
-    (
-      title: 'استراحة سريعة مع ساعو 🍅 خلصت إيه دلوقتي؟',
-      body: 'كل ساعة بتسجلها بتقرّبك من هدفك خطوة.',
-    ),
-    (
-      title: 'إيه الأخبار يا بطل؟ 💪 سجّل الساعة اللي فاتت',
-      body: 'رد من الإشعار مباشرة وهيتحفظ تلقائياً في يومياتك.',
-    ),
-  ];
-
-  static const List<({String title, String body})> _afternoonMessages = [
-    (
-      title: 'لسه في وقت تبدع! 🔥 عملت إيه آخر ساعة؟',
-      body: 'سلسلتك مستمرة بيك.. اكتب إنجازك في ثانية.',
-    ),
-    (
-      title: 'ساعو ماسك الساعة ⏰ فين إنجاز الفترة دي؟',
-      body: 'سواء شغل أو مذاكرة أو راحة — سجّلها عشان يومك يكتمل.',
-    ),
-    (
-      title: 'كمّل بنفس الحماس 🎯 إيه اللي أنجزته دلوقتي؟',
-      body: 'اسحب الإشعار واضغط "سجّل بسرعة" بدون ما تسيب شغلك.',
-    ),
-    (
-      title: 'ساعة كمان عدّت! ✨ خلّي يومك متوثّق صح',
-      body: 'ساعو بيحسبلك نقاط XP مع كل ساعة بتسجلها.',
-    ),
-  ];
-
-  static const List<({String title, String body})> _eveningMessages = [
-    (
-      title: 'مساء الإنجاز 🌙 قفّلت إيه في الساعة اللي فاتت؟',
-      body: 'سجّل آخر خطواتك عشان ملخص اليوم يطلع مظبوط.',
-    ),
-    (
-      title: 'قبل ما اليوم يخلص ✨ ساعو مستني تحديثك!',
-      body: 'سطر واحد يحفظ مجهودك ويحمي سلسلتك اليومية 🔥',
-    ),
-    (
-      title: 'ختامها مسك 🏆 أنجزت إيه الفترة دي؟',
-      body: 'رد مباشرة من الإشعار وكمّل يومك براحتك.',
-    ),
-    (
-      title: 'ساعو بيسألك آخر سؤال 📝 عملت إيه دلوقتي؟',
-      body: 'كل دقيقة بتفرق.. وثّق ساعتك في ثانيتين.',
-    ),
-  ];
-
-  ({String title, String body}) _pickVariedMessage({
-    required int hour,
-    required int weekday,
-    required int interval,
-    required ReminderMode mode,
-  }) {
-    final List<({String title, String body})> pool;
-    if (hour >= 5 && hour < 12) {
-      pool = _morningMessages;
-    } else if (hour >= 12 && hour < 17) {
-      pool = _middayMessages;
-    } else if (hour >= 17 && hour < 21) {
-      pool = _afternoonMessages;
-    } else {
-      pool = _eveningMessages;
-    }
-    final picked = pool[(hour + weekday * 3) % pool.length];
-    final prefix = mode == ReminderMode.alarm ? '⏰ ' : '📝 ';
-    if (interval > 1) {
-      final span = interval == 2 ? 'ساعتين' : '$interval ساعات';
-      return (
-        title: '$prefix${picked.title}',
-        body: 'مرّت $span — ${picked.body}',
-      );
-    }
-    return (title: '$prefix${picked.title}', body: picked.body);
-  }
 
   Future<void> initialize({
     void Function(int hour)? onOpenCheckin,
@@ -351,7 +237,7 @@ class NotificationService {
               targetLocal = targetLocal.add(const Duration(days: 7));
             }
             final scheduled = tz.TZDateTime.from(targetLocal, tz.UTC);
-            final msg = _pickVariedMessage(
+            final msg = pickReminderMessage(
               hour: h,
               weekday: wd,
               interval: interval,
@@ -365,10 +251,8 @@ class NotificationService {
                 scheduled,
                 details,
                 androidScheduleMode: scheduleMode,
-                uiLocalNotificationDateInterpretation:
-                    UILocalNotificationDateInterpretation.absoluteTime,
                 matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-                payload: 'hourly_checkin:$slotStart',
+                payload: hourlyCheckinPayload(slotStart),
               );
             } catch (e, st) {
               logError('scheduleHourlyReminders', e, st);
@@ -396,8 +280,6 @@ class NotificationService {
               scheduled,
               recapDetails,
               androidScheduleMode: scheduleMode,
-              uiLocalNotificationDateInterpretation:
-                  UILocalNotificationDateInterpretation.absoluteTime,
               matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
               payload: kDailyRecapPayload,
             );
@@ -421,7 +303,18 @@ class NotificationService {
   }
 
   Future<void> showTestRecap({String soundKey = 'saaty_bell'}) async {
-    if (!AppDependencies.current.capabilities.isAndroid) return;
+    if (!AppDependencies.current.capabilities.isAndroid) {
+      // Desktop previews the toast through the transport instead of the Android
+      // plugin, so the settings screen's test button is not a silent no-op.
+      await AppDependencies.current.notifications.show(
+        id: 998,
+        title: RecapService.title,
+        body: RecapService.genericBody,
+        payload: kDailyRecapPayload,
+        soundKey: soundKey,
+      );
+      return;
+    }
     if (!_initialized) {
       await initialize();
     }
@@ -442,14 +335,32 @@ class NotificationService {
     ReminderMode mode, {
     String soundKey = 'saaty_bell',
   }) async {
-    if (!AppDependencies.current.capabilities.isAndroid) return;
+    if (!AppDependencies.current.capabilities.isAndroid) {
+      final now = DateTime.now();
+      final prevHour = now.hour == 0 ? 23 : now.hour - 1;
+      final msg = pickReminderMessage(
+        hour: now.hour,
+        weekday: (now.second % 7) + 1,
+        interval: 1,
+        mode: mode,
+      );
+      await AppDependencies.current.notifications.show(
+        id: 999,
+        title: msg.title,
+        body: msg.body,
+        payload: hourlyCheckinPayload(prevHour),
+        soundKey: soundKey,
+        highPriority: mode == ReminderMode.alarm,
+      );
+      return;
+    }
     if (!_initialized) {
       await initialize();
     }
     try {
       final now = DateTime.now();
       final prevHour = (now.hour - 1) < 0 ? 23 : now.hour - 1;
-      final msg = _pickVariedMessage(
+      final msg = pickReminderMessage(
         hour: now.hour,
         weekday: (now.second % 7) + 1,
         interval: 1,
@@ -460,7 +371,7 @@ class NotificationService {
         msg.title,
         msg.body,
         _buildDetails(mode, soundKey: soundKey),
-        payload: 'hourly_checkin:$prevHour',
+        payload: hourlyCheckinPayload(prevHour),
       );
     } catch (e, st) {
       logError('showTestReminder', e, st);
@@ -538,8 +449,6 @@ class NotificationService {
         scheduled,
         details,
         androidScheduleMode: scheduleMode,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
         payload: kPomodoroDonePayload,
       );
       if (showOngoing) {
@@ -684,8 +593,6 @@ class NotificationService {
         tz.TZDateTime.from(target, tz.UTC),
         NotificationDetails(android: androidDetails),
         androidScheduleMode: scheduleMode,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
         payload: kStreakRiskPayload,
       );
     } catch (e, st) {
