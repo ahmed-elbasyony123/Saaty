@@ -6,6 +6,7 @@ import '../../services/haptic_service.dart';
 import '../../services/backup_service.dart';
 import '../../services/sound_service.dart';
 import '../../services/update_check_service.dart';
+import 'backup_file_actions.dart';
 
 class AdvancedPreferencesSection extends StatelessWidget {
   final AppSettings settings;
@@ -203,6 +204,14 @@ class AdvancedPreferencesSection extends StatelessWidget {
                   ),
                 ],
               ),
+              if (caps.supportsNativeFileDialogs) ...[
+                const SizedBox(height: 8),
+                BackupFileActions(
+                  settings: s,
+                  onSettingsChanged: onSettingsChanged,
+                  onBackupRestored: onBackupRestored,
+                ),
+              ],
               const Divider(),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

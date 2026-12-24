@@ -3,8 +3,8 @@ import '../../models/app_models.dart';
 import '../../services/haptic_service.dart';
 import 'streaks_palette.dart';
 import '../../services/daily_quest_service.dart';
-import '../../platform/platform.dart';
 import '../../widgets/saaty_cutscene_overlay.dart';
+import '../../widgets/share_feedback.dart';
 
 class DailyQuestsSection extends StatelessWidget {
   final List<DailyQuest> dailyQuests;
@@ -276,9 +276,10 @@ class FriendQuestCard extends StatelessWidget {
                   ),
                   IconButton(
                     tooltip: 'دعوة صديق',
-                    onPressed: () {
+                    onPressed: () async {
                       HapticService.tap();
-                      AppDependencies.current.files.shareText(
+                      await shareTextWithFeedback(
+                        context,
                         'انضم معي لتحدي الأسبوع في تطبيق ساعتي! كود التحدي: ${settings.friendQuestCode}',
                       );
                     },

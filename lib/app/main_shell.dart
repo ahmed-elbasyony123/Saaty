@@ -66,17 +66,19 @@ class MainShell extends StatelessWidget {
               onCloudSyncNow: c.handleCloudSyncNow,
               onExportObsidian: () async {
                 final sum = c.streakSummary;
-                final opened = await ExportService.sendToObsidian(
+                final outcome = await ExportService.sendToObsidian(
                   dateKey: formatDateKey(DateTime.now()),
                   entries: c.entries,
                   goals: c.goals,
                   streakDays: sum.currentStreak,
                 );
-                c.showSnack(
-                  opened
-                      ? 'تم فتح يوميات اليوم في Obsidian ✓'
-                      : 'تم تجهيز ملف Markdown لمشاركته مع Obsidian',
-                );
+                c.showSnack(switch (outcome) {
+                  ObsidianExportOutcome.opened => 'تم فتح يوميات اليوم في Obsidian ✓',
+                  ObsidianExportOutcome.savedToFile =>
+                    'تم حفظ ملف Markdown — افتحه من Obsidian',
+                  ObsidianExportOutcome.cancelled =>
+                    'اتلغى التصدير — مفيش ملف اتحفظ.',
+                });
               },
               onOpenPro: () {
                 Navigator.of(
