@@ -172,8 +172,10 @@ class RadarCardsSection extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(height: 14),
         // Week vs last week compare card
         _buildWeekCompareCard(context, weekCompare),
+        const SizedBox(height: 14),
         // v9.5 Distraction Radar Card
         Builder(
           builder: (context) {
