@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../platform/desktop/desktop_shell_policy.dart';
 import '../../platform/desktop/desktop_window_service.dart';
 import '../../platform/platform.dart';
@@ -57,6 +59,9 @@ class DesktopShellController {
     _initialized = true;
     try {
       await dependencies.window.initialize();
+      dependencies.window.onCloseRequested(() {
+        unawaited(handleCloseRequest());
+      });
       await dependencies.tray.initialize(
         onOpenApp: _openApp,
         onTogglePomodoro: onTogglePomodoro,

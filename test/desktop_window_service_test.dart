@@ -65,6 +65,15 @@ class _FakeDriver implements WindowDriver {
 
   @override
   Future<void> setAlwaysOnTop(bool value) async => alwaysOnTop = value;
+
+  bool preventClose = false;
+  void Function()? closeRequested;
+
+  @override
+  Future<void> setPreventClose(bool value) async => preventClose = value;
+
+  @override
+  void onCloseRequested(void Function() handler) => closeRequested = handler;
 }
 
 void main() {
@@ -141,6 +150,23 @@ void main() {
 
     expect(driver.hideCalls, 1);
     expect(driver.closeCalls, 0);
+  });
+
+  test('the window does not close itself: the shell decides', () async {
+    final driver = _FakeDriver();
+    final service = DesktopWindowService(
+      driver: driver,
+      store: InMemoryWindowBoundsStore(),
+      isSupported: true,
+    );
+
+    await service.initialize();
+    var requested = 0;
+    service.onCloseRequested(() => requested++);
+    driver.closeRequested!();
+
+    expect(driver.preventClose, isTrue);
+    expect(requested, 1);
   });
 
   test('persistBounds remembers where the user left the window', () async {

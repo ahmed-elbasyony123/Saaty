@@ -26,6 +26,13 @@ abstract class WindowDriver {
   Future<bool> isVisible();
   Future<bool> isMaximized();
   Future<void> setAlwaysOnTop(bool alwaysOnTop);
+
+  /// Keeps the window from closing itself, so the shell can decide what the
+  /// close button does.
+  Future<void> setPreventClose(bool preventClose);
+
+  /// Runs when the user asks to close the window.
+  void onCloseRequested(void Function() handler);
 }
 
 /// [WindowDriver] backed by `window_manager` and `screen_retriever`.
@@ -92,6 +99,23 @@ class WindowManagerDriver implements WindowDriver {
   @override
   Future<void> setAlwaysOnTop(bool alwaysOnTop) =>
       windowManager.setAlwaysOnTop(alwaysOnTop);
+
+  @override
+  Future<void> setPreventClose(bool preventClose) =>
+      windowManager.setPreventClose(preventClose);
+
+  @override
+  void onCloseRequested(void Function() handler) {
+    windowManager.addListener(_CloseListener(handler));
+  }
+}
+
+class _CloseListener with WindowListener {
+  _CloseListener(this.handler);
+  final void Function() handler;
+
+  @override
+  void onWindowClose() => handler();
 }
 
 /// The desktop window, with the geometry rules from [DesktopShellPolicy].
@@ -125,6 +149,9 @@ class DesktopWindowService implements WindowService {
     if (!isSupported || _initialized) return;
     try {
       await _driver.ensureInitialized();
+      // The shell decides what closing means, so the window must not close
+      // itself on the way out.
+      await _driver.setPreventClose(true);
       await _driver.setMinimumSize(
         const Size(DesktopShellPolicy.minWidth, DesktopShellPolicy.minHeight),
       );
@@ -233,6 +260,16 @@ class DesktopWindowService implements WindowService {
     } catch (e, st) {
       logError('windowGetBounds', e, st);
       return null;
+    }
+  }
+
+  @override
+  void onCloseRequested(void Function() handler) {
+    if (!isSupported) return;
+    try {
+      _driver.onCloseRequested(handler);
+    } catch (e, st) {
+      logError('windowOnClose', e, st);
     }
   }
 

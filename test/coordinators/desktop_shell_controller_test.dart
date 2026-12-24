@@ -34,6 +34,11 @@ class _RecordingWindow implements WindowService {
   Future<WindowBounds?> getBounds() async => null;
   @override
   Future<void> restoreBounds(WindowBounds bounds) async {}
+
+  void Function()? closeRequested;
+
+  @override
+  void onCloseRequested(void Function() handler) => closeRequested = handler;
 }
 
 class _RecordingTray implements TrayService {
@@ -195,6 +200,18 @@ void main() {
 
     expect(tray.disposed, isTrue);
     expect(appCalls, ['quit']);
+  });
+
+  test('the window close request goes through the shell decision', () async {
+    final controller = build();
+    await controller.initialize();
+
+    window.closeRequested!();
+    await Future<void>.delayed(Duration.zero);
+
+    // Close-to-tray is the default, so the window hides instead of quitting.
+    expect(window.calls, contains('hide'));
+    expect(appCalls, isNot(contains('quit')));
   });
 
   test('a launch flag reaches initialize without starting anything else',
