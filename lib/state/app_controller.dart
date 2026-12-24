@@ -176,6 +176,7 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    desktopShell.dispose();
     _disposed = true;
     sync.dispose();
     reminders.dispose();

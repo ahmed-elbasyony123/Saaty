@@ -39,6 +39,7 @@ class DesktopShellController {
   /// Persists "do not show the close-to-tray notice again".
   final Future<void> Function() saveCloseToTrayChoice;
 
+  Timer? _tooltipTicker;
   bool _closeToTray = true;
   bool _noticeShown = false;
   bool _initialized = false;
@@ -71,9 +72,43 @@ class DesktopShellController {
         onQuit: quit,
       );
       await refreshTray();
+      _startTooltipTicker();
     } catch (e, st) {
       logError('desktopShellInitialize', e, st);
     }
+  }
+
+  /// Keeps the tooltip's countdown honest while a timer runs.
+  ///
+  /// This reads the timer; it does not drive it. The session clock lives in the
+  /// screen until #71 moves it, and a second loop that only reads cannot fight
+  /// it for the clock.
+  void _startTooltipTicker() {
+    _tooltipTicker?.cancel();
+    _tooltipTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!isTimerRunning()) return;
+      unawaited(_refreshTooltip());
+    });
+  }
+
+  Future<void> _refreshTooltip() async {
+    try {
+      await dependencies.tray.updateTooltip(
+        DesktopShellPolicy.trayTooltip(
+          timerRunning: isTimerRunning(),
+          remainingSeconds: readRemainingSeconds(),
+          taskText: readTaskText(),
+        ),
+      );
+    } catch (e, st) {
+      logError('desktopShellTooltip', e, st);
+    }
+  }
+
+  /// Stops the tooltip loop. Safe to call more than once.
+  void dispose() {
+    _tooltipTicker?.cancel();
+    _tooltipTicker = null;
   }
 
   /// Keeps the tray in step with the timer and the lock state.

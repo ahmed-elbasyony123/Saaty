@@ -214,6 +214,38 @@ void main() {
     expect(appCalls, isNot(contains('quit')));
   });
 
+  test('the tooltip follows the timer while it runs', () async {
+    final controller = build();
+    var running = false;
+    var remaining = 0;
+    final ticking = DesktopShellController(
+      dependencies: AppDependencies.fake(
+        capabilities: const PlatformCapabilities.windows(),
+        window: window,
+        tray: tray,
+      ),
+      onOpenCheckin: () {},
+      onTogglePomodoro: () {},
+      onToggleMiniMode: () {},
+      onLockNow: () {},
+      onQuit: () {},
+      isLockEnabled: () => false,
+      isTimerRunning: () => running,
+      readTaskText: () => null,
+      readRemainingSeconds: () => remaining,
+      saveCloseToTrayChoice: () async {},
+    );
+    addTearDown(ticking.dispose);
+    addTearDown(controller.dispose);
+    await ticking.initialize();
+
+    running = true;
+    remaining = 65;
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+
+    expect(tray.tooltip, contains('01:05'));
+  });
+
   test('a launch flag reaches initialize without starting anything else',
       () async {
     final controller = build();
