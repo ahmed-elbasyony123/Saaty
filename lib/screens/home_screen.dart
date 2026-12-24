@@ -18,6 +18,7 @@ import '../widgets/clock_pill.dart';
 import 'home/home_cinema_view.dart';
 import 'home/home_current_period_card.dart';
 import 'home/home_period_slots_list.dart';
+import 'home/goal_milestone_picker_modal.dart';
 import 'home/home_summary_banner.dart';
 import 'home/home_oled_aod_view.dart';
 import '../widgets/pomodoro_complete_dialog.dart';
@@ -716,148 +717,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _openGoalMilestonePicker(BuildContext context) async {
-    HapticService.tap();
-    String? tempGoalId = widget.currentGoalId;
-    String? tempMsId = widget.currentMilestoneId;
-    await showModalBottomSheet<void>(
+  Future<void> _openGoalMilestonePicker(BuildContext context) {
+    return showGoalMilestonePicker(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheet) {
-          final cs = Theme.of(sheetCtx).colorScheme;
-          Goal? selected;
-          for (final g in widget.goals) {
-            if (g.id == tempGoalId) {
-              selected = g;
-              break;
-            }
-          }
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'اختر المهمة والخطوة الفرعية',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (widget.goals.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Text(
-                          'لا توجد أهداف بعد — أضف هدفاً من تبويب الأهداف لربط وقت التركيز به.',
-                          textAlign: TextAlign.center,
-                        ),
-                      )
-                    else ...[
-                      DropdownButtonFormField<String?>(
-                        value: selected?.id,
-                        decoration: const InputDecoration(
-                          labelText: 'الهدف / المهمة الرئيسية',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.flag_rounded),
-                        ),
-                        items: [
-                          const DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text('بدون هدف محدد'),
-                          ),
-                          ...widget.goals.map(
-                            (g) => DropdownMenuItem<String?>(
-                              value: g.id,
-                              child: Text(
-                                '${g.title} (${formatDurationMinutesArabic(g.totalLoggedMinutes)})',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                        ],
-                        onChanged: (v) {
-                          HapticService.select();
-                          setSheet(() {
-                            tempGoalId = v;
-                            tempMsId = null;
-                          });
-                        },
-                      ),
-                      if (selected != null &&
-                          selected.milestones.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        const Text(
-                          'الخطوة الفرعية (Subtask)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            ChoiceChip(
-                              label: const Text('الهدف بالكامل'),
-                              selected: tempMsId == null,
-                              onSelected: (_) {
-                                HapticService.select();
-                                setSheet(() => tempMsId = null);
-                              },
-                            ),
-                            ...selected.milestones.map(
-                              (m) => ChoiceChip(
-                                label: Text(
-                                  m.spentMinutes > 0
-                                      ? '${m.text} (${formatDurationMinutesArabic(m.spentMinutes)})'
-                                      : m.text,
-                                ),
-                                selected: tempMsId == m.id,
-                                avatar: m.done
-                                    ? Icon(
-                                        Icons.check_circle,
-                                        size: 16,
-                                        color: cs.primary,
-                                      )
-                                    : null,
-                                onSelected: (_) {
-                                  HapticService.select();
-                                  setSheet(() => tempMsId = m.id);
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: () {
-                        HapticService.medium();
-                        widget.onGoalChanged(tempGoalId);
-                        widget.onMilestoneChanged?.call(tempMsId);
-                        if (selected != null) {
-                          _taskCtrl.text = selected.title;
-                          widget.onTaskChanged(selected.title);
-                        }
-                        Navigator.of(sheetCtx).pop();
-                      },
-                      child: const Text('تأكيد الاختيار'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
+      goals: widget.goals,
+      currentGoalId: widget.currentGoalId,
+      currentMilestoneId: widget.currentMilestoneId,
+      taskController: _taskCtrl,
+      onGoalChanged: widget.onGoalChanged,
+      onMilestoneChanged: widget.onMilestoneChanged,
+      onTaskChanged: widget.onTaskChanged,
     );
   }
 
