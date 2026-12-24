@@ -10,18 +10,14 @@ void main() {
           body: SettingsSectionCard(
             title: title,
             icon: Icons.lock_outline_rounded,
-            children: const [
-              Text('section-child-a'),
-              Text('section-child-b'),
-            ],
+            children: const [Text('section-child-a'), Text('section-child-b')],
           ),
         ),
       ),
     );
   }
 
-  testWidgets('shows the section title, icon and every child',
-      (tester) async {
+  testWidgets('shows the section title, icon and every child', (tester) async {
     await pumpCard(tester);
 
     expect(find.text('الخصوصية'), findsOneWidget);
@@ -30,18 +26,22 @@ void main() {
     expect(find.text('section-child-b'), findsOneWidget);
   });
 
-  testWidgets('renders one card per child with the theme surface',
-      (tester) async {
+  testWidgets('renders one card per child with the theme surface', (
+    tester,
+  ) async {
     await pumpCard(tester);
 
     final card = tester.widget<Material>(
-      find.descendant(
-        of: find.byType(SettingsSectionCard),
-        matching: find.byType(Material),
-      ).first,
+      find
+          .descendant(
+            of: find.byType(SettingsSectionCard),
+            matching: find.byType(Material),
+          )
+          .first,
     );
-    final scheme =
-        Theme.of(tester.element(find.byType(SettingsSectionCard))).colorScheme;
+    final scheme = Theme.of(
+      tester.element(find.byType(SettingsSectionCard)),
+    ).colorScheme;
     final shape = card.shape! as RoundedRectangleBorder;
 
     expect(card.color, scheme.surface);

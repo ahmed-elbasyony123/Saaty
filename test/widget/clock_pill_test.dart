@@ -20,8 +20,9 @@ void main() {
     );
   }
 
-  testWidgets('shows the zero-padded time and nothing else without a battery',
-      (tester) async {
+  testWidgets('shows the zero-padded time and nothing else without a battery', (
+    tester,
+  ) async {
     await pumpPill(tester);
 
     expect(find.text('07:05'), findsOneWidget);

@@ -10,11 +10,7 @@ class ClockPill extends StatelessWidget {
   final DateTime time;
   final int? batteryPercent;
 
-  const ClockPill({
-    super.key,
-    required this.time,
-    this.batteryPercent,
-  });
+  const ClockPill({super.key, required this.time, this.batteryPercent});
 
   static const _lowBattery = Color(0xFFEF4444);
   static const _midBattery = Color(0xFFF59E0B);
@@ -27,9 +23,7 @@ class ClockPill extends StatelessWidget {
     final bat = batteryPercent;
     final batColor = bat == null
         ? Colors.white70
-        : (bat <= 20
-            ? _lowBattery
-            : (bat <= 45 ? _midBattery : _fullBattery));
+        : (bat <= 20 ? _lowBattery : (bat <= 45 ? _midBattery : _fullBattery));
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -41,7 +35,11 @@ class ClockPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.access_time_rounded, color: Colors.white70, size: 14),
+          const Icon(
+            Icons.access_time_rounded,
+            color: Colors.white70,
+            size: 14,
+          ),
           const SizedBox(width: 4),
           Text(
             '$hh:$mm',
@@ -58,8 +56,8 @@ class ClockPill extends StatelessWidget {
               bat <= 20
                   ? Icons.battery_alert_rounded
                   : (bat <= 50
-                      ? Icons.battery_4_bar_rounded
-                      : Icons.battery_full_rounded),
+                        ? Icons.battery_4_bar_rounded
+                        : Icons.battery_full_rounded),
               color: batColor,
               size: 15,
             ),

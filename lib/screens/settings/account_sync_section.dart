@@ -1,4 +1,3 @@
-import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/app_models.dart';
@@ -38,8 +37,9 @@ class AccountSyncSection extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final gUser = GoogleCalendarSyncService.instance.currentUser;
     final s = settings;
-    final clerkAuth =
-        ClerkAuthService.isConfigured ? ClerkAuthService.maybeOf(context) : null;
+    final clerkAuth = ClerkAuthService.isConfigured
+        ? ClerkAuthService.maybeOf(context)
+        : null;
 
     return SettingsSectionCard(
       title: 'الحساب والمزامنة',
@@ -50,8 +50,8 @@ class AccountSyncSection extends StatelessWidget {
           child: ListenableBuilder(
             listenable: clerkAuth ?? _settingsFallback,
             builder: (context, _) {
-              final syncEnabled = !ClerkAuthService.isConfigured ||
-                  (clerkAuth?.user != null);
+              final syncEnabled =
+                  !ClerkAuthService.isConfigured || (clerkAuth?.user != null);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -61,7 +61,9 @@ class AccountSyncSection extends StatelessWidget {
                         syncEnabled
                             ? Icons.cloud_done_rounded
                             : Icons.cloud_off_rounded,
-                        color: syncEnabled ? const Color(0xFF16A34A) : cs.outline,
+                        color: syncEnabled
+                            ? const Color(0xFF16A34A)
+                            : cs.outline,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -77,7 +79,9 @@ class AccountSyncSection extends StatelessWidget {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              syncEnabled ? 'مفعّلة' : 'سجّل الدخول لتفعيل المزامنة',
+                              syncEnabled
+                                  ? 'مفعّلة'
+                                  : 'سجّل الدخول لتفعيل المزامنة',
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
@@ -95,10 +99,11 @@ class AccountSyncSection extends StatelessWidget {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: (syncEnabled
-                                  ? const Color(0xFF16A34A)
-                                  : cs.outline)
-                              .withValues(alpha: 0.12),
+                          color:
+                              (syncEnabled
+                                      ? const Color(0xFF16A34A)
+                                      : cs.outline)
+                                  .withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
@@ -155,9 +160,8 @@ class AccountSyncSection extends StatelessWidget {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('رفع كل ساعة مسجّلة تلقائياً للتقويم'),
                 value: s.autoPushToCalendar,
-                onChanged: (v) => onSettingsChanged(
-                  s.copyWith(autoPushToCalendar: v),
-                ),
+                onChanged: (v) =>
+                    onSettingsChanged(s.copyWith(autoPushToCalendar: v)),
               ),
               Row(
                 children: [

@@ -9,6 +9,10 @@ class SettingsSectionCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final double spacing;
 
+  /// When false the children already carry their own card styling and are
+  /// rendered as-is under the shared header.
+  final bool wrapCards;
+
   const SettingsSectionCard({
     super.key,
     required this.title,
@@ -16,6 +20,7 @@ class SettingsSectionCard extends StatelessWidget {
     required this.children,
     this.padding = EdgeInsets.zero,
     this.spacing = 14,
+    this.wrapCards = true,
   });
 
   @override
@@ -43,15 +48,18 @@ class SettingsSectionCard extends StatelessWidget {
         ),
         for (var i = 0; i < children.length; i++) ...[
           if (i > 0) SizedBox(height: spacing),
-          Material(
-            color: cs.surface,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(color: cs.outlineVariant),
-            ),
-            child: Padding(padding: padding, child: children[i]),
-          ),
+          if (wrapCards)
+            Material(
+              color: cs.surface,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: cs.outlineVariant),
+              ),
+              child: Padding(padding: padding, child: children[i]),
+            )
+          else
+            children[i],
         ],
       ],
     );
