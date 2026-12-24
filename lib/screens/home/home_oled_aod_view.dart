@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../models/app_models.dart';
 import '../../services/haptic_service.dart';
 import '../../services/pomodoro_service.dart';
 
