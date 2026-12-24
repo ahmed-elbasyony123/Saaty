@@ -484,6 +484,18 @@ class AppSettings {
   final String mascotAccessory;
   final int lastCloudSyncAt;
 
+  // Modular feature toggles: switching one off hides its tab and the widgets
+  // that only exist to feed that module.
+  final bool journalEnabled;
+  final bool insightsEnabled;
+  final bool streaksEnabled;
+  final bool goalsEnabled;
+
+  // Bottom-tab personalization: the saved order of the tab ids and the tabs
+  // the user hid. Home is pinned first and can never be hidden.
+  final List<String> bottomTabOrder;
+  final List<String> hiddenBottomTabs;
+
   AppSettings({
     this.reminderMode = ReminderMode.alarm,
     this.notificationSoundKey = 'saaty_bell',
@@ -533,6 +545,12 @@ class AppSettings {
     this.themeColorKey = 'teal',
     this.mascotAccessory = '',
     this.lastCloudSyncAt = 0,
+    this.journalEnabled = true,
+    this.insightsEnabled = true,
+    this.streaksEnabled = true,
+    this.goalsEnabled = true,
+    this.bottomTabOrder = const [],
+    this.hiddenBottomTabs = const [],
   });
 
   /// Headers for Supabase REST calls.
@@ -605,6 +623,12 @@ class AppSettings {
     String? themeColorKey,
     String? mascotAccessory,
     int? lastCloudSyncAt,
+    bool? journalEnabled,
+    bool? insightsEnabled,
+    bool? streaksEnabled,
+    bool? goalsEnabled,
+    List<String>? bottomTabOrder,
+    List<String>? hiddenBottomTabs,
   }) {
     return AppSettings(
       reminderMode: reminderMode ?? this.reminderMode,
@@ -657,6 +681,12 @@ class AppSettings {
       themeColorKey: themeColorKey ?? this.themeColorKey,
       mascotAccessory: mascotAccessory ?? this.mascotAccessory,
       lastCloudSyncAt: lastCloudSyncAt ?? this.lastCloudSyncAt,
+      journalEnabled: journalEnabled ?? this.journalEnabled,
+      insightsEnabled: insightsEnabled ?? this.insightsEnabled,
+      streaksEnabled: streaksEnabled ?? this.streaksEnabled,
+      goalsEnabled: goalsEnabled ?? this.goalsEnabled,
+      bottomTabOrder: bottomTabOrder ?? this.bottomTabOrder,
+      hiddenBottomTabs: hiddenBottomTabs ?? this.hiddenBottomTabs,
     );
   }
 
@@ -709,6 +739,12 @@ class AppSettings {
         'themeColorKey': themeColorKey,
         'mascotAccessory': mascotAccessory,
         'lastCloudSyncAt': lastCloudSyncAt,
+        'journalEnabled': journalEnabled,
+        'insightsEnabled': insightsEnabled,
+        'streaksEnabled': streaksEnabled,
+        'goalsEnabled': goalsEnabled,
+        'bottomTabOrder': bottomTabOrder,
+        'hiddenBottomTabs': hiddenBottomTabs,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
@@ -768,6 +804,16 @@ class AppSettings {
         themeColorKey: json['themeColorKey'] as String? ?? 'teal',
         mascotAccessory: json['mascotAccessory'] as String? ?? '',
         lastCloudSyncAt: (json['lastCloudSyncAt'] as num?)?.toInt() ?? 0,
+        journalEnabled: json['journalEnabled'] as bool? ?? true,
+        insightsEnabled: json['insightsEnabled'] as bool? ?? true,
+        streaksEnabled: json['streaksEnabled'] as bool? ?? true,
+        goalsEnabled: json['goalsEnabled'] as bool? ?? true,
+        bottomTabOrder: (json['bottomTabOrder'] is List)
+            ? (json['bottomTabOrder'] as List).whereType<String>().toList()
+            : const [],
+        hiddenBottomTabs: (json['hiddenBottomTabs'] is List)
+            ? (json['hiddenBottomTabs'] as List).whereType<String>().toList()
+            : const [],
       );
 
   String encode() => jsonEncode(toJson());
