@@ -14,6 +14,13 @@ class SecurityService {
   static const _legacyPrefix = 'ENC::';
   // New format: random salt + random IV per text, key from PBKDF2.
   static const _v2Prefix = 'ENC2::';
+  // Authenticated format: the iteration count travels with the text.
+  static const _v3Prefix = 'ENC3::';
+  // Never below the v2 count (8000); stored per text so raising it later
+  // does not need another format.
+  static const _v3Iterations = 20000;
+  static const _v3MinIterations = 1000;
+  static const _v3MaxIterations = 1000000;
   static const _failedDecryptMessage = '🔒 [نص مشفّر — تأكد من كلمة مرور التشفير]';
 
   static const _pinScheme = 'pbkdf2-sha256';
@@ -92,16 +99,16 @@ class SecurityService {
     try {
       final salt = _randomBytes(16);
       final iv = _randomBytes(16);
-      final keyBytes = _pbkdf2(
-        password: pass,
-        salt: salt,
-        iterations: _encryptIterations,
-      );
+      final keys = _deriveKeys(pass, salt, _v3Iterations);
       final encrypter = enc.Encrypter(
-        enc.AES(enc.Key(keyBytes), mode: enc.AESMode.cbc, padding: 'PKCS7'),
+        enc.AES(enc.Key(keys.encKey), mode: enc.AESMode.cbc, padding: 'PKCS7'),
       );
       final encrypted = encrypter.encrypt(plainText, iv: enc.IV(iv));
-      return '$_v2Prefix${base64.encode(salt)}:${base64.encode(iv)}:${encrypted.base64}';
+      final cipherBytes = encrypted.bytes;
+      final tag = _mac(keys.macKey, _v3Iterations, salt, iv, cipherBytes);
+      return '$_v3Prefix$_v3Iterations:${base64.encode(salt)}:'
+          '${base64.encode(iv)}:${base64.encode(cipherBytes)}:'
+          '${base64.encode(tag)}';
     } catch (e, st) {
       logError('encrypt', e, st);
       return plainText;
@@ -111,6 +118,42 @@ class SecurityService {
   static String decryptText(String cipherOrPlain, String passphrase) {
     final pass = passphrase.trim();
     if (pass.isEmpty) return cipherOrPlain;
+
+    if (cipherOrPlain.startsWith(_v3Prefix)) {
+      try {
+        final parts = cipherOrPlain.substring(_v3Prefix.length).split(':');
+        if (parts.length != 5) return _failedDecryptMessage;
+        final iterations = int.tryParse(parts[0]);
+        if (iterations == null ||
+            iterations < _v3MinIterations ||
+            iterations > _v3MaxIterations) {
+          return _failedDecryptMessage;
+        }
+        final salt = base64.decode(parts[1]);
+        final iv = base64.decode(parts[2]);
+        final cipherBytes = base64.decode(parts[3]);
+        final tag = base64.decode(parts[4]);
+        final keys = _deriveKeys(pass, salt, iterations);
+        if (!_constantTimeEquals(
+          _mac(keys.macKey, iterations, salt, iv, cipherBytes),
+          tag,
+        )) {
+          // A wrong passphrase and a tampered text are indistinguishable here
+          // by design: both are a rejection, never a guess.
+          return _failedDecryptMessage;
+        }
+        final encrypter = enc.Encrypter(
+          enc.AES(enc.Key(keys.encKey), mode: enc.AESMode.cbc, padding: 'PKCS7'),
+        );
+        return encrypter.decrypt(
+          enc.Encrypted(Uint8List.fromList(cipherBytes)),
+          iv: enc.IV(iv),
+        );
+      } catch (e, st) {
+        logError('decrypt', e, st);
+        return _failedDecryptMessage;
+      }
+    }
 
     if (cipherOrPlain.startsWith(_v2Prefix)) {
       try {
@@ -187,6 +230,51 @@ class SecurityService {
   }
 
   /// PBKDF2-HMAC-SHA256, implemented with the small `crypto` package.
+  /// One PBKDF2 pass, split into an encryption key and a separate MAC key.
+  static ({Uint8List encKey, Uint8List macKey}) _deriveKeys(
+    String password,
+    List<int> salt,
+    int iterations,
+  ) {
+    final both = _pbkdf2(
+      password: password,
+      salt: salt,
+      iterations: iterations,
+      length: 64,
+    );
+    return (
+      encKey: Uint8List.sublistView(both, 0, 32),
+      macKey: Uint8List.sublistView(both, 32, 64),
+    );
+  }
+
+  /// HMAC-SHA256 over the format tag and the raw salt, IV and ciphertext.
+  static Uint8List _mac(
+    Uint8List macKey,
+    int iterations,
+    List<int> salt,
+    List<int> iv,
+    List<int> cipherBytes,
+  ) {
+    final input = <int>[
+      ...utf8.encode('ENC3'),
+      ...utf8.encode(iterations.toString()),
+      ...salt,
+      ...iv,
+      ...cipherBytes,
+    ];
+    return Uint8List.fromList(crypto.Hmac(crypto.sha256, macKey).convert(input).bytes);
+  }
+
+  static bool _constantTimeEquals(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    var diff = 0;
+    for (var i = 0; i < a.length; i++) {
+      diff |= a[i] ^ b[i];
+    }
+    return diff == 0;
+  }
+
   static Uint8List _pbkdf2({
     required String password,
     required List<int> salt,
