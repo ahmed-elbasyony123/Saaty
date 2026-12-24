@@ -321,11 +321,15 @@ void main() {
       final c = build();
       await c.init();
 
+      // Filed under today on purpose: a 25 minute session recorded just after
+      // midnight legitimately belongs to the day it started, which is
+      // yesterday, and these counters are about today's.
       final xp = await c.recordPomodoroSession(
         durationMinutes: 25,
         goalId: 'g1',
         milestoneId: 'm1',
         taskText: 'design',
+        dateKey: formatDateKey(DateTime.now()),
       );
 
       expect(xp, 55);
@@ -346,6 +350,7 @@ void main() {
       final xp = await c.recordPomodoroSession(
         durationMinutes: 30,
         isManual: true,
+        dateKey: formatDateKey(DateTime.now()),
       );
 
       expect(xp, 0);
