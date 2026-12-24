@@ -177,6 +177,9 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
         _controller.rescheduleRemindersNow();
       }
     } else if (state == AppLifecycleState.resumed) {
+      // A restore from the tray or a return to the app is a refocus: the
+      // coordinator decides whether it is worth a round-trip (#35).
+      unawaited(_controller.notifyWindowFocused());
       unawaited(_controller.importPendingOverlayEntries());
       if (!_authBootstrap.isOnline) {
         unawaited(_authBootstrap.probeConnectivity());

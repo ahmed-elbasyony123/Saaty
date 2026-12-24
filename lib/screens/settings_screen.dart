@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../models/app_models.dart';
+import '../services/e2ee_passphrase_policy.dart';
 import '../services/haptic_service.dart';
+import '../services/sign_out_policy.dart';
+import '../services/sync_status.dart';
 import 'settings/account_sync_section.dart';
 import 'settings/advanced_preferences_section.dart';
 import 'settings/data_management_section.dart';
@@ -36,6 +39,22 @@ class SettingsScreen extends StatelessWidget {
   final Future<void> Function()? onBackupRestored;
   final Future<void> Function()? onCheckForUpdate;
 
+  /// The live sync state (#35), shown on the account card.
+  final SyncStatus syncStatus;
+  final String lastSyncMessage;
+
+  /// What a sign-out would discard, asked before the session ends.
+  final Future<SignOutPlan> Function()? onSignOutPlan;
+
+  /// The guarded E2EE passphrase flows. The privacy card only collects the
+  /// candidate; the coordinator verifies it and decides.
+  final Future<E2eePassphraseOutcome> Function(String passphrase)?
+      onSetupE2eePassphrase;
+  final Future<E2eePassphraseOutcome> Function({
+    required String currentPassphrase,
+    required String newPassphrase,
+  })? onChangeE2eePassphrase;
+
   const SettingsScreen({
     super.key,
     required this.settings,
@@ -54,6 +73,11 @@ class SettingsScreen extends StatelessWidget {
     this.onReplayTour,
     this.onBackupRestored,
     this.onCheckForUpdate,
+    this.syncStatus = SyncStatus.idle,
+    this.lastSyncMessage = '',
+    this.onSignOutPlan,
+    this.onSetupE2eePassphrase,
+    this.onChangeE2eePassphrase,
   });
 
   void _openCategory(BuildContext context, SettingsCategory category) {
@@ -83,6 +107,9 @@ class SettingsScreen extends StatelessWidget {
           onCloudSyncNow: onCloudSyncNow,
           onGoogleSignInToggle: onGoogleSignInToggle,
           onSyncCalendarNow: onSyncCalendarNow,
+          syncStatus: syncStatus,
+          lastSyncMessage: lastSyncMessage,
+          onSignOutPlan: onSignOutPlan,
         );
       case SettingsCategory.reminders:
         return RemindersSection(
@@ -105,6 +132,8 @@ class SettingsScreen extends StatelessWidget {
         return PrivacySecuritySection(
           settings: s,
           onSettingsChanged: onChanged,
+          onSetupE2eePassphrase: onSetupE2eePassphrase,
+          onChangeE2eePassphrase: onChangeE2eePassphrase,
         );
       case SettingsCategory.advanced:
         return AdvancedPreferencesSection(

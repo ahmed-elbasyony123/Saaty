@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
+import '../../widgets/e2ee_passphrase_dialog.dart';
 import '../../widgets/settings_section_card.dart';
 import '../../platform/platform.dart';
+import '../../services/e2ee_passphrase_policy.dart';
 import '../../services/haptic_service.dart';
 import '../../services/security_service.dart';
 
@@ -9,10 +11,23 @@ class PrivacySecuritySection extends StatefulWidget {
   final AppSettings settings;
   final Future<void> Function(AppSettings) onSettingsChanged;
 
+  /// Stores a first passphrase. Returns the outcome so the dialog can say why a
+  /// candidate was refused.
+  final Future<E2eePassphraseOutcome> Function(String passphrase)?
+      onSetupE2eePassphrase;
+
+  /// Changes the passphrase through the guarded flow.
+  final Future<E2eePassphraseOutcome> Function({
+    required String currentPassphrase,
+    required String newPassphrase,
+  })? onChangeE2eePassphrase;
+
   const PrivacySecuritySection({
     super.key,
     required this.settings,
     required this.onSettingsChanged,
+    this.onSetupE2eePassphrase,
+    this.onChangeE2eePassphrase,
   });
 
   @override
@@ -25,15 +40,15 @@ class PrivacySecuritySectionState extends State<PrivacySecuritySection> {
       widget.onSettingsChanged;
 
   late TextEditingController _pinCtrl;
-  late TextEditingController _e2eeCtrl;
   late String _savedPinHash;
   late bool _localLockEnabled;
+
+  bool get _hasPassphrase => settings.e2eePassphrase.trim().isNotEmpty;
 
   @override
   void initState() {
     super.initState();
     _pinCtrl = TextEditingController();
-    _e2eeCtrl = TextEditingController(text: widget.settings.e2eePassphrase);
     _savedPinHash = widget.settings.pinHash;
     _localLockEnabled = widget.settings.appLockEnabled;
   }
@@ -41,8 +56,81 @@ class PrivacySecuritySectionState extends State<PrivacySecuritySection> {
   @override
   void dispose() {
     _pinCtrl.dispose();
-    _e2eeCtrl.dispose();
     super.dispose();
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  /// Opens the setup or the change dialog.
+  ///
+  /// The passphrase is never written from this screen: the dialog hands the
+  /// candidate to the coordinator, which checks it against the policy and, for
+  /// a change, against the ciphertext the account already holds.
+  Future<void> _openPassphraseFlow() async {
+    HapticService.tap();
+    final change = _hasPassphrase;
+    final setup = widget.onSetupE2eePassphrase;
+    final changeFn = widget.onChangeE2eePassphrase;
+    if (change ? changeFn == null : setup == null) {
+      _snack('تغيير كلمة المرور غير متاح من هنا.');
+      return;
+    }
+    final applied = await E2eePassphraseDialog.show(
+      context,
+      changeExisting: change,
+      onSubmit: ({
+        required String current,
+        required String next,
+      }) async {
+        if (change) {
+          return changeFn!(
+            currentPassphrase: current,
+            newPassphrase: next,
+          );
+        }
+        return setup!(next);
+      },
+    );
+    if (applied) _snack('تم حفظ كلمة مرور التشفير 🔒');
+  }
+
+  /// Turning encryption off keeps the old ciphertext exactly as it is: v1 has
+  /// no bulk re-encryption, so the user hears that before it happens.
+  Future<void> _onE2eeToggled(bool value) async {
+    if (value) {
+      await _openPassphraseFlow();
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('إيقاف تشفير السحابة'),
+        content: const Text(
+          'السجلات اللي اتشفّرت قبل كده هتفضل مشفّرة في السحابة، ومفيش إعادة '
+          'تشفير تلقائية في الإصدار ده. من هنا لقدام السجلات الجديدة هتروح '
+          'السحابة من غير تشفير.\n\n'
+          'كلمة المرور هتفضل محفوظة على الجهاز عشان تقدر تقرا القديم.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('إيقاف التشفير'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await onSettingsChanged(settings.copyWith(e2eeEnabled: false));
+    }
   }
 
   @override
@@ -75,13 +163,7 @@ class PrivacySecuritySectionState extends State<PrivacySecuritySection> {
                       _savedPinHash.isNotEmpty ||
                       SecurityService.isValidPin(_pinCtrl.text);
                   if (v && !hasPin) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'أدخل رمز PIN من 4 أرقام أولاً ثم فعّل القفل',
-                        ),
-                      ),
-                    );
+                    _snack('أدخل رمز PIN من 4 أرقام أولاً ثم فعّل القفل');
                     return;
                   }
                   setState(() => _localLockEnabled = v);
@@ -112,18 +194,29 @@ class PrivacySecuritySectionState extends State<PrivacySecuritySection> {
                   'لا أحد غيرك يمكنه قراءة يومياتك في السحابة',
                 ),
                 value: s.e2eeEnabled,
-                onChanged: (v) => onSettingsChanged(s.copyWith(e2eeEnabled: v)),
+                onChanged: _onE2eeToggled,
               ),
-              TextField(
-                controller: _e2eeCtrl,
-                obscureText: true,
-                onChanged: (_) {
-                  HapticService.medium();
-                },
-                decoration: const InputDecoration(
-                  labelText: 'كلمة مرور التشفير الخاصة بك',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  _hasPassphrase ? Icons.key_rounded : Icons.key_off_rounded,
+                  color: _hasPassphrase ? const Color(0xFF16A34A) : null,
+                ),
+                title: Text(
+                  _hasPassphrase
+                      ? 'كلمة مرور التشفير محفوظة على الجهاز'
+                      : 'مفيش كلمة مرور تشفير على الجهاز',
+                ),
+                subtitle: Text(
+                  _hasPassphrase
+                      ? 'محفوظة في مخزن آمن على الجهاز: مش بتتزامن ومش بتنزل '
+                          'في النسخ الاحتياطية.'
+                      : 'فعّل التشفير عشان سجلاتك تروح السحابة مقفولة.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                trailing: TextButton(
+                  onPressed: _openPassphraseFlow,
+                  child: Text(_hasPassphrase ? 'تغيير' : 'إعداد'),
                 ),
               ),
               const SizedBox(height: 10),
@@ -136,11 +229,7 @@ class PrivacySecuritySectionState extends State<PrivacySecuritySection> {
                     var hash = _savedPinHash;
                     if (pinText.isNotEmpty) {
                       if (!SecurityService.isValidPin(pinText)) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('رمز PIN يجب أن يكون 4 أرقام'),
-                          ),
-                        );
+                        _snack('رمز PIN يجب أن يكون 4 أرقام');
                         return;
                       }
                       hash = SecurityService.hashPin(pinText);
@@ -153,14 +242,9 @@ class PrivacySecuritySectionState extends State<PrivacySecuritySection> {
                       s.copyWith(
                         appLockEnabled: lockEnabled,
                         pinHash: hash,
-                        e2eePassphrase: _e2eeCtrl.text.trim(),
                       ),
                     );
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('تم حفظ إعدادات الأمان والتشفير 🔒'),
-                      ),
-                    );
+                    _snack('تم حفظ إعدادات الأمان 🔒');
                   },
                   child: const Text('حفظ إعدادات الأمان'),
                 ),

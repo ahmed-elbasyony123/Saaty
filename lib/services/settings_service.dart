@@ -2,12 +2,21 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
+import '../platform/flutter_secure_secret_store.dart';
+import '../platform/secure_secret_store.dart';
 import '../platform/settings_store.dart';
 import 'app_log.dart';
+import 'e2ee_passphrase_service.dart';
 import 'security_service.dart';
 import 'sync_stamp_service.dart';
 
 class SettingsService implements SettingsStore {
+  SettingsService({SecureSecretStore? secrets})
+      : _passphrases =
+            E2eePassphraseService(secrets ?? FlutterSecureSecretStore());
+
+  final E2eePassphraseService _passphrases;
+
   static const _settingsKey = 'saaty_settings_v2';
   static const _statsKey = 'saaty_stats_v2';
 
@@ -33,12 +42,27 @@ class SettingsService implements SettingsStore {
       }
 
       var loaded = AppSettings.fromJson(map);
+      // The passphrase lives in the OS secret store, never in this JSON. A
+      // build before #35 wrote it here, so the first load after the upgrade
+      // moves it out and rewrites the settings without it.
+      final fromPrefs = (map['e2eePassphrase'] as String?)?.trim() ?? '';
+      final stored = await _passphrases.load();
+      if (fromPrefs.isNotEmpty || stored.isNotEmpty) {
+        final passphrase = stored.isNotEmpty ? stored : fromPrefs;
+        if (stored.isEmpty) await _passphrases.saveVerified(fromPrefs);
+        if (fromPrefs.isNotEmpty) {
+          final cleaned = Map<String, dynamic>.from(map)
+            ..remove('e2eePassphrase');
+          await prefs.setString(_settingsKey, jsonEncode(cleaned));
+        }
+        loaded = loaded.copyWith(e2eePassphrase: passphrase);
+      }
       // Every install needs its own sync id, otherwise all users share one
       // cloud row and one leaderboard row.
       if (loaded.syncUserId.trim().isEmpty ||
           loaded.syncUserId.trim() == 'default_user') {
         loaded = loaded.copyWith(syncUserId: newSyncId());
-        await prefs.setString(_settingsKey, loaded.encode());
+        await prefs.setString(_settingsKey, encodeForPrefs(loaded));
       }
       // Fill the built-in Supabase project when the saved settings are empty.
       if (loaded.supabaseUrl.trim().isEmpty ||
@@ -51,7 +75,7 @@ class SettingsService implements SettingsStore {
               ? kDefaultSupabaseAnonKey
               : loaded.supabaseAnonKey,
         );
-        await prefs.setString(_settingsKey, loaded.encode());
+        await prefs.setString(_settingsKey, encodeForPrefs(loaded));
       }
       return loaded;
     } catch (e, st) {
@@ -114,11 +138,23 @@ class SettingsService implements SettingsStore {
   Future<void> saveSettings(AppSettings settings) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_settingsKey, settings.encode());
+      await prefs.setString(_settingsKey, encodeForPrefs(settings));
     } catch (e, st) {
       logError('saveSettings', e, st);
     }
   }
+
+  /// The settings JSON as it is written to SharedPreferences: everything
+  /// except the passphrase the secret store owns.
+  ///
+  /// Stripping it here is the second half of the guard that makes a silent
+  /// passphrase change impossible: `E2eePassphraseService` is the only writer
+  /// of the secret, and this write cannot smuggle a different value into the
+  /// settings file where the next load would pick it up.
+  static String encodeForPrefs(AppSettings settings) => jsonEncode(
+        Map<String, dynamic>.from(settings.toJson())
+          ..remove('e2eePassphrase'),
+      );
 
   Future<Map<String, int>> loadTodayStats() async {
     try {

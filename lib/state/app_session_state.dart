@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../models/app_models.dart';
 import '../services/streak_service.dart';
+import '../services/sync_status.dart';
 import '../services/update_check_service.dart';
 
 /// Root session state shared by the facade and its coordinators.
@@ -12,6 +13,22 @@ class AppSessionState {
   int tabIndex = 0;
   bool loading = true;
   bool unlocked = true;
+
+  /// What the shell banner and the settings card show (#35).
+  SyncStatus syncStatus = SyncStatus.idle;
+
+  /// The last sync message, kept so the settings card can explain the status.
+  String lastSyncMessage = '';
+
+  /// When the last sync attempt started. Drives the refocus cooldown.
+  int lastSyncAttemptAt = 0;
+
+  /// Failed round-trips since the last success. Drives the error backoff.
+  int consecutiveSyncFailures = 0;
+
+  /// The passphrase banner was dismissed for now. A new needsPassphrase
+  /// condition clears it again.
+  bool passphraseBannerDismissed = false;
 
   /// True once the rows behind the shell are in the session.
   ///
