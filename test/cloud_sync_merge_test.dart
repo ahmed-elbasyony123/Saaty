@@ -54,7 +54,7 @@ void main() {
       final settings = AppSettings(e2eeEnabled: true, e2eePassphrase: 'pass');
       final row = CloudSyncService.entryToRemote(_entry(text: 'سري'), settings);
       expect(row['text'], isNot('سري'));
-      expect((row['text'] as String).startsWith('ENC2::'), isTrue);
+      expect((row['text'] as String).startsWith('ENC3::'), isTrue);
       expect(CloudSyncService.entryFromRemote(row, settings).text, 'سري');
     });
 
