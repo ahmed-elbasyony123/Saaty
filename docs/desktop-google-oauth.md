@@ -43,17 +43,16 @@ a runnable app: the Android release build today, and the Windows job described
 at the foot of `.github/workflows/release.yml` once `windows/` lands. A local
 `flutter run` needs the same two `--dart-define`s passed explicitly.
 
-## Empirical verification checklist
+## Empirical verification record
 
 1. **Client credentials are wired in CI - done.** The repository secrets
    `GOOGLE_DESKTOP_CLIENT_ID` and `GOOGLE_DESKTOP_CLIENT_SECRET` exist and are
    passed as the two defines above, so a CI build is configured.
-2. **Is the OAuth consent screen `In Production`?** - *not verifiable from the
-   code, and not yet checked.* With an *External* app left in **Testing**,
-   Google expires refresh tokens after 7 days, which surfaces as the
-   `invalid_grant` reconnect path a week after a successful connect. Confirm the
-   publishing status in Google Cloud console -> *APIs & Services* -> *OAuth
-   consent screen*, and record the answer here.
+2. **Consent screen is `In Production` - confirmed by Ahmed on 24 December
+   2026.** That is what keeps refresh tokens alive: an *External* app left in
+   **Testing** has Google expire them after 7 days, which would surface as the
+   `invalid_grant` reconnect path a week after a successful connect. Both the
+   credentials and the consent screen are settled now.
 
 Related, and also only observable against the real endpoint: the adapter sends
 `client_secret` when `GOOGLE_DESKTOP_CLIENT_SECRET` is non-empty and omits it
