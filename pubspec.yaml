@@ -55,6 +55,22 @@ dependencies:
   launch_at_startup: ^0.5.1
   # Work areas per display, so a window is clamped to the monitor it belongs to.
   screen_retriever: ^0.2.2
+  # Native Save/Open file dialogs on Windows (#37). file_selector is the
+  # Flutter-team plugin; its Windows implementation backs getSaveLocation and
+  # openFile with the real common-item dialogs, so backups and Obsidian
+  # exports land where the user points instead of in a temp folder.
+  file_selector: ^1.1.0
+  # Pinned on purpose, do not upgrade blind. file_selector itself accepts
+  # Flutter 3.35, but its federated implementations have moved on (0.5.2+7 of
+  # _android wants 3.44, 0.5.3+7 of _ios wants 3.47, 0.9.5 of _web wants 3.38),
+  # and pub takes the whole set, which drags pubspec.lock's floor above the
+  # 3.35 that CI pins and breaks `pub get` there. These are the newest releases
+  # that still accept 3.35. They are pinned to hold resolution on the pinned
+  # toolchain, not because the app uses them: this app loads file_selector on
+  # Windows only. Remove all three once CI's Flutter pin reaches 3.47.
+  file_selector_android: 0.5.2+6
+  file_selector_ios: 0.5.3+4
+  file_selector_web: 0.9.4+2
 
 dev_dependencies:
   flutter_test:

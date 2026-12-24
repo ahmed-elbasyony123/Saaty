@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../models/signal_coverage.dart';
-import '../platform/platform.dart';
 import '../widgets/saaty_lottie.dart';
+import '../widgets/share_feedback.dart';
 import '../widgets/tactile_button.dart';
 
 class SummaryDashboardScreen extends StatefulWidget {
@@ -256,7 +256,7 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
             icon: Icons.share_rounded,
             color: const Color(0xFF58CC02),
             fullWidth: true,
-            onPressed: () {
+            onPressed: () async {
               final shareText = [
                 '⏱️ $titleLabel — تطبيق ساعتي',
                 '✅ ساعات منتجة: $productiveHours س (إجمالي: $totalHours س)',
@@ -266,7 +266,7 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
                 if (distractionHours > 0) '⚠️ ساعات التشتت: $distractionHours س',
                 if (avgFocus != null) '📊 متوسط التركيز: ${avgFocus.toStringAsFixed(1)} / 4',
               ].join('\n');
-              AppDependencies.current.files.shareText(shareText);
+              await shareTextWithFeedback(context, shareText);
             },
           ),
         ],

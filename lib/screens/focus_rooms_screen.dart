@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
-import '../platform/platform.dart';
 import '../services/focus_room_service.dart';
 import '../services/haptic_service.dart';
 import '../services/notification_service.dart';
 import '../services/pomodoro_service.dart';
 import '../services/sound_service.dart';
+import '../widgets/share_feedback.dart';
 
 class FocusRoomsScreen extends StatefulWidget {
   final AppSettings settings;
@@ -252,7 +252,8 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
     final room = res.data!;
     final code = res.message;
     if (mounted) {
-      await AppDependencies.current.files.shareText(
+      await shareTextWithFeedback(
+        context,
         'انضم معي الآن في غرفة التركيز "${room.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/$code\nالكود: $code',
       );
     }
@@ -306,8 +307,9 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
           actions: [
             IconButton(
               tooltip: 'مشاركة كود الغرفة',
-              onPressed: () {
-                AppDependencies.current.files.shareText(
+              onPressed: () async {
+                await shareTextWithFeedback(
+                  context,
                   'انضم معي الآن في غرفة التركيز "${r.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/${r.code}\nالكود: ${r.code}',
                 );
               },

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../models/app_models.dart';
 import '../platform/platform.dart';
 import 'app_log.dart';
+import 'backup_transfer_service.dart';
 import 'database_service.dart';
 import 'quiet_window_service.dart';
 import 'settings_service.dart';
@@ -113,6 +114,35 @@ class BackupService {
       jsonStr,
       subject: 'نسخة احتياطية — تطبيق ساعتي',
     );
+  }
+
+  /// Desktop save of the same JSON the share path produces, written through a
+  /// native Save File dialog (#37).
+  static Future<({bool ok, bool cancelled, String message})> saveBackupToFile(
+    AppSettings settings,
+  ) async {
+    final jsonStr = await exportAllToJson(settings);
+    final res =
+        await BackupTransferService(AppDependencies.current.files).saveJson(
+      jsonStr,
+    );
+    return (ok: res.ok, cancelled: res.cancelled, message: res.message);
+  }
+
+  /// Desktop restore from a picked `.json` file (#37). A cancelled dialog
+  /// leaves the database untouched and says so.
+  static Future<({bool ok, String message, AppSettings? settings})>
+      restoreFromFile() async {
+    final raw =
+        await BackupTransferService(AppDependencies.current.files).pickJson();
+    if (raw == null) {
+      return (
+        ok: false,
+        message: 'مفيش ملف JSON اتفتح — البيانات زي ما هي.',
+        settings: null,
+      );
+    }
+    return restoreFromJson(raw);
   }
 
   static Future<({bool ok, String message, AppSettings? settings})> restoreFromJson(

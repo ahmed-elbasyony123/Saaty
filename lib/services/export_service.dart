@@ -2,6 +2,21 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
 import '../platform/platform.dart';
 
+/// What the Obsidian export actually did (#37).
+///
+/// The caller shows a message per outcome, so "sent to Obsidian", "saved a
+/// file" and "you closed the dialog" are never reported as the same thing.
+enum ObsidianExportOutcome {
+  /// The `obsidian://new` hand-off was accepted by the OS.
+  opened,
+
+  /// The hand-off failed and the note was written through the Save dialog.
+  savedToFile,
+
+  /// The hand-off failed and the Save dialog was dismissed. Nothing written.
+  cancelled,
+}
+
 class ExportService {
   static String buildObsidianMarkdown({
     required String dateKey,
@@ -42,11 +57,16 @@ class ExportService {
     return buf.toString();
   }
 
-  static Future<bool> sendToObsidian({
+  /// Opens today's note in Obsidian, falling back to a native Save File dialog
+  /// for `saaty-<dateKey>.md` (#37).
+  ///
+  /// [openUri] is the seam a unit test uses to stand in for the OS hand-off.
+  static Future<ObsidianExportOutcome> sendToObsidian({
     required String dateKey,
     required List<JournalEntry> entries,
     required List<Goal> goals,
     required int streakDays,
+    Future<bool> Function(Uri uri)? openUri,
   }) async {
     final md = buildObsidianMarkdown(
       dateKey: dateKey,
@@ -62,11 +82,12 @@ class ExportService {
     );
     var opened = false;
     try {
-      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      opened = await (openUri ?? _openExternal)(uri);
     } catch (_) {
       opened = false;
     }
-    if (opened) return true;
+    if (opened) return ObsidianExportOutcome.opened;
+
     final files = AppDependencies.current.files;
     final savedPath = await files.saveTextFile(
       suggestedName: '$name.md',
@@ -74,10 +95,16 @@ class ExportService {
       mimeType: 'text/markdown',
       allowedExtensions: const ['md'],
     );
-    if (savedPath == null && AppDependencies.current.capabilities.isDesktop) {
-      // Desktop native Save File dialog lands in #37; avoid silently dropping export.
+    if (savedPath != null) return ObsidianExportOutcome.savedToFile;
+
+    if (!AppDependencies.current.capabilities.isDesktop) {
+      // Mobile has no Save dialog, so the share sheet is the only way the
+      // export can still leave the app instead of being dropped.
       await files.shareText(md, subject: '$name.md');
     }
-    return false;
+    return ObsidianExportOutcome.cancelled;
   }
+
+  static Future<bool> _openExternal(Uri uri) =>
+      launchUrl(uri, mode: LaunchMode.externalApplication);
 }
