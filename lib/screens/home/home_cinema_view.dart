@@ -488,59 +488,11 @@ class HomeCinemaView extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        IconButton.outlined(
-                          onPressed: onReset,
-                          icon: const Icon(
-                            Icons.refresh,
-                            color: Colors.white70,
-                          ),
-                          tooltip: 'إعادة ضبط',
-                          style: IconButton.styleFrom(
-                            side: BorderSide(
-                              color: Colors.white.withOpacity(0.25),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 18),
-                        FilledButton.icon(
-                          onPressed: onRequestStopOrPause,
-                          icon: Icon(
-                            running
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                          ),
-                          label: Text(running ? 'إيقاف مؤقت' : 'متابعة'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: teal,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 28,
-                              vertical: 14,
-                            ),
-                            textStyle: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 18),
-                        IconButton.outlined(
-                          onPressed: onSaveSession,
-                          icon: const Icon(
-                            Icons.bookmark_add_outlined,
-                            color: Colors.white70,
-                          ),
-                          tooltip: 'حفظ في الجورنال',
-                          style: IconButton.styleFrom(
-                            side: BorderSide(
-                              color: Colors.white.withOpacity(0.25),
-                            ),
-                          ),
-                        ),
-                      ],
+                    HomeCinemaControlsRow(
+                      running: running,
+                      onReset: onReset,
+                      onRequestStopOrPause: onRequestStopOrPause,
+                      onSaveSession: onSaveSession,
                     ),
                     const SizedBox(height: 16),
                   ],
@@ -551,6 +503,78 @@ class HomeCinemaView extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The focus session's reset, pause/resume, and save controls.
+class HomeCinemaControlsRow extends StatelessWidget {
+  final bool running;
+  final VoidCallback onReset;
+  final VoidCallback onRequestStopOrPause;
+  final VoidCallback onSaveSession;
+
+  const HomeCinemaControlsRow({
+    super.key,
+    required this.running,
+    required this.onReset,
+    required this.onRequestStopOrPause,
+    required this.onSaveSession,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Keep the established spacing on regular widths, but reclaim 8px on
+        // compact screens where the button row is just wider than its parent.
+        final horizontalPadding = constraints.maxWidth < 380 ? 24.0 : 28.0;
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton.outlined(
+              onPressed: onReset,
+              icon: const Icon(Icons.refresh, color: Colors.white70),
+              tooltip: 'إعادة ضبط',
+              style: IconButton.styleFrom(
+                side: BorderSide(color: Colors.white.withOpacity(0.25)),
+              ),
+            ),
+            const SizedBox(width: 18),
+            FilledButton.icon(
+              onPressed: onRequestStopOrPause,
+              icon: Icon(
+                running ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              ),
+              label: Text(running ? 'إيقاف مؤقت' : 'متابعة'),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF14B8A6),
+                foregroundColor: Colors.white,
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalPadding,
+                  vertical: 14,
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const SizedBox(width: 18),
+            IconButton.outlined(
+              onPressed: onSaveSession,
+              icon: const Icon(
+                Icons.bookmark_add_outlined,
+                color: Colors.white70,
+              ),
+              tooltip: 'حفظ في الجورنال',
+              style: IconButton.styleFrom(
+                side: BorderSide(color: Colors.white.withOpacity(0.25)),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
