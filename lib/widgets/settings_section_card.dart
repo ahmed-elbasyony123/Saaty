@@ -41,15 +41,17 @@ class SettingsSectionCard extends StatelessWidget {
             ],
           ),
         ),
-        Container(
-          margin: margin,
-          padding: padding,
-          decoration: BoxDecoration(
+        Padding(
+          padding: margin,
+          child: Material(
             color: cs.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: cs.outlineVariant),
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(color: cs.outlineVariant),
+            ),
+            child: Padding(padding: padding, child: child),
           ),
-          child: child,
         ),
       ],
     );

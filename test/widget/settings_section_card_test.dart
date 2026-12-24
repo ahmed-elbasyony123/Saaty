@@ -36,18 +36,18 @@ void main() {
       (tester) async {
     await pumpCard(tester);
 
-    final container = tester.widget<Container>(
+    final card = tester.widget<Material>(
       find.descendant(
         of: find.byType(SettingsSectionCard),
-        matching: find.byType(Container),
+        matching: find.byType(Material),
       ).first,
     );
-    final decoration = container.decoration! as BoxDecoration;
     final scheme =
         Theme.of(tester.element(find.byType(SettingsSectionCard))).colorScheme;
+    final shape = card.shape! as RoundedRectangleBorder;
 
-    expect(decoration.color, scheme.surface);
-    expect(decoration.borderRadius, BorderRadius.circular(20));
-    expect((decoration.border! as Border).top.color, scheme.outlineVariant);
+    expect(card.color, scheme.surface);
+    expect(shape.borderRadius, BorderRadius.circular(20));
+    expect(shape.side.color, scheme.outlineVariant);
   });
 }
