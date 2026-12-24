@@ -11,3 +11,6 @@ build/
 
 # Windows build artifacts
 windows/flutter/ephemeral/
+
+# Installer and release packaging output
+dist/

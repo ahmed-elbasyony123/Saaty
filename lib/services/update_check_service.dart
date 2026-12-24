@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_log.dart';
@@ -24,16 +26,37 @@ const String kGitHubRepo = String.fromEnvironment(
   defaultValue: '',
 );
 
+/// Release asset that carries the per-user Windows installer (#38). The
+/// release workflow publishes exactly this name, and a Windows update check
+/// looks for it before falling back to the release page.
+const String kWindowsInstallerAssetName = 'Saaty-Windows-Setup.exe';
+
+/// Which platform's release asset an update check should look for.
+enum UpdatePlatform { android, windows }
+
 class UpdateInfo {
   final String latestVersion;
+
+  /// The GitHub release page. Portable Windows users download the zip from
+  /// here, so it stays available even when [downloadUrl] is an installer.
   final String releaseUrl;
+
+  /// The best download for this platform: the `Saaty-Windows-Setup.exe` asset
+  /// on Windows, the release page everywhere else.
+  final String downloadUrl;
+
   final String releaseNotes;
 
   const UpdateInfo({
     required this.latestVersion,
     required this.releaseUrl,
+    String? downloadUrl,
     this.releaseNotes = '',
-  });
+  }) : downloadUrl = downloadUrl ?? releaseUrl;
+
+  /// True when [downloadUrl] points straight at the Windows installer, which
+  /// means the release page is still worth offering for portable-zip users.
+  bool get hasDirectInstaller => downloadUrl != releaseUrl;
 }
 
 class UpdateCheckService {
@@ -42,6 +65,35 @@ class UpdateCheckService {
   static const Duration _autoCheckInterval = Duration(hours: 24);
 
   static bool get isConfigured => kGitHubRepo.trim().isNotEmpty;
+
+  /// The platform whose release asset this build should look for.
+  static UpdatePlatform get currentPlatform =>
+      defaultTargetPlatform == TargetPlatform.windows
+          ? UpdatePlatform.windows
+          : UpdatePlatform.android;
+
+  /// GitHub asks every client to identify itself, and a release carries one
+  /// asset per platform, so the platform belongs in the identity.
+  static String userAgentFor(UpdatePlatform platform) =>
+      platform == UpdatePlatform.windows
+          ? 'Saaty-Windows/$kCurrentAppVersion'
+          : 'Saaty-Android/$kCurrentAppVersion';
+
+  /// The `browser_download_url` of the Windows installer inside a release's
+  /// `assets` array, or null when that release does not carry one.
+  static String? windowsInstallerUrl(Object? assets) {
+    if (assets is! List) return null;
+    for (final asset in assets) {
+      if (asset is! Map) continue;
+      final name = (asset['name'] as String? ?? '').trim();
+      if (name.toLowerCase() != kWindowsInstallerAssetName.toLowerCase()) {
+        continue;
+      }
+      final url = (asset['browser_download_url'] as String? ?? '').trim();
+      if (url.isNotEmpty) return url;
+    }
+    return null;
+  }
 
   /// Strips leading `v`/`V`, build metadata (`+...`), and pre-release (`-...`)
   /// and parses numeric segments `[major, minor, patch]`.
@@ -78,7 +130,9 @@ class UpdateCheckService {
     bool force = false,
     String? repoOverride,
     http.Client? client,
+    UpdatePlatform? platform,
   }) async {
+    final target = platform ?? currentPlatform;
     final repo = (repoOverride ?? kGitHubRepo).trim();
     if (repo.isEmpty) return null;
 
@@ -102,9 +156,9 @@ class UpdateCheckService {
       final uri = Uri.parse('https://api.github.com/repos/$repo/releases/latest');
       final res = await httpClient.get(
         uri,
-        headers: const {
+        headers: {
           'Accept': 'application/vnd.github+json',
-          'User-Agent': 'Saaty-Android/$kCurrentAppVersion',
+          'User-Agent': userAgentFor(target),
         },
       ).timeout(const Duration(seconds: 10));
 
@@ -138,6 +192,9 @@ class UpdateCheckService {
       return UpdateInfo(
         latestVersion: normalizedLatest,
         releaseUrl: htmlUrl,
+        downloadUrl: target == UpdatePlatform.windows
+            ? windowsInstallerUrl(data['assets'])
+            : null,
         releaseNotes: body,
       );
     } catch (e, st) {
