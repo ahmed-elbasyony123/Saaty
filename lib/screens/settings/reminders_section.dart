@@ -1,0 +1,611 @@
+import 'package:flutter/material.dart';
+import '../../models/app_models.dart';
+import '../../widgets/settings_section_card.dart';
+import '../../platform/platform.dart';
+import '../../services/haptic_service.dart';
+import '../../services/hard_mode_service.dart';
+import '../../services/quiet_window_service.dart';
+import '../../services/sound_service.dart';
+import '../../services/notification_service.dart';
+
+class RemindersSection extends StatefulWidget {
+  final AppSettings settings;
+  final Future<void> Function(AppSettings) onSettingsChanged;
+  final VoidCallback onTestReminder;
+  final VoidCallback onTestRecap;
+  final Future<void> Function() onRescheduleReminders;
+
+  const RemindersSection({
+    super.key,
+    required this.settings,
+    required this.onSettingsChanged,
+    required this.onTestReminder,
+    required this.onTestRecap,
+    required this.onRescheduleReminders,
+  });
+
+  @override
+  State<RemindersSection> createState() => RemindersSectionState();
+}
+
+class RemindersSectionState extends State<RemindersSection> {
+  AppSettings get settings => widget.settings;
+  Future<void> Function(AppSettings) get onSettingsChanged =>
+      widget.onSettingsChanged;
+  VoidCallback get onTestReminder => widget.onTestReminder;
+  VoidCallback get onTestRecap => widget.onTestRecap;
+  Future<void> Function() get onRescheduleReminders =>
+      widget.onRescheduleReminders;
+
+  List<QuietWindow> _quietWindows = const [];
+
+  static const _weekdayNames = {
+    1: 'اثنين',
+    2: 'ثلاثاء',
+    3: 'أربعاء',
+    4: 'خميس',
+    5: 'جمعة',
+    6: 'سبت',
+    7: 'أحد',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _loadQuietWindows();
+  }
+
+  /// Reloads the stored quiet windows; used by the assembler after a data wipe.
+  Future<void> reloadQuietWindows() => _loadQuietWindows();
+
+  Future<void> _loadQuietWindows() async {
+    final list = await QuietWindowService.instance.load();
+    if (!mounted) return;
+    setState(() => _quietWindows = list);
+  }
+
+  Future<void> _saveQuietWindows(List<QuietWindow> list) async {
+    setState(() => _quietWindows = list);
+    await QuietWindowService.instance.save(list);
+    await widget.onRescheduleReminders();
+  }
+
+  static String _fmtMinute(int totalMinutes) {
+    final h = (totalMinutes ~/ 60) % 24;
+    final m = totalMinutes % 60;
+    final suffix = h >= 12 ? 'م' : 'ص';
+    final h12 = h % 12 == 0 ? 12 : h % 12;
+    return '$h12:${m.toString().padLeft(2, '0')} $suffix';
+  }
+
+  String _quietDaysLabel(QuietWindow w) {
+    if (w.weekdays.isEmpty) return 'كل الأيام';
+    final sorted = List<int>.of(w.weekdays)..sort();
+    return sorted.map((d) => _weekdayNames[d] ?? '').join('، ');
+  }
+
+  Future<void> _addQuietWindow() async {
+    final nameCtrl = TextEditingController();
+    var start = 8 * 60;
+    var end = 14 * 60;
+    final days = <int>{};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (dCtx, setDlg) {
+          Future<void> pickTime(bool isStart) async {
+            final initial = isStart ? start : end;
+            final picked = await showTimePicker(
+              context: dCtx,
+              initialTime: TimeOfDay(
+                hour: (initial ~/ 60) % 24,
+                minute: initial % 60,
+              ),
+            );
+            if (picked == null) return;
+            setDlg(() {
+              final mins = picked.hour * 60 + picked.minute;
+              if (isStart) {
+                start = mins;
+              } else {
+                end = mins;
+              }
+            });
+          }
+
+          return AlertDialog(
+            title: const Text('إضافة وقت صمت'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'الاسم (مثلاً: الجامعة، الشغل)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => pickTime(true),
+                          icon: const Icon(Icons.schedule, size: 18),
+                          label: Text('من ${_fmtMinute(start)}'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => pickTime(false),
+                          icon: const Icon(Icons.schedule, size: 18),
+                          label: Text('إلى ${_fmtMinute(end)}'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'الأيام (بدون اختيار = كل الأيام)',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: _weekdayNames.entries.map((e) {
+                      final selected = days.contains(e.key);
+                      return FilterChip(
+                        label: Text(e.value),
+                        selected: selected,
+                        onSelected: (v) => setDlg(() {
+                          if (v) {
+                            days.add(e.key);
+                          } else {
+                            days.remove(e.key);
+                          }
+                        }),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dCtx).pop(false),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dCtx).pop(true),
+                child: const Text('حفظ'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (ok != true) return;
+    final name = nameCtrl.text.trim().isEmpty
+        ? 'وقت الصمت'
+        : nameCtrl.text.trim();
+    if (start == end) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('وقت البداية لازم يختلف عن وقت النهاية'),
+          ),
+        );
+      }
+      return;
+    }
+    final w = QuietWindow(
+      id: 'qw_${DateTime.now().millisecondsSinceEpoch}',
+      name: name,
+      startMinute: start,
+      endMinute: end,
+      weekdays: days.toList()..sort(),
+    );
+    await _saveQuietWindows([..._quietWindows, w]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final caps = AppDependencies.current.capabilities;
+    final cs = Theme.of(context).colorScheme;
+    final s = settings;
+    return SettingsSectionCard(
+      title: 'التذكيرات واليوميات',
+      icon: Icons.notifications_active_outlined,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('تفعيل التذكير الدوري'),
+                value: s.hourlyEnabled,
+                onChanged: (v) =>
+                    onSettingsChanged(s.copyWith(hourlyEnabled: v)),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('عدم الإزعاج الذكي أثناء الاجتماعات'),
+                subtitle: const Text(
+                  'إيقاف التنبيه تلقائياً وقت اجتماعات جوجل كالندر',
+                ),
+                value: s.smartDndEnabled,
+                onChanged: (v) =>
+                    onSettingsChanged(s.copyWith(smartDndEnabled: v)),
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<ReminderMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: ReminderMode.alarm,
+                    icon: Icon(Icons.alarm),
+                    label: Text('منبّه (Alarm)'),
+                  ),
+                  ButtonSegment(
+                    value: ReminderMode.notification,
+                    icon: Icon(Icons.notifications_none),
+                    label: Text('إشعار فقط'),
+                  ),
+                ],
+                selected: {s.reminderMode},
+                onSelectionChanged: (sel) =>
+                    onSettingsChanged(s.copyWith(reminderMode: sel.first)),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'تكرار التذكير واليوميات',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: kCheckinIntervalOptions.map((v) {
+                  final label = switch (v) {
+                    1 => 'كل ساعة',
+                    2 => 'كل ساعتين',
+                    3 => 'كل 3 ساعات',
+                    4 => 'كل 4 ساعات',
+                    _ => 'كل $v ساعات',
+                  };
+                  return ChoiceChip(
+                    label: Text(label),
+                    selected: s.checkinIntervalHours == v,
+                    onSelected: (_) =>
+                        onSettingsChanged(s.copyWith(checkinIntervalHours: v)),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      value: s.startHour,
+                      decoration: const InputDecoration(
+                        labelText: 'بداية اليوم',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      items: List.generate(
+                        24,
+                        (h) => DropdownMenuItem(
+                          value: h,
+                          child: Text(formatHourArabic(h)),
+                        ),
+                      ),
+                      onChanged: (v) {
+                        if (v != null) {
+                          onSettingsChanged(s.copyWith(startHour: v));
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      value: s.endHour,
+                      decoration: const InputDecoration(
+                        labelText: 'نهاية اليوم',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      items: List.generate(
+                        24,
+                        (h) => DropdownMenuItem(
+                          value: h,
+                          child: Text(formatHourArabic(h)),
+                        ),
+                      ),
+                      onChanged: (v) {
+                        if (v != null) {
+                          onSettingsChanged(s.copyWith(endHour: v));
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'نغمة الإشعار المخصصة 🎵',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: kNotificationSoundOptions.map((opt) {
+                  final selected =
+                      normalizeNotificationSoundKey(s.notificationSoundKey) ==
+                      opt.key;
+                  return ChoiceChip(
+                    label: Text(opt.label),
+                    selected: selected,
+                    onSelected: (_) {
+                      HapticService.select();
+                      if (opt.key == 'saaty_bell') {
+                        SoundService.bellRing();
+                      } else if (opt.key == 'saaty_chime') {
+                        SoundService.celebrate();
+                      } else if (opt.key == 'saaty_soft') {
+                        SoundService.breakStart();
+                      } else {
+                        SoundService.tap();
+                      }
+                      onSettingsChanged(
+                        s.copyWith(notificationSoundKey: opt.key),
+                      );
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    HapticService.select();
+                    onTestReminder();
+                  },
+                  icon: const Icon(Icons.notifications_active_outlined),
+                  label: const Text('جرّب الإشعار بصوته المخصص الآن'),
+                ),
+              ),
+              if (caps.supportsOverlayPermission) ...[
+                const SizedBox(height: 14),
+                const Divider(),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('نافذة تسجيل عائمة فوق التطبيقات 🪟'),
+                  subtitle: const Text(
+                    'بدل الإشعار العادي: تظهر بطاقة سريعة فوق التطبيق اللي فاتحه تكتب فيها إنجازك وتضغط حفظ فتختفي فوراً',
+                  ),
+                  value: s.overlayCheckinEnabled,
+                  onChanged: (v) async {
+                    HapticService.select();
+                    if (v) {
+                      final hasPerm = await HardModeService.canDrawOverlays();
+                      if (!hasPerm) {
+                        await HardModeService.requestOverlayPermission();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'فعّل إذن "الظهور فوق التطبيقات" لساعتي ثم ارجع هنا ✓',
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    }
+                    await onSettingsChanged(
+                      s.copyWith(overlayCheckinEnabled: v),
+                    );
+                  },
+                ),
+                if (s.overlayCheckinEnabled) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          onPressed: () async {
+                            HapticService.select();
+                            final hasPerm =
+                                await HardModeService.canDrawOverlays();
+                            if (!hasPerm) {
+                              await HardModeService.requestOverlayPermission();
+                              return;
+                            }
+                            final prevHour = DateTime.now().hour == 0
+                                ? 23
+                                : DateTime.now().hour - 1;
+                            final shown =
+                                await HardModeService.showOverlayCheckin(
+                                  hour: prevHour,
+                                  prompt:
+                                      'تجربة النافذة العائمة! عملت إيه دلوقتي؟ ✨',
+                                );
+                            if (!shown && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'تأكد من تفعيل إذن الظهور فوق التطبيقات أولاً',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.layers_outlined),
+                          label: const Text('جرّب النافذة العائمة الآن ✨'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+              const SizedBox(height: 14),
+              const Divider(),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('إشعار الملخص المسائي'),
+                subtitle: const Text(
+                  'تنبيه هادئ مساءً يسألك عن يومك ويشجّعك على تسجيل ساعاتك',
+                ),
+                value: s.recapEnabled,
+                onChanged: (v) =>
+                    onSettingsChanged(s.copyWith(recapEnabled: v)),
+              ),
+              if (s.recapEnabled) ...[
+                DropdownButtonFormField<int>(
+                  value: s.recapHour.clamp(0, 23),
+                  decoration: const InputDecoration(
+                    labelText: 'وقت الإشعار المسائي',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: List.generate(
+                    24,
+                    (h) => DropdownMenuItem(
+                      value: h,
+                      child: Text(formatHourArabic(h)),
+                    ),
+                  ),
+                  onChanged: (v) {
+                    if (v != null) {
+                      onSettingsChanged(s.copyWith(recapHour: v));
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      HapticService.select();
+                      onTestRecap();
+                    },
+                    icon: const Icon(Icons.nights_stay_outlined),
+                    label: const Text('جرّب الإشعار المسائي الآن'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.do_not_disturb_on_outlined, size: 20),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'أوقات الصمت (بدون إشعارات)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'في الفترات دي التذكيرات مش هتوصلك. لو الفترة بتعدي منتصف الليل زي 11 م – 7 ص، هتتطبق صح.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              if (_quietWindows.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'مفيش أوقات صمت مضافة.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ..._quietWindows.map((w) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest.withOpacity(0.4),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              w.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                            Text(
+                              '${_fmtMinute(w.startMinute)} – ${_fmtMinute(w.endMinute)} • ${_quietDaysLabel(w)}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        value: w.enabled,
+                        onChanged: (v) => _saveQuietWindows(
+                          _quietWindows
+                              .map(
+                                (x) =>
+                                    x.id == w.id ? x.copyWith(enabled: v) : x,
+                              )
+                              .toList(),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'حذف وقت الصمت',
+                        onPressed: () => _saveQuietWindows(
+                          _quietWindows.where((x) => x.id != w.id).toList(),
+                        ),
+                        icon: const Icon(Icons.delete_outline, size: 20),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+              const SizedBox(height: 4),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _addQuietWindow,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('+ إضافة وقت صمت'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
