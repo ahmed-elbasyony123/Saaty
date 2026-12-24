@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../theme/desktop_theme.dart';
+import '../../theme/desktop_tokens.dart';
 import 'streaks/league_progression_section.dart';
 import 'streaks/quests_section.dart';
 import 'streaks/streak_hero_banner.dart';
@@ -357,15 +360,12 @@ class _StreaksScreenState extends State<StreaksScreen>
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF58CC02), Color(0xFF3FA300)],
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-              ),
-              borderRadius: BorderRadius.circular(24),
-              border: const Border(
-                bottom: BorderSide(color: _duoGreenDark, width: 5),
-              ),
+color: SaatyPaletteScope.paletteOf(context).card,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: SaatyPaletteScope.paletteOf(context).border,
+              width: SaatyShape.hairline,
+            ),
             ),
             child: Row(
               children: [
