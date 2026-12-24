@@ -7,6 +7,7 @@ import '../models/app_models.dart';
 import '../platform/platform.dart';
 import 'app_session_state.dart';
 import 'coordinators/sync_coordinator.dart';
+import 'coordinators/timer_session_controller.dart';
 import 'session_hooks.dart';
 import '../services/ai_autopilot_service.dart';
 import '../services/app_log.dart';
@@ -41,6 +42,11 @@ class AppController extends ChangeNotifier {
       state: this.state,
       hooks: _hooks,
     );
+    timer = TimerSessionController(
+      dependencies: this.dependencies,
+      state: this.state,
+      hooks: _hooks,
+    );
   }
 
   final AppDependencies dependencies;
@@ -52,6 +58,9 @@ class AppController extends ChangeNotifier {
 
   /// Cloud sync: debounced background sync, manual sync and Clerk bridging.
   late final SyncCoordinator sync;
+
+  /// Focus session: floating timer, cinema mode and Pomodoro recording.
+  late final TimerSessionController timer;
 
   PlatformCapabilities get capabilities => dependencies.capabilities;
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -160,14 +169,7 @@ class AppController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  StreakSummary get streakSummary => StreakService.compute(
-        entries: entries,
-        goals: goals,
-        totalPomodoros: settings.totalPomodoros,
-        bonusXp: settings.bonusXp,
-        streakFreezes: settings.streakFreezes,
-        pomodoroSessions: pomodoroSessions,
-      );
+  StreakSummary get streakSummary => state.streakSummary;
 
   /// Saves the streak freezes that the last compute used to cover missed
   /// days. Called after entries change and on startup.
@@ -436,69 +438,28 @@ class AppController extends ChangeNotifier {
     unawaited(_refreshWidgets());
   }
 
-  void setCinemaMode(bool active) {
-    if (cinemaMode == active) return;
-    cinemaMode = active;
-    if (active) timerMinimized = false;
-    _notify();
-  }
+  void setCinemaMode(bool active) => timer.setCinemaMode(active);
 
   void updateFloatingTimer({
     required bool running,
     required int remainingSec,
     required String phaseLabel,
     required String taskLabel,
-  }) {
-    final prevRunning = activeTimerRunning;
-    final prevMinimized = timerMinimized;
-    final structuralChange = activeTimerRunning != running ||
-        activeTimerPhaseLabel != phaseLabel ||
-        activeTimerTaskLabel != taskLabel;
-    activeTimerRunning = running;
-    activeTimerPhaseLabel = phaseLabel;
-    activeTimerTaskLabel = taskLabel;
-    if (!running) {
-      timerMinimized = false;
-    }
-    if (floatingTimerRemainingSec.value != remainingSec) {
-      floatingTimerRemainingSec.value = remainingSec;
-    }
-    if (!prevRunning && running && remainingSec > 0) {
-      unawaited(
-        suppressHourlyUntil(
-          DateTime.now().add(Duration(seconds: remainingSec + 60)),
-        ),
+  }) =>
+      timer.updateFloatingTimer(
+        running: running,
+        remainingSec: remainingSec,
+        phaseLabel: phaseLabel,
+        taskLabel: taskLabel,
       );
-    }
-    if (structuralChange || prevMinimized != timerMinimized) {
-      _notify();
-    }
-  }
 
-  /// Suppresses hourly check-up notifications until [muteUntil] (e.g. while
-  /// the user is actively inside the app or running a Pomodoro session).
-  Future<void> suppressHourlyUntil(DateTime muteUntil) async {
-    await dependencies.reminders.scheduleHourlyReminders(
-      settings,
-      busyHours: computeBusyHours(todayCalendarEvents),
-      muteUntil: muteUntil,
-    );
-  }
+  /// Suppresses hourly check-up notifications until [muteUntil].
+  Future<void> suppressHourlyUntil(DateTime muteUntil) =>
+      timer.suppressHourlyUntil(muteUntil);
 
-  void minimizeTimer() {
-    if (!activeTimerRunning) return;
-    timerMinimized = true;
-    cinemaMode = false;
-    _notify();
-  }
+  void minimizeTimer() => timer.minimizeTimer();
 
-  void restoreFullTimer() {
-    if (!activeTimerRunning) return;
-    timerMinimized = false;
-    tabIndex = 0;
-    cinemaMode = true;
-    _notify();
-  }
+  void restoreFullTimer() => timer.restoreFullTimer();
 
   Future<void> claimDailyQuest(DailyQuest quest) async {
     if (!quest.completed || quest.claimed) return;
@@ -522,27 +483,9 @@ class AppController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> addFocusStats(int addMinutes, bool completedPomodoro) async {
-    focusMinutesToday += addMinutes;
-    if (completedPomodoro) {
-      pomodorosToday += 1;
-      settings = settings.copyWith(
-        totalPomodoros: settings.totalPomodoros + 1,
-      );
-      await dependencies.settings.saveSettings(settings);
-    }
-    _notify();
-    await dependencies.settings.saveTodayStats(focusMinutesToday, pomodorosToday);
-    try {
-      await _refreshWidgets();
-    } catch (e, st) {
-      logError('updateWidget', e, st);
-    }
-  }
+  Future<void> addFocusStats(int addMinutes, bool completedPomodoro) =>
+      timer.addFocusStats(addMinutes, completedPomodoro);
 
-  /// Records a completed (or manually logged) Pomodoro session, credits the
-  /// elapsed minutes to the selected Goal and Subtask (Milestone), updates
-  /// daily/lifetime stats, and returns the XP earned.
   Future<int> recordPomodoroSession({
     required int durationMinutes,
     String? goalId,
@@ -552,137 +495,20 @@ class AppController extends ChangeNotifier {
     bool isManual = false,
     bool hardMode = false,
     bool alreadyCountedMinutesInTodayStats = false,
-  }) async {
-    final safeMin = durationMinutes.clamp(1, 360);
-    final effectiveHardMode = capabilities.effectiveHardMode(hardMode);
-    final todayKey = formatDateKey(DateTime.now());
-    final sessionDate = dateKey ?? todayKey;
-    final xpEarned = isManual
-        ? 0
-        : StreakService.calculatePomodoroXp(
-            durationMinutes: safeMin,
-            hardMode: effectiveHardMode,
-            currentStreak: streakSummary.currentStreak,
-          );
-
-    final session = PomodoroSession(
-      id: 'p_${DateTime.now().millisecondsSinceEpoch}',
-      date: sessionDate,
-      startedAt: DateTime.now().millisecondsSinceEpoch,
-      durationMinutes: safeMin,
-      goalId: goalId,
-      milestoneId: milestoneId,
-      taskText: taskText.trim(),
-      isManual: isManual,
-      xpEarned: xpEarned,
-      hardMode: effectiveHardMode,
-    );
-    await dependencies.data.insertPomodoroSession(session);
-
-    // Credit time to linked goal & milestone
-    if (goalId != null) {
-      final idx = goals.indexWhere((g) => g.id == goalId);
-      if (idx >= 0) {
-        final g = goals[idx];
-        final oldMin = g.totalLoggedMinutes;
-        final newMin = oldMin + safeMin;
-        final newHours = newMin ~/ 60;
-        final updatedMilestones = milestoneId == null
-            ? g.milestones
-            : g.milestones
-                .map((m) => m.id == milestoneId
-                    ? m.copyWith(spentMinutes: m.spentMinutes + safeMin)
-                    : m)
-                .toList();
-        await dependencies.data.upsertGoal(
-          g.copyWith(
-            loggedMinutes: newMin,
-            loggedHours: newHours,
-            lastWorkedDate: sessionDate,
-            milestones: updatedMilestones,
-          ),
-        );
-      }
-    }
-
-    if (sessionDate == todayKey) {
-      if (!alreadyCountedMinutesInTodayStats) {
-        focusMinutesToday += safeMin;
-      }
-      pomodorosToday += 1;
-      await dependencies.settings.saveTodayStats(focusMinutesToday, pomodorosToday);
-    }
-
-    if (!isManual) {
-      settings = settings.copyWith(
-        totalPomodoros: settings.totalPomodoros + 1,
+  }) =>
+      timer.recordPomodoroSession(
+        durationMinutes: durationMinutes,
+        goalId: goalId,
+        milestoneId: milestoneId,
+        taskText: taskText,
+        dateKey: dateKey,
+        isManual: isManual,
+        hardMode: hardMode,
+        alreadyCountedMinutesInTodayStats: alreadyCountedMinutesInTodayStats,
       );
-      await dependencies.settings.saveSettings(settings);
-    }
 
-    goals = await dependencies.data.getAllGoals();
-    pomodoroSessions = await dependencies.data.getAllPomodoroSessions();
-    _notify();
-    scheduleAutoCloudSync();
-    unawaited(_syncStreakRiskReminder());
-
-    try {
-      await _refreshWidgets();
-    } catch (e, st) {
-      logError('updateWidgetAfterPomo', e, st);
-    }
-    return xpEarned;
-  }
-
-  Future<void> deletePomodoroSession(PomodoroSession session) async {
-    await dependencies.data.deletePomodoroSession(session.id);
-
-    if (session.goalId != null) {
-      final idx = goals.indexWhere((g) => g.id == session.goalId);
-      if (idx >= 0) {
-        final g = goals[idx];
-        final newMin =
-            (g.totalLoggedMinutes - session.durationMinutes).clamp(0, 6000000);
-        final updatedMilestones = session.milestoneId == null
-            ? g.milestones
-            : g.milestones
-                .map((m) => m.id == session.milestoneId
-                    ? m.copyWith(
-                        spentMinutes: (m.spentMinutes - session.durationMinutes)
-                            .clamp(0, 6000000),
-                      )
-                    : m)
-                .toList();
-        await dependencies.data.upsertGoal(
-          g.copyWith(
-            loggedMinutes: newMin,
-            loggedHours: newMin ~/ 60,
-            milestones: updatedMilestones,
-          ),
-        );
-      }
-    }
-
-    final todayKey = formatDateKey(DateTime.now());
-    if (session.date == todayKey) {
-      focusMinutesToday =
-          (focusMinutesToday - session.durationMinutes).clamp(0, 100000);
-      pomodorosToday = (pomodorosToday - 1).clamp(0, 10000);
-      await dependencies.settings.saveTodayStats(focusMinutesToday, pomodorosToday);
-    }
-    if (!session.isManual && settings.totalPomodoros > 0) {
-      settings = settings.copyWith(
-        totalPomodoros: (settings.totalPomodoros - 1).clamp(0, 1000000),
-      );
-      await dependencies.settings.saveSettings(settings);
-    }
-
-    goals = await dependencies.data.getAllGoals();
-    pomodoroSessions = await dependencies.data.getAllPomodoroSessions();
-    _notify();
-    unawaited(_refreshWidgets());
-    showSnack('تم حذف الجلسة من السجل');
-  }
+  Future<void> deletePomodoroSession(PomodoroSession session) =>
+      timer.deletePomodoroSession(session);
 
   Future<void> reloadFromDatabase() async {
     entries = await dependencies.data.getAllEntries();

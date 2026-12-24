@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../models/app_models.dart';
+import '../services/streak_service.dart';
 import '../services/update_check_service.dart';
 
 /// Root session state shared by the facade and its coordinators.
@@ -37,6 +38,16 @@ class AppSessionState {
   Set<String> claimedDailyQuestIds = {};
   UpdateInfo? availableUpdate;
   String? lastStreakRepairMonth;
+
+  /// Streak summary derived from the current session rows.
+  StreakSummary get streakSummary => StreakService.compute(
+        entries: entries,
+        goals: goals,
+        totalPomodoros: settings.totalPomodoros,
+        bonusXp: settings.bonusXp,
+        streakFreezes: settings.streakFreezes,
+        pomodoroSessions: pomodoroSessions,
+      );
 
   void dispose() {
     floatingTimerRemainingSec.dispose();
