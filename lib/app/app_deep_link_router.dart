@@ -1,0 +1,160 @@
+import 'dart:async';
+
+/// Handler called when a `saaty://room/<code>` link is ready to open.
+///
+/// Returns `true` if navigation was dispatched, or `false` if the navigator
+/// is not yet mounted so the code remains queued for a subsequent retry.
+typedef RoomLinkHandler = bool Function(String code);
+
+/// Pure-Dart router for incoming `saaty://` deep links.
+///
+/// Guarantees:
+/// - `saaty://oauth-callback` URIs arriving before any subscriber listens
+///   (e.g., cold start or before `ClerkAuth` mounts) are buffered in FIFO order
+///   and replayed as soon as a listener subscribes.
+/// - `saaty://room/<code>` (or `saaty://room?code=<code>`) links are queued
+///   until local initialization, onboarding, and PIN unlock have all completed.
+class AppDeepLinkRouter {
+  AppDeepLinkRouter({this.onOpenRoom});
+
+  /// Canonical OAuth redirect URI allowlisted in Clerk and OS handlers.
+  static const String oauthRedirectUri = 'saaty://oauth-callback';
+
+  final RoomLinkHandler? onOpenRoom;
+
+  final List<Uri> _oauthBuffer = <Uri>[];
+  final Set<MultiStreamController<Uri?>> _oauthSubscribers =
+      <MultiStreamController<Uri?>>{};
+  StreamSubscription<Uri>? _linkSub;
+
+  late final Stream<Uri?> oauthCallbackStream = Stream<Uri?>.multi(
+    (controller) {
+      if (_disposed) {
+        controller.close();
+        return;
+      }
+      _oauthSubscribers.add(controller);
+      if (_oauthBuffer.isNotEmpty) {
+        final buffered = List<Uri>.of(_oauthBuffer);
+        _oauthBuffer.clear();
+        for (final uri in buffered) {
+          controller.add(uri);
+        }
+      }
+      controller.onCancel = () {
+        _oauthSubscribers.remove(controller);
+      };
+    },
+    isBroadcast: true,
+  );
+
+  String? _pendingRoomCode;
+  bool _canOpenRoom = false;
+  bool _disposed = false;
+
+  String? get pendingRoomCode => _pendingRoomCode;
+
+  bool get canOpenRoom => _canOpenRoom;
+
+  static bool isOAuthCallback(Uri? uri) =>
+      uri != null && uri.scheme == 'saaty' && uri.host == 'oauth-callback';
+
+  static String? extractFocusRoomCode(Uri? uri) {
+    if (uri == null || uri.scheme != 'saaty' || uri.host != 'room') return null;
+    if (uri.pathSegments.isNotEmpty) {
+      final seg = uri.pathSegments.first.trim();
+      if (seg.isNotEmpty) return seg;
+    }
+    final q = uri.queryParameters['code']?.trim() ?? '';
+    return q.isNotEmpty ? q : null;
+  }
+
+  /// Subscribes to cold-start and runtime link sources.
+  Future<void> attachLinkSource({
+    Future<Uri?> Function()? getInitialLink,
+    Stream<Uri>? uriStream,
+  }) async {
+    if (_disposed) return;
+    if (getInitialLink != null) {
+      try {
+        final initial = await getInitialLink();
+        if (!_disposed) handleUri(initial);
+      } catch (_) {}
+    }
+    if (_disposed || uriStream == null) return;
+    await _linkSub?.cancel();
+    _linkSub = uriStream.listen(
+      handleUri,
+      onError: (_) {},
+    );
+  }
+
+  /// Routes an incoming URI. Returns `true` if recognized and accepted.
+  bool handleUri(Uri? uri) {
+    if (_disposed || uri == null) return false;
+    if (isOAuthCallback(uri)) {
+      _dispatchOAuthCallback(uri);
+      return true;
+    }
+    final roomCode = extractFocusRoomCode(uri);
+    if (roomCode != null) {
+      _pendingRoomCode = roomCode;
+      _drainPendingRoomCode();
+      return true;
+    }
+    return false;
+  }
+
+  /// Updates whether queued room deep links may navigate immediately.
+  void updateNavigationGate({
+    required bool loading,
+    required bool onboardingDone,
+    required bool isLocked,
+  }) {
+    if (_disposed) return;
+    _canOpenRoom = !loading && onboardingDone && !isLocked;
+    _drainPendingRoomCode();
+  }
+
+  /// Retries dispatching a queued room deep link (e.g., after first frame).
+  void flushPendingRoom() {
+    _drainPendingRoomCode();
+  }
+
+  void _dispatchOAuthCallback(Uri uri) {
+    if (_oauthSubscribers.isEmpty) {
+      _oauthBuffer.add(uri);
+      return;
+    }
+    for (final subscriber in List<MultiStreamController<Uri?>>.of(
+      _oauthSubscribers,
+    )) {
+      subscriber.add(uri);
+    }
+  }
+
+  void _drainPendingRoomCode() {
+    if (_disposed || !_canOpenRoom) return;
+    final code = _pendingRoomCode;
+    final handler = onOpenRoom;
+    if (code == null || handler == null) return;
+    if (handler(code)) {
+      _pendingRoomCode = null;
+    }
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _pendingRoomCode = null;
+    _oauthBuffer.clear();
+    _linkSub?.cancel();
+    _linkSub = null;
+    final subscribers =
+        List<MultiStreamController<Uri?>>.of(_oauthSubscribers);
+    _oauthSubscribers.clear();
+    for (final subscriber in subscribers) {
+      subscriber.close();
+    }
+  }
+}

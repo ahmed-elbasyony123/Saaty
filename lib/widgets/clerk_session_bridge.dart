@@ -26,6 +26,18 @@ class _ClerkSessionBridgeState extends State<ClerkSessionBridge> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncAuthFromContext();
+  }
+
+  @override
+  void didUpdateWidget(covariant ClerkSessionBridge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Re-check when the MaterialApp subtree is reparented under ClerkAuth
+    // after transitioning from offline to online.
+    _syncAuthFromContext();
+  }
+
+  void _syncAuthFromContext() {
     final auth = ClerkAuthService.maybeOf(context);
     if (auth == null) return;
     if (!identical(auth, _auth)) {
