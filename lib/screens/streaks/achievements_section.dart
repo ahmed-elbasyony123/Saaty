@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
-import '../../services/streak_service.dart';
-import '../../services/haptic_service.dart';
 import 'streaks_palette.dart';
 import '../../services/achievement_service.dart';
 import '../../widgets/saaty_lottie.dart';

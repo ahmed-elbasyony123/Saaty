@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
-import '../../services/streak_service.dart';
 import '../../services/haptic_service.dart';
 import 'streaks_palette.dart';
 import '../../services/daily_quest_service.dart';

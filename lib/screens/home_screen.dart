@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'dart:ui' show FontFeature;
 import '../models/app_models.dart';
 import '../state/pomodoro_timer.dart';
 import '../platform/platform.dart';
@@ -20,10 +19,9 @@ import 'home/home_current_period_card.dart';
 import 'home/home_period_slots_list.dart';
 import 'home/goal_milestone_picker_modal.dart';
 import 'home/home_summary_banner.dart';
+import 'home/manual_pomodoro_modal.dart';
 import 'home/home_oled_aod_view.dart';
-import '../widgets/pomodoro_complete_dialog.dart';
 import '../widgets/saaty_cutscene_overlay.dart';
-import '../widgets/saaty_lottie.dart';
 
 class HomeScreen extends StatefulWidget {
   /// The live countdown owned by the app controller.
@@ -730,240 +728,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _openManualPomodoroSheet(BuildContext context) async {
-    HapticService.tap();
-    int durationMin = widget.settings.focusMinutes;
-    final customCtrl = TextEditingController(text: '$durationMin');
-    final noteCtrl = TextEditingController(text: _taskCtrl.text.trim());
-    String? goalId = widget.currentGoalId;
-    String? milestoneId = widget.currentMilestoneId;
-    String dateKey = formatDateKey(DateTime.now());
-
-    await showModalBottomSheet<void>(
+  Future<void> _openManualPomodoroSheet(BuildContext context) {
+    return showManualPomodoroSheet(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheet) {
-          Goal? selectedGoal;
-          for (final g in widget.goals) {
-            if (g.id == goalId) {
-              selectedGoal = g;
-              break;
-            }
-          }
-          return SafeArea(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                4,
-                20,
-                MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'إضافة جلسة بومودورو / مذاكرة يدوياً',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'مدة الجلسة (بالدقائق)',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [15, 25, 45, 60, 90].map((m) {
-                        return ChoiceChip(
-                          label: Text('$m د'),
-                          selected: durationMin == m,
-                          onSelected: (_) {
-                            HapticService.select();
-                            setSheet(() {
-                              durationMin = m;
-                              customCtrl.text = '$m';
-                            });
-                          },
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: customCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'أو أدخل مدة مخصصة (دقيقة)',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      onChanged: (v) {
-                        final parsed = int.tryParse(v.trim());
-                        if (parsed != null && parsed > 0) {
-                          setSheet(() => durationMin = parsed.clamp(1, 360));
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    if (widget.goals.isNotEmpty) ...[
-                      DropdownButtonFormField<String?>(
-                        value: selectedGoal?.id,
-                        decoration: const InputDecoration(
-                          labelText: 'الهدف / المهمة (اختياري)',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: [
-                          const DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text('بدون هدف محدد'),
-                          ),
-                          ...widget.goals.map(
-                            (g) => DropdownMenuItem<String?>(
-                              value: g.id,
-                              child: Text(
-                                g.title,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                        ],
-                        onChanged: (v) {
-                          HapticService.select();
-                          setSheet(() {
-                            goalId = v;
-                            milestoneId = null;
-                          });
-                        },
-                      ),
-                      if (selectedGoal != null &&
-                          selectedGoal.milestones.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        DropdownButtonFormField<String?>(
-                          value:
-                              selectedGoal.milestones.any(
-                                (m) => m.id == milestoneId,
-                              )
-                              ? milestoneId
-                              : null,
-                          decoration: const InputDecoration(
-                            labelText: 'الخطوة الفرعية (اختياري)',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                          items: [
-                            const DropdownMenuItem<String?>(
-                              value: null,
-                              child: Text('الهدف بالكامل'),
-                            ),
-                            ...selectedGoal.milestones.map(
-                              (m) => DropdownMenuItem<String?>(
-                                value: m.id,
-                                child: Text(
-                                  m.text,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ),
-                          ],
-                          onChanged: (v) {
-                            HapticService.select();
-                            setSheet(() => milestoneId = v);
-                          },
-                        ),
-                      ],
-                      const SizedBox(height: 10),
-                    ],
-                    TextField(
-                      controller: noteCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'ماذا ذاكرت أو أنجزت؟ (اختياري)',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () async {
-                        final initDt =
-                            DateTime.tryParse(dateKey) ?? DateTime.now();
-                        final picked = await showDatePicker(
-                          context: sheetCtx,
-                          initialDate: initDt,
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime.now(),
-                        );
-                        if (picked != null) {
-                          setSheet(() => dateKey = formatDateKey(picked));
-                        }
-                      },
-                      child: InputDecorator(
-                        decoration: const InputDecoration(
-                          labelText: 'تاريخ الجلسة',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                          prefixIcon: Icon(
-                            Icons.calendar_today_outlined,
-                            size: 18,
-                          ),
-                        ),
-                        child: Text(dateKey),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: () async {
-                        final mins =
-                            (int.tryParse(customCtrl.text.trim()) ??
-                                    durationMin)
-                                .clamp(1, 360);
-                        HapticService.success();
-                        if (widget.onRecordPomodoroSession != null) {
-                          await widget.onRecordPomodoroSession!(
-                            durationMinutes: mins,
-                            goalId: goalId,
-                            milestoneId: milestoneId,
-                            taskText: noteCtrl.text.trim(),
-                            dateKey: dateKey,
-                            isManual: true,
-                            hardMode: false,
-                            alreadyCountedMinutesInTodayStats: false,
-                          );
-                        } else {
-                          widget.onStatsUpdated(mins, true);
-                        }
-                        if (!sheetCtx.mounted) return;
-                        Navigator.of(sheetCtx).pop();
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'تمت إضافة جلسة $mins دقيقة للسجل (جلسة يدوية • بدون XP) ✓',
-                            ),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.check_rounded),
-                      label: const Text('حفظ الجلسة'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
+      settings: widget.settings,
+      goals: widget.goals,
+      currentGoalId: widget.currentGoalId,
+      currentMilestoneId: widget.currentMilestoneId,
+      taskController: _taskCtrl,
+      onRecordPomodoroSession: widget.onRecordPomodoroSession,
+      onStatsUpdated: widget.onStatsUpdated,
     );
   }
 
@@ -1453,25 +1227,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           todayCalendarEvents: widget.todayCalendarEvents,
           onOpenCheckin: widget.onOpenCheckin,
         ),
-      ],
-    );
-  }
-}
-
-class _StatPill extends StatelessWidget {
-  final String label;
-  final String value;
-  const _StatPill({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
-        ),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }

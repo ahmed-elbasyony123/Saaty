@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import '../models/app_models.dart';
 import '../services/pomodoro_service.dart';
 
 /// The live Pomodoro countdown: phase, remaining time, wall-clock end and the

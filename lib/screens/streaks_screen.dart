@@ -7,9 +7,6 @@ import 'streaks/weekly_streak_track.dart';
 import 'streaks/winding_milestone_track.dart';
 import 'package:flutter/services.dart';
 import '../models/app_models.dart';
-import '../widgets/saaty_lottie.dart';
-import '../widgets/tactile_button.dart';
-import '../platform/platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/haptic_service.dart';
 import '../services/social_league_service.dart';
@@ -18,7 +15,6 @@ import '../services/achievement_service.dart';
 import '../services/streak_service.dart';
 import '../widgets/saaty_cutscene_overlay.dart';
 import '../widgets/big_yahu_cutscene.dart';
-import '../widgets/streak_celebration_dialog.dart';
 
 class StreaksScreen extends StatefulWidget {
   final StreakSummary summary;

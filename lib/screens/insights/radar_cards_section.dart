@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
 import '../../services/ai_autopilot_service.dart';
 import '../../services/weekly_stats_service.dart';
-import 'insights_formatters.dart';
 
 class RadarCardsSection extends StatelessWidget {
   final List<Goal> goals;
