@@ -148,7 +148,10 @@ class AiReflectionService {
     final tied = sortedCats.length > 1 && sortedCats[1].value == sortedCats[0].value;
     final topCat = sortedCats.first;
 
-    final highFocusLogs = weekEntries.where((e) => e.focusScore >= 3).take(3).toList();
+    final highFocusLogs = weekEntries
+        .where((e) => (e.focusScore ?? 0) >= 3)
+        .take(3)
+        .toList();
     final staleGoals = goals.where((g) => g.isStale).toList();
 
     return WeeklyReflection(
@@ -157,7 +160,7 @@ class AiReflectionService {
           : 'سجّلت ${slots.length} ساعة هذا الأسبوع — أكثرها في "${topCat.key}"',
       highlights: highFocusLogs.isNotEmpty
           ? highFocusLogs
-              .map((e) => '${e.mood} ${e.text.length > 55 ? "${e.text.substring(0, 55)}..." : e.text}')
+              .map((e) => '${e.mood ?? ''} ${e.text.length > 55 ? "${e.text.substring(0, 55)}..." : e.text}'.trim())
               .toList()
           : ['أكملت ${topCat.value} ساعة مسجّلة في تصنيف ${topCat.key}.'],
       peakInsight: HealthCoachService.peakHourInsight(

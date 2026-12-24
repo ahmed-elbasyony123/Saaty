@@ -31,7 +31,7 @@ class DatabaseService implements AppDataStore {
     final fullPath = p.join(dbPath, 'saaty_v2.db');
     _db = await openDatabase(
       fullPath,
-      version: 9,
+      version: 10,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE journal_entries (
@@ -40,7 +40,9 @@ class DatabaseService implements AppDataStore {
             hour INTEGER NOT NULL,
             text TEXT NOT NULL,
             category TEXT NOT NULL,
-            mood TEXT NOT NULL,
+            mood TEXT,
+            source TEXT NOT NULL DEFAULT 'user',
+            observed_at INTEGER,
             goal_id TEXT,
             synced_to_calendar INTEGER DEFAULT 0,
             calendar_event_id TEXT,
@@ -87,7 +89,7 @@ class DatabaseService implements AppDataStore {
         await db.execute('''
           CREATE TABLE health_logs (
             date TEXT PRIMARY KEY,
-            sleep_hours REAL NOT NULL,
+            sleep_hours REAL,
             steps INTEGER NOT NULL,
             activity_minutes INTEGER NOT NULL,
             updated_at INTEGER NOT NULL DEFAULT 0
@@ -273,9 +275,77 @@ class DatabaseService implements AppDataStore {
             logError('dbUpgrade<9-deleted-at', e, st);
           }
         }
+        if (oldVersion < 10) {
+          await applyV10Upgrade(db);
+        }
       },
     );
     return _db!;
+  }
+
+  /// Schema v10: a mood and sleep hours are optional, and an entry says where
+  /// it came from and when the work happened.
+  ///
+  /// SQLite cannot drop a NOT NULL constraint in place, so both tables are
+  /// rebuilt. Kept as a named function taking a [DatabaseExecutor] so a test
+  /// can run it against a real SQLite database.
+  static Future<void> applyV10Upgrade(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE journal_entries_v10 (
+        id TEXT PRIMARY KEY,
+        date TEXT NOT NULL,
+        hour INTEGER NOT NULL,
+        text TEXT NOT NULL,
+        category TEXT NOT NULL,
+        mood TEXT,
+        source TEXT NOT NULL DEFAULT 'user',
+        observed_at INTEGER,
+        goal_id TEXT,
+        synced_to_calendar INTEGER DEFAULT 0,
+        calendar_event_id TEXT,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO journal_entries_v10 (
+        id, date, hour, text, category, mood, observed_at,
+        goal_id, synced_to_calendar, calendar_event_id, updated_at,
+        deleted_at
+      )
+      SELECT
+        id, date, hour, text, category, mood, NULL,
+        goal_id, synced_to_calendar, calendar_event_id, updated_at,
+        deleted_at
+      FROM journal_entries
+    ''');
+    await db.execute('DROP TABLE journal_entries');
+    await db.execute(
+      'ALTER TABLE journal_entries_v10 RENAME TO journal_entries',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_entries_date_hour '
+      'ON journal_entries (date, hour)',
+    );
+
+    await db.execute('''
+      CREATE TABLE health_logs_v10 (
+        date TEXT PRIMARY KEY,
+        sleep_hours REAL,
+        steps INTEGER NOT NULL,
+        activity_minutes INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      INSERT INTO health_logs_v10 (
+        date, sleep_hours, steps, activity_minutes, updated_at
+      )
+      SELECT date, sleep_hours, steps, activity_minutes, updated_at
+      FROM health_logs
+    ''');
+    await db.execute('DROP TABLE health_logs');
+    await db.execute('ALTER TABLE health_logs_v10 RENAME TO health_logs');
   }
 
   Future<List<JournalEntry>> getAllEntries() async {

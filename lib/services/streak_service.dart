@@ -93,7 +93,9 @@ class StreakService {
       hour: 12,
       text: '🛠️ تم إصلاح السلسلة مجاناً هذا الشهر',
       category: 'تطوير ذاتي',
-      mood: '😊',
+      // A repair entry is the app's own note, not a session the user logged,
+      // so it carries no mood and says where it came from.
+      source: JournalEntry.sourceAi,
     );
   }
 

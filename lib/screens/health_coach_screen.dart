@@ -42,7 +42,7 @@ class _HealthCoachScreenState extends State<HealthCoachScreen> {
     final match = widget.healthLogs.where((h) => h.date == today).toList();
     if (match.isNotEmpty) {
       // Only real, previously saved values are ever shown back.
-      _sleepCtrl.text = match.first.sleepHours.toStringAsFixed(1);
+      _sleepCtrl.text = match.first.sleepHours?.toStringAsFixed(1) ?? '';
       _activityCtrl.text = match.first.activityMinutes.toString();
       _stepsCtrl.text = match.first.steps.toString();
     }

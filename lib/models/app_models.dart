@@ -15,12 +15,29 @@ class JournalEntry {
   final int hour; // 0..23
   final String text;
   final String category;
-  final String mood;
+
+  /// How the user felt, when they said. Optional on purpose: collecting data
+  /// is our concern, not something to force on them, so an entry with no mood
+  /// is complete and simply contributes nothing to the focus figures.
+  final String? mood;
+
+  /// How this entry was written: [sourceUser] or [sourceAi]. The app writes
+  /// its own notes (a streak repair, for instance) as [sourceAi] so nothing
+  /// later mistakes them for something the user logged.
+  final String source;
+
+  /// When the work actually happened, when the app knew it. The slot start is
+  /// a clamped UI position, not a measurement of the user's day.
+  final int? observedAt;
+
   final String? goalId;
   final bool syncedToCalendar;
   final String? calendarEventId;
   final int updatedAt;
   final int? deletedAt;
+
+  static const String sourceUser = 'user';
+  static const String sourceAi = 'ai';
 
   JournalEntry({
     required this.id,
@@ -28,7 +45,9 @@ class JournalEntry {
     required this.hour,
     required this.text,
     required this.category,
-    required this.mood,
+    this.mood,
+    this.source = sourceUser,
+    this.observedAt,
     this.goalId,
     this.syncedToCalendar = false,
     this.calendarEventId,
@@ -38,7 +57,12 @@ class JournalEntry {
 
   bool get isDeleted => deletedAt != null;
 
-  int get focusScore {
+  /// The 1..4 score the mood stands for, or null when there is no mood.
+  ///
+  /// Null is not zero: a missing mood must drop out of an average rather than
+  /// be counted as a mediocre day, and an emoji we do not recognise scores
+  /// nothing instead of being assumed average.
+  int? get focusScore {
     switch (mood) {
       case '🔥':
         return 4;
@@ -49,7 +73,7 @@ class JournalEntry {
       case '😴':
         return 1;
       default:
-        return 3;
+        return null;
     }
   }
 
@@ -60,6 +84,8 @@ class JournalEntry {
     String? text,
     String? category,
     String? mood,
+    String? source,
+    int? observedAt,
     String? goalId,
     bool? syncedToCalendar,
     String? calendarEventId,
@@ -73,6 +99,8 @@ class JournalEntry {
       text: text ?? this.text,
       category: category ?? this.category,
       mood: mood ?? this.mood,
+      source: source ?? this.source,
+      observedAt: observedAt ?? this.observedAt,
       goalId: goalId ?? this.goalId,
       syncedToCalendar: syncedToCalendar ?? this.syncedToCalendar,
       calendarEventId: calendarEventId ?? this.calendarEventId,
@@ -88,6 +116,8 @@ class JournalEntry {
         'text': text,
         'category': category,
         'mood': mood,
+        'source': source,
+        'observed_at': observedAt,
         'goal_id': goalId,
         'synced_to_calendar': syncedToCalendar ? 1 : 0,
         'calendar_event_id': calendarEventId,
@@ -101,7 +131,9 @@ class JournalEntry {
         hour: (map['hour'] as num).toInt(),
         text: map['text'] as String,
         category: map['category'] as String? ?? 'عمل',
-        mood: map['mood'] as String? ?? '😊',
+        mood: map['mood'] as String?,
+        source: map['source'] as String? ?? JournalEntry.sourceUser,
+        observedAt: (map['observed_at'] as num?)?.toInt(),
         goalId: map['goal_id'] as String?,
         syncedToCalendar: (map['synced_to_calendar'] as num? ?? 0) == 1,
         calendarEventId: map['calendar_event_id'] as String?,
@@ -992,14 +1024,16 @@ String formatSlotRangeArabic(int startHour, int interval) {
 
 class HealthLog {
   final String date; // YYYY-MM-DD (primary key)
-  final double sleepHours;
+  /// Hours slept, or null when the user did not log sleep that day. A day with
+  /// no sleep logged must not read as a 7-hour night.
+  final double? sleepHours;
   final int steps;
   final int activityMinutes;
   final int updatedAt;
 
   HealthLog({
     required this.date,
-    required this.sleepHours,
+    this.sleepHours,
     required this.steps,
     required this.activityMinutes,
     int? updatedAt,
@@ -1024,7 +1058,7 @@ class HealthLog {
 
   factory HealthLog.fromDbMap(Map<String, dynamic> map) => HealthLog(
         date: map['date'] as String,
-        sleepHours: (map['sleep_hours'] as num?)?.toDouble() ?? 7.0,
+        sleepHours: (map['sleep_hours'] as num?)?.toDouble(),
         steps: (map['steps'] as num?)?.toInt() ?? 0,
         activityMinutes: (map['activity_minutes'] as num?)?.toInt() ?? 0,
         updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
