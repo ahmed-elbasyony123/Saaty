@@ -7,7 +7,11 @@ name: Windows
 #              It runs once when this file lands on main (push), and on manual
 #              dispatch; once windows/ is tracked it is a no-op.
 #   build    - reusable Windows release build check: manual dispatch, and pull
-#              requests that change windows/**.
+#              requests that change windows/**, lib/**, pubspec.* or this file.
+#              It also verifies the two things the Windows runner depends on:
+#              the Visual Studio ATL component, and a build output that carries
+#              the locked identity (saaty.exe, CompanyName/ProductName "Saaty")
+#              plus a bundled sqlite3.dll for FFI SQLite.
 #
 # Flutter is set up exactly as .github/workflows/release.yml does it: the stable
 # channel via subosito/flutter-action@v2, with no explicit version pin.
@@ -21,6 +25,10 @@ on:
   pull_request:
     paths:
       - 'windows/**'
+      - 'lib/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/windows.yml'
 
 concurrency:
   group: windows-${{ github.ref }}
@@ -130,6 +138,23 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Verify the Visual Studio ATL component
+        # flutter_secure_storage's Windows build needs the ATL headers; check
+        # for them before spending minutes on a build that would fail late.
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) {
+            throw "vswhere.exe not found; cannot verify the ATL component"
+          }
+          $install = & $vswhere -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.ATL `
+            -property installationPath
+          if (-not $install) {
+            throw "Microsoft.VisualStudio.Component.VC.ATL is missing; the Windows plugins need it"
+          }
+          "ATL present in $install"
+
       - name: Build Windows release
         # audioplayers_windows and local_auth_windows still use the deprecated
         # <experimental/coroutine> and /await, which recent MSVC rejects with
@@ -137,6 +162,35 @@ jobs:
         env:
           CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: flutter build windows --release
+
+      - name: Verify Windows identity and bundled SQLite
+        # The runner's acceptance criteria are only real if the produced binary
+        # carries them: locked exe name and version strings, and sqlite3.dll
+        # next to the exe for sqflite_common_ffi.
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path build\windows -Recurse -Filter saaty.exe `
+            -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) {
+            throw "saaty.exe was not produced by the build"
+          }
+
+          $info = $exe.VersionInfo
+          if ($info.CompanyName -ne 'Saaty') {
+            throw "CompanyName is '$($info.CompanyName)', expected 'Saaty'"
+          }
+          if ($info.ProductName -ne 'Saaty') {
+            throw "ProductName is '$($info.ProductName)', expected 'Saaty'"
+          }
+
+          $sqlite = Get-ChildItem -Path $exe.DirectoryName -Filter sqlite3.dll `
+            -ErrorAction SilentlyContinue
+          if (-not $sqlite) {
+            throw "sqlite3.dll is missing next to saaty.exe; FFI SQLite would fail at runtime"
+          }
+
+          "identity: $($exe.FullName)"
+          "sqlite3.dll: $($sqlite.FullName)"
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4

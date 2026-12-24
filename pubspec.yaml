@@ -38,6 +38,17 @@ dependencies:
   flutter_secure_storage: ^10.3.4
   wakelock_plus: ^1.4.0
 
+  # Desktop storage and shell. sqflite_common_ffi + sqlite3 serve the same
+  # DatabaseService code path as Android on Windows, and sqlite3_flutter_libs
+  # bundles sqlite3.dll next to saaty.exe. window_manager, tray_manager and
+  # launch_at_startup are pinned here for the tray/window/startup work (#29).
+  sqflite_common_ffi: ^2.3.7
+  sqlite3: ^2.9.4
+  sqlite3_flutter_libs: ^0.5.42
+  window_manager: ^0.5.2
+  tray_manager: ^0.5.3
+  launch_at_startup: ^0.5.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -49,6 +60,12 @@ flutter_launcher_icons:
   image_path: "assets/icon/app_icon.jpeg"
   adaptive_icon_background: "#1B9CE5"
   adaptive_icon_foreground: "assets/icon/app_icon.jpeg"
+  # Locked Windows identity: a multi-resolution .ico up to 256 px, written to
+  # windows/runner/resources/app_icon.ico.
+  windows:
+    generate: true
+    image_path: "assets/icon/app_icon.jpeg"
+    icon_size: 256
 
 flutter:
   uses-material-design: true
