@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 
 /// Effects a coordinator needs from the session it lives in.
@@ -12,6 +12,7 @@ class SessionHooks {
     required this.onChanged,
     required this.refreshWidgets,
     required this.showSnack,
+    required this.showSnackBar,
     required this.scheduleCloudSync,
     required this.syncStreakRiskReminder,
     required this.navigatorContext,
@@ -26,6 +27,9 @@ class SessionHooks {
 
   /// Shows a snackbar through the app's scaffold messenger.
   final void Function(String message) showSnack;
+
+  /// Shows a custom snackbar (used where the bar carries an undo action).
+  final void Function(SnackBar snackBar) showSnackBar;
 
   /// Requests a debounced background cloud sync.
   final void Function() scheduleCloudSync;

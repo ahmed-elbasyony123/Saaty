@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
 import '../platform/platform.dart';
 import 'app_session_state.dart';
+import 'coordinators/journal_goals_controller.dart';
 import 'coordinators/sync_coordinator.dart';
 import 'coordinators/timer_session_controller.dart';
 import 'session_hooks.dart';
@@ -32,6 +33,7 @@ class AppController extends ChangeNotifier {
       onChanged: _notify,
       refreshWidgets: _refreshWidgets,
       showSnack: showSnack,
+      showSnackBar: (bar) => messengerKey.currentState?.showSnackBar(bar),
       scheduleCloudSync: () => sync.scheduleAutoCloudSync(),
       syncStreakRiskReminder: _syncStreakRiskReminder,
       navigatorContext: () => navigatorKey.currentContext,
@@ -43,6 +45,11 @@ class AppController extends ChangeNotifier {
       hooks: _hooks,
     );
     timer = TimerSessionController(
+      dependencies: this.dependencies,
+      state: this.state,
+      hooks: _hooks,
+    );
+    journal = JournalGoalsController(
       dependencies: this.dependencies,
       state: this.state,
       hooks: _hooks,
@@ -61,6 +68,9 @@ class AppController extends ChangeNotifier {
 
   /// Focus session: floating timer, cinema mode and Pomodoro recording.
   late final TimerSessionController timer;
+
+  /// Journal entries, goals, streaks and the current selection.
+  late final JournalGoalsController journal;
 
   PlatformCapabilities get capabilities => dependencies.capabilities;
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -171,44 +181,15 @@ class AppController extends ChangeNotifier {
 
   StreakSummary get streakSummary => state.streakSummary;
 
-  /// Saves the streak freezes that the last compute used to cover missed
-  /// days. Called after entries change and on startup.
-  Future<void> _consumeStreakFreezes() async {
-    final used = streakSummary.freezesUsed;
-    if (used <= 0) return;
-    final left = (settings.streakFreezes - used).clamp(0, 9999);
-    settings = settings.copyWith(streakFreezes: left);
-    await dependencies.settings.saveSettings(settings);
-  }
+  // ---------- Journal, goals and streaks ----------
 
   bool get lockActive => settings.appLockEnabled && settings.pinHash.isNotEmpty;
 
-  bool get canRepairStreakThisMonth => StreakService.canRepairStreak(
-        entries: entries,
-        pomodoroSessions: pomodoroSessions,
-        lastRepairMonth: lastStreakRepairMonth,
-      );
+  bool get canRepairStreakThisMonth => journal.canRepairStreakThisMonth;
 
-  List<DailyQuest> get todayDailyQuests => DailyQuestService.buildTodayQuests(
-        entries: entries,
-        pomodoroSessions: pomodoroSessions,
-        claimedIds: claimedDailyQuestIds,
-        startHour: settings.startHour,
-        endHour: settings.endHour,
-        checkinIntervalHours: settings.checkinIntervalHours,
-      );
+  List<DailyQuest> get todayDailyQuests => journal.todayDailyQuests;
 
-  String get currentSubtaskLabel {
-    if (currentGoalId == null || currentMilestoneId == null) return '';
-    for (final g in goals) {
-      if (g.id == currentGoalId) {
-        for (final m in g.milestones) {
-          if (m.id == currentMilestoneId) return m.text;
-        }
-      }
-    }
-    return '';
-  }
+  String get currentSubtaskLabel => journal.currentSubtaskLabel;
 
   // ---------- Startup ----------
 
@@ -268,7 +249,7 @@ class AppController extends ChangeNotifier {
       currentGoalId = loadedGoals.isNotEmpty ? loadedGoals.first.id : null;
       focusMinutesToday = stats['focusMinutes'] ?? 0;
       pomodorosToday = stats['pomodoros'] ?? 0;
-      await _consumeStreakFreezes();
+      await journal.consumeStreakFreezes();
     } catch (e, st) {
       logError('initApp', e, st);
     } finally {
@@ -411,32 +392,11 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  void setTask(String task) {
-    currentTask = task;
-    _notify();
-    unawaited(_refreshWidgets());
-  }
+  void setTask(String task) => journal.setTask(task);
 
-  void setGoal(String? goalId) {
-    if (currentGoalId != goalId) {
-      currentGoalId = goalId;
-      currentMilestoneId = null;
-      if (goalId != null) {
-        final match = goals.where((g) => g.id == goalId).toList();
-        if (match.isNotEmpty) {
-          currentTask = match.first.title;
-        }
-      }
-    }
-    _notify();
-    unawaited(_refreshWidgets());
-  }
+  void setGoal(String? goalId) => journal.setGoal(goalId);
 
-  void setMilestone(String? milestoneId) {
-    currentMilestoneId = milestoneId;
-    _notify();
-    unawaited(_refreshWidgets());
-  }
+  void setMilestone(String? milestoneId) => journal.setMilestone(milestoneId);
 
   void setCinemaMode(bool active) => timer.setCinemaMode(active);
 
@@ -510,174 +470,15 @@ class AppController extends ChangeNotifier {
   Future<void> deletePomodoroSession(PomodoroSession session) =>
       timer.deletePomodoroSession(session);
 
-  Future<void> reloadFromDatabase() async {
-    entries = await dependencies.data.getAllEntries();
-    goals = await dependencies.data.getAllGoals();
-    healthLogs = await dependencies.data.getAllHealthLogs();
-    pomodoroSessions = await dependencies.data.getAllPomodoroSessions();
-    claimedDailyQuestIds = await DailyQuestService.loadClaimedToday();
-    _notify();
-    unawaited(_refreshWidgets());
-  }
-
-
-  // ---------- Journal entries ----------
+  Future<void> reloadFromDatabase() => journal.reloadFromDatabase();
 
   Future<void> saveEntry(
     JournalEntry saved, {
     bool celebrateIfFirstToday = true,
-  }) async {
-    final todayKey = formatDateKey(DateTime.now());
-    final hadEntryTodayBefore = entries.any((e) => e.date == todayKey);
+  }) =>
+      journal.saveEntry(saved, celebrateIfFirstToday: celebrateIfFirstToday);
 
-    var entryToStore = saved;
-    if (settings.autoPushToCalendar &&
-        GoogleCalendarSyncService.instance.isSignedIn &&
-        !saved.syncedToCalendar) {
-      try {
-        final pushed = await GoogleCalendarSyncService.instance
-            .syncEntryToCalendar(saved);
-        if (pushed.ok) {
-          entryToStore = saved.copyWith(
-            syncedToCalendar: true,
-            calendarEventId: pushed.eventId,
-          );
-        }
-      } catch (e, st) {
-        logError('pushEntryToCalendar', e, st);
-      }
-    }
-
-    await dependencies.data.upsertEntry(entryToStore);
-
-    // Only apply the change in goal hours: a new link adds one hour, a
-    // removed link takes one hour, and editing the text adds nothing.
-    JournalEntry? previous;
-    for (final e in entries) {
-      if (e.id == entryToStore.id) {
-        previous = e;
-        break;
-      }
-    }
-    final oldGoalId = previous?.goalId;
-    final newGoalId = entryToStore.goalId;
-    if (oldGoalId != newGoalId) {
-      if (oldGoalId != null) await _adjustGoalHours(oldGoalId, -1);
-      if (newGoalId != null) {
-        await _adjustGoalHours(newGoalId, 1, touchDate: todayKey);
-      }
-    }
-
-    entries = await dependencies.data.getAllEntries();
-    goals = await dependencies.data.getAllGoals();
-    await _consumeStreakFreezes();
-    try {
-      await _refreshWidgets();
-    } catch (e, st) {
-      logError('updateWidget', e, st);
-    }
-    _notify();
-    scheduleAutoCloudSync();
-    unawaited(_syncStreakRiskReminder());
-
-    // Celebrate the first logged hour of the day.
-    if (celebrateIfFirstToday &&
-        !hadEntryTodayBefore &&
-        entryToStore.date == todayKey) {
-      final summary = StreakService.compute(
-        entries: entries,
-        goals: goals,
-        totalPomodoros: settings.totalPomodoros,
-        bonusXp: settings.bonusXp,
-        streakFreezes: settings.streakFreezes,
-        pomodoroSessions: pomodoroSessions,
-      );
-      final ctx = navigatorKey.currentContext;
-      if (ctx != null) {
-        SaatyCutsceneOverlay.showStreakFlame(
-          ctx,
-          streakDays: summary.currentStreak,
-          xpEarned: 15,
-          accessoryKey: settings.mascotAccessory,
-        );
-      }
-    }
-  }
-
-  /// Adds [delta] hours to a goal. Never drops below zero.
-  Future<void> _adjustGoalHours(
-    String goalId,
-    int delta, {
-    String? touchDate,
-  }) async {
-    final idx = goals.indexWhere((g) => g.id == goalId);
-    if (idx < 0) return;
-    final oldMin = goals[idx].totalLoggedMinutes;
-    final newMin = (oldMin + delta * 60).clamp(0, 6000000);
-    final newHours = newMin ~/ 60;
-    final target = goals[idx].targetHours;
-    final justCompleted = target > 0 &&
-        oldMin < target * 60 &&
-        newMin >= target * 60;
-    await dependencies.data.upsertGoal(
-      goals[idx].copyWith(
-        loggedMinutes: newMin,
-        loggedHours: newHours,
-        lastWorkedDate: touchDate ?? goals[idx].lastWorkedDate,
-      ),
-    );
-    if (justCompleted) dependencies.haptics.success();
-  }
-
-  Future<void> deleteEntry(String id) async {
-    JournalEntry? removed;
-    for (final e in entries) {
-      if (e.id == id) {
-        removed = e;
-        break;
-      }
-    }
-    await dependencies.data.deleteEntry(id);
-    if (removed?.goalId != null) {
-      await _adjustGoalHours(removed!.goalId!, -1);
-    }
-    entries = await dependencies.data.getAllEntries();
-    goals = await dependencies.data.getAllGoals();
-    try {
-      await _refreshWidgets();
-    } catch (e, st) {
-      logError('updateWidget', e, st);
-    }
-    await _consumeStreakFreezes();
-    _notify();
-    scheduleAutoCloudSync();
-
-    final deleted = removed;
-    messengerKey.currentState?.showSnackBar(
-      SnackBar(
-        content: const Text('تم حذف الساعة'),
-        action: deleted == null
-            ? null
-            : SnackBarAction(
-                label: 'تراجع',
-                onPressed: () {
-                  final restored = JournalEntry(
-                    id: deleted.id,
-                    date: deleted.date,
-                    hour: deleted.hour,
-                    text: deleted.text,
-                    category: deleted.category,
-                    mood: deleted.mood,
-                    goalId: deleted.goalId,
-                    syncedToCalendar: deleted.syncedToCalendar,
-                    calendarEventId: deleted.calendarEventId,
-                  );
-                  saveEntry(restored, celebrateIfFirstToday: false);
-                },
-              ),
-      ),
-    );
-  }
+  Future<void> deleteEntry(String id) => journal.deleteEntry(id);
 
   Future<void> syncEntryToCalendar(JournalEntry entry) async {
     final res =
@@ -808,26 +609,8 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<bool> repairStreakForCurrentMonth() async {
-    if (!canRepairStreakThisMonth) return false;
-    final repairEntry = StreakService.buildRepairEntry();
-    await dependencies.data.upsertEntry(repairEntry);
-    final monthKey = StreakService.monthKeyFor(DateTime.now());
-    lastStreakRepairMonth = monthKey;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(StreakService.lastRepairMonthPrefsKey, monthKey);
-    } catch (_) {}
-    entries = await dependencies.data.getAllEntries();
-    _notify();
-    scheduleAutoCloudSync();
-    unawaited(_refreshWidgets());
-    unawaited(_syncStreakRiskReminder());
-    dependencies.haptics.success();
-    dependencies.sound.celebrate();
-    showSnack('تم إصلاح سلسلتك بنجاح! 🔥 (إصلاح مجاني واحد شهرياً)');
-    return true;
-  }
+  Future<bool> repairStreakForCurrentMonth() =>
+      journal.repairStreakForCurrentMonth();
 
   Future<void> checkForAppUpdate({bool force = false}) async {
     if (force && !UpdateCheckService.isConfigured) {
@@ -1012,80 +795,18 @@ class AppController extends ChangeNotifier {
     messengerKey.currentState?.showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  // ---------- Goals ----------
+  // ---------- Goals and health logs ----------
 
-  Future<void> saveGoal(Goal goal) async {
-    await dependencies.data.upsertGoal(goal);
-    goals = await dependencies.data.getAllGoals();
-    _notify();
-    scheduleAutoCloudSync();
-  }
+  Future<void> saveGoal(Goal goal) => journal.saveGoal(goal);
 
-  Future<void> deleteGoal(String id) async {
-    await dependencies.data.deleteGoal(id);
-    goals = await dependencies.data.getAllGoals();
-    if (currentGoalId == id) {
-      currentGoalId = null;
-      currentMilestoneId = null;
-    }
-    _notify();
-    scheduleAutoCloudSync();
-  }
+  Future<void> deleteGoal(String id) => journal.deleteGoal(id);
 
-  Future<void> toggleMilestone(String goalId, String milestoneId, bool done) async {
-    final idx = goals.indexWhere((g) => g.id == goalId);
-    if (idx < 0) return;
-    final updatedMs = goals[idx]
-        .milestones
-        .map((m) => m.id == milestoneId ? m.copyWith(done: done) : m)
-        .toList();
-    await dependencies.data.upsertGoal(
-      goals[idx].copyWith(
-        milestones: updatedMs,
-        lastWorkedDate: formatDateKey(DateTime.now()),
-      ),
-    );
-    goals = await dependencies.data.getAllGoals();
-    _notify();
-    scheduleAutoCloudSync();
-  }
+  Future<void> toggleMilestone(String goalId, String milestoneId, bool done) =>
+      journal.toggleMilestone(goalId, milestoneId, done);
 
-  Future<void> addHourToGoal(String goalId) async {
-    final idx = goals.indexWhere((g) => g.id == goalId);
-    if (idx < 0) return;
-    final oldMin = goals[idx].totalLoggedMinutes;
-    final newMin = oldMin + 60;
-    final newHours = newMin ~/ 60;
-    final target = goals[idx].targetHours;
-    await dependencies.data.upsertGoal(
-      goals[idx].copyWith(
-        loggedMinutes: newMin,
-        loggedHours: newHours,
-        lastWorkedDate: formatDateKey(DateTime.now()),
-      ),
-    );
-    if (target > 0 && oldMin < target * 60 && newMin >= target * 60) {
-      dependencies.haptics.success();
-    }
-    goals = await dependencies.data.getAllGoals();
-    _notify();
-    scheduleAutoCloudSync();
-  }
+  Future<void> addHourToGoal(String goalId) => journal.addHourToGoal(goalId);
 
-  void focusGoal(Goal goal) {
-    currentTask = goal.title;
-    currentGoalId = goal.id;
-    currentMilestoneId = null;
-    tabIndex = 0;
-    _notify();
-  }
+  void focusGoal(Goal goal) => journal.focusGoal(goal);
 
-  // ---------- Health logs ----------
-
-  Future<void> saveHealthLog(HealthLog log) async {
-    await dependencies.data.upsertHealthLog(log);
-    healthLogs = await dependencies.data.getAllHealthLogs();
-    _notify();
-    scheduleAutoCloudSync();
-  }
+  Future<void> saveHealthLog(HealthLog log) => journal.saveHealthLog(log);
 }
