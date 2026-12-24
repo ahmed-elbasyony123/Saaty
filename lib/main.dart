@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'app/saaty_app.dart';
+import 'platform/desktop/desktop_shell_policy.dart';
+import 'platform/desktop/desktop_window_service.dart';
 import 'platform/platform.dart';
 import 'services/app_log.dart';
 import 'services/update_check_service.dart';
@@ -65,9 +67,17 @@ Future<void> _prepareDesktopStorage(
   }
 }
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   final capabilities = PlatformCapabilities.current();
-  AppDependencies.current = AppDependencies.forCapabilities(capabilities);
+  final launch = DesktopLaunchArgs.parse(args);
+  AppDependencies.current = AppDependencies.forCapabilities(
+    capabilities,
+    // An auto-start passes --minimized, so the window is never shown and the
+    // app comes up in the tray instead.
+    window: capabilities.isDesktop
+        ? DesktopWindowService(startHidden: launch.minimized)
+        : null,
+  );
 
   Future<void> startApp() async {
     _configureErrorUi();

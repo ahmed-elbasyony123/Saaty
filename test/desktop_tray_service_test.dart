@@ -56,38 +56,30 @@ class _FakeStartupDriver implements StartupDriver {
 
 void main() {
   group('tray menu', () {
-    test('carries every action the ticket asks for', () {
-      final ids = DesktopTrayService.menuEntries(
-        timerRunning: false,
-        lockEnabled: true,
-        inMiniMode: false,
-      ).map((e) => e.id);
+    test('carries the actions that ship with the shell', () {
+      final ids = DesktopTrayService.menuEntries(lockEnabled: true)
+          .map((e) => e.id)
+          .toList();
       expect(ids, contains(DesktopTrayService.openApp));
-      expect(ids, contains(DesktopTrayService.togglePomodoro));
       expect(ids, contains(DesktopTrayService.quickCheckin));
-      expect(ids, contains(DesktopTrayService.toggleMiniMode));
       expect(ids, contains(DesktopTrayService.lockNow));
       expect(ids, contains(DesktopTrayService.quit));
     });
 
-    test('Lock Now is absent while the app lock is off', () {
-      final ids = DesktopTrayService.menuEntries(
-        timerRunning: false,
-        lockEnabled: false,
-        inMiniMode: false,
-      ).map((e) => e.id);
-      expect(ids, isNot(contains(DesktopTrayService.lockNow)));
+    test('Pomodoro and Mini Mode wait for the timer ticket', () {
+      final ids = DesktopTrayService.menuEntries(lockEnabled: true)
+          .map((e) => e.id)
+          .toList();
+      // A Start button that cannot keep ticking would be worse than no button.
+      expect(ids, isNot(contains(DesktopTrayService.togglePomodoro)));
+      expect(ids, isNot(contains(DesktopTrayService.toggleMiniMode)));
     });
 
-    test('the Pomodoro row says what tapping it will do', () {
-      String labelFor(bool running) => DesktopTrayService.menuEntries(
-            timerRunning: running,
-            lockEnabled: false,
-            inMiniMode: false,
-          ).firstWhere((e) => e.id == DesktopTrayService.togglePomodoro).label;
-
-      expect(labelFor(false), contains('ابدأ'));
-      expect(labelFor(true), contains('إيقاف'));
+    test('Lock Now is absent while the app lock is off', () {
+      final ids = DesktopTrayService.menuEntries(lockEnabled: false)
+          .map((e) => e.id)
+          .toList();
+      expect(ids, isNot(contains(DesktopTrayService.lockNow)));
     });
   });
 
@@ -140,14 +132,13 @@ void main() {
 
       await service(driver).updateState(
         timerRunning: true,
-        lockEnabled: false,
+        lockEnabled: true,
         inMiniMode: false,
       );
       expect(driver.menu, isNot(initial));
       expect(
-        driver.menu.firstWhere((e) => e.id == DesktopTrayService.togglePomodoro)
-            .label,
-        contains('إيقاف'),
+        driver.menu.map((e) => e.id),
+        contains(DesktopTrayService.lockNow),
       );
     });
 

@@ -195,24 +195,16 @@ class DesktopTrayService implements TrayService {
   static const String lockNow = 'lock_now';
   static const String quit = 'quit';
 
-  /// The menu, as data. Lock Now only exists while the app lock is on: an entry
-  /// that does nothing when tapped is worse than no entry.
-  static List<TrayMenuEntry> menuEntries({
-    required bool timerRunning,
-    required bool lockEnabled,
-    required bool inMiniMode,
-  }) =>
-      [
+  /// The menu, as data.
+  ///
+  /// Lock Now only exists while the app lock is on: an entry that does nothing
+  /// when tapped is worse than no entry. Pomodoro control and Mini Mode are not
+  /// here yet: both need the timer to be driven from one place, which is its own
+  /// ticket, and a Start button that does not keep ticking would be worse than
+  /// no button.
+  static List<TrayMenuEntry> menuEntries({required bool lockEnabled}) => [
         const TrayMenuEntry(id: openApp, label: 'افتح ساعتي'),
-        TrayMenuEntry(
-          id: togglePomodoro,
-          label: timerRunning ? 'إيقاف مؤقت للبومودورو' : 'ابدأ بومودورو',
-        ),
         const TrayMenuEntry(id: quickCheckin, label: 'تسجيل سريع'),
-        TrayMenuEntry(
-          id: toggleMiniMode,
-          label: inMiniMode ? 'الخروج من الوضع المصغر' : 'الوضع المصغر',
-        ),
         if (lockEnabled) const TrayMenuEntry(id: lockNow, label: 'اقفل الآن'),
         const TrayMenuEntry(id: '-', label: ''),
         const TrayMenuEntry(id: quit, label: 'خروج'),
@@ -248,13 +240,7 @@ class DesktopTrayService implements TrayService {
   Future<void> _pushMenu() async {
     if (!isSupported) return;
     try {
-      await _driver.setMenu(
-        menuEntries(
-          timerRunning: _timerRunning,
-          lockEnabled: _lockEnabled,
-          inMiniMode: _inMiniMode,
-        ),
-      );
+      await _driver.setMenu(menuEntries(lockEnabled: _lockEnabled));
       if (_tooltip.isNotEmpty) await _driver.setTooltip(_tooltip);
     } catch (e, st) {
       logError('trayMenu', e, st);
