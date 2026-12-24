@@ -3,10 +3,18 @@ import '../services/cloud_sync_service.dart';
 
 /// Outcome of one cloud round-trip, decoupled from the transport type.
 class CloudSyncOutcome {
-  const CloudSyncOutcome({required this.ok, required this.message});
+  const CloudSyncOutcome({
+    required this.ok,
+    required this.message,
+    this.settings,
+  });
 
   final bool ok;
   final String message;
+
+  /// Settings merged from the server, when the pull changed anything. The
+  /// coordinator owns `AppSettings`, so the merge travels back through here.
+  final AppSettings? settings;
 }
 
 /// Network seam for cloud sync.
@@ -25,7 +33,11 @@ class SupabaseCloudSyncGateway implements CloudSyncGateway {
   @override
   Future<CloudSyncOutcome> sync(AppSettings settings) async {
     final res = await CloudSyncService.syncWithSupabase(settings);
-    return CloudSyncOutcome(ok: res.ok, message: res.message);
+    return CloudSyncOutcome(
+      ok: res.ok,
+      message: res.message,
+      settings: res.settings,
+    );
   }
 
   @override

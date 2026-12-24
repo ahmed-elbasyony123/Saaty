@@ -5,6 +5,7 @@ import '../models/app_models.dart';
 import '../platform/settings_store.dart';
 import 'app_log.dart';
 import 'security_service.dart';
+import 'sync_stamp_service.dart';
 
 class SettingsService implements SettingsStore {
   static const _settingsKey = 'saaty_settings_v2';
@@ -101,6 +102,7 @@ class SettingsService implements SettingsStore {
         'saaty_last_streak_repair_month_v1',
         'saaty_last_update_check_ms_v1',
         'saaty_dismissed_update_ver_v1',
+        SharedPreferencesSyncStampStore.storageKey,
       ]) {
         await prefs.remove(key);
       }

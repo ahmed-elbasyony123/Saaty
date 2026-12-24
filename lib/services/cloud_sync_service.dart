@@ -3,13 +3,22 @@ import 'package:http/http.dart' as http;
 import '../models/app_models.dart';
 import 'app_log.dart';
 import 'clerk_auth_service.dart';
+import '../platform/sync_stamp_store.dart';
 import 'database_service.dart';
 import 'security_service.dart';
+import 'settings_sync_plan.dart';
+import 'sync_stamp_service.dart';
 
 class CloudSyncResult {
   final bool ok;
   final String message;
-  CloudSyncResult(this.ok, this.message);
+
+  /// Settings merged from the server, when the pull changed anything locally.
+  /// The caller owns `AppSettings`, so the merge is handed back instead of
+  /// being written from here.
+  final AppSettings? settings;
+
+  CloudSyncResult(this.ok, this.message, {this.settings});
 }
 
 class CloudSyncService {
@@ -209,7 +218,10 @@ class CloudSyncService {
     return rows;
   }
 
-  static Future<CloudSyncResult> syncWithSupabase(AppSettings settings) async {
+  static Future<CloudSyncResult> syncWithSupabase(
+    AppSettings settings, {
+    SyncStampStore stampStore = const SharedPreferencesSyncStampStore(),
+  }) async {
     final baseUrl = settings.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
     final anonKey = settings.supabaseAnonKey.trim();
     if (baseUrl.isEmpty || anonKey.isEmpty) {
@@ -398,23 +410,88 @@ class CloudSyncService {
         }
       }
 
+      // ---------- 4. Preferences and wallet ----------
+      // One row per user with two independent stamps. Only the syncedPrefs and
+      // wallet buckets travel: device-local settings and secrets stay here.
+      var prefsChanges = 0;
+      AppSettings? mergedSettings;
+      final remotePrefsRows = await _fetchAllRows(
+        baseUrl,
+        'saaty_user_prefs?user_id=eq.$userId&select=*',
+        headers,
+      );
+      if (remotePrefsRows == null) {
+        skipped.add('الإعدادات');
+      } else {
+        final stamps = await stampStore.load();
+        final plan = SettingsSyncPlan.plan(
+          local: settings,
+          remoteRow: remotePrefsRows.isEmpty ? null : remotePrefsRows.first,
+          localPrefsUpdatedAt: stamps.prefsUpdatedAt,
+          lastPrefsDigest: stamps.prefsDigest,
+          localWalletUpdatedAt: stamps.walletUpdatedAt,
+          lastWalletDigest: stamps.walletDigest,
+          now: DateTime.now().millisecondsSinceEpoch,
+        );
+        if (plan.push) {
+          final res = await http.post(
+            Uri.parse('$baseUrl/rest/v1/saaty_user_prefs?on_conflict=user_id'),
+            headers: headers,
+            body: jsonEncode([
+              {
+                'user_id': settings.syncUserId,
+                'prefs': plan.prefs,
+                'wallet': plan.wallet,
+                'prefs_updated_at': plan.prefsUpdatedAt,
+                'wallet_updated_at': plan.walletUpdatedAt,
+              }
+            ]),
+          ).timeout(const Duration(seconds: 15));
+          if (res.statusCode >= 300) {
+            logError('cloudSyncPrefsPush', '${res.statusCode}', null);
+            pushErrors.add('الإعدادات (${res.statusCode})');
+          } else {
+            prefsChanges++;
+          }
+        }
+        if (plan.appliedRemote) {
+          mergedSettings = plan.settings;
+          prefsChanges++;
+        }
+        await stampStore.save(
+          SyncStamps(
+            prefsUpdatedAt: plan.prefsUpdatedAt,
+            prefsDigest: plan.prefsDigest,
+            walletUpdatedAt: plan.walletUpdatedAt,
+            walletDigest: plan.walletDigest,
+          ),
+        );
+      }
+
       if (pushErrors.isNotEmpty) {
         return CloudSyncResult(
           false,
           'فشل رفع ${pushErrors.join(' و')} — تأكد من تنفيذ سطور SQL الجديدة في Supabase.',
+          settings: mergedSettings,
         );
       }
 
-      final changes = pulled + toPush.length + goalChanges + healthChanges;
+      final changes =
+          pulled + toPush.length + goalChanges + healthChanges + prefsChanges;
       final skippedNote = skipped.isEmpty
           ? ''
           : ' • لم تتم مزامنة ${skipped.join(' و')} — نفّذ سطور SQL الجديدة في Supabase.';
       if (changes == 0) {
-        return CloudSyncResult(true, 'كل شيء متزامن بالفعل ✓$skippedNote');
+        return CloudSyncResult(
+          true,
+          'كل شيء متزامن بالفعل ✓$skippedNote',
+          settings: mergedSettings,
+        );
       }
       return CloudSyncResult(
         true,
         'تمت المزامنة السحابية بنجاح (رفع ${toPush.length}، تنزيل $pulled سجل)$skippedNote',
+        settings: mergedSettings,
       );
     } catch (e, st) {
       logError('cloudSync', e, st);
@@ -450,8 +527,14 @@ class CloudSyncService {
           'فشل حذف سجلات السحابة (${entriesRes.statusCode}).',
         );
       }
-      // Goals and health tables may not exist on older projects yet.
-      for (final table in const ['saaty_goals', 'saaty_health_logs']) {
+      // Goals, health, pomodoro and prefs tables may not exist on older
+      // projects yet, so a missing one must not stop the reset.
+      for (final table in const [
+        'saaty_goals',
+        'saaty_health_logs',
+        'saaty_pomodoro_sessions',
+        'saaty_user_prefs',
+      ]) {
         await http.delete(
           Uri.parse('$baseUrl/rest/v1/$table?user_id=eq.$userId'),
           headers: headers,
@@ -467,6 +550,9 @@ class CloudSyncService {
           'فشل حذف بيانات الدوري (${leagueRes.statusCode}).',
         );
       }
+      // The cloud rows are gone, so the fingerprints that describe them are
+      // stale: a later sync must not believe it is already in step.
+      await const SharedPreferencesSyncStampStore().clear();
       return CloudSyncResult(true, 'تم حذف بيانات السحابة بنجاح.');
     } catch (e, st) {
       logError('cloudDeleteAccount', e, st);
