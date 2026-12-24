@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
     tags:
       - 'v*'
+  # PRs get analyze + tests + a debug build only; every publish step below is
+  # gated to non-PR events, so a PR can never cut a release or upload artifacts.
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -15,7 +18,35 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  pull_request_check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+      - name: Prepare Android project files
+        run: bash scripts/prepare_android.sh
+      # Nine pre-existing warnings (unused imports, an unused local) fail the
+      # default analyze gate; errors still fail it.
+      - name: Analyze
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+      - name: Run Flutter tests
+        run: flutter test
+      - name: Verification build (debug, unsigned)
+        run: flutter build apk --debug
+
   build_android:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Free disk space on runner
