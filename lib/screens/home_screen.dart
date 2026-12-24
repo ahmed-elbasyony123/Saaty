@@ -14,6 +14,7 @@ import '../services/notification_service.dart';
 import '../services/pomodoro_service.dart';
 import '../services/update_check_service.dart';
 import '../widgets/clock_pill.dart';
+import 'home/home_oled_aod_view.dart';
 import '../widgets/pomodoro_complete_dialog.dart';
 import '../widgets/saaty_cutscene_overlay.dart';
 import '../widgets/saaty_lottie.dart';
@@ -1326,107 +1327,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Pure-black AMOLED Always-On Focus Mode with slow minute-based pixel shift
   /// to protect OLED panels from burn-in while keeping the countdown visible.
-  Widget _buildOledAodView(BuildContext context) {
-    const offsets = <Alignment>[
-      Alignment(0.0, -0.18),
-      Alignment(0.08, -0.04),
-      Alignment(-0.08, 0.08),
-      Alignment(0.06, 0.16),
-      Alignment(-0.06, -0.10),
-    ];
-    final shiftIdx = (_remainingSec ~/ 60) % offsets.length;
-    final label = PomodoroService.phaseLabelArabic(_phase);
+  String _oledTaskText() {
     final goalTitle = _selectedGoal?.title;
     final subTitle = _selectedMilestone?.text;
-    final taskText = goalTitle != null
+    return goalTitle != null
         ? (subTitle != null ? '$goalTitle • $subTitle' : goalTitle)
         : _taskCtrl.text.trim();
+  }
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) {
-          _setOledAodMode(false);
-        }
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onDoubleTap: () {
-          HapticService.tap();
-          _setOledAodMode(false);
-        },
-        child: Container(
-          color: Colors.black,
-          width: double.infinity,
-          height: double.infinity,
-          child: SafeArea(
-            child: AnimatedAlign(
-              duration: const Duration(milliseconds: 1400),
-              curve: Curves.easeInOut,
-              alignment: offsets[shiftIdx],
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      label,
-                      style: TextStyle(
-                        color: const Color(0xFF14B8A6).withOpacity(0.55),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      PomodoroService.formatClock(_remainingSec),
-                      style: TextStyle(
-                        color: Colors.white.withOpacity(0.62),
-                        fontSize: 72,
-                        fontWeight: FontWeight.w300,
-                        letterSpacing: 3,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    if (taskText.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        taskText,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.38),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                    if (_effectiveHardMode &&
-                        _phase == PomodoroPhase.focus) ...[
-                      const SizedBox(height: 10),
-                      Icon(
-                        Icons.lock_rounded,
-                        size: 16,
-                        color: Colors.white.withOpacity(0.28),
-                      ),
-                    ],
-                    const SizedBox(height: 28),
-                    Text(
-                      'اضغط مرتين للخروج من وضع OLED',
-                      style: TextStyle(
-                        color: Colors.white.withOpacity(0.22),
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+  Widget _buildOledAodView(BuildContext context) {
+    return HomeOledAodView(
+      remainingSec: _remainingSec,
+      phase: _phase,
+      effectiveHardMode: _effectiveHardMode,
+      taskText: _oledTaskText(),
+      onExit: () => _setOledAodMode(false),
     );
   }
 
