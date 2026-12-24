@@ -16,6 +16,7 @@ import '../services/pomodoro_service.dart';
 import '../services/update_check_service.dart';
 import '../widgets/clock_pill.dart';
 import 'home/home_cinema_view.dart';
+import 'home/home_current_period_card.dart';
 import 'home/home_oled_aod_view.dart';
 import '../widgets/pomodoro_complete_dialog.dart';
 import '../widgets/saaty_cutscene_overlay.dart';
@@ -1598,245 +1599,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         const SizedBox(height: 12),
 
         // 2) Hero card for the current period
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [cs.primary, cs.primary.withOpacity(0.82)],
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-            ),
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'الفترة الحالية',
-                style: TextStyle(
-                  color: cs.onPrimary.withOpacity(0.85),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      formatSlotRangeArabic(currentSlot, currentSpan),
-                      style: TextStyle(
-                        color: cs.onPrimary,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    currentEntry.isNotEmpty
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked,
-                    color: cs.onPrimary,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                currentEntry.isNotEmpty
-                    ? 'مسجّلة ✓ ${currentEntry.first.text}'
-                    : 'لسه متسجّلتش — دقيقة واحدة وتخلص',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: cs.onPrimary.withOpacity(0.9),
-                  fontSize: 12,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'المهمة التي تعمل عليها الآن',
-                style: TextStyle(
-                  color: cs.onPrimary.withOpacity(0.9),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              TextField(
-                controller: _taskCtrl,
-                onChanged: (v) {
-                  HapticService.select();
-                  widget.onTaskChanged(v);
-                },
-                style: TextStyle(color: cs.onPrimary),
-                decoration: InputDecoration(
-                  hintText: 'اكتب مهمتك الحالية...',
-                  hintStyle: TextStyle(
-                    color: cs.onPrimary.withOpacity(0.6),
-                    fontSize: 13,
-                  ),
-                  isDense: true,
-                  filled: true,
-                  fillColor: Colors.white.withOpacity(0.14),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () {
-                        HapticService.tap();
-                        widget.onOpenCheckin(hour: currentSlot);
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: cs.onPrimary,
-                        foregroundColor: cs.primary,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                      icon: const Icon(Icons.edit_rounded, size: 18),
-                      label: const Text(
-                        'سجّل الآن',
-                        style: TextStyle(fontWeight: FontWeight.w900),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _startPomodoroNow,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: cs.onPrimary,
-                        side: BorderSide(color: cs.onPrimary.withOpacity(0.7)),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                      icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                      label: const Text(
-                        'ابدأ بومودورو',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextButton.icon(
-                      onPressed: () => _openGoalMilestonePicker(context),
-                      style: TextButton.styleFrom(
-                        foregroundColor: cs.onPrimary,
-                        backgroundColor: Colors.white.withOpacity(0.14),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                      ),
-                      icon: const Icon(Icons.flag_outlined, size: 16),
-                      label: Text(
-                        _selectedMilestone != null
-                            ? '${_selectedGoal!.title} • ${_selectedMilestone!.text}'
-                            : (_selectedGoal != null
-                                  ? _selectedGoal!.title
-                                  : 'اختر هدف/خطوة'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  TextButton.icon(
-                    onPressed: () => _openManualPomodoroSheet(context),
-                    style: TextButton.styleFrom(
-                      foregroundColor: cs.onPrimary,
-                      backgroundColor: Colors.white.withOpacity(0.14),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                    ),
-                    icon: const Icon(Icons.add_task_rounded, size: 16),
-                    label: const Text(
-                      'إضافة جلسة يدوياً',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  if (_supportsHardMode)
-                    FilterChip(
-                      selected: _hardMode,
-                      onSelected: (v) {
-                        HapticService.select();
-                        SoundService.select();
-                        setState(() => _hardMode = v);
-                      },
-                      avatar: Icon(
-                        _hardMode
-                            ? Icons.lock_rounded
-                            : Icons.lock_open_rounded,
-                        size: 15,
-                        color: _hardMode ? Colors.white : cs.primary,
-                      ),
-                      label: Text(
-                        _hardMode
-                            ? 'الوضع الصارم مفعّل (+25% XP)'
-                            : 'الوضع الصارم',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: _hardMode ? Colors.white : cs.onSurface,
-                        ),
-                      ),
-                      selectedColor: const Color(0xFFDC2626),
-                      backgroundColor: Colors.white.withOpacity(0.9),
-                      checkmarkColor: Colors.white,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  if (_caps.supportsFlipToFocus &&
-                      widget.settings.flipToFocusEnabled)
-                    Chip(
-                      avatar: const Icon(
-                        Icons.screen_rotation_rounded,
-                        size: 15,
-                      ),
-                      label: const Text(
-                        'اقلب الهاتف للتركيز ↻',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      backgroundColor: Colors.white.withOpacity(0.9),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                ],
-              ),
-            ],
-          ),
+        HomeCurrentPeriodCard(
+          settings: widget.settings,
+          caps: _caps,
+          hardMode: _hardMode,
+          supportsHardMode: _supportsHardMode,
+          selectedGoal: _selectedGoal,
+          selectedMilestone: _selectedMilestone,
+          taskController: _taskCtrl,
+          onTaskChanged: widget.onTaskChanged,
+          onOpenCheckin: widget.onOpenCheckin,
+          onOpenGoalMilestonePicker: () => _openGoalMilestonePicker(context),
+          onOpenManualPomodoroSheet: () => _openManualPomodoroSheet(context),
+          onStartPomodoro: _startPomodoroNow,
+          onHardModeChanged: (v) => setState(() => _hardMode = v),
+          currentSlot: currentSlot,
+          currentSpan: currentSpan,
+          currentEntry: currentEntry,
         ),
-        const SizedBox(height: 16),
 
         // 3) Today's periods list
         Text(
