@@ -33,6 +33,12 @@ class ReminderCoordinator {
   final void Function(BuildContext context, {int? hour}) openCheckinSheet;
   final VoidCallback onOpenRecap;
 
+  bool _disposed = false;
+
+  void dispose() {
+    _disposed = true;
+  }
+
   /// Wires notification callbacks and schedules the first round of reminders.
   Future<void> startBackgroundReminders() async {
     try {
@@ -170,6 +176,7 @@ class ReminderCoordinator {
 
   /// Routes a home-widget tap into the app: check-in sheet or focus timer.
   void handleWidgetUri(Uri uri) {
+    if (_disposed) return;
     if (uri.host == 'checkin') {
       final ctx = hooks.navigatorContext();
       if (ctx != null) {

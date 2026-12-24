@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,19 +12,12 @@ import 'coordinators/reminder_coordinator.dart';
 import 'coordinators/sync_coordinator.dart';
 import 'coordinators/timer_session_controller.dart';
 import 'session_hooks.dart';
-import '../services/ai_autopilot_service.dart';
 import '../services/app_log.dart';
-import '../services/clerk_auth_service.dart';
 import '../services/daily_quest_service.dart';
-import '../services/google_calendar_sync_service.dart';
-import '../services/hard_mode_service.dart';
 import '../services/settings_service.dart';
 import '../services/streak_service.dart';
 import '../services/update_check_service.dart';
 import '../services/widget_service.dart';
-import '../widgets/checkin_sheet.dart';
-import '../widgets/saaty_cutscene_overlay.dart';
-import '../widgets/streak_celebration_dialog.dart';
 
 /// Holds all app state and actions. The UI listens to this object.
 class AppController extends ChangeNotifier {
@@ -160,12 +152,11 @@ class AppController extends ChangeNotifier {
     state.dispose();
     _disposed = true;
     sync.dispose();
+    reminders.dispose();
     super.dispose();
   }
 
   // ---------- Background cloud sync ----------
-
-  bool get _canAutoSync => sync.canAutoSync;
 
   /// Schedules a silent cloud sync after 2 seconds.
   void scheduleAutoCloudSync() => sync.scheduleAutoCloudSync();
