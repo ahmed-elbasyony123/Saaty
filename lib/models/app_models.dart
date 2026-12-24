@@ -800,6 +800,24 @@ int slotStartForHour(int hour, int startHour, int interval) {
   return startHour + (diff ~/ step) * step;
 }
 
+/// Start hour of the slot that contains [hour], for a real timestamp.
+///
+/// Unlike [slotStartForHour] this never folds an hour that falls outside the
+/// configured day window up to [startHour]: a session that really ended at
+/// 12:30 AM belongs to hour 0, not to the 8 AM slot.
+int slotStartForHourOfTimestamp(int hour, int startHour, int interval) {
+  if (hour < startHour) return hour;
+  return slotStartForHour(hour, startHour, interval);
+}
+
+/// Minutes left in the slot that starts at [slotStart] and spans [interval]
+/// hours, measured from [minuteOfDay] (0-1439). Never returns less than one.
+int minutesLeftInSlot(int slotStart, int interval, int minuteOfDay) {
+  final step = normalizeCheckinInterval(interval);
+  final left = (slotStart + step) * 60 - minuteOfDay;
+  return left < 1 ? 1 : left;
+}
+
 int expectedSlotsPerDay(int startHour, int endHour, int interval) =>
     buildDaySlotStarts(startHour, endHour, interval).length;
 

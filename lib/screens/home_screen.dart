@@ -685,8 +685,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ? '$activeTaskText ($completedMinutes دقيقة)'
             : 'جلسة تركيز لمدة $completedMinutes دقيقة';
         widget.onOpenCheckin(
-          hour: slotStartForHour(
-            DateTime.now().hour,
+          hour: slotStartForHourOfTimestamp(
+            DateTime.now()
+                .subtract(Duration(minutes: completedMinutes))
+                .hour,
             widget.settings.startHour,
             widget.settings.checkinIntervalHours,
           ),
@@ -1004,8 +1006,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ? '$task ($workedMin دقيقة)'
         : 'جلسة تركيز لمدة $workedMin دقيقة';
     widget.onOpenCheckin(
-      hour: slotStartForHour(
-        DateTime.now().hour,
+      hour: slotStartForHourOfTimestamp(
+        DateTime.now().subtract(Duration(minutes: workedMin)).hour,
         widget.settings.startHour,
         widget.settings.checkinIntervalHours,
       ),
@@ -1040,6 +1042,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final currentSlot = outsideDayRange
         ? now.hour
         : slotStartForHour(now.hour, widget.settings.startHour, interval);
+    final slotMinutesLeft = minutesLeftInSlot(
+      currentSlot,
+      currentSpan,
+      now.hour * 60 + now.minute,
+    );
     final loggedSlots = slotStarts
         .where(
           (slot) =>
@@ -1187,6 +1194,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onHardModeChanged: (v) => setState(() => _hardMode = v),
           currentSlot: currentSlot,
           currentSpan: currentSpan,
+          minutesLeftInSlot: slotMinutesLeft,
           currentEntry: currentEntry,
         ),
         const SizedBox(height: 16),

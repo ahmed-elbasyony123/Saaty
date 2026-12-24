@@ -111,6 +111,43 @@ void main() {
     expect(reminders.lastBusyHours, {9, 10});
   });
 
+  test('a session is stamped with the hour it started, not the hour it '
+      'ended', () async {
+    final timer = build();
+    final before = DateTime.now();
+
+    await timer.recordPomodoroSession(durationMinutes: 25);
+
+    final session = state.pomodoroSessions.single;
+    final startedAt = DateTime.fromMillisecondsSinceEpoch(session.startedAt);
+    expect(
+      before.difference(startedAt).inMinutes,
+      anyOf(25, 26),
+      reason: 'startedAt must be the real start of the session',
+    );
+    expect(
+      startedAt.hour,
+      DateTime.now().subtract(const Duration(minutes: 25)).hour,
+      reason: 'the logged hour is the hour the session actually happened',
+    );
+  });
+
+  test('a session that crosses midnight is filed under the day it started '
+      'and the hour it started', () {
+    final window = pomodoroSessionWindow(DateTime(2026, 12, 25, 0, 15), 25);
+
+    expect(window.startedAt, DateTime(2026, 12, 24, 23, 50));
+    expect(window.dateKey, '2026-12-24');
+    expect(window.startedAt.hour, 23);
+  });
+
+  test('a session inside one day keeps that day and hour', () {
+    final window = pomodoroSessionWindow(DateTime(2026, 12, 24, 21, 30), 25);
+
+    expect(window.startedAt, DateTime(2026, 12, 24, 21, 5));
+    expect(window.dateKey, '2026-12-24');
+  });
+
   test('adaptive pomodoro tuning goes through settings', () async {
     final timer = build();
 
