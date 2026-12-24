@@ -125,6 +125,9 @@ class AppController extends ChangeNotifier {
 
   bool get cinemaMode => state.cinemaMode;
 
+  /// Whether the deferred content rows have finished loading.
+  bool get contentLoaded => state.contentLoaded;
+
   bool get activeTimerRunning => state.activeTimerRunning;
 
   bool get timerMinimized => state.timerMinimized;
@@ -147,6 +150,11 @@ class AppController extends ChangeNotifier {
   String? get lastStreakRepairMonth => state.lastStreakRepairMonth;
 
   bool _disposed = false;
+
+  final Completer<void> _contentSettled = Completer<void>();
+
+  /// Resolves once the startup content phase has finished, or has failed.
+  Future<void> get contentSettled => _contentSettled.future;
 
   @override
   void dispose() {
@@ -182,17 +190,36 @@ class AppController extends ChangeNotifier {
 
   // ---------- Startup ----------
 
-  Future<void> init() async {
+  /// Boots the session.
+  ///
+  /// [awaitContent] keeps the old "everything is loaded when this resolves"
+  /// contract, which tests and non-UI callers rely on. The app passes `false`:
+  /// the shell only needs the settings and the lock/onboarding destination, and
+  /// the rows land behind it.
+  Future<void> init({bool awaitContent = true}) async {
+    await _bootstrapShell();
+    _scheduleStartupFollowUps();
+    final content = _bootstrapContent();
+    if (awaitContent) {
+      await content;
+    } else {
+      unawaited(content);
+    }
+  }
+
+  /// Phase 1: the only startup work the first frame waits for.
+  ///
+  /// Everything here is a SharedPreferences read - the store is already open in
+  /// memory - plus the one-time pomodoro migration, which has to finish before
+  /// anything else can write settings. What this loads is what decides the
+  /// destination: onboarding or the shell, locked or unlocked.
+  Future<void> _bootstrapShell() async {
     try {
       var loadedSettings = await dependencies.settings.loadSettings();
-      // Remove old deleted rows (tombstones) so the database stays small.
-      try {
-        await dependencies.data.purgeOldTombstones();
-      } catch (e, st) {
-        logError('purgeOldTombstones', e, st);
-      }
       final stats = await dependencies.settings.loadTodayStats();
-      // One-time move of old pomodoros into the lifetime counter.
+      // One-time move of old pomodoros into the lifetime counter. It runs here,
+      // ahead of every other settings write, so it cannot race the settings
+      // read it is based on.
       final migration = SettingsService.migrateTotalPomodoros(
         totalPomodoros: loadedSettings.totalPomodoros,
         todayPomodoros: stats['pomodoros'] ?? 0,
@@ -207,45 +234,105 @@ class AppController extends ChangeNotifier {
         await dependencies.settings.saveSettings(loadedSettings);
       }
 
-      final loadedEntries = await dependencies.data.getAllEntries();
-      final loadedGoals = await dependencies.data.getAllGoals();
-      final todayKey = formatDateKey(DateTime.now());
-      final calEvents =
-          await dependencies.data.getCalendarEventsForDate(todayKey);
-      final loadedHealthLogs =
-          await dependencies.data.getAllHealthLogs();
-      final loadedPomodoroSessions =
-          await dependencies.data.getAllPomodoroSessions();
+      state.settings = loadedSettings;
+      state.focusMinutesToday = stats['focusMinutes'] ?? 0;
+      state.pomodorosToday = stats['pomodoros'] ?? 0;
+      state.unlocked = !(loadedSettings.appLockEnabled &&
+          loadedSettings.pinHash.isNotEmpty);
+
+      // Two more preference reads, kept in phase 1 because the shell can act on
+      // them before the rows arrive: a quest claimed twice pays its XP twice,
+      // and a repair the user already spent this month must not be offered
+      // again.
       state.claimedDailyQuestIds = await DailyQuestService.loadClaimedToday();
       try {
         final prefs = await SharedPreferences.getInstance();
         state.lastStreakRepairMonth =
             prefs.getString(StreakService.lastRepairMonthPrefsKey);
       } catch (_) {}
-
-      state.settings = loadedSettings;
-      await dependencies.haptics.load();
-      await dependencies.haptics.setEnabled(loadedSettings.hapticsEnabled);
-      await dependencies.sound.load();
-      await dependencies.sound.setEnabled(loadedSettings.soundsEnabled);
-      state.entries = loadedEntries;
-      state.goals = loadedGoals;
-      state.todayCalendarEvents = calEvents;
-      state.healthLogs = loadedHealthLogs;
-      state.pomodoroSessions = loadedPomodoroSessions;
-      state.unlocked = !(loadedSettings.appLockEnabled &&
-          loadedSettings.pinHash.isNotEmpty);
-      state.currentGoalId = loadedGoals.isNotEmpty ? loadedGoals.first.id : null;
-      state.focusMinutesToday = stats['focusMinutes'] ?? 0;
-      state.pomodorosToday = stats['pomodoros'] ?? 0;
-      await journal.consumeStreakFreezes();
     } catch (e, st) {
-      logError('initApp', e, st);
+      logError('initApp.shell', e, st);
     } finally {
       state.loading = false;
       _notify();
     }
+  }
 
+  /// Phase 2: the rows behind the shell.
+  ///
+  /// The lists are published in one shot so a half-loaded session never reaches
+  /// a screen, and a read that a local save overtook is repeated instead of
+  /// overwriting that save. [AppSessionState.contentLoaded] flips in `finally`,
+  /// so a failure shows the real (empty) screens rather than loading forever.
+  Future<void> _bootstrapContent() async {
+    final bootSettings = state.settings;
+    try {
+      // Remove old deleted rows (tombstones) so the database stays small. This
+      // is also the first database open, which is why it is not in phase 1.
+      try {
+        await dependencies.data.purgeOldTombstones();
+      } catch (e, st) {
+        logError('purgeOldTombstones', e, st);
+      }
+
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final epoch = state.contentEpoch;
+        final todayKey = formatDateKey(DateTime.now());
+        final entries = await dependencies.data.getAllEntries();
+        final goals = await dependencies.data.getAllGoals();
+        final calendarEvents =
+            await dependencies.data.getCalendarEventsForDate(todayKey);
+        final healthLogs = await dependencies.data.getAllHealthLogs();
+        final pomodoroSessions =
+            await dependencies.data.getAllPomodoroSessions();
+        // A save landed while we were reading: read again rather than publish a
+        // snapshot that predates it.
+        if (epoch != state.contentEpoch && attempt == 0) continue;
+
+        state.entries = entries;
+        state.goals = goals;
+        state.todayCalendarEvents = calendarEvents;
+        state.healthLogs = healthLogs;
+        state.pomodoroSessions = pomodoroSessions;
+        state.currentGoalId = goals.isNotEmpty ? goals.first.id : null;
+        break;
+      }
+
+      // Both of these write settings, and both need the rows above: the saved
+      // switches mirror what the user last chose, and a streak freeze can only
+      // be spent once the entries that used it are in the session.
+      await _applyFeedbackPreferences(bootSettings);
+      await journal.consumeStreakFreezes();
+    } catch (e, st) {
+      logError('initApp.content', e, st);
+    } finally {
+      state.contentLoaded = true;
+      if (!_contentSettled.isCompleted) _contentSettled.complete();
+      _notify();
+    }
+  }
+
+  /// Applies the saved haptics and sound switches to their services.
+  ///
+  /// This used to run before the first frame. Deferred, it must not put a stale
+  /// value back into SharedPreferences: a switch the user changed since boot
+  /// was already written by [updateSettings], so that switch is left alone.
+  Future<void> _applyFeedbackPreferences(AppSettings bootSettings) async {
+    try {
+      await dependencies.haptics.load();
+      if (state.settings.hapticsEnabled == bootSettings.hapticsEnabled) {
+        await dependencies.haptics.setEnabled(state.settings.hapticsEnabled);
+      }
+      await dependencies.sound.load();
+      if (state.settings.soundsEnabled == bootSettings.soundsEnabled) {
+        await dependencies.sound.setEnabled(state.settings.soundsEnabled);
+      }
+    } catch (e, st) {
+      logError('initFeedback', e, st);
+    }
+  }
+
+  void _scheduleStartupFollowUps() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future.delayed(const Duration(milliseconds: 900), () {
         if (!_disposed) initBackgroundServices();
@@ -257,6 +344,11 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> initBackgroundServices() async {
+    // Reminders and the home widget are computed from the rows: scheduling them
+    // against a half-loaded session would drop today's busy hours and clear the
+    // streak-risk reminder.
+    await contentSettled;
+    if (_disposed) return;
     await reminders.startBackgroundReminders();
     unawaited(checkForAppUpdate(force: false));
     unawaited(calendar.restoreSession());

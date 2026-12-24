@@ -22,6 +22,7 @@ import '../services/notification_service.dart';
 import '../services/notion_service.dart';
 import '../state/app_controller.dart';
 import '../widgets/app_tour_overlay.dart';
+import '../widgets/startup_skeleton.dart';
 
 /// Primary authenticated/onboarded application shell holding the 5 main tabs,
 /// navigation rail/bar, `WatchScreen` capability guard, floating timer pill,
@@ -152,7 +153,11 @@ class MainShell extends StatelessWidget {
                               ),
                               const SizedBox(width: 3),
                               Text(
-                                '${streakSummary.currentStreak}',
+                                // The streak is computed from the rows, which
+                                // may still be loading.
+                                c.contentLoaded
+                                    ? '${streakSummary.currentStreak}'
+                                    : '…',
                                 style: const TextStyle(
                                   color: Color(0xFFFF9600),
                                   fontWeight: FontWeight.w900,
@@ -198,7 +203,11 @@ class MainShell extends StatelessWidget {
                   );
                 }
                 final isWide = constraints.maxWidth >= 800;
-                final content = IndexedStack(
+                // The rows behind the shell may still be loading. Draw the
+                // layout's shape instead of a screen of zeroes that reads as
+                // "nothing logged today".
+                final content = c.contentLoaded
+                    ? IndexedStack(
                   index: activeTab.index,
                   children: [
                     HomeScreen(
@@ -473,7 +482,8 @@ class MainShell extends StatelessWidget {
                       onReorderMilestones: c.reorderMilestones,
                     ),
                   ],
-                );
+                )
+                    : const StartupSkeleton();
                 if (!isWide) return content;
                 return Row(
                   children: [
