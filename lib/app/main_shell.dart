@@ -27,6 +27,8 @@ import '../services/notification_service.dart';
 import '../services/notion_service.dart';
 import '../state/app_controller.dart';
 import '../widgets/app_tour_overlay.dart';
+import '../widgets/e2ee_passphrase_banner.dart';
+import '../widgets/e2ee_passphrase_dialog.dart';
 import '../widgets/startup_skeleton.dart';
 
 /// Primary authenticated/onboarded application shell holding the 5 main tabs,
@@ -36,6 +38,22 @@ class MainShell extends StatelessWidget {
   const MainShell({super.key, required this.controller});
 
   final AppController controller;
+
+  /// The banner's action: collect a passphrase and let the coordinator verify
+  /// it against the account's ciphertext before anything is enabled (#35).
+  Future<void> _openPassphraseDialog(BuildContext ctx) async {
+    final c = controller;
+    final applied = await E2eePassphraseDialog.show(
+      ctx,
+      changeExisting: false,
+      onSubmit: ({
+        required String current,
+        required String next,
+      }) async =>
+          c.setUpE2eePassphrase(next),
+    );
+    if (applied) c.showSnack('تم تفعيل التشفير ✓');
+  }
 
   void _openSettingsPage(BuildContext ctx) {
     final c = controller;
@@ -98,6 +116,11 @@ class MainShell extends StatelessWidget {
                     keepSyncUserId: ClerkAuthService.instance.userId,
                   ),
               onResetCloudAccount: c.resetCloudAccount,
+              syncStatus: c.syncStatus,
+              lastSyncMessage: c.lastSyncMessage,
+              onSignOutPlan: c.signOutPlan,
+              onSetupE2eePassphrase: c.setUpE2eePassphrase,
+              onChangeE2eePassphrase: c.changeE2eePassphrase,
               onBackupRestored: c.reloadFromDatabase,
               onCheckForUpdate: () => c.checkForAppUpdate(force: true),
               onReplayTour: () {
@@ -598,6 +621,20 @@ class MainShell extends StatelessWidget {
                       ],
                     ),
             ),
+            if (c.showPassphraseBanner &&
+                !cinemaMode &&
+                !(c.lockActive && !c.unlocked))
+              Positioned(
+                // On desktop the window draws its own 38 px title bar, so the
+                // banner sits under it instead of covering the drag area.
+                top: isDesktopWindow ? 38 : 0,
+                left: 0,
+                right: 0,
+                child: E2eePassphraseBanner(
+                  onEnterPassphrase: () => _openPassphraseDialog(ctx),
+                  onDismiss: c.dismissPassphraseBanner,
+                ),
+              ),
             if (c.activeTimerRunning && c.timerMinimized && !cinemaMode)
               _FloatingTimerPill(controller: c),
             if (!c.settings.tourDone &&

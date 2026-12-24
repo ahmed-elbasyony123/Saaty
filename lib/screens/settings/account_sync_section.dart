@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
 import '../../services/clerk_auth_service.dart';
 import '../../services/google_calendar_sync_service.dart';
+import '../../services/sign_out_policy.dart';
+import '../../services/sync_status.dart';
 import '../../widgets/clerk_account_card.dart';
 import '../../widgets/settings_section_card.dart';
 
@@ -14,6 +16,15 @@ class AccountSyncSection extends StatelessWidget {
   final Future<void> Function() onGoogleSignInToggle;
   final Future<void> Function() onSyncCalendarNow;
 
+  /// The live sync state (#35).
+  final SyncStatus syncStatus;
+
+  /// The last round-trip's message, shown under the status.
+  final String lastSyncMessage;
+
+  /// What a sign-out would discard, so the card can warn before it happens.
+  final Future<SignOutPlan> Function()? onSignOutPlan;
+
   const AccountSyncSection({
     super.key,
     required this.settings,
@@ -21,9 +32,28 @@ class AccountSyncSection extends StatelessWidget {
     required this.onCloudSyncNow,
     required this.onGoogleSignInToggle,
     required this.onSyncCalendarNow,
+    this.syncStatus = SyncStatus.idle,
+    this.lastSyncMessage = '',
+    this.onSignOutPlan,
   });
 
   static final ChangeNotifier _settingsFallback = ChangeNotifier();
+
+  static String statusLabel(SyncStatus status) => switch (status) {
+        SyncStatus.idle => 'جاهزة',
+        SyncStatus.syncing => 'بتزامن…',
+        SyncStatus.ok => 'مفعّلة',
+        SyncStatus.needsPassphrase => 'محتاجة كلمة المرور',
+        SyncStatus.error => 'في مشكلة',
+      };
+
+  static Color statusColor(SyncStatus status) => switch (status) {
+        SyncStatus.idle => const Color(0xFF16A34A),
+        SyncStatus.ok => const Color(0xFF16A34A),
+        SyncStatus.syncing => const Color(0xFF1B9CE5),
+        SyncStatus.needsPassphrase => const Color(0xFFD97706),
+        SyncStatus.error => const Color(0xFFDC2626),
+      };
 
   static String formatLastSync(int ms) {
     if (ms <= 0) return 'لم تتم مزامنة بعد';
@@ -101,18 +131,20 @@ class AccountSyncSection extends StatelessWidget {
                         decoration: BoxDecoration(
                           color:
                               (syncEnabled
-                                      ? const Color(0xFF16A34A)
+                                      ? statusColor(syncStatus)
                                       : cs.outline)
                                   .withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          syncEnabled ? 'مفعّلة' : 'غير مفعّلة',
+                          syncEnabled
+                              ? statusLabel(syncStatus)
+                              : 'غير مفعّلة',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                             color: syncEnabled
-                                ? const Color(0xFF16A34A)
+                                ? statusColor(syncStatus)
                                 : cs.onSurfaceVariant,
                           ),
                         ),
@@ -124,6 +156,17 @@ class AccountSyncSection extends StatelessWidget {
                     'آخر مزامنة: ${formatLastSync(s.lastCloudSyncAt)}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
+                  if (lastSyncMessage.trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      lastSyncMessage,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: syncStatus == SyncStatus.error
+                                ? cs.error
+                                : cs.onSurfaceVariant,
+                          ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
@@ -138,7 +181,8 @@ class AccountSyncSection extends StatelessWidget {
             },
           ),
         ),
-        if (ClerkAuthService.isConfigured) const ClerkAccountCard(),
+        if (ClerkAuthService.isConfigured)
+          ClerkAccountCard(signOutPlan: onSignOutPlan),
         Padding(
           padding: const EdgeInsets.all(16),
           child: Column(

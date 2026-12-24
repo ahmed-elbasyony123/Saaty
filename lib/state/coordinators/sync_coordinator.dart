@@ -2,14 +2,23 @@ import 'dart:async';
 
 import '../../models/app_models.dart';
 import '../../platform/platform.dart';
+import '../../platform/sync_stamp_store.dart';
 import '../../services/app_log.dart';
+import '../../services/e2ee_passphrase_policy.dart';
+import '../../services/e2ee_passphrase_service.dart';
+import '../../services/guest_merge_policy.dart';
+import '../../services/passphrase_probe.dart';
 import '../../services/settings_service.dart';
+import '../../services/sign_out_policy.dart';
+import '../../services/sync_stamp_service.dart';
+import '../../services/sync_status.dart';
+import '../../services/sync_trigger_policy.dart';
 import '../../services/widget_service.dart';
 import '../app_session_state.dart';
 import '../session_hooks.dart';
 
-/// Owns cloud sync: the debounced background sync, the manual sync button,
-/// account deletion and the Clerk sign-in/out bridge.
+/// Owns cloud sync: the automatic sync triggers, the manual sync button, the
+/// E2EE passphrase flows, sign-in/sign-out isolation and account deletion.
 ///
 /// Everything it touches arrives through [AppDependencies] or the shared
 /// [AppSessionState]; it holds no global singletons of its own.
@@ -18,21 +27,38 @@ class SyncCoordinator {
     required this.dependencies,
     required this.state,
     required this.hooks,
-  });
+    SyncStampStore? stampStore,
+    PassphraseProbe? passphraseProbe,
+  })  : _stampStore = stampStore ?? const SharedPreferencesSyncStampStore(),
+        _passphraseProbe = passphraseProbe ?? remotePassphraseProbe;
 
   final AppDependencies dependencies;
   final AppSessionState state;
   final SessionHooks hooks;
 
+  /// The prefs/wallet fingerprints this device last synced. Cleared whenever
+  /// the rows behind them are cleared, so a fresh account cannot believe it is
+  /// already in step.
+  final SyncStampStore _stampStore;
+
+  /// The "does this passphrase open the cloud?" check. Injected so the
+  /// coordinator can be driven without a network.
+  final PassphraseProbe _passphraseProbe;
+
   Timer? _debounce;
+  Timer? _idlePoll;
   bool _syncing = false;
   bool _syncAgain = false;
   bool _clerkWasSignedIn = false;
   bool _disposed = false;
 
+  E2eePassphraseService get _passphrases =>
+      E2eePassphraseService(dependencies.secrets);
+
   void dispose() {
     _disposed = true;
     _debounce?.cancel();
+    _idlePoll?.cancel();
   }
 
   bool get canAutoSync {
@@ -42,7 +68,12 @@ class SyncCoordinator {
     return true;
   }
 
+  // ---------- Triggers ----------
+
   /// Schedules a silent cloud sync after 2 seconds.
+  ///
+  /// One timer for the whole session: a burst of edits restarts it, so a run
+  /// of saves costs one round-trip, not one per save.
   void scheduleAutoCloudSync() {
     if (_disposed || !canAutoSync) return;
     _debounce?.cancel();
@@ -50,6 +81,64 @@ class SyncCoordinator {
       runAutoCloudSync();
     });
   }
+
+  /// Starts the tray-idle poll: one round-trip every
+  /// [SyncTriggerPolicy.idlePollMs] while the app is alive, skipped while the
+  /// passphrase is missing and slowed down after failures.
+  void startIdlePolling() {
+    if (_disposed || _idlePoll != null) return;
+    _idlePoll = Timer.periodic(
+      const Duration(milliseconds: SyncTriggerPolicy.idlePollMs),
+      (_) => unawaited(runIdlePoll()),
+    );
+  }
+
+  /// One idle-poll tick.
+  Future<void> runIdlePoll() async {
+    if (_disposed || !canAutoSync) return;
+    if (!SyncTriggerPolicy.idlePollAllowed(state.syncStatus)) return;
+    if (_isBackingOff()) return;
+    await runAutoCloudSync();
+  }
+
+  /// A window refocus or an app resume.
+  ///
+  /// Coalesced by [SyncTriggerPolicy.focusCooldownMs] so switching between two
+  /// windows is not a request per switch, and held off while a failure is
+  /// still backing off.
+  Future<void> handleWindowFocused() async {
+    if (_disposed || !canAutoSync) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (!SyncTriggerPolicy.shouldSyncOnFocus(
+      nowMs: now,
+      lastAttemptAtMs: state.lastSyncAttemptAt,
+    )) {
+      return;
+    }
+    if (_isBackingOff()) return;
+    await runAutoCloudSync();
+  }
+
+  bool _isBackingOff() => SyncTriggerPolicy.isBackingOff(
+        nowMs: DateTime.now().millisecondsSinceEpoch,
+        lastAttemptAtMs: state.lastSyncAttemptAt,
+        consecutiveFailures: state.consecutiveSyncFailures,
+      );
+
+  SyncStatus _beginAttempt() {
+    final previous = state.syncStatus;
+    state.lastSyncAttemptAt = DateTime.now().millisecondsSinceEpoch;
+    _setStatus(SyncStatus.syncing);
+    return previous;
+  }
+
+  void _setStatus(SyncStatus status) {
+    if (_disposed) return;
+    state.syncStatus = status;
+    hooks.onChanged();
+  }
+
+  // ---------- Round-trips ----------
 
   /// Runs one silent sync, coalescing overlapping requests into a re-run.
   Future<void> runAutoCloudSync() async {
@@ -59,22 +148,16 @@ class SyncCoordinator {
       return;
     }
     _syncing = true;
+    final previous = _beginAttempt();
     try {
       final res = await dependencies.cloudSync.sync(state.settings);
-      if (res.ok && !_disposed) {
-        state.entries = await dependencies.data.getAllEntries();
-        state.goals = await dependencies.data.getAllGoals();
-        state.healthLogs = await dependencies.data.getAllHealthLogs();
-        // A pulled prefs/wallet row arrives merged; the settings that were
-        // sent up are the ones it was merged into.
-        state.settings = (res.settings ?? state.settings).copyWith(
-          lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
-        );
-        await dependencies.settings.saveSettings(state.settings);
-        hooks.onChanged();
-      }
+      await _applyOutcome(res, previousStatus: previous);
     } catch (e, st) {
       logError('autoCloudSync', e, st);
+      if (!_disposed) {
+        state.consecutiveSyncFailures++;
+        _setStatus(SyncStatus.error);
+      }
     } finally {
       _syncing = false;
       if (_syncAgain && !_disposed) {
@@ -85,46 +168,275 @@ class SyncCoordinator {
   }
 
   Future<void> handleCloudSyncNow() async {
-    final res = await dependencies.cloudSync.sync(state.settings);
-    if (res.ok) {
-      state.entries = await dependencies.data.getAllEntries();
-      state.goals = await dependencies.data.getAllGoals();
-      state.healthLogs = await dependencies.data.getAllHealthLogs();
-      state.settings = (res.settings ?? state.settings).copyWith(
-        lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
-      );
-      await dependencies.settings.saveSettings(state.settings);
-      hooks.onChanged();
+    final previous = _beginAttempt();
+    CloudSyncOutcome? res;
+    try {
+      res = await dependencies.cloudSync.sync(state.settings);
+      await _applyOutcome(res, previousStatus: previous);
+    } catch (e, st) {
+      logError('cloudSyncNow', e, st);
+      if (!_disposed) {
+        state.consecutiveSyncFailures++;
+        _setStatus(SyncStatus.error);
+      }
     }
-    hooks.showSnack(res.message);
+    hooks.showSnack(res?.message ?? 'تعذر الاتصال بالسحابة.');
+  }
+
+  /// Applies one round-trip: rows, merged settings, sync time and status.
+  Future<void> _applyOutcome(
+    CloudSyncOutcome res, {
+    required SyncStatus previousStatus,
+  }) async {
+    if (_disposed) return;
+    state.lastSyncMessage = res.message;
+    if (!res.ok) {
+      state.consecutiveSyncFailures++;
+      _setStatus(SyncStatus.error);
+      return;
+    }
+    state.consecutiveSyncFailures = 0;
+    state.entries = await dependencies.data.getAllEntries();
+    state.goals = await dependencies.data.getAllGoals();
+    state.healthLogs = await dependencies.data.getAllHealthLogs();
+    // A pulled prefs/wallet row arrives merged; the settings that were sent up
+    // are the ones it was merged into.
+    state.settings = (res.settings ?? state.settings).copyWith(
+      lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    await dependencies.settings.saveSettings(state.settings);
+    if (res.needsPassphrase) {
+      // A condition the user has not dismissed yet re-opens the banner.
+      if (previousStatus != SyncStatus.needsPassphrase) {
+        state.passphraseBannerDismissed = false;
+      }
+      _setStatus(SyncStatus.needsPassphrase);
+    } else {
+      _setStatus(SyncStatus.ok);
+    }
+  }
+
+  // ---------- Passphrase ----------
+
+  /// Hides the banner until the next time the condition appears.
+  void dismissPassphraseBanner() {
+    if (_disposed) return;
+    state.passphraseBannerDismissed = true;
+    hooks.onChanged();
+  }
+
+  /// First setup: verify the candidate against the account's ciphertext, then
+  /// store it in the OS secret store and pull.
+  ///
+  /// With no encrypted rows in the account there is nothing to verify and the
+  /// setup succeeds immediately.
+  Future<E2eePassphraseOutcome> setUpE2eePassphrase(String passphrase) async {
+    final value = passphrase.trim();
+    final inputCheck = E2eePassphrasePolicy.planSetup(
+      passphrase: value,
+      anyEncryptedRows: false,
+      sampleVerified: true,
+    );
+    if (!inputCheck.allowed) {
+      return E2eePassphraseOutcome.rejected(inputCheck.reason);
+    }
+    final probe = await _passphraseProbe(value, state.settings);
+    if (!probe.ok) {
+      return E2eePassphraseOutcome.rejected(probe.message);
+    }
+    final plan = E2eePassphrasePolicy.planSetup(
+      passphrase: value,
+      anyEncryptedRows: probe.anyEncryptedRows,
+      sampleVerified: probe.sampleVerified,
+    );
+    if (!plan.allowed) {
+      return E2eePassphraseOutcome.rejected(plan.reason);
+    }
+    if (!await _passphrases.saveVerified(value)) {
+      return const E2eePassphraseOutcome.rejected(
+        'تعذر حفظ كلمة المرور في مخزن الجهاز الآمن، فمش هنفعّل التشفير.',
+      );
+    }
+    await _adoptPassphrase(value);
+    await runAutoCloudSync();
+    return const E2eePassphraseOutcome.applied(
+      'تم تفعيل التشفير ✓ — من هنا لقدام كل حاجة بتروح السحابة مشفّرة.',
+    );
+  }
+
+  /// Changes the passphrase.
+  ///
+  /// A change is a plain change: nothing is re-encrypted, so rows already
+  /// encrypted with the old passphrase stay on it (#35). The remote check only
+  /// confirms the current passphrase opens what the account already holds.
+  Future<E2eePassphraseOutcome> changeE2eePassphrase({
+    required String currentPassphrase,
+    required String newPassphrase,
+  }) async {
+    final current = currentPassphrase.trim();
+    final next = newPassphrase.trim();
+    final plan = E2eePassphrasePolicy.planChange(
+      currentPassphrase: current,
+      newPassphrase: next,
+    );
+    if (!plan.allowed) {
+      return E2eePassphraseOutcome.rejected(plan.reason);
+    }
+    final probe = await _passphraseProbe(current, state.settings);
+    if (!probe.ok) {
+      return E2eePassphraseOutcome.rejected(probe.message);
+    }
+    if (probe.anyEncryptedRows && !probe.sampleVerified) {
+      return const E2eePassphraseOutcome.rejected(
+        'كلمة المرور الحالية مش بتفتح السجلات المشفّرة في حسابك.',
+      );
+    }
+    final applied = await _passphrases.applyChange(
+      plan: plan,
+      newPassphrase: next,
+    );
+    if (!applied) {
+      return const E2eePassphraseOutcome.rejected(
+        'تعذر حفظ كلمة المرور الجديدة في مخزن الجهاز الآمن.',
+      );
+    }
+    await _adoptPassphrase(next);
+    await runAutoCloudSync();
+    return const E2eePassphraseOutcome.applied('تم تغيير كلمة مرور التشفير ✓');
+  }
+
+  /// Puts [passphrase] into the session, after the secret store took it.
+  ///
+  /// The in-memory settings are written first so `AppController.updateSettings`
+  /// sees a value it already holds: any other path that tries to write a
+  /// different passphrase is dropped there.
+  Future<void> _adoptPassphrase(String passphrase) async {
+    final updated = state.settings.copyWith(
+      e2eeEnabled: true,
+      e2eePassphrase: passphrase,
+    );
+    state.settings = updated;
+    state.passphraseBannerDismissed = false;
+    await hooks.updateSettings(updated);
+  }
+
+  // ---------- Sign-in / sign-out ----------
+
+  /// What a sign-out would discard, for the dialog shown before it happens.
+  Future<SignOutPlan> signOutPlan() => _unsyncedPlan();
+
+  Future<SignOutPlan> _unsyncedPlan() async {
+    final entries = await dependencies.data.getAllEntries();
+    final sessions = await dependencies.data.getAllPomodoroSessions();
+    final goals = await dependencies.data.getAllGoals();
+    return SignOutPolicy.plan(
+      entries: entries,
+      sessions: sessions,
+      goals: goals,
+      lastCloudSyncAt: state.settings.lastCloudSyncAt,
+    );
   }
 
   /// Called when the Clerk signed-in user changes.
-  /// Signed in: the Clerk user id becomes the cloud sync id, so RLS can match
-  /// it to the token "sub" claim. Signed out: go back to a private local id.
+  ///
+  /// Signed in: a device that was a guest merges its rows up through the normal
+  /// last-write-wins sync (the passphrase guard inside the round-trip holds the
+  /// upload back when the account's ciphertext cannot be read). A device that
+  /// belonged to another account never carries that account's rows across.
+  /// Signed out: the device is isolated before the next account can sign in.
   Future<void> handleClerkUserChanged(String? clerkUserId) async {
     final uid = clerkUserId?.trim() ?? '';
     if (uid.isNotEmpty) {
       _clerkWasSignedIn = true;
-      if (state.settings.syncUserId != uid) {
+      final previousId = state.settings.syncUserId;
+      final wasGuest = GuestMergePolicy.isGuestSyncId(previousId);
+      final accountChanged = !wasGuest && previousId.trim() != uid;
+      final plan = GuestMergePolicy.decide(
+        wasGuest: wasGuest,
+        accountChanged: accountChanged,
+        localHasRows: await _hasLocalRows(),
+        localHasUnsyncedChanges: (await _unsyncedPlan()).needsWarning,
+      );
+      if (plan.blocksSync) {
+        // Nothing is uploaded and nothing is deleted: one account's rows must
+        // not land in another, and they are not ours to throw away either.
+        state.lastSyncMessage = plan.reason;
+        _setStatus(SyncStatus.error);
+        hooks.showSnack(plan.reason);
+        return;
+      }
+      if (plan.clearsLocalRows) {
+        await _clearAccountData();
+      }
+      if (state.settings.syncUserId.trim() != uid) {
         await hooks.updateSettings(state.settings.copyWith(syncUserId: uid));
       }
+      if (plan.reason.isNotEmpty) hooks.showSnack(plan.reason);
       // Signed in: pull the latest cloud data right away.
       await runAutoCloudSync();
       return;
     }
     _debounce?.cancel();
-    // Only replace the id when a Clerk user was signed in before.
-    if (_clerkWasSignedIn) {
-      _clerkWasSignedIn = false;
-      await hooks.updateSettings(
-        state.settings.copyWith(syncUserId: SettingsService.newSyncId()),
-      );
-    }
+    // Only a session that was signed in has data to isolate.
+    if (!_clerkWasSignedIn) return;
+    _clerkWasSignedIn = false;
+    final lost = await _unsyncedPlan();
+    await _clearAccountData();
+    if (lost.needsWarning) hooks.showSnack(lost.warningMessage);
   }
+
+  Future<bool> _hasLocalRows() async {
+    final entries = await dependencies.data.getAllEntries();
+    if (entries.isNotEmpty) return true;
+    final goals = await dependencies.data.getAllGoals();
+    if (goals.isNotEmpty) return true;
+    final sessions = await dependencies.data.getAllPomodoroSessions();
+    return sessions.isNotEmpty;
+  }
+
+  /// Removes everything on this device that belongs to the account that just
+  /// left: rows, sync stamps, the passphrase and the sync id.
+  ///
+  /// The passphrase goes with the account: leaving it behind would encrypt the
+  /// next account's rows with a key from the previous one.
+  Future<void> _clearAccountData() async {
+    try {
+      await dependencies.data.clearAllData();
+    } catch (e, st) {
+      logError('signOutRows', e, st);
+    }
+    await _stampStore.clear();
+    await _passphrases.clear();
+    final fresh = state.settings.copyWith(
+      syncUserId: SettingsService.newSyncId(),
+      e2eeEnabled: false,
+      e2eePassphrase: '',
+    );
+    state.settings = fresh;
+    await dependencies.settings.saveSettings(fresh);
+    state.entries = [];
+    state.goals = [];
+    state.healthLogs = [];
+    state.pomodoroSessions = [];
+    state.todayCalendarEvents = [];
+    state.focusMinutesToday = 0;
+    state.pomodorosToday = 0;
+    state.currentGoalId = null;
+    state.currentMilestoneId = null;
+    state.lastSyncMessage = '';
+    state.consecutiveSyncFailures = 0;
+    state.syncStatus = SyncStatus.idle;
+    state.passphraseBannerDismissed = false;
+    hooks.onChanged();
+  }
+
+  // ---------- Reset ----------
 
   /// Wipes all local data (rows + Saaty preferences) and returns the app to a
   /// fresh session. Clerk sign-in is kept because Clerk has its own storage.
+  ///
+  /// The passphrase stays: the cloud copy is still encrypted with it, and the
+  /// user needs it to read the account again.
   Future<void> resetLocalData({
     required bool onboardingDone,
     String? keepSyncUserId,

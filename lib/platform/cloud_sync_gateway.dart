@@ -7,6 +7,7 @@ class CloudSyncOutcome {
     required this.ok,
     required this.message,
     this.settings,
+    this.needsPassphrase = false,
   });
 
   final bool ok;
@@ -15,6 +16,11 @@ class CloudSyncOutcome {
   /// Settings merged from the server, when the pull changed anything. The
   /// coordinator owns `AppSettings`, so the merge travels back through here.
   final AppSettings? settings;
+
+  /// The server holds rows this device cannot open, so the encrypted tables
+  /// were not uploaded (#35). The coordinator turns this into
+  /// `SyncStatus.needsPassphrase` and the banner that asks for the passphrase.
+  final bool needsPassphrase;
 }
 
 /// Network seam for cloud sync.
@@ -37,6 +43,7 @@ class SupabaseCloudSyncGateway implements CloudSyncGateway {
       ok: res.ok,
       message: res.message,
       settings: res.settings,
+      needsPassphrase: res.needsPassphrase,
     );
   }
 

@@ -7,6 +7,22 @@ import 'package:local_auth/local_auth.dart';
 import '../platform/platform.dart';
 import 'app_log.dart';
 
+/// Thrown when a text that must be encrypted cannot be.
+///
+/// Before #35 the encryption helpers returned the plaintext on any failure, so
+/// a broken encryptor silently stored and synced the user's words in the clear
+/// with nothing but a log line. The default is now the other way round: the
+/// caller finds out, and a row that could not be encrypted is neither stored
+/// nor uploaded.
+class E2eeEncryptionException implements Exception {
+  const E2eeEncryptionException(this.cause);
+
+  final String cause;
+
+  @override
+  String toString() => 'E2eeEncryptionException: $cause';
+}
+
 class SecurityService {
   static final LocalAuthentication _auth = LocalAuthentication();
 
@@ -116,7 +132,21 @@ class SecurityService {
           '${base64.encode(tag)}';
     } catch (e, st) {
       logError('encrypt', e, st);
-      return plainText;
+      // Fail closed. Returning [plainText] here is what let an entry be stored
+      // and synced unencrypted while the UI said it was encrypted.
+      throw E2eeEncryptionException('$e');
+    }
+  }
+
+  /// [encryptText] for callers that must not throw.
+  ///
+  /// Returns null when the text could not be encrypted: the caller then has to
+  /// drop the row rather than store it in the clear.
+  static String? tryEncryptText(String plainText, String passphrase) {
+    try {
+      return encryptText(plainText, passphrase);
+    } on E2eeEncryptionException {
+      return null;
     }
   }
 

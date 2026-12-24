@@ -24,12 +24,45 @@ class CloudSyncResult {
   /// that cannot read the ciphertext never overwrites it with plaintext.
   final bool needsPassphrase;
 
+  /// Rows that were skipped because their text could not be encrypted.
+  ///
+  /// Non-zero means the round-trip was partial: those rows stayed on the
+  /// device rather than being uploaded in the clear (#35).
+  final int encryptionFailures;
+
   CloudSyncResult(
     this.ok,
     this.message, {
     this.settings,
     this.needsPassphrase = false,
+    this.encryptionFailures = 0,
   });
+}
+
+/// What the account's encrypted rows look like to a candidate passphrase.
+class RemoteEncryptionScan {
+  const RemoteEncryptionScan({
+    required this.ok,
+    required this.message,
+    this.sampleVerified = false,
+    this.sampled = false,
+    this.anyEncryptedRows = false,
+  });
+
+  /// False when the scan could not run (offline, signed out, no project).
+  final bool ok;
+
+  /// Why the scan could not run. Empty on success.
+  final String message;
+
+  /// Whether the account holds any ciphertext at all.
+  final bool anyEncryptedRows;
+
+  /// Whether a sampled ciphertext opened with the passphrase.
+  final bool sampleVerified;
+
+  /// Whether there was a sample to try at all.
+  final bool sampled;
 }
 
 class CloudSyncService {
@@ -139,7 +172,11 @@ class CloudSyncService {
   ) {
     if (!looksEncrypted(raw)) return (text: raw, needsPassphrase: false);
     final passphrase = settings.e2eePassphrase.trim();
-    if (!settings.e2eeEnabled || passphrase.isEmpty) {
+    // The switch decides whether this device *writes* ciphertext. It does not
+    // decide whether it can *read* what is already there: turning E2EE off
+    // while the account holds encrypted rows used to make every one of them
+    // unreadable and pin sync in needsPassphrase for good (#35).
+    if (passphrase.isEmpty) {
       return (text: null, needsPassphrase: true);
     }
     final opened = SecurityService.decryptText(raw, passphrase);
@@ -168,7 +205,113 @@ class CloudSyncService {
     return (entry: entryFromRemote(copy, settings), needsPassphrase: false);
   }
 
+  /// Counts the account's encrypted rows and tries the first one, without the
+  /// network: [entryRows] and [sessionRows] are what [scanRemoteEncryption]
+  /// fetched.
+  ///
+  /// Split out so the rule "a passphrase is only accepted when it opens a
+  /// sample of what the account already holds" can be tested on rows the test
+  /// encrypted itself.
+  static RemoteEncryptionScan evaluateRemoteRows({
+    required List<Map<String, dynamic>> entryRows,
+    required List<Map<String, dynamic>> sessionRows,
+    required String passphrase,
+  }) {
+    final pass = passphrase.trim();
+    var anyEncrypted = false;
+    String? sample;
+    for (final row in entryRows) {
+      final text = (row['text'] as String?) ?? '';
+      if (!looksEncrypted(text)) continue;
+      anyEncrypted = true;
+      sample ??= text;
+    }
+    for (final row in sessionRows) {
+      final text = (row['task_text'] as String?) ?? '';
+      if (!looksEncrypted(text)) continue;
+      anyEncrypted = true;
+      sample ??= text;
+    }
+    var verified = false;
+    if (sample != null && pass.isNotEmpty) {
+      final opened = SecurityService.decryptText(sample, pass);
+      verified = opened != SecurityService.failedDecryptMessage;
+    }
+    return RemoteEncryptionScan(
+      ok: true,
+      message: '',
+      anyEncryptedRows: anyEncrypted,
+      sampleVerified: verified,
+      sampled: sample != null,
+    );
+  }
+
+  /// Reads the account's rows and reports what a candidate passphrase opens.
+  ///
+  /// Used by the onboarding setup and by a passphrase change: both have to
+  /// know whether the account holds ciphertext before they touch the secret
+  /// store, and whether the passphrase in hand opens it.
+  static Future<RemoteEncryptionScan> scanRemoteEncryption({
+    required AppSettings settings,
+    required String passphrase,
+  }) async {
+    final baseUrl = settings.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
+    final anonKey = settings.supabaseAnonKey.trim();
+    if (baseUrl.isEmpty || anonKey.isEmpty) {
+      return const RemoteEncryptionScan(
+        ok: false,
+        message: 'أضف رابط Supabase والمفتاح (Anon Key) من الإعدادات أولاً.',
+      );
+    }
+    final accessToken = await ClerkAuthService.instance.sessionToken();
+    if (ClerkAuthService.isConfigured && accessToken == null) {
+      return const RemoteEncryptionScan(
+        ok: false,
+        message: 'سجّل الدخول بحسابك (Clerk) أولاً عشان نتحقق من كلمة المرور.',
+      );
+    }
+    try {
+      final headers = settings.supabaseHeaders(accessToken: accessToken);
+      final userId = Uri.encodeComponent(settings.syncUserId);
+      final entryRows = await _fetchAllRows(
+        baseUrl,
+        'saaty_entries?user_id=eq.$userId&select=id,text,updated_at',
+        headers,
+      );
+      if (entryRows == null) {
+        return const RemoteEncryptionScan(
+          ok: false,
+          message: 'تعذر قراءة السحابة. تأكد من الاتصال ومن تنفيذ ملف supabase_schema.sql.',
+        );
+      }
+      // A project that predates the sessions table has nothing to count there,
+      // which is not an error for this check.
+      final sessionRows = await _fetchAllRows(
+            baseUrl,
+            'saaty_pomodoro_sessions?user_id=eq.$userId'
+                '&select=id,task_text,updated_at',
+            headers,
+          ) ??
+          const <Map<String, dynamic>>[];
+      return evaluateRemoteRows(
+        entryRows: entryRows,
+        sessionRows: sessionRows,
+        passphrase: passphrase,
+      );
+    } catch (e, st) {
+      logError('e2eeScan', e, st);
+      return RemoteEncryptionScan(
+        ok: false,
+        message: 'تعذر الاتصال بالسحابة: $e',
+      );
+    }
+  }
+
   /// Converts one local entry into a server row (encrypts text when E2EE is on).
+  ///
+  /// Throws [E2eeEncryptionException] when the text must be encrypted and
+  /// cannot be. Callers drop the row: a row that could not be encrypted must
+  /// not travel in the clear.
   static Map<String, dynamic> entryToRemote(
     JournalEntry entry,
     AppSettings settings,
@@ -257,6 +400,8 @@ class CloudSyncService {
   }
 
   /// Converts one local session into a server row (encrypts `task_text`).
+  ///
+  /// Throws [E2eeEncryptionException] on the same terms as [entryToRemote].
   static Map<String, dynamic> pomodoroToRemote(
     PomodoroSession session,
     AppSettings settings,
@@ -515,12 +660,20 @@ class CloudSyncService {
       // cannot read the server's ciphertext must not overwrite it with
       // plaintext. Goals, health and prefs keep syncing.
       final toPush = <Map<String, dynamic>>[];
+      var encryptionFailures = 0;
       if (!needsPassphrase) {
         for (final local in localAll) {
           final remoteUpdatedAt =
               (remoteById[local.id]?['updated_at'] as num?)?.toInt();
           if (localIsNewer(local.updatedAt, remoteUpdatedAt)) {
-            toPush.add(entryToRemote(local, settings));
+            try {
+              toPush.add(entryToRemote(local, settings));
+            } on E2eeEncryptionException catch (e, st) {
+              // Fail closed: the row stays on the device and the round-trip
+              // says so, instead of uploading the user's words in the clear.
+              logError('cloudSyncEncrypt', e, st);
+              encryptionFailures++;
+            }
           }
         }
       }
@@ -741,7 +894,12 @@ class CloudSyncService {
             final remoteUpdatedAt =
                 (remotePomodoroById[local.id]?['updated_at'] as num?)?.toInt();
             if (localIsNewer(local.updatedAt, remoteUpdatedAt)) {
-              sessionsToPush.add(pomodoroToRemote(local, settings));
+              try {
+                sessionsToPush.add(pomodoroToRemote(local, settings));
+              } on E2eeEncryptionException catch (e, st) {
+                logError('cloudSyncEncryptSession', e, st);
+                encryptionFailures++;
+              }
             }
           }
         }
@@ -766,6 +924,22 @@ class CloudSyncService {
           'فشل رفع ${pushErrors.join(' و')} — تأكد من تنفيذ سطور SQL الجديدة في Supabase.',
           settings: mergedSettings,
           needsPassphrase: needsPassphrase,
+          encryptionFailures: encryptionFailures,
+        );
+      }
+
+      // A row that could not be encrypted was not uploaded. That is a failure
+      // to report, not a quiet partial sync.
+      final encryptionNote = encryptionFailures == 0
+          ? ''
+          : ' • تعذّر تشفير $encryptionFailures عنصر فما اترفعوش — مش هنرفعهم من غير تشفير.';
+      if (encryptionFailures > 0) {
+        return CloudSyncResult(
+          false,
+          'المزامنة تمت جزئياً$encryptionNote',
+          settings: mergedSettings,
+          needsPassphrase: needsPassphrase,
+          encryptionFailures: encryptionFailures,
         );
       }
 

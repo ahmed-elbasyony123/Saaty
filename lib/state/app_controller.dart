@@ -17,8 +17,11 @@ import 'coordinators/timer_session_controller.dart';
 import 'session_hooks.dart';
 import '../services/app_log.dart';
 import '../services/daily_quest_service.dart';
+import '../services/e2ee_passphrase_policy.dart';
 import '../services/settings_service.dart';
+import '../services/sign_out_policy.dart';
 import '../services/streak_service.dart';
+import '../services/sync_status.dart';
 import '../services/update_check_service.dart';
 import '../services/widget_service.dart';
 
@@ -200,6 +203,41 @@ class AppController extends ChangeNotifier {
 
   Future<void> runAutoCloudSync() => sync.runAutoCloudSync();
 
+  /// What the shell banner and the settings card show (#35).
+  SyncStatus get syncStatus => state.syncStatus;
+
+  /// The last sync message, so the card can explain the status.
+  String get lastSyncMessage => state.lastSyncMessage;
+
+  /// True while the account holds rows this device cannot open and the user
+  /// has not dismissed the banner for this run of the app.
+  bool get showPassphraseBanner =>
+      state.syncStatus == SyncStatus.needsPassphrase &&
+      !state.passphraseBannerDismissed;
+
+  void dismissPassphraseBanner() => sync.dismissPassphraseBanner();
+
+  /// A window refocus or an app resume. The coordinator decides whether it is
+  /// worth a round-trip.
+  Future<void> notifyWindowFocused() => sync.handleWindowFocused();
+
+  /// First E2EE setup, from onboarding, the banner or settings.
+  Future<E2eePassphraseOutcome> setUpE2eePassphrase(String passphrase) =>
+      sync.setUpE2eePassphrase(passphrase);
+
+  /// A passphrase change. A plain change: nothing is re-encrypted.
+  Future<E2eePassphraseOutcome> changeE2eePassphrase({
+    required String currentPassphrase,
+    required String newPassphrase,
+  }) =>
+      sync.changeE2eePassphrase(
+        currentPassphrase: currentPassphrase,
+        newPassphrase: newPassphrase,
+      );
+
+  /// What a sign-out would discard, for the warning shown before it happens.
+  Future<SignOutPlan> signOutPlan() => sync.signOutPlan();
+
   // ---------- Journal, goals and streaks ----------
 
   bool get canRepairStreakThisMonth => journal.canRepairStreakThisMonth;
@@ -224,6 +262,9 @@ class AppController extends ChangeNotifier {
     // running when the app closed resumes its tick here, before any surface
     // mounts.
     await timer.restorePersistedSession();
+    // The tray-idle poll keeps a machine that is left running in step with the
+    // other devices (#35).
+    sync.startIdlePolling();
     _scheduleStartupFollowUps();
     final content = _bootstrapContent();
     if (awaitContent) {
@@ -597,6 +638,20 @@ class AppController extends ChangeNotifier {
   // ---------- Settings & connections ----------
 
   Future<void> updateSettings(AppSettings updated) async {
+    // The E2EE passphrase belongs to the secret store, and only
+    // `changeE2eePassphrase` / `setUpE2eePassphrase` may write it. A form that
+    // sent a new value through `copyWith` would store it with no consequence
+    // shown, so the value the session already holds wins here.
+    if (updated.e2eePassphrase != state.settings.e2eePassphrase) {
+      logError(
+        'updateSettings',
+        'e2ee passphrase change dropped: use changeE2eePassphrase()',
+        null,
+      );
+      updated = updated.copyWith(
+        e2eePassphrase: state.settings.e2eePassphrase,
+      );
+    }
     state.settings = updated;
     // A tab can disappear two ways: the user hid it, or a feature toggle turned
     // its module off. Either way the shell must not keep it selected.

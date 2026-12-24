@@ -3,12 +3,49 @@ import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 import '../app/external_browser_flow.dart';
 import '../services/clerk_auth_service.dart';
+import '../services/sign_out_policy.dart';
 
 /// Login card shown in Settings/Onboarding when sign-in is configured.
 class ClerkAccountCard extends StatelessWidget {
   final VoidCallback? onSignedIn;
 
-  const ClerkAccountCard({super.key, this.onSignedIn});
+  /// What a sign-out would discard, asked before the session ends: signing out
+  /// now also isolates the device from the account that leaves (#35).
+  final Future<SignOutPlan> Function()? signOutPlan;
+
+  const ClerkAccountCard({super.key, this.onSignedIn, this.signOutPlan});
+
+  /// Warns about unsynced work before a sign-out, and lets the user back out.
+  Future<bool> _confirmSignOut(BuildContext context) async {
+    final plan = signOutPlan == null ? null : await signOutPlan!();
+    if (!context.mounted) return false;
+    if (plan == null || !plan.needsWarning) return true;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تسجيل الخروج'),
+        content: Text(
+          '${plan.warningMessage}\n\n'
+          'بعد تسجيل الخروج هتتمسح بيانات الحساب من الجهاز، '
+          'والحساب التاني مش هيشوف حاجة منها.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('تسجيل الخروج ومسح الجهاز'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
 
   Future<void> _openLogin(BuildContext context) async {
     final ok = await Navigator.of(context).push<bool>(
@@ -137,6 +174,7 @@ class ClerkAccountCard extends StatelessWidget {
                   child: user != null
                       ? OutlinedButton.icon(
                           onPressed: () async {
+                            if (!await _confirmSignOut(context)) return;
                             await auth.signOut();
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
