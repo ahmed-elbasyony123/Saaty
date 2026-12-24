@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../theme/desktop_theme.dart';
+import '../../theme/desktop_tokens.dart';
 import '../../models/app_models.dart';
 import 'streaks_palette.dart';
 import '../../services/achievement_service.dart';
@@ -94,11 +97,7 @@ class AchievementsSection extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
             ),
             child: const Center(
-              child: Icon(
-                Icons.help_rounded,
-                size: 14,
-                color: Colors.white70,
-              ),
+              child: Icon(Icons.help_rounded, size: 14, color: Colors.white70),
             ),
           ),
         ),
@@ -112,12 +111,14 @@ class AchievementsSection extends StatelessWidget {
     Color accent,
   ) {
     final visible = _visibleTierCount(ach);
-    return Row(
+    // Chips, not bands: an Expanded slot stretched a single locked tier across
+    // the whole card, which read as a broken progress bar with a dot in it.
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
       children: [
-        for (int i = 0; i < visible; i++) ...[
-          Expanded(child: _tierSlot(context, ach, i, accent)),
-          if (i < visible - 1) const SizedBox(width: 6),
-        ],
+        for (int i = 0; i < visible; i++)
+          SizedBox(width: 96, child: _tierSlot(context, ach, i, accent)),
       ],
     );
   }
@@ -142,14 +143,11 @@ class AchievementsSection extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF7C3AED), Color(0xFF4F46E5)],
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-            ),
+color: SaatyPaletteScope.paletteOf(context).card,
             borderRadius: BorderRadius.circular(24),
-            border: const Border(
-              bottom: BorderSide(color: Color(0xFF3730A3), width: 5),
+            border: Border.all(
+              color: SaatyPaletteScope.paletteOf(context).border,
+              width: SaatyShape.hairline,
             ),
           ),
           child: Row(
@@ -364,7 +362,12 @@ class AchievementsSection extends StatelessWidget {
                             child: LinearProgressIndicator(
                               value: ach.displayProgress,
                               minHeight: 8,
-                              backgroundColor: cs.surfaceContainerHighest,
+                              // The card surface and the default track are the
+                              // same near-black, so an empty bar vanished
+                              // instead of reading as "nothing yet".
+                              backgroundColor: SaatyPaletteScope.paletteOf(
+                                context,
+                              ).border,
                               valueColor: AlwaysStoppedAnimation<Color>(accent),
                             ),
                           ),

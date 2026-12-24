@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../theme/desktop_theme.dart';
+import '../../theme/desktop_tokens.dart';
 import '../../models/app_models.dart';
 import '../../services/streak_service.dart';
 import '../../services/haptic_service.dart';
@@ -32,14 +35,11 @@ class StreakHeroBanner extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFFFF9600), Color(0xFFFF6B00)],
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-            ),
+color: SaatyPaletteScope.paletteOf(context).card,
             borderRadius: BorderRadius.circular(24),
-            border: const Border(
-              bottom: BorderSide(color: StreaksPalette.duoOrangeDark, width: 5),
+            border: Border.all(
+              color: SaatyPaletteScope.paletteOf(context).border,
+              width: SaatyShape.hairline,
             ),
           ),
           child: Row(
