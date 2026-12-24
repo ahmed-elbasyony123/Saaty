@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/app_tabs.dart';
+import '../../services/update_check_service.dart';
 import '../../theme/desktop_theme.dart';
 import '../../theme/desktop_tokens.dart';
 
@@ -22,6 +23,8 @@ class DesktopSidebar extends StatelessWidget {
     this.onLock,
     this.streakDays,
     this.syncLabel,
+    this.sectionLabel = 'الأقسام',
+    this.showVersionFooter = true,
   });
 
   /// Destinations in the order they should appear, already filtered by the
@@ -41,120 +44,119 @@ class DesktopSidebar extends StatelessWidget {
   /// One line of cloud-sync state for the footer, or null to hide it.
   final String? syncLabel;
 
+  /// Small heading over the destinations.
+  final String sectionLabel;
+
+  /// Shows the desktop build line at the very bottom, as the mockups do.
+  final bool showVersionFooter;
+
   bool get _iconOnly => metrics.sidebarIconOnly;
 
   @override
   Widget build(BuildContext context) {
     final palette = SaatyPaletteScope.paletteOf(context);
 
-    return Container(
-      width: metrics.sidebarWidth,
-      color: palette.sidebar,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _brandHeader(palette),
-          const SizedBox(height: 8),
-          for (final tab in tabs)
-            _SidebarDestination(
-              tab: tab,
-              selected: tab == activeTab,
-              iconOnly: _iconOnly,
-              palette: palette,
-              onTap: () => onSelectTab(tab.index),
+    // A rounded panel inset from the window edge, not a strip welded to it.
+    return SizedBox(
+      width: metrics.sidebarWidth + SaatyMetrics.sidebarInset,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          0,
+          SaatyMetrics.sidebarInset,
+          SaatyMetrics.sidebarInset,
+          SaatyMetrics.sidebarInset,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: palette.sidebar,
+            borderRadius: BorderRadius.circular(SaatyShape.cardRadius),
+            border: Border.all(
+              color: palette.border,
+              width: SaatyShape.hairline,
             ),
-          const Spacer(),
-          Divider(
-            height: 1,
-            thickness: SaatyShape.hairline,
-            color: palette.border,
           ),
-          if (onQuickCheckin != null)
-            _SidebarAction(
-              icon: Icons.add_circle_outline,
-              label: 'تسجيل سريع',
-              iconOnly: _iconOnly,
-              palette: palette,
-              onTap: onQuickCheckin!,
-            ),
-          if (onLock != null)
-            _SidebarAction(
-              icon: Icons.lock_outline,
-              label: 'قفل الآن',
-              iconOnly: _iconOnly,
-              palette: palette,
-              onTap: onLock!,
-            ),
-          if (onOpenSettings != null)
-            _SidebarAction(
-              icon: Icons.settings_outlined,
-              label: 'الإعدادات',
-              iconOnly: _iconOnly,
-              palette: palette,
-              onTap: onOpenSettings!,
-            ),
-          if (syncLabel != null) _syncFooter(palette),
-          const SizedBox(height: 8),
-        ],
+          child: _panel(context, palette),
+        ),
       ),
     );
   }
 
-  Widget _brandHeader(SaatyPalette palette) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        _iconOnly ? 12 : 16,
-        14,
-        _iconOnly ? 12 : 16,
-        6,
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color: palette.accent,
-              borderRadius: BorderRadius.circular(9),
+  Widget _panel(BuildContext context, SaatyPalette palette) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!_iconOnly)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: Text(
+              sectionLabel,
+              style: SaatyType.labelStyle(palette.inkTertiary, size: 11),
             ),
-            child: const Icon(
-              Icons.hourglass_bottom,
-              size: 17,
-              color: Colors.white,
-            ),
+          )
+        else
+          const SizedBox(height: 10),
+        const SizedBox(height: 2),
+        for (final tab in tabs)
+          _SidebarDestination(
+            tab: tab,
+            selected: tab == activeTab,
+            iconOnly: _iconOnly,
+            palette: palette,
+            onTap: () => onSelectTab(tab.index),
           ),
-          if (!_iconOnly) ...[
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'ساعتي',
+        const Spacer(),
+        Divider(
+          height: 1,
+          thickness: SaatyShape.hairline,
+          color: palette.border,
+        ),
+        if (onQuickCheckin != null)
+          _SidebarAction(
+            icon: Icons.add_circle_outline,
+            label: 'تسجيل سريع',
+            iconOnly: _iconOnly,
+            palette: palette,
+            onTap: onQuickCheckin!,
+          ),
+        if (onLock != null)
+          _SidebarAction(
+            icon: Icons.lock_outline,
+            label: 'قفل الآن',
+            iconOnly: _iconOnly,
+            palette: palette,
+            onTap: onLock!,
+          ),
+        if (onOpenSettings != null)
+          _SidebarAction(
+            icon: Icons.settings_outlined,
+            label: 'الإعدادات',
+            iconOnly: _iconOnly,
+            palette: palette,
+            onTap: onOpenSettings!,
+          ),
+        if (syncLabel != null) _syncFooter(palette),
+        if (showVersionFooter && !_iconOnly)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'نسخة سطح المكتب',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: SaatyType.headingStyle(palette.inkPrimary, size: 16),
+                    style: SaatyType.bodyStyle(palette.inkTertiary, size: 11),
                   ),
-                  if (streakDays != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Text(
-                        '$streakDays يوم متتابع',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: SaatyType.bodyStyle(
-                          palette.inkTertiary,
-                          size: 11,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+                ),
+                Text(
+                  'v$kCurrentAppVersion',
+                  style: SaatyType.bodyStyle(palette.inkTertiary, size: 11),
+                ),
+              ],
             ),
-          ],
-        ],
-      ),
+          ),
+        const SizedBox(height: 8),
+      ],
     );
   }
 

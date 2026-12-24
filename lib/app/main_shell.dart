@@ -507,8 +507,7 @@ class MainShell extends StatelessWidget {
                   // column that scales with the window instead of sitting in a
                   // fixed mobile strip.
                   final metrics = SaatyMetrics.forWidth(constraints.maxWidth);
-                  const gutter =
-                      24.0; // the grid gutter between the sidebar and the column
+                  const gutter = SaatyMetrics.contentGutter;
                   return SaatyPaletteScope(
                     palette: SaatyPalette.of(Theme.of(context).brightness),
                     metrics: metrics,

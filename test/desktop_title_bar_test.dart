@@ -9,6 +9,7 @@ Widget _host(
   Widget child, {
   Brightness brightness = Brightness.dark,
   TextDirection direction = TextDirection.rtl,
+  Size size = const Size(1280, 800),
 }) {
   return MaterialApp(
     theme: buildDesktopTheme(brightness: brightness),
@@ -16,18 +17,25 @@ Widget _host(
       textDirection: direction,
       child: SaatyPaletteScope(
         palette: SaatyPalette.of(brightness),
-        metrics: SaatyMetrics.forWidth(1280),
-        child: Scaffold(body: Column(children: [child])),
+        metrics: SaatyMetrics.forWidth(size.width),
+        child: MediaQuery(
+          data: MediaQueryData(size: size),
+          child: Scaffold(
+            body: SizedBox(
+              width: size.width,
+              child: Column(children: [child]),
+            ),
+          ),
+        ),
       ),
     ),
   );
 }
 
 void main() {
-  testWidgets('is 38 px tall with a hairline bottom edge', (tester) async {
-    await tester.pumpWidget(_host(
-      const DesktopTitleBar(title: 'Focus'),
-    ));
+  testWidgets('is 38 px tall, on the canvas colour, with a hairline bottom',
+      (tester) async {
+    await tester.pumpWidget(_host(const DesktopTitleBar(title: 'الرئيسية')));
 
     final box = tester.widget<Container>(
       find
@@ -39,59 +47,63 @@ void main() {
     );
     expect(box.constraints?.maxHeight, 38);
     final decoration = box.decoration! as BoxDecoration;
-    expect(decoration.color, SaatyPalette.dark.sidebar);
+    expect(decoration.color, SaatyPalette.dark.canvas);
     final border = decoration.border! as Border;
     expect(border.bottom.width, 1);
     expect(border.bottom.color, SaatyPalette.dark.border);
   });
 
-  testWidgets('shows the active screen title and the streak pill',
+  testWidgets('app name and streak sit at the far right, the title centred',
       (tester) async {
-    await tester.pumpWidget(_host(
-      const DesktopTitleBar(title: 'Focus', streakDays: 12),
-    ));
+    await tester.pumpWidget(
+      _host(const DesktopTitleBar(title: 'الإحصائيات', streakDays: 12)),
+    );
 
-    expect(find.text('Focus'), findsOneWidget);
-    expect(find.text('12'), findsOneWidget);
-    expect(find.byIcon(Icons.local_fire_department), findsOneWidget);
+    final brand = tester.getCenter(find.text('ساعتي'));
+    final streak = tester.getCenter(find.text('12 يوم'));
+    final title = tester.getCenter(find.text('الإحصائيات'));
+
+    // Right of everything else, in RTL.
+    expect(brand.dx, greaterThan(title.dx));
+    expect(streak.dx, lessThan(brand.dx));
+    expect(streak.dx, greaterThan(title.dx));
+    // The title is on the bar's own centre line, not the leftover space
+    // between the controls and the brand.
+    final bar = tester.getRect(find.byType(DesktopTitleBar));
+    expect(title.dx, closeTo(bar.center.dx, 2));
   });
 
-  testWidgets('hides the streak pill when there is no streak',
+  testWidgets('caption controls sit at the far left in Windows order',
       (tester) async {
-    await tester.pumpWidget(_host(
-      const DesktopTitleBar(title: 'Focus'),
-    ));
-    expect(find.byIcon(Icons.local_fire_department), findsNothing);
-  });
-
-  testWidgets('the title bar has zero duplication: no logo, Mini Mode or sync',
-      (tester) async {
-    await tester.pumpWidget(_host(
-      const DesktopTitleBar(title: 'Focus', streakDays: 3),
-    ));
-
-    expect(find.byType(AppBar), findsNothing);
-    expect(find.text('Saaty'), findsNothing);
-    expect(find.byIcon(Icons.picture_in_picture_alt), findsNothing);
-    expect(find.byIcon(Icons.cloud_sync), findsNothing);
-    expect(find.byIcon(Icons.cloud_done), findsNothing);
-  });
-
-  testWidgets('caption controls sit far right in LTR order: minimize, maximize, close',
-      (tester) async {
-    await tester.pumpWidget(_host(
-      const DesktopTitleBar(title: 'Focus'),
-    ));
+    await tester.pumpWidget(_host(const DesktopTitleBar(title: 'الرئيسية')));
 
     final minimize = tester.getCenter(find.byIcon(Icons.remove));
     final maximize = tester.getCenter(find.byIcon(Icons.crop_square));
     final close = tester.getCenter(find.byIcon(Icons.close));
+    final title = tester.getCenter(find.text('الرئيسية'));
 
     expect(minimize.dx, lessThan(maximize.dx));
     expect(maximize.dx, lessThan(close.dx));
-    // Far right of the bar, in the same order regardless of the app's RTL.
-    expect(close.dx, greaterThan(tester.getCenter(find.text('Focus')).dx));
-    expect(close.dx, greaterThan(700));
+    expect(close.dx, lessThan(title.dx));
+    expect(minimize.dx, lessThan(60));
+  });
+
+  testWidgets('no second header: no logo, Mini Mode, sync or AppBar',
+      (tester) async {
+    await tester.pumpWidget(
+      _host(const DesktopTitleBar(title: 'الرئيسية', streakDays: 3)),
+    );
+
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.byIcon(Icons.picture_in_picture_alt), findsNothing);
+    expect(find.byIcon(Icons.cloud_sync), findsNothing);
+    expect(find.byIcon(Icons.cloud_done), findsNothing);
+    expect(find.byIcon(Icons.cloud_outlined), findsNothing);
+  });
+
+  testWidgets('hides the streak when there is none', (tester) async {
+    await tester.pumpWidget(_host(const DesktopTitleBar(title: 'الرئيسية')));
+    expect(find.byIcon(Icons.local_fire_department), findsNothing);
   });
 
   testWidgets('each caption control calls back once', (tester) async {
@@ -99,14 +111,12 @@ void main() {
     var maximized = 0;
     var closed = 0;
 
-    await tester.pumpWidget(_host(
-      DesktopTitleBar(
-        title: 'Focus',
-        onMinimize: () => minimized++,
-        onMaximizeToggle: () => maximized++,
-        onClose: () => closed++,
-      ),
-    ));
+    await tester.pumpWidget(_host(DesktopTitleBar(
+      title: 'الرئيسية',
+      onMinimize: () => minimized++,
+      onMaximizeToggle: () => maximized++,
+      onClose: () => closed++,
+    )));
 
     await tester.tap(find.byIcon(Icons.remove));
     await tester.tap(find.byIcon(Icons.crop_square));
@@ -120,30 +130,25 @@ void main() {
 
   testWidgets('maximized state swaps the glyph and the tooltip',
       (tester) async {
-    await tester.pumpWidget(_host(
-      const DesktopTitleBar(title: 'Focus'),
-    ));
+    await tester.pumpWidget(_host(const DesktopTitleBar(title: 'الرئيسية')));
     expect(find.byIcon(Icons.crop_square), findsOneWidget);
     expect(find.byTooltip(DesktopTitleBar.maximizeTooltip), findsOneWidget);
 
-    await tester.pumpWidget(_host(
-      const DesktopTitleBar(title: 'Focus', isMaximized: true),
-    ));
+    await tester.pumpWidget(
+      _host(const DesktopTitleBar(title: 'الرئيسية', isMaximized: true)),
+    );
     expect(find.byIcon(Icons.filter_none), findsOneWidget);
     expect(find.byTooltip(DesktopTitleBar.restoreTooltip), findsOneWidget);
   });
 
   testWidgets('close turns red on hover', (tester) async {
-    await tester.pumpWidget(_host(
-      const DesktopTitleBar(title: 'Focus'),
-    ));
+    await tester.pumpWidget(_host(const DesktopTitleBar(title: 'الرئيسية')));
 
     final closeButton = find.ancestor(
       of: find.byIcon(Icons.close),
       matching: find.byType(Material),
     );
-    Color? colorOf() =>
-        tester.widget<Material>(closeButton.first).color;
+    Color? colorOf() => tester.widget<Material>(closeButton.first).color;
 
     expect(colorOf(), Colors.transparent);
 
@@ -158,47 +163,30 @@ void main() {
 
   testWidgets('a drag on the bar reports to the shell', (tester) async {
     var drags = 0;
-    await tester.pumpWidget(_host(
-      DesktopTitleBar(title: 'Focus', onDragStart: () => drags++),
-    ));
-    await tester.drag(find.text('Focus'), const Offset(120, 0));
+    await tester.pumpWidget(
+      _host(DesktopTitleBar(title: 'الرئيسية', onDragStart: () => drags++)),
+    );
+
+    await tester.drag(find.text('الرئيسية'), const Offset(120, 0));
     await tester.pump(const Duration(seconds: 1));
+
     expect(drags, 1);
   });
 
   testWidgets('double-click toggles maximize', (tester) async {
     var maximized = 0;
+    await tester.pumpWidget(_host(DesktopTitleBar(
+      title: 'الرئيسية',
+      onMaximizeToggle: () => maximized++,
+    )));
 
-    await tester.pumpWidget(_host(
-      DesktopTitleBar(
-        title: 'Focus',
-        onMaximizeToggle: () => maximized++,
-      ),
-    ));
-
-    final title = find.text('Focus');
+    final title = find.text('الرئيسية');
     await tester.tap(title);
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(title);
     await tester.pump(const Duration(milliseconds: 500));
+
     expect(maximized, 1);
     await tester.pump(const Duration(seconds: 1));
-  });
-
-  testWidgets('light theme uses the light tokens', (tester) async {
-    await tester.pumpWidget(_host(
-      const DesktopTitleBar(title: 'Focus'),
-      brightness: Brightness.light,
-    ));
-
-    final box = tester.widget<Container>(
-      find
-          .descendant(
-            of: find.byType(DesktopTitleBar),
-            matching: find.byType(Container),
-          )
-          .first,
-    );
-    expect((box.decoration! as BoxDecoration).color, SaatyPalette.light.sidebar);
   });
 }

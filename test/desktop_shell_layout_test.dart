@@ -75,8 +75,8 @@ void main() {
     await pumpAt(tester, const Size(1400, 900));
 
     final content = contentRect(tester);
-    // 1400 - 224 sidebar - 1 hairline - 2 * 32 gutter.
-    expect(content.width, closeTo(1400 - 224 - 1 - 64, 1));
+    // 1400 - (240 panel + 12 inset) sidebar - 2 * 24 gutter.
+    expect(content.width, closeTo(1400 - 252 - 48, 1));
     expect(content.width, greaterThan(760));
   });
 
@@ -102,11 +102,11 @@ void main() {
 
     // RTL: the sidebar is on the right, flush with the window edge.
     expect(sidebar.right, closeTo(1400, 1));
-    expect(sidebar.width, 224);
-    // The gutter is real: 32 px between the sidebar edge and the column.
-    expect(sidebar.left - content.right, closeTo(32, 1));
+    expect(sidebar.width, SaatyMetrics.sidebarExpandedWidth + SaatyMetrics.sidebarInset);
+    // The gutter is real: 24 px between the sidebar panel and the column.
+    expect(sidebar.left - content.right, closeTo(24, 1));
     // And no dead band on the far side of the content.
-    expect(content.left, closeTo(32, 1));
+    expect(content.left, closeTo(24, 1));
   });
 
   testWidgets('below 980 px the sidebar collapses but the shell keeps its shape',
@@ -114,7 +114,10 @@ void main() {
     await pumpAt(tester, const Size(900, 800));
 
     final sidebar = tester.getRect(find.byType(DesktopSidebar));
-    expect(sidebar.width, SaatyMetrics.sidebarCollapsedWidth);
+    expect(
+      sidebar.width,
+      SaatyMetrics.sidebarCollapsedWidth + SaatyMetrics.sidebarInset,
+    );
     expect(
       find.descendant(
         of: find.byType(DesktopSidebar),
@@ -123,6 +126,6 @@ void main() {
       findsNothing,
     );
     final content = contentRect(tester);
-    expect(content.width, closeTo(900 - 68 - 1 - 48, 1));
+    expect(content.width, closeTo(900 - (72 + 12) - 48, 1));
   });
 }

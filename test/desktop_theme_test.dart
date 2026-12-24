@@ -7,13 +7,14 @@ void main() {
   group('SaatyPalette', () {
     test('dark palette carries the spec tokens', () {
       const p = SaatyPalette.dark;
-      expect(p.canvas, const Color(0xFF0C1017));
-      expect(p.sidebar, const Color(0xFF141923));
-      expect(p.card, const Color(0xFF181F2B));
+      expect(p.canvas, const Color(0xFF0F172A));
+      expect(p.sidebar, const Color(0xFF141E33));
+      expect(p.card, const Color(0xFF182337));
       expect(p.inkPrimary, const Color(0xFFF8FAFC));
-      expect(p.inkSecondary, const Color(0xFFE2E8F0));
-      expect(p.inkTertiary, const Color(0xFFB6C2D4));
-      expect(p.accent, const Color(0xFF2DD4BF));
+      expect(p.inkSecondary, const Color(0xFFCBD5E1));
+      expect(p.inkTertiary, const Color(0xFF8FA0B8));
+      expect(p.accent, const Color(0xFF14B8A6));
+      expect(p.border, const Color(0xFF23334F));
     });
 
     test('light palette carries the spec tokens', () {
@@ -61,9 +62,9 @@ void main() {
     test('narrow windows collapse the sidebar and sit at the low band', () {
       final m = SaatyMetrics.forWidth(900);
       expect(m.sidebarIconOnly, isTrue);
-      expect(m.sidebarWidth, 68);
+      expect(m.sidebarWidth, 72);
       expect(m.contentMaxWidth, 940);
-      expect(m.timerRingSize, 120);
+      expect(m.timerRingSize, 180);
       expect(m.countdownFontSize, 26);
       expect(m.kpiFontSize, 22);
     });
@@ -72,15 +73,15 @@ void main() {
       expect(SaatyMetrics.forWidth(979.9).sidebarIconOnly, isTrue);
       final at = SaatyMetrics.forWidth(980);
       expect(at.sidebarIconOnly, isFalse);
-      expect(at.sidebarWidth, 224);
+      expect(at.sidebarWidth, 240);
       expect(at.contentMaxWidth, 940);
-      expect(at.timerRingSize, 120);
+      expect(at.timerRingSize, 180);
     });
 
     test('1280 px and wider holds the maximum metrics', () {
       final at = SaatyMetrics.forWidth(1280);
       expect(at.contentMaxWidth, 1140);
-      expect(at.timerRingSize, 146);
+      expect(at.timerRingSize, 220);
       expect(at.countdownFontSize, 32);
       expect(at.kpiFontSize, 28);
       expect(SaatyMetrics.forWidth(1920), at);

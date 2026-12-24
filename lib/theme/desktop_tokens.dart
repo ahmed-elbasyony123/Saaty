@@ -52,16 +52,16 @@ class SaatyPalette {
   final Color pressed;
 
   static const SaatyPalette dark = SaatyPalette(
-    canvas: Color(0xFF0C1017),
-    sidebar: Color(0xFF141923),
-    card: Color(0xFF181F2B),
+    canvas: Color(0xFF0F172A),
+    sidebar: Color(0xFF141E33),
+    card: Color(0xFF182337),
     inkPrimary: Color(0xFFF8FAFC),
-    inkSecondary: Color(0xFFE2E8F0),
-    inkTertiary: Color(0xFFB6C2D4),
-    accent: Color(0xFF2DD4BF),
-    border: Color(0xFF243040),
-    hover: Color(0xFF1E2733),
-    pressed: Color(0xFF26313F),
+    inkSecondary: Color(0xFFCBD5E1),
+    inkTertiary: Color(0xFF8FA0B8),
+    accent: Color(0xFF14B8A6),
+    border: Color(0xFF23334F),
+    hover: Color(0xFF1B2740),
+    pressed: Color(0xFF22314D),
   );
 
   static const SaatyPalette light = SaatyPalette(
@@ -155,7 +155,7 @@ abstract final class SaatyType {
   /// Tabular figures keep a countdown from shifting width as digits change.
   static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
 
-  static TextStyle bodyStyle(Color color, {double size = 14}) => TextStyle(
+  static TextStyle bodyStyle(Color color, {double size = 13.5}) => TextStyle(
         fontFamily: family,
         fontWeight: body,
         fontSize: size,
@@ -220,8 +220,19 @@ class SaatyMetrics {
   /// Window width at which every scaled metric reaches its maximum.
   static const double wideAt = 1280;
 
-  static const double sidebarExpandedWidth = 224;
-  static const double sidebarCollapsedWidth = 68;
+  static const double sidebarExpandedWidth = 240;
+  static const double sidebarCollapsedWidth = 72;
+
+  /// The sidebar floats as a rounded panel, inset this far from the window
+  /// edge, with [contentGutter] between it and the content column.
+  static const double sidebarInset = 12;
+
+  /// Gutter between the sidebar panel and the content column.
+  static const double contentGutter = 24;
+
+  /// The content grid: 12 columns, [gridGutter] between them.
+  static const int gridColumns = 12;
+  static const double gridGutter = 24;
 
   final double sidebarWidth;
   final bool sidebarIconOnly;
@@ -248,7 +259,7 @@ class SaatyMetrics {
       sidebarWidth: iconOnly ? sidebarCollapsedWidth : sidebarExpandedWidth,
       sidebarIconOnly: iconOnly,
       contentMaxWidth: _lerp(940, 1140, t),
-      timerRingSize: _lerp(120, 146, t),
+      timerRingSize: _lerp(180, 220, t),
       countdownFontSize: _lerp(26, 32, t),
       kpiFontSize: _lerp(22, 28, t),
       cardPadding: _lerp(16, 22, t),

@@ -62,18 +62,20 @@ void main() {
     await tester.pumpWidget(_host(_sidebar()));
 
     final box = tester.getSize(find.byType(DesktopSidebar));
-    expect(box.width, 224);
+    expect(box.width, SaatyMetrics.sidebarExpandedWidth + SaatyMetrics.sidebarInset);
     for (final tab in _tabs) {
       expect(find.text(tab.label), findsOneWidget);
     }
-    expect(find.text('ساعتي'), findsOneWidget);
+    expect(find.text('الأقسام'), findsOneWidget);
+    expect(find.text('نسخة سطح المكتب'), findsOneWidget);
   });
 
   testWidgets('below 980 px it collapses to a 68 px icon rail with no labels',
       (tester) async {
     await tester.pumpWidget(_host(_sidebar(width: 900), width: 900));
 
-    expect(tester.getSize(find.byType(DesktopSidebar)).width, 68);
+    expect(tester.getSize(find.byType(DesktopSidebar)).width,
+        SaatyMetrics.sidebarCollapsedWidth + SaatyMetrics.sidebarInset);
     for (final tab in _tabs) {
       expect(find.text(tab.label), findsNothing);
       // The active destination draws its filled icon even in the icon rail.
@@ -82,13 +84,15 @@ void main() {
         findsOneWidget,
       );
     }
-    expect(find.text('ساعتي'), findsNothing);
+    expect(find.text('الأقسام'), findsNothing);
+    expect(find.text('نسخة سطح المكتب'), findsNothing);
   });
 
   testWidgets('at 1280 px it is expanded, which is the bug the screenshot showed',
       (tester) async {
     await tester.pumpWidget(_host(_sidebar(width: 1280), width: 1280));
-    expect(tester.getSize(find.byType(DesktopSidebar)).width, 224);
+    expect(tester.getSize(find.byType(DesktopSidebar)).width,
+        SaatyMetrics.sidebarExpandedWidth + SaatyMetrics.sidebarInset);
     expect(find.text('الرئيسية'), findsOneWidget);
   });
 
@@ -141,14 +145,9 @@ void main() {
     expect(settings, 1);
   });
 
-  testWidgets('the brand header and footer carry the streak and the sync line',
+  testWidgets('the footer carries the sync line when there is one',
       (tester) async {
-    await tester.pumpWidget(_host(_sidebar(
-      streakDays: 12,
-      syncLabel: 'المزامنة متوقفة',
-    )));
-
-    expect(find.text('12 يوم متتابع'), findsOneWidget);
+    await tester.pumpWidget(_host(_sidebar(syncLabel: 'المزامنة متوقفة')));
     expect(find.text('المزامنة متوقفة'), findsOneWidget);
   });
 
@@ -157,14 +156,14 @@ void main() {
     await tester.pumpWidget(
       _host(_sidebar(), brightness: Brightness.light),
     );
-    final container = tester.widget<Container>(
+    final panel = tester.widget<DecoratedBox>(
       find
           .descendant(
             of: find.byType(DesktopSidebar),
-            matching: find.byType(Container),
+            matching: find.byType(DecoratedBox),
           )
           .first,
     );
-    expect(container.color, SaatyPalette.light.sidebar);
+    expect((panel.decoration as BoxDecoration).color, SaatyPalette.light.sidebar);
   });
 }
