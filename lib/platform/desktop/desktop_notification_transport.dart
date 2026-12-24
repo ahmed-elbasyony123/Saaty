@@ -34,9 +34,9 @@ class DesktopNotificationTransport extends NotificationTransport {
   late final WindowsToastPresenter _toasts;
   late final DesktopReminderPresenter _presenter;
 
-  void Function(int hour)? _onOpenCheckin;
+  void Function(CheckinTarget target)? _onOpenCheckin;
   void Function()? _onOpenRecap;
-  Future<void> Function(int hour, String replyText)? _onInlineReply;
+  Future<void> Function(CheckinTarget target, String replyText)? _onInlineReply;
 
   bool _initialized = false;
 
@@ -52,19 +52,19 @@ class DesktopNotificationTransport extends NotificationTransport {
 
   @override
   Future<void> initialize({
-    void Function(int hour)? onOpenCheckin,
+    void Function(CheckinTarget target)? onOpenCheckin,
     void Function()? onOpenRecap,
-    Future<void> Function(int hour, String replyText)? onInlineReply,
+    Future<void> Function(CheckinTarget target, String replyText)? onInlineReply,
   }) async {
     _onOpenCheckin = onOpenCheckin;
     _onOpenRecap = onOpenRecap;
     _onInlineReply = onInlineReply;
     if (_initialized) return;
     final ready = await _toasts.initialize(
-      onOpenCheckin: (hour) => _onOpenCheckin?.call(hour),
+      onOpenCheckin: (target) => _onOpenCheckin?.call(target),
       onOpenRecap: () => _onOpenRecap?.call(),
-      onInlineReply: (hour, text) async {
-        await _onInlineReply?.call(hour, text);
+      onInlineReply: (target, text) async {
+        await _onInlineReply?.call(target, text);
       },
     );
     _initialized = ready;

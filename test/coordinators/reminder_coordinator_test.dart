@@ -16,7 +16,7 @@ void main() {
   late RecordingReminderGateway reminders;
   late AppSessionState state;
   late int changed;
-  late List<int> openedCheckins;
+  late List<({int? hour, String? dateKey})> openedCheckins;
   late int recapRequests;
 
   setUp(() {
@@ -63,7 +63,8 @@ void main() {
       state: state,
       hooks: hooks,
       journal: journal,
-      openCheckinSheet: (context, {hour}) => openedCheckins.add(hour ?? -1),
+      openCheckinSheet: (context, {hour, dateKey}) =>
+          openedCheckins.add((hour: hour, dateKey: dateKey)),
       onOpenRecap: () => recapRequests++,
     );
   }

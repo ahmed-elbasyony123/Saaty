@@ -4,9 +4,9 @@ import '../services/notification_service.dart';
 /// Scheduling seam for reminders and notification callbacks.
 abstract class ReminderGateway {
   Future<void> initialize({
-    void Function(int hour)? onOpenCheckin,
+    void Function(CheckinTarget target)? onOpenCheckin,
     void Function()? onOpenRecap,
-    Future<void> Function(int hour, String replyText)? onInlineReply,
+    Future<void> Function(CheckinTarget target, String replyText)? onInlineReply,
   });
 
   Future<void> scheduleHourlyReminders(
@@ -28,9 +28,9 @@ class SystemReminderGateway implements ReminderGateway {
 
   @override
   Future<void> initialize({
-    void Function(int hour)? onOpenCheckin,
+    void Function(CheckinTarget target)? onOpenCheckin,
     void Function()? onOpenRecap,
-    Future<void> Function(int hour, String replyText)? onInlineReply,
+    Future<void> Function(CheckinTarget target, String replyText)? onInlineReply,
   }) =>
       NotificationService.instance.initialize(
         onOpenCheckin: onOpenCheckin,
@@ -74,9 +74,9 @@ class RecordingReminderGateway implements ReminderGateway {
 
   @override
   Future<void> initialize({
-    void Function(int hour)? onOpenCheckin,
+    void Function(CheckinTarget target)? onOpenCheckin,
     void Function()? onOpenRecap,
-    Future<void> Function(int hour, String replyText)? onInlineReply,
+    Future<void> Function(CheckinTarget target, String replyText)? onInlineReply,
   }) async {
     initializeCount++;
   }

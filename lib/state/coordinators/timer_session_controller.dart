@@ -29,6 +29,31 @@ import 'busy_hours.dart';
   return (startedAt: startedAt, dateKey: formatDateKey(startedAt));
 }
 
+/// Where a check-in opened for a finished session belongs: the slot the session
+/// started in, on the day it started.
+///
+/// This draws the same boundary [pomodoroSessionWindow] draws for the session
+/// row itself, so the journal entry and the session it came from never disagree
+/// about the day. An hour on its own cannot say which day it belongs to: a
+/// session that ran 23:40 to 00:05 still started at hour 23, and the day that
+/// hour belongs to is the previous one.
+({String dateKey, int hour}) sessionCheckinTarget({
+  required DateTime endedAt,
+  required int minutes,
+  required int startHour,
+  required int interval,
+}) {
+  final window = pomodoroSessionWindow(endedAt, minutes);
+  return (
+    dateKey: window.dateKey,
+    hour: slotStartForHourOfTimestamp(
+      window.startedAt.hour,
+      startHour,
+      interval,
+    ),
+  );
+}
+
 /// The sound and haptic cues a session makes.
 ///
 /// Behind a seam so the controller can run a whole session with no audio

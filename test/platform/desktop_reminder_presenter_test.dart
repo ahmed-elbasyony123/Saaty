@@ -15,9 +15,10 @@ class _FakeToasts implements WindowsToastPresenter {
 
   @override
   Future<bool> initialize({
-    required void Function(int hour) onOpenCheckin,
+    required void Function(CheckinTarget target) onOpenCheckin,
     required void Function() onOpenRecap,
-    required Future<void> Function(int hour, String replyText) onInlineReply,
+    required Future<void> Function(CheckinTarget target, String replyText)
+    onInlineReply,
   }) async {
     initializeCount++;
     return available;

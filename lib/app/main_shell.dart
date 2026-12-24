@@ -240,13 +240,18 @@ class MainShell extends StatelessWidget {
                               onMilestoneChanged: c.setMilestone,
                               onToggleMilestone: c.toggleMilestone,
                               onOpenCheckin:
-                                  ({hour, prefillText, prefillGoalId}) =>
-                                      c.openCheckinSheet(
-                                        ctx,
-                                        hour: hour,
-                                        prefillText: prefillText,
-                                        prefillGoalId: prefillGoalId,
-                                      ),
+                                  ({
+                                    hour,
+                                    dateKey,
+                                    prefillText,
+                                    prefillGoalId,
+                                  }) => c.openCheckinSheet(
+                                    ctx,
+                                    hour: hour,
+                                    dateKey: dateKey,
+                                    prefillText: prefillText,
+                                    prefillGoalId: prefillGoalId,
+                                  ),
                               onTestReminder: () =>
                                   NotificationService.instance.showTestReminder(
                                     c.settings.reminderMode,

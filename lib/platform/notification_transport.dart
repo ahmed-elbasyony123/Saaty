@@ -16,9 +16,9 @@ abstract class NotificationTransport {
   bool get requiresInProcessScheduler => false;
 
   Future<void> initialize({
-    void Function(int hour)? onOpenCheckin,
+    void Function(CheckinTarget target)? onOpenCheckin,
     void Function()? onOpenRecap,
-    Future<void> Function(int hour, String replyText)? onInlineReply,
+    Future<void> Function(CheckinTarget target, String replyText)? onInlineReply,
   });
 
   Future<void> show({
@@ -62,9 +62,9 @@ class NoopNotificationTransport extends NotificationTransport {
 
   @override
   Future<void> initialize({
-    void Function(int hour)? onOpenCheckin,
+    void Function(CheckinTarget target)? onOpenCheckin,
     void Function()? onOpenRecap,
-    Future<void> Function(int hour, String replyText)? onInlineReply,
+    Future<void> Function(CheckinTarget target, String replyText)? onInlineReply,
   }) async {}
 
   @override

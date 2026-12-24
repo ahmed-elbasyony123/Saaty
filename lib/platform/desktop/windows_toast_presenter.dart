@@ -9,9 +9,10 @@ abstract class WindowsToastPresenter {
   /// Registers the plugin. Returns false when Windows will not deliver toasts
   /// to this process at all (portable zip, notifications switched off).
   Future<bool> initialize({
-    required void Function(int hour) onOpenCheckin,
+    required void Function(CheckinTarget target) onOpenCheckin,
     required void Function() onOpenRecap,
-    required Future<void> Function(int hour, String replyText) onInlineReply,
+    required Future<void> Function(CheckinTarget target, String replyText)
+    onInlineReply,
   });
 
   /// Shows one toast. Returns false when toasts are known to be unavailable.

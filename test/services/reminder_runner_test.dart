@@ -62,7 +62,9 @@ void main() {
 
     expect(fire?.hour, 9);
     expect(transport.shown, hasLength(1));
-    expect(transport.shown.single.payload, 'hourly_checkin:9');
+    // The payload now names the day the slot belongs to, so a reminder tapped
+    // after midnight still files under its own day.
+    expect(transport.shown.single.payload, 'hourly_checkin:2026-12-25:9');
     expect(store.keys[ReminderKind.hourlyCheckin], 'hourly:2026-12-25T09');
     expect(store.saveCount, 1);
   });

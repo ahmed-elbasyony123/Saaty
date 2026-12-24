@@ -1,3 +1,4 @@
+import '../../services/reminder_toast_plan.dart';
 import '../notification_transport.dart';
 
 /// Android notification transport stub; existing Android scheduling continues
@@ -8,9 +9,9 @@ class AndroidNotificationTransport extends NotificationTransport {
 
   @override
   Future<void> initialize({
-    void Function(int hour)? onOpenCheckin,
+    void Function(CheckinTarget target)? onOpenCheckin,
     void Function()? onOpenRecap,
-    Future<void> Function(int hour, String replyText)? onInlineReply,
+    Future<void> Function(CheckinTarget target, String replyText)? onInlineReply,
   }) async {}
 
   @override
