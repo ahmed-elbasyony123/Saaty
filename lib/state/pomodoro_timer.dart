@@ -87,6 +87,41 @@ class PomodoroTimer {
     return delta;
   }
 
+  /// Restores a session that was persisted before the app was closed.
+  void restore({
+    required PomodoroPhase phase,
+    required int sessionTotalSec,
+    required int remainingSec,
+    required int loggedFocusMinutes,
+    int? endTimeEpochMs,
+  }) {
+    this.phase = phase;
+    this.sessionTotalSec = sessionTotalSec;
+    this.remainingSec = remainingSec;
+    this.loggedFocusMinutes = loggedFocusMinutes;
+    this.endTimeEpochMs = endTimeEpochMs;
+    running = endTimeEpochMs != null;
+  }
+
+  /// Moves to [phase] with a fresh [totalSec] and stops the countdown.
+  void advanceTo(PomodoroPhase phase, int totalSec) {
+    stopAt();
+    this.phase = phase;
+    sessionTotalSec = totalSec;
+    remainingSec = totalSec;
+    loggedFocusMinutes = 0;
+  }
+
+  /// Sets the remaining time of a paused session.
+  void setRemaining(int sec) {
+    remainingSec = sec;
+  }
+
+  /// Keeps the session total honest when a phase outgrew it (init/reset).
+  void prepare(int totalSec) {
+    if (sessionTotalSec < remainingSec) sessionTotalSec = totalSec;
+  }
+
   /// Puts the timer back to [totalSec] for the current phase.
   void resetTo(int totalSec) {
     stopAt();

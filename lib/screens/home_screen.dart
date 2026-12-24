@@ -158,8 +158,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _refreshBatteryLevel();
     }
     WidgetsBinding.instance.addObserver(this);
-    _timer.remainingSec = widget.settings.focusMinutes * 60;
-    _timer.sessionTotalSec = _remainingSec;
+    _timer.resetTo(widget.settings.focusMinutes * 60);
     _hardMode = _caps.effectiveHardMode(widget.settings.hardModeDefault);
     _taskCtrl = TextEditingController(text: widget.currentTask);
     _syncFlipListener();
@@ -303,8 +302,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return true;
 
       if (action == 'cancel') {
-        _timer.stopTicker();
-        _timer.endTimeEpochMs = null;
+        _timer.stopAt();
         _hardModeBroken = false;
         _leftAppAtMs = null;
         _startedByFlip = false;
@@ -313,31 +311,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         unawaited(NotificationService.instance.cancelPomodoroEnd());
         unawaited(_clearPersistedPomodoro());
         widget.onCinemaModeChanged?.call(false);
-        setState(() {
-          _timer.running = false;
-          _timer.loggedFocusMinutes = 0;
-          _timer.remainingSec = _phaseTotalSec();
-          _timer.sessionTotalSec = _remainingSec;
-        });
+        setState(() => _timer.resetTo(_phaseTotalSec()));
         _syncKeepAwake();
         _notifyFloatingTimer();
         return true;
       }
 
       if (action == 'pause') {
-        _timer.stopTicker();
-        _timer.endTimeEpochMs = null;
+        _timer.stopAt();
         _leftAppAtMs = null;
         if (_oledAodMode) _setOledAodMode(false);
         unawaited(HardModeService.stopScreenPinning());
         unawaited(NotificationService.instance.cancelPomodoroEnd());
-        setState(() {
-          _timer.running = false;
-          _timer.remainingSec = remSec.clamp(
-            1,
-            _sessionTotalSec > 0 ? _sessionTotalSec : 7200,
-          );
-        });
+        setState(
+          () => _timer.setRemaining(
+            remSec.clamp(1, _sessionTotalSec > 0 ? _sessionTotalSec : 7200),
+          ),
+        );
         _syncKeepAwake();
         unawaited(_persistPomodoroState());
         _notifyFloatingTimer();
@@ -350,11 +340,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           endTimeEpochMs: newEndMs,
           nowEpochMs: DateTime.now().millisecondsSinceEpoch,
         );
-        setState(() {
-          _timer.running = true;
-          _timer.endTimeEpochMs = newEndMs;
-          _timer.remainingSec = computedRem;
-        });
+        setState(
+          () => _timer.restore(
+            phase: _timer.phase,
+            sessionTotalSec: _timer.sessionTotalSec,
+            remainingSec: computedRem,
+            loggedFocusMinutes: _timer.loggedFocusMinutes,
+            endTimeEpochMs: newEndMs,
+          ),
+        );
         _syncKeepAwake();
         unawaited(_persistPomodoroState());
         unawaited(
@@ -396,8 +390,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _remainingSec == _sessionTotalSec &&
         oldWidget.settings.focusMinutes != widget.settings.focusMinutes &&
         _phase == PomodoroPhase.focus) {
-      _timer.remainingSec = widget.settings.focusMinutes * 60;
-      _timer.sessionTotalSec = _remainingSec;
+      _timer.resetTo(widget.settings.focusMinutes * 60);
     }
     if (widget.autoStartPomodoroSignal > _lastHandledAutoStartSignal &&
         !_running) {
@@ -507,21 +500,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final restoredHardBroken = map['hardModeBroken'] == true;
 
       if (!mounted) return;
+      final resumed = wasRunning && savedEndMs != null;
       setState(() {
-        _timer.phase = restoredPhase;
         _focusDoneInCycle = restoredCycle;
-        _timer.sessionTotalSec = restoredTotal;
-        _timer.loggedFocusMinutes = restoredLogged;
         _hardMode = _caps.effectiveHardMode(restoredHardMode);
         _hardModeBroken = restoredHardBroken;
-        if (wasRunning && savedEndMs != null) {
-          _timer.endTimeEpochMs = savedEndMs;
-          _timer.running = true;
-        } else {
-          _timer.endTimeEpochMs = null;
-          _timer.remainingSec = savedRemSec.clamp(1, restoredTotal);
-          _timer.running = false;
-        }
+        _timer.restore(
+          phase: restoredPhase,
+          sessionTotalSec: restoredTotal,
+          remainingSec:
+              resumed ? savedRemSec : savedRemSec.clamp(1, restoredTotal),
+          loggedFocusMinutes: restoredLogged,
+          endTimeEpochMs: resumed ? savedEndMs : null,
+        );
       });
       if (wasRunning && savedEndMs != null) {
         widget.onCinemaModeChanged?.call(true);
@@ -574,7 +565,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (newRemaining >= 1 && newRemaining <= 3) {
         SoundService.pomodoroTick();
       }
-      setState(() => _timer.remainingSec = newRemaining);
+      setState(() => _timer.setRemaining(newRemaining));
       _notifyFloatingTimer();
     }
   }
@@ -599,8 +590,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _completeCurrentPhase() async {
-    _timer.stopTicker();
-    _timer.endTimeEpochMs = null;
+    _timer.stopAt();
     final effectiveHardMode = _effectiveHardMode && !_hardModeBroken;
     _hardModeBroken = false;
     _leftAppAtMs = null;
@@ -625,12 +615,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       roundsPerCycle: totalRounds,
     );
     setState(() {
-      _timer.running = false;
-      _timer.phase = next.phase;
       _focusDoneInCycle = next.focusDoneInCycle;
-      _timer.loggedFocusMinutes = 0;
-      _timer.remainingSec = _phaseTotalSec();
-      _timer.sessionTotalSec = _remainingSec;
+      _timer.advanceTo(
+        next.phase,
+        PomodoroService.durationSeconds(
+          next.phase,
+          focusMinutes: widget.settings.focusMinutes,
+          shortBreakMinutes: widget.settings.shortBreakMinutes,
+          longBreakMinutes: widget.settings.longBreakMinutes,
+        ),
+      );
     });
     _syncKeepAwake();
     _notifyFloatingTimer();
@@ -777,21 +771,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     HapticService.medium();
     if (_running) {
       SoundService.focusPause();
-      if (_endTimeEpochMs != null) {
-        final nowMs = DateTime.now().millisecondsSinceEpoch;
-        _timer.remainingSec = PomodoroService.computeRemainingSeconds(
-          endTimeEpochMs: _endTimeEpochMs!,
-          nowEpochMs: nowMs,
-        );
-      }
-      _timer.stopTicker();
-      _timer.endTimeEpochMs = null;
+      _timer.pauseAt(DateTime.now().millisecondsSinceEpoch);
       _leftAppAtMs = null;
       if (_oledAodMode) _setOledAodMode(false);
       unawaited(HardModeService.stopScreenPinning());
       unawaited(HardModeService.stopForegroundTimer());
       unawaited(NotificationService.instance.cancelPomodoroEnd());
-      setState(() => _timer.running = false);
+      setState(() {});
       _syncKeepAwake();
       unawaited(_persistPomodoroState());
       _notifyFloatingTimer();
@@ -804,16 +790,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       SoundService.breakStart();
     }
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final endMs = nowMs + (_remainingSec * 1000);
     setState(() {
-      _timer.running = true;
       _hardModeBroken = false;
       _leftAppAtMs = null;
-      _timer.endTimeEpochMs = endMs;
-      if (_sessionTotalSec < _remainingSec) {
-        _timer.sessionTotalSec = _phaseTotalSec();
-      }
+      _timer.prepare(_phaseTotalSec());
+      _timer.startAt(nowMs);
     });
+    final endMs = _endTimeEpochMs!;
     _syncKeepAwake();
     _notifyFloatingTimer();
     widget.onCinemaModeChanged?.call(true);
@@ -892,8 +875,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       HapticService.tap();
     }
     SoundService.focusPause();
-    _timer.stopTicker();
-    _timer.endTimeEpochMs = null;
+    _timer.stopAt();
     _hardModeBroken = false;
     _leftAppAtMs = null;
     _startedByFlip = false;
@@ -903,26 +885,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     unawaited(NotificationService.instance.cancelPomodoroEnd());
     unawaited(_clearPersistedPomodoro());
     widget.onCinemaModeChanged?.call(false);
-    setState(() {
-      _timer.running = false;
-      _timer.loggedFocusMinutes = 0;
-      _timer.remainingSec = _phaseTotalSec();
-      _timer.sessionTotalSec = _remainingSec;
-    });
+    setState(() => _timer.resetTo(_phaseTotalSec()));
     _syncKeepAwake();
     _notifyFloatingTimer();
   }
 
   /// One-tap start: begins a focus Pomodoro session right away.
   void _startPomodoroNow() {
-    _timer.stopTicker();
-    _timer.endTimeEpochMs = null;
     setState(() {
-      _timer.running = false;
-      _timer.phase = PomodoroPhase.focus;
-      _timer.loggedFocusMinutes = 0;
-      _timer.remainingSec = widget.settings.focusMinutes * 60;
-      _timer.sessionTotalSec = _remainingSec;
+      _timer.advanceTo(
+        PomodoroPhase.focus,
+        widget.settings.focusMinutes * 60,
+      );
     });
     _toggleStartPause();
   }
