@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +11,7 @@ import 'coordinators/busy_hours.dart';
 import 'coordinators/calendar_controller.dart';
 import 'coordinators/journal_goals_controller.dart';
 import 'coordinators/reminder_coordinator.dart';
+import 'coordinators/desktop_shell_controller.dart';
 import 'coordinators/sync_coordinator.dart';
 import 'coordinators/timer_session_controller.dart';
 import 'session_hooks.dart';
@@ -56,6 +58,19 @@ class AppController extends ChangeNotifier {
       state: this.state,
       hooks: _hooks,
     );
+    desktopShell = DesktopShellController(
+      dependencies: this.dependencies,
+      onOpenCheckin: _openCheckinFromTray,
+      onTogglePomodoro: () {},
+      onToggleMiniMode: () {},
+      onLockNow: lockNow,
+      onQuit: _quitFromDesktop,
+      isLockEnabled: () => lockActive,
+      isTimerRunning: () => timer.timer.running,
+      readTaskText: () => this.state.currentTask,
+      readRemainingSeconds: () => timer.timer.remainingSec,
+      saveCloseToTrayChoice: _saveCloseToTrayChoice,
+    );
     reminders = ReminderCoordinator(
       dependencies: this.dependencies,
       state: this.state,
@@ -88,6 +103,9 @@ class AppController extends ChangeNotifier {
 
   /// Reminder scheduling: notifications, streak risk and overlay alarms.
   late final ReminderCoordinator reminders;
+
+  /// Desktop window and tray lifecycle. Inert on platforms without a shell.
+  late final DesktopShellController desktopShell;
 
   PlatformCapabilities get capabilities => dependencies.capabilities;
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -158,6 +176,7 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    desktopShell.dispose();
     _disposed = true;
     sync.dispose();
     reminders.dispose();
@@ -198,6 +217,8 @@ class AppController extends ChangeNotifier {
   /// the rows land behind it.
   Future<void> init({bool awaitContent = true}) async {
     await _bootstrapShell();
+    desktopShell.setCloseToTray(state.settings.closeToTray);
+    await desktopShell.initialize();
     _scheduleStartupFollowUps();
     final content = _bootstrapContent();
     if (awaitContent) {
@@ -454,6 +475,25 @@ class AppController extends ChangeNotifier {
     showSnack('تم استلام +${quest.xpReward} XP من مهمة "${quest.title}" 🎉');
   }
 
+  /// Opens the quick check-in from the tray. The sheet needs a context, and a
+  /// tray click can arrive before the first frame has one.
+  void _openCheckinFromTray() {
+    final context = navigatorKey.currentContext;
+    if (context == null) return;
+    openCheckinSheet(context);
+  }
+
+  /// The close-to-tray notice has been shown; do not show it again.
+  Future<void> _saveCloseToTrayChoice() async {}
+
+  /// Leaving from the tray: the window and tray are already disposed by the
+  /// controller, so this only has to end the process.
+  void _quitFromDesktop() {
+    // The window and tray are already disposed by the shell controller; ending
+    // the process is all that is left.
+    exit(0);
+  }
+
   void markUnlocked() {
     state.unlocked = true;
     _notify();
@@ -540,6 +580,12 @@ class AppController extends ChangeNotifier {
     }
     await dependencies.haptics.setEnabled(updated.hapticsEnabled);
     await dependencies.sound.setEnabled(updated.soundsEnabled);
+    // The desktop shell reads both of these live: one decides what the close
+    // button does, the other whether the app registers itself at login.
+    desktopShell.setCloseToTray(updated.closeToTray);
+    if (capabilities.isDesktop) {
+      await dependencies.startup.setEnabled(updated.launchAtStartup);
+    }
     _notify();
     await dependencies.settings.saveSettings(updated);
     unawaited(_refreshWidgets());

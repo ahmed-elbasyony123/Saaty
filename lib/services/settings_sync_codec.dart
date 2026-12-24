@@ -65,6 +65,8 @@ class SettingsSyncCodec {
     'soundsEnabled',
     'flipToFocusEnabled',
     'doubleTapToAmoled',
+    'closeToTray',
+    'launchAtStartup',
     'hardModeDefault',
     'foregroundTimerServiceEnabled',
     'tourDone',

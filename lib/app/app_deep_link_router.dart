@@ -15,12 +15,15 @@ typedef RoomLinkHandler = bool Function(String code);
 /// - `saaty://room/<code>` (or `saaty://room?code=<code>`) links are queued
 ///   until local initialization, onboarding, and PIN unlock have all completed.
 class AppDeepLinkRouter {
-  AppDeepLinkRouter({this.onOpenRoom});
+  AppDeepLinkRouter({this.onOpenRoom, this.onQuitRequested});
 
   /// Canonical OAuth redirect URI allowlisted in Clerk and OS handlers.
   static const String oauthRedirectUri = 'saaty://oauth-callback';
 
   final RoomLinkHandler? onOpenRoom;
+
+  /// Runs when an installer or an upgrade asks the running app to leave.
+  final void Function()? onQuitRequested;
 
   final List<Uri> _oauthBuffer = <Uri>[];
   final Set<MultiStreamController<Uri?>> _oauthSubscribers =
@@ -55,6 +58,10 @@ class AppDeepLinkRouter {
   String? get pendingRoomCode => _pendingRoomCode;
 
   bool get canOpenRoom => _canOpenRoom;
+
+  /// `saaty://quit` is how a tray-hidden instance is asked to exit cleanly.
+  static bool isQuitRequest(Uri? uri) =>
+      uri != null && uri.scheme == 'saaty' && uri.host == 'quit';
 
   static bool isOAuthCallback(Uri? uri) =>
       uri != null && uri.scheme == 'saaty' && uri.host == 'oauth-callback';
@@ -92,6 +99,10 @@ class AppDeepLinkRouter {
   /// Routes an incoming URI. Returns `true` if recognized and accepted.
   bool handleUri(Uri? uri) {
     if (_disposed || uri == null) return false;
+    if (isQuitRequest(uri)) {
+      onQuitRequested?.call();
+      return true;
+    }
     if (isOAuthCallback(uri)) {
       _dispatchOAuthCallback(uri);
       return true;

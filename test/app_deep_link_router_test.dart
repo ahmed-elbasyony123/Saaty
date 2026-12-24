@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saaty_journal/app/app_deep_link_router.dart';
 
 void main() {
+  _quitRouteTests();
+
   group('AppDeepLinkRouter oauth-callback buffering', () {
     test('replays early saaty://oauth-callback URIs in FIFO order before subscription', () async {
       final router = AppDeepLinkRouter();
@@ -168,6 +170,35 @@ void main() {
 
       router.dispose();
       expect(router.handleUri(Uri.parse('saaty://room/AFTER')), isFalse);
+    });
+  });
+}
+
+void _quitRouteTests() {
+  group('saaty://quit', () {
+    test('asks the app to leave', () {
+      var quits = 0;
+      final router = AppDeepLinkRouter(onQuitRequested: () => quits++);
+
+      final handled = router.handleUri(Uri.parse('saaty://quit'));
+
+      expect(handled, isTrue);
+      expect(quits, 1);
+    });
+
+    test('is recognised as a quit request and nothing else', () {
+      expect(AppDeepLinkRouter.isQuitRequest(Uri.parse('saaty://quit')), isTrue);
+      expect(
+        AppDeepLinkRouter.isQuitRequest(Uri.parse('saaty://room/AB12')),
+        isFalse,
+      );
+      expect(AppDeepLinkRouter.isQuitRequest(null), isFalse);
+    });
+
+    test('a quit link never becomes a room code', () {
+      final router = AppDeepLinkRouter();
+      router.handleUri(Uri.parse('saaty://quit'));
+      expect(router.pendingRoomCode, isNull);
     });
   });
 }

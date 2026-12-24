@@ -35,6 +35,10 @@ abstract class WindowService {
   Future<bool> isMaximized();
   Future<WindowBounds?> getBounds();
   Future<void> restoreBounds(WindowBounds bounds);
+
+  /// Registers what happens when the user clicks the close button. The shell
+  /// decides there whether that means "hide to the tray" or "quit".
+  void onCloseRequested(void Function() handler);
 }
 
 abstract class TrayService {
@@ -106,6 +110,8 @@ class NoopWindowService extends WindowService {
   Future<WindowBounds?> getBounds() async => null;
   @override
   Future<void> restoreBounds(WindowBounds bounds) async {}
+  @override
+  void onCloseRequested(void Function() handler) {}
 }
 
 class NoopTrayService extends TrayService {

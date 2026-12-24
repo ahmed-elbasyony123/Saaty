@@ -75,6 +75,11 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
         _ => const Color(0xFF0F766E),
       };
 
+  /// An installer or an upgrade asked a tray-hidden instance to leave.
+  void _quitFromDeepLink() {
+    unawaited(_controller.desktopShell.quit());
+  }
+
   bool _openFocusRoomByCode(String code) {
     final nav = _controller.navigatorKey.currentState;
     if (nav == null) return false;
@@ -124,7 +129,10 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
 
     _ownsDeepLinkRouter = widget.deepLinkRouter == null;
     _deepLinkRouter = widget.deepLinkRouter ??
-        AppDeepLinkRouter(onOpenRoom: _openFocusRoomByCode);
+        AppDeepLinkRouter(
+          onOpenRoom: _openFocusRoomByCode,
+          onQuitRequested: _quitFromDeepLink,
+        );
 
     _ownsAuthBootstrap = widget.authBootstrap == null;
     _authBootstrap = widget.authBootstrap ??
