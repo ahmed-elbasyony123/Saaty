@@ -21,7 +21,8 @@ class SecurityService {
   static const _v3Iterations = 20000;
   static const _v3MinIterations = 1000;
   static const _v3MaxIterations = 1000000;
-  static const _failedDecryptMessage = '🔒 [نص مشفّر — تأكد من كلمة مرور التشفير]';
+  static const failedDecryptMessage = '🔒 [نص مشفّر — تأكد من كلمة مرور التشفير]';
+  static const _failedDecryptMessage = failedDecryptMessage;
 
   static const _pinScheme = 'pbkdf2-sha256';
   static const _pinIterations = 12000;

@@ -63,6 +63,61 @@ class CloudSyncService {
     );
   }
 
+  /// Prefixes the app has ever written for an encrypted text, oldest first.
+  static const List<String> encryptedPrefixes = ['ENC::', 'ENC2::', 'ENC3::'];
+
+  /// Whether a stored text is ciphertext rather than the user's words.
+  ///
+  /// ENC3 is the authenticated format added for #57; ENC and ENC2 are still
+  /// readable, so the guard has to know all three.
+  static bool looksEncrypted(String text) {
+    for (final prefix in encryptedPrefixes) {
+      if (text.startsWith(prefix)) return true;
+    }
+    return false;
+  }
+
+  /// Decides what a pulled text may become locally.
+  ///
+  /// Ciphertext is only written once it has been decrypted successfully. With
+  /// no passphrase, or with a passphrase that does not open it, the row is
+  /// refused outright: storing raw ciphertext would show the user garbage, and
+  /// storing an error placeholder would overwrite their real text.
+  static ({String? text, bool needsPassphrase}) guardPulledText(
+    String raw,
+    AppSettings settings,
+  ) {
+    if (!looksEncrypted(raw)) return (text: raw, needsPassphrase: false);
+    final passphrase = settings.e2eePassphrase.trim();
+    if (!settings.e2eeEnabled || passphrase.isEmpty) {
+      return (text: null, needsPassphrase: true);
+    }
+    final opened = SecurityService.decryptText(raw, passphrase);
+    if (opened == SecurityService.failedDecryptMessage) {
+      return (text: null, needsPassphrase: true);
+    }
+    return (text: opened, needsPassphrase: false);
+  }
+
+  /// [entryFromRemote] with the E2EE guard applied: a row whose text cannot be
+  /// opened is refused instead of being stored as ciphertext.
+  static ({JournalEntry? entry, bool needsPassphrase}) entryFromRemoteGuarded(
+    Map<String, dynamic> row,
+    AppSettings settings,
+  ) {
+    final deletedAt = (row['deleted_at'] as num?)?.toInt();
+    if (deletedAt != null) {
+      return (entry: entryFromRemote(row, settings), needsPassphrase: false);
+    }
+    final raw = (row['text'] as String?) ?? '';
+    final guarded = guardPulledText(raw, settings);
+    if (guarded.text == null) {
+      return (entry: null, needsPassphrase: guarded.needsPassphrase);
+    }
+    final copy = Map<String, dynamic>.from(row)..['text'] = guarded.text;
+    return (entry: entryFromRemote(copy, settings), needsPassphrase: false);
+  }
+
   /// Converts one local entry into a server row (encrypts text when E2EE is on).
   static Map<String, dynamic> entryToRemote(
     JournalEntry entry,
