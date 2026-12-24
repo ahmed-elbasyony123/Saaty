@@ -5,6 +5,7 @@ import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
 import '../platform/platform.dart';
+import 'app_session_state.dart';
 import '../services/ai_autopilot_service.dart';
 import '../services/app_log.dart';
 import '../services/clerk_auth_service.dart';
@@ -21,40 +22,98 @@ import '../widgets/streak_celebration_dialog.dart';
 
 /// Holds all app state and actions. The UI listens to this object.
 class AppController extends ChangeNotifier {
-  AppController({AppDependencies? dependencies})
-      : dependencies = dependencies ?? AppDependencies.current;
+  AppController({AppDependencies? dependencies, AppSessionState? state})
+      : dependencies = dependencies ?? AppDependencies.current,
+        state = state ?? AppSessionState();
 
   final AppDependencies dependencies;
+
+  /// Root session state. The facade owns it; coordinators mutate it.
+  final AppSessionState state;
+
   PlatformCapabilities get capabilities => dependencies.capabilities;
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> messengerKey =
       GlobalKey<ScaffoldMessengerState>();
 
-  int tabIndex = 0;
-  bool loading = true;
-  bool unlocked = true;
-  List<HealthLog> healthLogs = [];
-  AppSettings settings = AppSettings();
-  List<JournalEntry> entries = [];
-  List<Goal> goals = [];
-  List<PomodoroSession> pomodoroSessions = [];
-  List<CalendarEventItem> todayCalendarEvents = [];
-  String currentTask = 'العمل على أهم مهمة اليوم';
-  String? currentGoalId;
-  String? currentMilestoneId;
-  int focusMinutesToday = 0;
-  int pomodorosToday = 0;
-  bool cinemaMode = false;
-  bool activeTimerRunning = false;
-  bool timerMinimized = false;
-  final ValueNotifier<int> floatingTimerRemainingSec = ValueNotifier<int>(0);
-  int get activeTimerRemainingSec => floatingTimerRemainingSec.value;
-  String activeTimerPhaseLabel = '';
-  String activeTimerTaskLabel = '';
-  int autoStartPomodoroSignal = 0;
-  Set<String> claimedDailyQuestIds = {};
-  UpdateInfo? availableUpdate;
-  String? lastStreakRepairMonth;
+  // Session state, exposed for the UI and read by the coordinators.
+  AppSettings get settings => state.settings;
+  set settings(AppSettings value) => state.settings = value;
+
+  int get tabIndex => state.tabIndex;
+  set tabIndex(int value) => state.tabIndex = value;
+
+  bool get loading => state.loading;
+  set loading(bool value) => state.loading = value;
+
+  bool get unlocked => state.unlocked;
+  set unlocked(bool value) => state.unlocked = value;
+
+  List<JournalEntry> get entries => state.entries;
+  set entries(List<JournalEntry> value) => state.entries = value;
+
+  List<Goal> get goals => state.goals;
+  set goals(List<Goal> value) => state.goals = value;
+
+  List<HealthLog> get healthLogs => state.healthLogs;
+  set healthLogs(List<HealthLog> value) => state.healthLogs = value;
+
+  List<PomodoroSession> get pomodoroSessions => state.pomodoroSessions;
+  set pomodoroSessions(List<PomodoroSession> value) =>
+      state.pomodoroSessions = value;
+
+  List<CalendarEventItem> get todayCalendarEvents => state.todayCalendarEvents;
+  set todayCalendarEvents(List<CalendarEventItem> value) =>
+      state.todayCalendarEvents = value;
+
+  String get currentTask => state.currentTask;
+  set currentTask(String value) => state.currentTask = value;
+
+  String? get currentGoalId => state.currentGoalId;
+  set currentGoalId(String? value) => state.currentGoalId = value;
+
+  String? get currentMilestoneId => state.currentMilestoneId;
+  set currentMilestoneId(String? value) => state.currentMilestoneId = value;
+
+  int get focusMinutesToday => state.focusMinutesToday;
+  set focusMinutesToday(int value) => state.focusMinutesToday = value;
+
+  int get pomodorosToday => state.pomodorosToday;
+  set pomodorosToday(int value) => state.pomodorosToday = value;
+
+  bool get cinemaMode => state.cinemaMode;
+  set cinemaMode(bool value) => state.cinemaMode = value;
+
+  bool get activeTimerRunning => state.activeTimerRunning;
+  set activeTimerRunning(bool value) => state.activeTimerRunning = value;
+
+  bool get timerMinimized => state.timerMinimized;
+  set timerMinimized(bool value) => state.timerMinimized = value;
+
+  ValueNotifier<int> get floatingTimerRemainingSec =>
+      state.floatingTimerRemainingSec;
+
+  int get activeTimerRemainingSec => state.activeTimerRemainingSec;
+
+  String get activeTimerPhaseLabel => state.activeTimerPhaseLabel;
+  set activeTimerPhaseLabel(String value) => state.activeTimerPhaseLabel = value;
+
+  String get activeTimerTaskLabel => state.activeTimerTaskLabel;
+  set activeTimerTaskLabel(String value) => state.activeTimerTaskLabel = value;
+
+  int get autoStartPomodoroSignal => state.autoStartPomodoroSignal;
+  set autoStartPomodoroSignal(int value) => state.autoStartPomodoroSignal = value;
+
+  Set<String> get claimedDailyQuestIds => state.claimedDailyQuestIds;
+  set claimedDailyQuestIds(Set<String> value) =>
+      state.claimedDailyQuestIds = value;
+
+  UpdateInfo? get availableUpdate => state.availableUpdate;
+  set availableUpdate(UpdateInfo? value) => state.availableUpdate = value;
+
+  String? get lastStreakRepairMonth => state.lastStreakRepairMonth;
+  set lastStreakRepairMonth(String? value) =>
+      state.lastStreakRepairMonth = value;
 
   bool _disposed = false;
   Timer? _autoSyncDebounce;
@@ -63,7 +122,7 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
-    floatingTimerRemainingSec.dispose();
+    state.dispose();
     _disposed = true;
     _autoSyncDebounce?.cancel();
     super.dispose();
