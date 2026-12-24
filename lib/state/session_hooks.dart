@@ -17,6 +17,7 @@ class SessionHooks {
     required this.syncStreakRiskReminder,
     required this.navigatorContext,
     required this.updateSettings,
+    required this.rescheduleReminders,
   });
 
   /// Repaints listeners when session state changed.
@@ -43,4 +44,7 @@ class SessionHooks {
   /// Persists new settings and applies their side effects (feedback flags,
   /// home widget, reminder reschedule).
   final Future<void> Function(AppSettings settings) updateSettings;
+
+  /// Re-runs the reminder schedule after settings or rows changed.
+  final Future<void> Function() rescheduleReminders;
 }

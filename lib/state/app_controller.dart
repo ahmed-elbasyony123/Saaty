@@ -9,6 +9,7 @@ import 'app_session_state.dart';
 import 'coordinators/busy_hours.dart';
 import 'coordinators/calendar_controller.dart';
 import 'coordinators/journal_goals_controller.dart';
+import 'coordinators/reminder_coordinator.dart';
 import 'coordinators/sync_coordinator.dart';
 import 'coordinators/timer_session_controller.dart';
 import 'session_hooks.dart';
@@ -40,6 +41,7 @@ class AppController extends ChangeNotifier {
       syncStreakRiskReminder: _syncStreakRiskReminder,
       navigatorContext: () => navigatorKey.currentContext,
       updateSettings: updateSettings,
+      rescheduleReminders: rescheduleRemindersNow,
     );
     sync = SyncCoordinator(
       dependencies: this.dependencies,
@@ -60,6 +62,15 @@ class AppController extends ChangeNotifier {
       dependencies: this.dependencies,
       state: this.state,
       hooks: _hooks,
+    );
+    reminders = ReminderCoordinator(
+      dependencies: this.dependencies,
+      state: this.state,
+      hooks: _hooks,
+      journal: journal,
+      openCheckinSheet: (context, {hour}) =>
+          openCheckinSheet(context, hour: hour),
+      onOpenRecap: () => setTab(3),
     );
   }
 
@@ -82,6 +93,9 @@ class AppController extends ChangeNotifier {
   /// Google Calendar connection and today's events cache.
   late final CalendarController calendar;
 
+  /// Reminder scheduling: notifications, streak risk and overlay alarms.
+  late final ReminderCoordinator reminders;
+
   PlatformCapabilities get capabilities => dependencies.capabilities;
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> messengerKey =
@@ -89,57 +103,38 @@ class AppController extends ChangeNotifier {
 
   // Session state, exposed for the UI and read by the coordinators.
   AppSettings get settings => state.settings;
-  set settings(AppSettings value) => state.settings = value;
 
   int get tabIndex => state.tabIndex;
-  set tabIndex(int value) => state.tabIndex = value;
 
   bool get loading => state.loading;
-  set loading(bool value) => state.loading = value;
 
   bool get unlocked => state.unlocked;
-  set unlocked(bool value) => state.unlocked = value;
 
   List<JournalEntry> get entries => state.entries;
-  set entries(List<JournalEntry> value) => state.entries = value;
 
   List<Goal> get goals => state.goals;
-  set goals(List<Goal> value) => state.goals = value;
 
   List<HealthLog> get healthLogs => state.healthLogs;
-  set healthLogs(List<HealthLog> value) => state.healthLogs = value;
 
   List<PomodoroSession> get pomodoroSessions => state.pomodoroSessions;
-  set pomodoroSessions(List<PomodoroSession> value) =>
-      state.pomodoroSessions = value;
 
   List<CalendarEventItem> get todayCalendarEvents => state.todayCalendarEvents;
-  set todayCalendarEvents(List<CalendarEventItem> value) =>
-      state.todayCalendarEvents = value;
 
   String get currentTask => state.currentTask;
-  set currentTask(String value) => state.currentTask = value;
 
   String? get currentGoalId => state.currentGoalId;
-  set currentGoalId(String? value) => state.currentGoalId = value;
 
   String? get currentMilestoneId => state.currentMilestoneId;
-  set currentMilestoneId(String? value) => state.currentMilestoneId = value;
 
   int get focusMinutesToday => state.focusMinutesToday;
-  set focusMinutesToday(int value) => state.focusMinutesToday = value;
 
   int get pomodorosToday => state.pomodorosToday;
-  set pomodorosToday(int value) => state.pomodorosToday = value;
 
   bool get cinemaMode => state.cinemaMode;
-  set cinemaMode(bool value) => state.cinemaMode = value;
 
   bool get activeTimerRunning => state.activeTimerRunning;
-  set activeTimerRunning(bool value) => state.activeTimerRunning = value;
 
   bool get timerMinimized => state.timerMinimized;
-  set timerMinimized(bool value) => state.timerMinimized = value;
 
   ValueNotifier<int> get floatingTimerRemainingSec =>
       state.floatingTimerRemainingSec;
@@ -147,24 +142,16 @@ class AppController extends ChangeNotifier {
   int get activeTimerRemainingSec => state.activeTimerRemainingSec;
 
   String get activeTimerPhaseLabel => state.activeTimerPhaseLabel;
-  set activeTimerPhaseLabel(String value) => state.activeTimerPhaseLabel = value;
 
   String get activeTimerTaskLabel => state.activeTimerTaskLabel;
-  set activeTimerTaskLabel(String value) => state.activeTimerTaskLabel = value;
 
   int get autoStartPomodoroSignal => state.autoStartPomodoroSignal;
-  set autoStartPomodoroSignal(int value) => state.autoStartPomodoroSignal = value;
 
   Set<String> get claimedDailyQuestIds => state.claimedDailyQuestIds;
-  set claimedDailyQuestIds(Set<String> value) =>
-      state.claimedDailyQuestIds = value;
 
   UpdateInfo? get availableUpdate => state.availableUpdate;
-  set availableUpdate(UpdateInfo? value) => state.availableUpdate = value;
 
   String? get lastStreakRepairMonth => state.lastStreakRepairMonth;
-  set lastStreakRepairMonth(String? value) =>
-      state.lastStreakRepairMonth = value;
 
   bool _disposed = false;
 
@@ -237,33 +224,33 @@ class AppController extends ChangeNotifier {
           await dependencies.data.getAllHealthLogs();
       final loadedPomodoroSessions =
           await dependencies.data.getAllPomodoroSessions();
-      claimedDailyQuestIds = await DailyQuestService.loadClaimedToday();
+      state.claimedDailyQuestIds = await DailyQuestService.loadClaimedToday();
       try {
         final prefs = await SharedPreferences.getInstance();
-        lastStreakRepairMonth =
+        state.lastStreakRepairMonth =
             prefs.getString(StreakService.lastRepairMonthPrefsKey);
       } catch (_) {}
 
-      settings = loadedSettings;
+      state.settings = loadedSettings;
       await dependencies.haptics.load();
       await dependencies.haptics.setEnabled(loadedSettings.hapticsEnabled);
       await dependencies.sound.load();
       await dependencies.sound.setEnabled(loadedSettings.soundsEnabled);
-      entries = loadedEntries;
-      goals = loadedGoals;
-      todayCalendarEvents = calEvents;
-      healthLogs = loadedHealthLogs;
-      pomodoroSessions = loadedPomodoroSessions;
-      unlocked = !(loadedSettings.appLockEnabled &&
+      state.entries = loadedEntries;
+      state.goals = loadedGoals;
+      state.todayCalendarEvents = calEvents;
+      state.healthLogs = loadedHealthLogs;
+      state.pomodoroSessions = loadedPomodoroSessions;
+      state.unlocked = !(loadedSettings.appLockEnabled &&
           loadedSettings.pinHash.isNotEmpty);
-      currentGoalId = loadedGoals.isNotEmpty ? loadedGoals.first.id : null;
-      focusMinutesToday = stats['focusMinutes'] ?? 0;
-      pomodorosToday = stats['pomodoros'] ?? 0;
+      state.currentGoalId = loadedGoals.isNotEmpty ? loadedGoals.first.id : null;
+      state.focusMinutesToday = stats['focusMinutes'] ?? 0;
+      state.pomodorosToday = stats['pomodoros'] ?? 0;
       await journal.consumeStreakFreezes();
     } catch (e, st) {
       logError('initApp', e, st);
     } finally {
-      loading = false;
+      state.loading = false;
       _notify();
     }
 
@@ -278,37 +265,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> initBackgroundServices() async {
-    try {
-      await dependencies.reminders.initialize(
-        onOpenCheckin: (hour) {
-          final ctx = navigatorKey.currentContext;
-          if (ctx != null) openCheckinSheet(ctx, hour: hour);
-        },
-        onOpenRecap: () => setTab(3),
-        onInlineReply: (hour, text) async {
-          final auto = AiAutoPilotService.classifyText(text, <Goal>[]);
-          final entry = JournalEntry(
-            id: 'e_${DateTime.now().millisecondsSinceEpoch}',
-            date: formatDateKey(DateTime.now()),
-            hour: hour,
-            text: text,
-            category: auto.category,
-            mood: auto.mood,
-          );
-          await saveEntry(entry, celebrateIfFirstToday: false);
-        },
-      );
-      await importPendingOverlayEntries();
-      await dependencies.reminders.scheduleHourlyReminders(
-        settings,
-        busyHours: computeBusyHours(todayCalendarEvents),
-        muteUntil: DateTime.now().add(const Duration(minutes: 65)),
-      );
-      await _syncOverlayAlarms();
-      await _syncStreakRiskReminder();
-    } catch (e, st) {
-      logError('initNotifications', e, st);
-    }
+    await reminders.startBackgroundReminders();
     unawaited(checkForAppUpdate(force: false));
 
     if (!capabilities.supportsHomeWidgets) return;
@@ -342,29 +299,7 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  void handleWidgetUri(Uri uri) {
-    if (_disposed) return;
-    if (uri.host == 'checkin') {
-      final ctx = navigatorKey.currentContext;
-      if (ctx != null) {
-        openCheckinSheet(
-          ctx,
-          hour: slotStartForHour(
-            DateTime.now().hour,
-            settings.startHour,
-            settings.checkinIntervalHours,
-          ),
-        );
-      }
-    } else if (uri.host == 'focus') {
-      tabIndex = 0;
-      timerMinimized = false;
-      if (uri.path == '/start') {
-        autoStartPomodoroSignal++;
-      }
-      _notify();
-    }
-  }
+  void handleWidgetUri(Uri uri) => reminders.handleWidgetUri(uri);
 
   Set<int> computeBusyHours(List<CalendarEventItem> events) =>
       busyHoursFor(events);
@@ -372,7 +307,7 @@ class AppController extends ChangeNotifier {
   // ---------- Simple state setters ----------
 
   void setTab(int index) {
-    tabIndex = index;
+    state.tabIndex = index;
     _notify();
   }
 
@@ -426,7 +361,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> claimDailyQuest(DailyQuest quest) async {
     if (!quest.completed || quest.claimed) return;
-    claimedDailyQuestIds = {...claimedDailyQuestIds, quest.id};
+    state.claimedDailyQuestIds = {...claimedDailyQuestIds, quest.id};
     await DailyQuestService.markClaimedToday(quest.id);
     await claimBonusXp(quest.xpReward);
     dependencies.haptics.success();
@@ -435,14 +370,14 @@ class AppController extends ChangeNotifier {
   }
 
   void markUnlocked() {
-    unlocked = true;
+    state.unlocked = true;
     _notify();
   }
 
   /// Locks the app again when it goes to the background or the screen turns off.
   void lockNow() {
     if (!lockActive || !unlocked) return;
-    unlocked = false;
+    state.unlocked = false;
     _notify();
   }
 
@@ -497,35 +432,20 @@ class AppController extends ChangeNotifier {
     String? dateKey,
     String? prefillText,
     String? prefillGoalId,
-  }) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => CheckinSheet(
-        initialHour: hour ??
-            slotStartForHour(
-              DateTime.now().hour,
-              settings.startHour,
-              settings.checkinIntervalHours,
-            ),
-        dateKey: dateKey ?? formatDateKey(DateTime.now()),
-        goals: goals,
-        existingEntry: existing,
+  }) =>
+      journal.openCheckinSheet(
+        context,
+        hour: hour,
+        existing: existing,
+        dateKey: dateKey,
         prefillText: prefillText,
         prefillGoalId: prefillGoalId,
-        onSave: (saved) => saveEntry(saved),
-      ),
-    );
-  }
+      );
 
   // ---------- Settings & connections ----------
 
   Future<void> updateSettings(AppSettings updated) async {
-    settings = updated;
+    state.settings = updated;
     await dependencies.haptics.setEnabled(updated.hapticsEnabled);
     await dependencies.sound.setEnabled(updated.soundsEnabled);
     _notify();
@@ -534,34 +454,10 @@ class AppController extends ChangeNotifier {
     await rescheduleRemindersNow();
   }
 
-  Future<void> claimBonusXp(int xp) async {
-    await updateSettings(settings.copyWith(bonusXp: settings.bonusXp + xp));
-  }
+  Future<void> claimBonusXp(int xp) => journal.claimBonusXp(xp);
 
-  Future<void> applyAdaptivePomodoro(int focusMin, int breakMin) async {
-    await updateSettings(
-      settings.copyWith(
-        focusMinutes: focusMin,
-        shortBreakMinutes: breakMin,
-      ),
-    );
-    showSnack('تم تعديل البومودورو تلقائياً: $focusMin د تركيز / $breakMin د راحة ✓');
-  }
-
-  Future<void> _syncStreakRiskReminder() async {
-    try {
-      final todayKey = formatDateKey(DateTime.now());
-      final hasActivityToday = entries.any((e) => e.date == todayKey) ||
-          pomodoroSessions.any((p) => p.date == todayKey);
-      await dependencies.reminders.syncStreakRiskReminder(
-        hasActivityToday: hasActivityToday,
-        currentStreak: streakSummary.currentStreak,
-        soundKey: settings.notificationSoundKey,
-      );
-    } catch (e, st) {
-      logError('syncStreakRiskReminder', e, st);
-    }
-  }
+  Future<void> applyAdaptivePomodoro(int focusMin, int breakMin) =>
+      timer.applyAdaptivePomodoro(focusMin, breakMin);
 
   Future<bool> repairStreakForCurrentMonth() =>
       journal.repairStreakForCurrentMonth();
@@ -574,7 +470,7 @@ class AppController extends ChangeNotifier {
     final info = await UpdateCheckService.checkForUpdate(force: force);
     if (_disposed) return;
     if (info != null) {
-      availableUpdate = info;
+      state.availableUpdate = info;
       _notify();
       if (force) {
         showSnack('يتوفر تحديث جديد v${info.latestVersion} 🚀');
@@ -586,158 +482,32 @@ class AppController extends ChangeNotifier {
 
   Future<void> dismissUpdateBanner() async {
     final ver = availableUpdate?.latestVersion;
-    availableUpdate = null;
+    state.availableUpdate = null;
     _notify();
     if (ver != null) {
       await UpdateCheckService.dismissVersion(ver);
     }
   }
 
-  Future<void> _syncOverlayAlarms() async {
-    if (!capabilities.supportsOverlayPermission) return;
-    try {
-      if (settings.overlayCheckinEnabled && settings.hourlyEnabled) {
-        final ok = await HardModeService.canDrawOverlays();
-        if (ok) {
-          await HardModeService.scheduleOverlayCheckins(
-            startHour: settings.startHour,
-            endHour: settings.endHour,
-            intervalHours: settings.checkinIntervalHours,
-          );
-          return;
-        }
-      }
-      await HardModeService.cancelOverlayCheckins();
-    } catch (e, st) {
-      logError('syncOverlayAlarms', e, st);
-    }
-  }
+  Future<void> rescheduleRemindersNow() => reminders.rescheduleRemindersNow();
 
-  /// Imports any quick check-ins submitted via Android's native floating overlay
-  /// pop-up into SQLite and refreshes widgets.
-  Future<int> importPendingOverlayEntries() async {
-    if (!capabilities.supportsOverlayPermission) return 0;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.reload();
-      final raw = prefs.getString('saaty_pending_overlay_entries');
-      if (raw == null || raw.trim().isEmpty || raw.trim() == '[]') return 0;
-      final decoded = jsonDecode(raw);
-      if (decoded is! List || decoded.isEmpty) {
-        await prefs.remove('saaty_pending_overlay_entries');
-        return 0;
-      }
-      int imported = 0;
-      for (final item in decoded) {
-        if (item is! Map) continue;
-        final text = (item['text'] as String?)?.trim() ?? '';
-        if (text.isEmpty) continue;
-        final hour = ((item['hour'] as num?)?.toInt() ?? DateTime.now().hour).clamp(0, 23);
-        final date = (item['date'] as String?)?.trim();
-        final dateKey = (date != null && date.isNotEmpty) ? date : formatDateKey(DateTime.now());
-        final catRaw = (item['category'] as String?)?.trim() ?? '';
-        final auto = AiAutoPilotService.classifyText(text, goals);
-        final entry = JournalEntry(
-          id: (item['id'] as String?) ?? 'ov_${DateTime.now().millisecondsSinceEpoch}_$imported',
-          date: dateKey,
-          hour: hour,
-          text: text,
-          category: catRaw.isNotEmpty ? catRaw : auto.category,
-          mood: auto.mood,
-        );
-        await dependencies.data.upsertEntry(entry);
-        imported++;
-      }
-      await prefs.remove('saaty_pending_overlay_entries');
-      if (imported > 0) {
-        entries = await dependencies.data.getAllEntries();
-        _notify();
-        unawaited(_refreshWidgets());
-        unawaited(_syncStreakRiskReminder());
-      }
-      return imported;
-    } catch (e, st) {
-      logError('importPendingOverlayEntries', e, st);
-      return 0;
-    }
-  }
+  Future<int> importPendingOverlayEntries() =>
+      reminders.importPendingOverlayEntries();
 
-  Future<void> rescheduleRemindersNow() async {
-    try {
-      await dependencies.reminders.scheduleHourlyReminders(
-        settings,
-        busyHours: computeBusyHours(todayCalendarEvents),
-      );
-      await _syncOverlayAlarms();
-      await _syncStreakRiskReminder();
-    } catch (e, st) {
-      logError('rescheduleReminders', e, st);
-    }
-  }
+  Future<void> _syncStreakRiskReminder() => reminders.syncStreakRiskReminder();
 
-  /// Wipes all local data (SQLite + Saaty preferences) and returns the app
-  /// to a fresh state. Clerk sign-in is kept because Clerk has its own storage.
+  /// Wipes all local data and returns the app to a fresh session.
   Future<void> resetLocalData({
     required bool onboardingDone,
     String? keepSyncUserId,
-  }) async {
-    try {
-      await dependencies.data.clearAllData();
-      await dependencies.settings.resetLocalPrefs();
-    } catch (e, st) {
-      logError('resetLocalData', e, st);
-    }
-    final uid = keepSyncUserId?.trim() ?? '';
-    final fresh = AppSettings(
-      syncUserId: uid.isEmpty ? SettingsService.newSyncId() : uid,
-      onboardingDone: onboardingDone,
-    );
-    settings = fresh;
-    await dependencies.settings.saveSettings(fresh);
-    entries = [];
-    goals = [];
-    healthLogs = [];
-    pomodoroSessions = [];
-    todayCalendarEvents = [];
-    focusMinutesToday = 0;
-    pomodorosToday = 0;
-    currentGoalId = null;
-    currentMilestoneId = null;
-    lastStreakRepairMonth = null;
-    tabIndex = 0;
-    cinemaMode = false;
-    unlocked = true;
-    _notify();
-    await rescheduleRemindersNow();
-    if (capabilities.supportsHomeWidgets) {
-      try {
-        await WidgetService.updateHomeWidget(
-          entries: entries,
-          focusMinutesToday: 0,
-          streakDays: 0,
-          currentTask: currentTask,
-          startHour: settings.startHour,
-          checkinIntervalHours: settings.checkinIntervalHours,
-        );
-      } catch (e, st) {
-        logError('resetLocalDataWidget', e, st);
-      }
-    }
-  }
+  }) =>
+      sync.resetLocalData(
+        onboardingDone: onboardingDone,
+        keepSyncUserId: keepSyncUserId,
+      );
 
   /// Deletes the signed-in user's cloud rows, then wipes local data.
-  Future<void> resetCloudAccount() async {
-    final res = await dependencies.cloudSync.deleteAllForUser(settings);
-    if (!res.ok) {
-      showSnack(res.message);
-      return;
-    }
-    await resetLocalData(
-      onboardingDone: true,
-      keepSyncUserId: settings.syncUserId,
-    );
-    showSnack('تم إعادة ضبط الحساب بالكامل (الجهاز + السحابة)');
-  }
+  Future<void> resetCloudAccount() => sync.resetCloudAccount();
 
   Future<void> handleCloudSyncNow() => sync.handleCloudSyncNow();
 

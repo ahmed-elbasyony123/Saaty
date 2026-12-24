@@ -251,4 +251,16 @@ class TimerSessionController {
     unawaited(hooks.refreshWidgets());
     hooks.showSnack('تم حذف الجلسة من السجل');
   }
+
+  Future<void> applyAdaptivePomodoro(int focusMin, int breakMin) async {
+    await hooks.updateSettings(
+      state.settings.copyWith(
+        focusMinutes: focusMin,
+        shortBreakMinutes: breakMin,
+      ),
+    );
+    hooks.showSnack(
+      'تم تعديل البومودورو تلقائياً: $focusMin د تركيز / $breakMin د راحة ✓',
+    );
+  }
 }

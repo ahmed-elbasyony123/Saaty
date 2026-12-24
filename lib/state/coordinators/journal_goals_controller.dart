@@ -9,6 +9,7 @@ import '../../services/app_log.dart';
 import '../../services/daily_quest_service.dart';
 import '../../services/google_calendar_sync_service.dart';
 import '../../services/streak_service.dart';
+import '../../widgets/checkin_sheet.dart';
 import '../../widgets/saaty_cutscene_overlay.dart';
 import '../app_session_state.dart';
 import '../session_hooks.dart';
@@ -355,5 +356,43 @@ class JournalGoalsController {
     state.healthLogs = await dependencies.data.getAllHealthLogs();
     hooks.onChanged();
     hooks.scheduleCloudSync();
+  }
+
+  Future<void> claimBonusXp(int xp) async {
+    await hooks.updateSettings(
+      state.settings.copyWith(bonusXp: state.settings.bonusXp + xp),
+    );
+  }
+
+  void openCheckinSheet(
+    BuildContext context, {
+    int? hour,
+    JournalEntry? existing,
+    String? dateKey,
+    String? prefillText,
+    String? prefillGoalId,
+  }) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => CheckinSheet(
+        initialHour: hour ??
+            slotStartForHour(
+              DateTime.now().hour,
+              state.settings.startHour,
+              state.settings.checkinIntervalHours,
+            ),
+        dateKey: dateKey ?? formatDateKey(DateTime.now()),
+        goals: state.goals,
+        existingEntry: existing,
+        prefillText: prefillText,
+        prefillGoalId: prefillGoalId,
+        onSave: (saved) => saveEntry(saved),
+      ),
+    );
   }
 }

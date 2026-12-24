@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import '../../models/app_models.dart';
 import '../../platform/platform.dart';
 import '../../services/app_log.dart';
 import '../../services/clerk_auth_service.dart';
 import '../../services/settings_service.dart';
+import '../../services/widget_service.dart';
 import '../app_session_state.dart';
 import '../session_hooks.dart';
 
@@ -118,5 +120,69 @@ class SyncCoordinator {
         state.settings.copyWith(syncUserId: SettingsService.newSyncId()),
       );
     }
+  }
+
+  /// Wipes all local data (rows + Saaty preferences) and returns the app to a
+  /// fresh session. Clerk sign-in is kept because Clerk has its own storage.
+  Future<void> resetLocalData({
+    required bool onboardingDone,
+    String? keepSyncUserId,
+  }) async {
+    try {
+      await dependencies.data.clearAllData();
+      await dependencies.settings.resetLocalPrefs();
+    } catch (e, st) {
+      logError('resetLocalData', e, st);
+    }
+    final uid = keepSyncUserId?.trim() ?? '';
+    final fresh = AppSettings(
+      syncUserId: uid.isEmpty ? SettingsService.newSyncId() : uid,
+      onboardingDone: onboardingDone,
+    );
+    state.settings = fresh;
+    await dependencies.settings.saveSettings(fresh);
+    state.entries = [];
+    state.goals = [];
+    state.healthLogs = [];
+    state.pomodoroSessions = [];
+    state.todayCalendarEvents = [];
+    state.focusMinutesToday = 0;
+    state.pomodorosToday = 0;
+    state.currentGoalId = null;
+    state.currentMilestoneId = null;
+    state.lastStreakRepairMonth = null;
+    state.tabIndex = 0;
+    state.cinemaMode = false;
+    state.unlocked = true;
+    hooks.onChanged();
+    await hooks.rescheduleReminders();
+    if (dependencies.capabilities.supportsHomeWidgets) {
+      try {
+        await WidgetService.updateHomeWidget(
+          entries: state.entries,
+          focusMinutesToday: 0,
+          streakDays: 0,
+          currentTask: state.currentTask,
+          startHour: state.settings.startHour,
+          checkinIntervalHours: state.settings.checkinIntervalHours,
+        );
+      } catch (e, st) {
+        logError('resetLocalDataWidget', e, st);
+      }
+    }
+  }
+
+  /// Deletes the signed-in user's cloud rows, then wipes local data.
+  Future<void> resetCloudAccount() async {
+    final res = await dependencies.cloudSync.deleteAllForUser(state.settings);
+    if (!res.ok) {
+      hooks.showSnack(res.message);
+      return;
+    }
+    await resetLocalData(
+      onboardingDone: true,
+      keepSyncUserId: state.settings.syncUserId,
+    );
+    hooks.showSnack('تم إعادة ضبط الحساب بالكامل (الجهاز + السحابة)');
   }
 }
