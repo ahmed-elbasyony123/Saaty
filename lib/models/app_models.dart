@@ -414,6 +414,12 @@ class PomodoroSession {
   /// Empty for a session that stayed on one subtask the whole way.
   final List<PomodoroSegment> segments;
 
+  /// Last-write-wins stamp for cloud sync, and the tombstone marker.
+  final int updatedAt;
+  final int? deletedAt;
+
+  bool get isDeleted => deletedAt != null;
+
   PomodoroSession({
     required this.id,
     required this.date,
@@ -426,7 +432,9 @@ class PomodoroSession {
     this.xpEarned = 0,
     this.hardMode = false,
     this.segments = const [],
-  });
+    int? updatedAt,
+    this.deletedAt,
+  }) : updatedAt = updatedAt ?? startedAt;
 
   Map<String, dynamic> toDbMap() => {
         'id': id,
@@ -442,6 +450,8 @@ class PomodoroSession {
         'segments_json': segments.isEmpty
             ? null
             : jsonEncode(segments.map((s) => s.toJson()).toList()),
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
       };
 
   factory PomodoroSession.fromDbMap(Map<String, dynamic> map) =>
@@ -457,6 +467,9 @@ class PomodoroSession {
         xpEarned: (map['xp_earned'] as num?)?.toInt() ?? 0,
         hardMode: (map['hard_mode'] as num? ?? 0) == 1,
         segments: decodePomodoroSegments(map['segments_json']),
+        updatedAt: (map['updated_at'] as num?)?.toInt() ??
+            (map['started_at'] as num?)?.toInt(),
+        deletedAt: (map['deleted_at'] as num?)?.toInt(),
       );
 }
 
