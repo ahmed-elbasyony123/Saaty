@@ -456,6 +456,7 @@ class MainShell extends StatelessWidget {
                     GoalsScreen(
                       goals: c.goals,
                       entries: c.entries,
+                      pomodoroSessions: c.pomodoroSessions,
                       onSaveGoal: (goal) async {
                         await c.saveGoal(goal);
                       },

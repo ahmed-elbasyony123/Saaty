@@ -27,6 +27,101 @@ class AchievementsSection extends StatelessWidget {
     required this.settings,
   });
 
+  /// Unlocked tiers plus the immediate next one. Nothing past that is drawn,
+  /// so a player never sees how far a track goes before reaching it.
+  int _visibleTierCount(AchievementProgress ach) {
+    if (ach.allCompleted) return ach.tiers.length;
+    return (ach.unlockedCount + 1).clamp(1, ach.tiers.length);
+  }
+
+  /// One tier slot. An unlocked slot keeps its rank and target; a locked slot
+  /// is dimmed under a dark translucent mask with a "?" so its name stays a
+  /// surprise until it is unlocked.
+  Widget _tierSlot(
+    BuildContext context,
+    AchievementProgress ach,
+    int index,
+    Color accent,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final tier = ach.tiers[index];
+    final unlocked = index < ach.unlockedCount;
+    final content = Container(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        color: unlocked
+            ? accent.withOpacity(0.16)
+            : cs.surfaceContainerHighest.withOpacity(0.5),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: unlocked ? accent.withOpacity(0.5) : Colors.transparent,
+        ),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              tier.customTitle != null
+                  ? '${tier.rankEmoji} ${tier.customTitle}'
+                  : '${tier.rankEmoji} ${tier.target}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: tier.customTitle != null ? 9.2 : 10.5,
+                fontWeight: FontWeight.bold,
+                color: unlocked ? accent : cs.onSurfaceVariant,
+              ),
+            ),
+            if (tier.customTitle != null)
+              Text(
+                '${(tier.target / 60).round()} س',
+                style: TextStyle(fontSize: 8.8, color: cs.onSurfaceVariant),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (unlocked) return content;
+    return Stack(
+      children: [
+        Opacity(opacity: 0.22, child: content),
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.black.withOpacity(0.55),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Center(
+              child: Icon(
+                Icons.help_rounded,
+                size: 14,
+                color: Colors.white70,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _tierTrack(
+    BuildContext context,
+    AchievementProgress ach,
+    Color accent,
+  ) {
+    final visible = _visibleTierCount(ach);
+    return Row(
+      children: [
+        for (int i = 0; i < visible; i++) ...[
+          Expanded(child: _tierSlot(context, ach, i, accent)),
+          if (i < visible - 1) const SizedBox(width: 6),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -145,6 +240,7 @@ class AchievementsSection extends StatelessWidget {
         ...filtered.map((ach) {
           final accent = Color(ach.colorValue);
           final tier = ach.displayTier;
+          final displayLocked = ach.displayTierIndex >= ach.unlockedCount;
           final claimIdx = ach.nextClaimableTierIndex;
           return Container(
             margin: const EdgeInsets.only(bottom: 12),
@@ -227,7 +323,9 @@ class AchievementsSection extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                '${tier.rankEmoji} ${tier.displayLabel}',
+                                displayLocked
+                                    ? '❓ شارة مقفلة'
+                                    : '${tier.rankEmoji} ${tier.displayLabel}',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 11.5,
@@ -238,7 +336,11 @@ class AchievementsSection extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            ach.description,
+                            // The focus track's blurb spells out every tier
+                            // name, so it stays hidden until the track is done.
+                            ach.isBigYahuTrack && !ach.allCompleted
+                                ? 'واصل التركيز لفتح الشارة التالية — التفاصيل تظهر بعد فتحها 🔒'
+                                : ach.description,
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -247,62 +349,9 @@ class AchievementsSection extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 10),
-                // 4 Tier Stars Row
-                Row(
-                  children: [
-                    for (int i = 0; i < ach.tiers.length; i++) ...[
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          decoration: BoxDecoration(
-                            color: i < ach.unlockedCount
-                                ? accent.withOpacity(0.16)
-                                : cs.surfaceContainerHighest.withOpacity(0.5),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: i < ach.unlockedCount
-                                  ? accent.withOpacity(0.5)
-                                  : Colors.transparent,
-                            ),
-                          ),
-                          child: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  ach.tiers[i].customTitle != null
-                                      ? '${ach.tiers[i].rankEmoji} ${ach.tiers[i].customTitle}'
-                                      : '${ach.tiers[i].rankEmoji} ${ach.tiers[i].target}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: ach.tiers[i].customTitle != null
-                                        ? 9.2
-                                        : 10.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: i < ach.unlockedCount
-                                        ? accent
-                                        : cs.onSurfaceVariant,
-                                  ),
-                                ),
-                                if (ach.tiers[i].customTitle != null)
-                                  Text(
-                                    '${(ach.tiers[i].target / 60).round()} س',
-                                    style: TextStyle(
-                                      fontSize: 8.8,
-                                      color: cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (i < ach.tiers.length - 1) const SizedBox(width: 6),
-                    ],
-                  ],
-                ),
+                // Spoiler-free tier track: unlocked tiers, then the single
+                // next tier behind a "?" mask.
+                _tierTrack(context, ach, accent),
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -347,7 +396,9 @@ class AchievementsSection extends StatelessWidget {
                         visualDensity: VisualDensity.compact,
                       ),
                     ],
-                    if (ach.isBigYahuTrack) ...[
+                    // Preview only after the first tier is unlocked; before
+                    // that the cutscene would spoil the reward.
+                    if (ach.isBigYahuTrack && ach.unlockedCount > 0) ...[
                       const SizedBox(width: 6),
                       IconButton(
                         tooltip: 'معاينة أنيميشن Big yahu',

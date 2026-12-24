@@ -107,15 +107,24 @@ class StreakService {
     'أحد',
   ];
 
+  /// League ladder. The old ladder topped out at 25,000 XP while the real XP
+  /// economy (streak multipliers, Hard Mode bonuses, 300h focus achievements)
+  /// pushes a committed user far past it, so the top tiers were unreachable
+  /// dead weight. The rungs are retuned to a smoother curve and the ladder now
+  /// keeps going well past the previous cap.
   static const List<_LeagueTier> _leagues = [
     _LeagueTier(0, 'الدوري البرونزي', '🥉'),
-    _LeagueTier(300, 'الدوري الفضي', '🥈'),
-    _LeagueTier(900, 'الدوري الذهبي', '🥇'),
-    _LeagueTier(2000, 'الدوري البلاتيني', '💠'),
-    _LeagueTier(4000, 'الدوري الياقوتي', '🔴'),
-    _LeagueTier(7500, 'الدوري الزمردي', '🟢'),
-    _LeagueTier(13000, 'الدوري الماسي', '💎'),
-    _LeagueTier(25000, 'الدوري الأسطوري', '👑'),
+    _LeagueTier(250, 'الدوري الفضي', '🥈'),
+    _LeagueTier(700, 'الدوري الذهبي', '🥇'),
+    _LeagueTier(1500, 'الدوري البلاتيني', '💠'),
+    _LeagueTier(3000, 'الدوري الياقوتي', '🔴'),
+    _LeagueTier(5500, 'الدوري الزمردي', '🟢'),
+    _LeagueTier(9000, 'الدوري الماسي', '💎'),
+    _LeagueTier(14000, 'الدوري الأسطوري', '👑'),
+    _LeagueTier(22000, 'دوري النخبة', '🏆'),
+    _LeagueTier(35000, 'دوري الأبطال', '⚜️'),
+    _LeagueTier(55000, 'دوري الخالدين', '🌟'),
+    _LeagueTier(85000, 'دوري ساعو الأعظم', '🕰️'),
   ];
 
   /// Multiplier awarded for maintaining a longer daily streak.

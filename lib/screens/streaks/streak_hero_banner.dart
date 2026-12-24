@@ -109,36 +109,6 @@ class StreakHeroBanner extends StatelessWidget {
                             ),
                           ),
                         ),
-                        InkWell(
-                          onTap: () {
-                            HapticService.tap();
-                            SaatyCutsceneOverlay.showShowcaseSheet(
-                              context,
-                              currentStreak: summary.currentStreak == 0
-                                  ? 14
-                                  : summary.currentStreak,
-                              accessoryKey: settings.mascotAccessory,
-                            );
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.25),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Text(
-                              '🎬 معاينة مشاهد ساعو',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ],

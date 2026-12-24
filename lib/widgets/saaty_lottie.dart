@@ -414,10 +414,14 @@ class _SaatyRigPainter extends CustomPainter {
           },
       tapBell,
     );
+    // An equipped shop accessory owns the face during focus sessions: the
+    // default cyan focus visor only drops in when nothing is equipped, so a
+    // purchased crown/shades/flag stays visible while Pomodoro/Focus runs.
     final visorDrop = rig?.visorDrop ??
         ((accessory == 'visor' ||
-                mood == SaatyMood.focused ||
-                mood == SaatyMood.strictGuard)
+                (accessory.isEmpty &&
+                    (mood == SaatyMood.focused ||
+                        mood == SaatyMood.strictGuard)))
             ? 1.0
             : 0.0);
     final crownDrop = rig?.crownDrop ?? (accessory == 'crown' ? 1.0 : 0.0);
