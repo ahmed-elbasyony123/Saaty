@@ -60,6 +60,7 @@ class SettingsSyncCodec {
     'hapticsEnabled',
     'soundsEnabled',
     'flipToFocusEnabled',
+    'doubleTapToAmoled',
     'hardModeDefault',
     'foregroundTimerServiceEnabled',
     'tourDone',

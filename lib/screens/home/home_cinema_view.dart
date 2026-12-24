@@ -32,6 +32,7 @@ class HomeCinemaView extends StatelessWidget {
   final GoalMilestone? selectedMilestone;
   final AppSettings settings;
   final bool showClockAndBattery;
+  final bool doubleTapToAmoled;
   final PlatformCapabilities caps;
   final Widget clockPill;
   final Widget aodView;
@@ -60,6 +61,7 @@ class HomeCinemaView extends StatelessWidget {
     required this.selectedMilestone,
     required this.settings,
     required this.showClockAndBattery,
+    required this.doubleTapToAmoled,
     required this.caps,
     required this.clockPill,
     required this.aodView,
@@ -98,14 +100,22 @@ class HomeCinemaView extends StatelessWidget {
           );
         }
       },
-      child: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF0B1120), Color(0xFF13223D), Color(0xFF0B1120)],
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onDoubleTap: doubleTapToAmoled && !oledAodMode
+            ? () {
+                HapticService.tap();
+                onSetOledAodMode(true);
+              }
+            : null,
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF0B1120), Color(0xFF13223D), Color(0xFF0B1120)],
+            ),
           ),
-        ),
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -119,34 +129,40 @@ class HomeCinemaView extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: teal.withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: teal.withOpacity(0.4)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.timer_rounded,
-                                color: teal,
-                                size: 16,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                label,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: teal.withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: teal.withOpacity(0.4)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.timer_rounded,
+                                  color: teal,
+                                  size: 16,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                         if (effectiveHardMode &&
@@ -222,32 +238,6 @@ class HomeCinemaView extends StatelessWidget {
                           ),
                         ],
                         const Spacer(),
-                        IconButton(
-                          tooltip: caps.supportsBatteryLevel
-                              ? (showClockAndBattery
-                                    ? 'إخفاء الساعة ونسبة البطارية'
-                                    : 'إظهار الساعة ونسبة البطارية')
-                              : (showClockAndBattery
-                                    ? 'إخفاء الساعة'
-                                    : 'إظهار الساعة'),
-                          onPressed: () {
-                            HapticService.tap();
-                            onToggleClockAndBattery();
-                          },
-                          icon: Icon(
-                            caps.supportsBatteryLevel
-                                ? (showClockAndBattery
-                                      ? Icons.battery_std_rounded
-                                      : Icons.battery_unknown_rounded)
-                                : (showClockAndBattery
-                                      ? Icons.access_time_filled_rounded
-                                      : Icons.access_time_rounded),
-                            color: showClockAndBattery
-                                ? const Color(0xFF34D399)
-                                : Colors.white54,
-                            size: 20,
-                          ),
-                        ),
                         IconButton(
                           tooltip: 'وضع OLED الدائم (شاشة سوداء موفّرة)',
                           onPressed: () {
@@ -499,6 +489,7 @@ class HomeCinemaView extends StatelessWidget {
                 ),
               ),
             ),
+          ),
           ),
         ),
       ),

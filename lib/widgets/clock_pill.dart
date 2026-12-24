@@ -9,8 +9,14 @@ import 'package:flutter/material.dart';
 class ClockPill extends StatelessWidget {
   final DateTime time;
   final int? batteryPercent;
+  final bool charging;
 
-  const ClockPill({super.key, required this.time, this.batteryPercent});
+  const ClockPill({
+    super.key,
+    required this.time,
+    this.batteryPercent,
+    this.charging = false,
+  });
 
   static const _lowBattery = Color(0xFFEF4444);
   static const _midBattery = Color(0xFFF59E0B);
@@ -53,11 +59,13 @@ class ClockPill extends StatelessWidget {
           if (bat != null) ...[
             const SizedBox(width: 10),
             Icon(
-              bat <= 20
-                  ? Icons.battery_alert_rounded
-                  : (bat <= 50
-                        ? Icons.battery_4_bar_rounded
-                        : Icons.battery_full_rounded),
+              charging
+                  ? Icons.battery_charging_full_rounded
+                  : (bat <= 20
+                        ? Icons.battery_alert_rounded
+                        : (bat <= 50
+                              ? Icons.battery_4_bar_rounded
+                              : Icons.battery_full_rounded)),
               color: batColor,
               size: 15,
             ),

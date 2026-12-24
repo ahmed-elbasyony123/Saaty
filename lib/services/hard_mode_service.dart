@@ -54,6 +54,17 @@ class HardModeService {
     }
   }
 
+  /// Whether the device is plugged in and charging right now.
+  static Future<bool> isCharging() async {
+    if (!_caps.supportsBatteryLevel) return false;
+    try {
+      final res = await _channel.invokeMethod<bool>('isCharging');
+      return res ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Keeps the screen awake via the OS-neutral [KeepAwakeAdapter].
   static Future<void> setKeepScreenOn(bool enabled) async {
     await AppDependencies.current.keepAwake.setEnabled(enabled);

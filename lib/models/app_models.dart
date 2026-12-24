@@ -449,6 +449,7 @@ class AppSettings {
   final bool hapticsEnabled;
   final bool soundsEnabled;
   final bool flipToFocusEnabled;
+  final bool doubleTapToAmoled;
   final bool hardModeDefault;
   final bool foregroundTimerServiceEnabled;
   final bool tourDone;
@@ -498,6 +499,7 @@ class AppSettings {
     this.hapticsEnabled = true,
     this.soundsEnabled = true,
     this.flipToFocusEnabled = false,
+    this.doubleTapToAmoled = true,
     this.hardModeDefault = false,
     this.foregroundTimerServiceEnabled = false,
     this.tourDone = false,
@@ -569,6 +571,7 @@ class AppSettings {
     bool? hapticsEnabled,
     bool? soundsEnabled,
     bool? flipToFocusEnabled,
+    bool? doubleTapToAmoled,
     bool? hardModeDefault,
     bool? foregroundTimerServiceEnabled,
     bool? tourDone,
@@ -619,6 +622,7 @@ class AppSettings {
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       soundsEnabled: soundsEnabled ?? this.soundsEnabled,
       flipToFocusEnabled: flipToFocusEnabled ?? this.flipToFocusEnabled,
+      doubleTapToAmoled: doubleTapToAmoled ?? this.doubleTapToAmoled,
       hardModeDefault: hardModeDefault ?? this.hardModeDefault,
       foregroundTimerServiceEnabled:
           foregroundTimerServiceEnabled ?? this.foregroundTimerServiceEnabled,
@@ -671,6 +675,7 @@ class AppSettings {
         'hapticsEnabled': hapticsEnabled,
         'soundsEnabled': soundsEnabled,
         'flipToFocusEnabled': flipToFocusEnabled,
+        'doubleTapToAmoled': doubleTapToAmoled,
         'hardModeDefault': hardModeDefault,
         'foregroundTimerServiceEnabled': foregroundTimerServiceEnabled,
         'tourDone': tourDone,
@@ -725,6 +730,7 @@ class AppSettings {
         hapticsEnabled: json['hapticsEnabled'] as bool? ?? true,
         soundsEnabled: json['soundsEnabled'] as bool? ?? true,
         flipToFocusEnabled: json['flipToFocusEnabled'] as bool? ?? false,
+        doubleTapToAmoled: json['doubleTapToAmoled'] as bool? ?? true,
         hardModeDefault: json['hardModeDefault'] as bool? ?? false,
         foregroundTimerServiceEnabled:
             json['foregroundTimerServiceEnabled'] as bool? ?? false,
