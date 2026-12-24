@@ -291,7 +291,11 @@ jobs:
         github.event_name == 'workflow_dispatch' ||
         needs.windows_paths.outputs.relevant == 'true'
       )
-    runs-on: windows-latest
+    # Pinned to the 2022 image on purpose: windows-latest has moved to a
+    # Visual Studio 18 image that Flutter 3.35 does not recognise, and it then
+    # asks CMake for a "Visual Studio 16 2019" generator that does not exist,
+    # so `flutter build windows` fails before compiling anything.
+    runs-on: windows-2022
     permissions:
       contents: read
     steps:
