@@ -134,6 +134,7 @@ class TimerSessionController {
     bool isManual = false,
     bool hardMode = false,
     bool alreadyCountedMinutesInTodayStats = false,
+    List<PomodoroSegment> segments = const [],
   }) async {
     final safeMin = durationMinutes.clamp(1, 360);
     final effectiveHardMode = dependencies.capabilities.effectiveHardMode(
@@ -168,35 +169,42 @@ class TimerSessionController {
       isManual: isManual,
       xpEarned: xpEarned,
       hardMode: effectiveHardMode,
+      segments: segments.where((s) => s.minutes > 0).toList(),
     );
     await dependencies.data.insertPomodoroSession(session);
 
-    // Credit time to linked goal & milestone
-    if (goalId != null) {
-      final idx = state.goals.indexWhere((g) => g.id == goalId);
-      if (idx >= 0) {
-        final g = state.goals[idx];
-        final oldMin = g.totalLoggedMinutes;
-        final newMin = oldMin + safeMin;
-        final newHours = newMin ~/ 60;
-        final updatedMilestones = milestoneId == null
-            ? g.milestones
-            : g.milestones
-                  .map(
-                    (m) => m.id == milestoneId
-                        ? m.copyWith(spentMinutes: m.spentMinutes + safeMin)
-                        : m,
+    // Credit the minutes to the goals and subtasks they were spent on. A
+    // session that switched subtasks mid-way hands each stretch to the subtask
+    // that was on screen for it.
+    final attribution = pomodoroAttribution(
+      totalMinutes: safeMin,
+      segments: session.segments,
+      goalId: goalId,
+      milestoneId: milestoneId,
+    );
+    for (final entry in attribution.byGoal.entries) {
+      final idx = state.goals.indexWhere((g) => g.id == entry.key);
+      if (idx < 0) continue;
+      final g = state.goals[idx];
+      final newMin = g.totalLoggedMinutes + entry.value;
+      final updatedMilestones = g.milestones
+          .map(
+            (m) => attribution.byMilestone.containsKey(m.id)
+                ? m.copyWith(
+                    spentMinutes:
+                        m.spentMinutes + attribution.byMilestone[m.id]!,
                   )
-                  .toList();
-        await dependencies.data.upsertGoal(
-          g.copyWith(
-            loggedMinutes: newMin,
-            loggedHours: newHours,
-            lastWorkedDate: sessionDate,
-            milestones: updatedMilestones,
-          ),
-        );
-      }
+                : m,
+          )
+          .toList();
+      await dependencies.data.upsertGoal(
+        g.copyWith(
+          loggedMinutes: newMin,
+          loggedHours: newMin ~/ 60,
+          lastWorkedDate: sessionDate,
+          milestones: updatedMilestones,
+        ),
+      );
     }
 
     if (sessionDate == todayKey) {
@@ -234,35 +242,36 @@ class TimerSessionController {
   Future<void> deletePomodoroSession(PomodoroSession session) async {
     await dependencies.data.deletePomodoroSession(session.id);
 
-    if (session.goalId != null) {
-      final idx = state.goals.indexWhere((g) => g.id == session.goalId);
-      if (idx >= 0) {
-        final g = state.goals[idx];
-        final newMin = (g.totalLoggedMinutes - session.durationMinutes).clamp(
-          0,
-          6000000,
-        );
-        final updatedMilestones = session.milestoneId == null
-            ? g.milestones
-            : g.milestones
-                  .map(
-                    (m) => m.id == session.milestoneId
-                        ? m.copyWith(
-                            spentMinutes:
-                                (m.spentMinutes - session.durationMinutes)
-                                    .clamp(0, 6000000),
-                          )
-                        : m,
+    // Take the minutes back off the same goals and subtasks they went to.
+    final attribution = pomodoroAttribution(
+      totalMinutes: session.durationMinutes,
+      segments: session.segments,
+      goalId: session.goalId,
+      milestoneId: session.milestoneId,
+    );
+    for (final entry in attribution.byGoal.entries) {
+      final idx = state.goals.indexWhere((g) => g.id == entry.key);
+      if (idx < 0) continue;
+      final g = state.goals[idx];
+      final newMin = (g.totalLoggedMinutes - entry.value).clamp(0, 6000000);
+      final updatedMilestones = g.milestones
+          .map(
+            (m) => attribution.byMilestone.containsKey(m.id)
+                ? m.copyWith(
+                    spentMinutes:
+                        (m.spentMinutes - attribution.byMilestone[m.id]!)
+                            .clamp(0, 6000000),
                   )
-                  .toList();
-        await dependencies.data.upsertGoal(
-          g.copyWith(
-            loggedMinutes: newMin,
-            loggedHours: newMin ~/ 60,
-            milestones: updatedMilestones,
-          ),
-        );
-      }
+                : m,
+          )
+          .toList();
+      await dependencies.data.upsertGoal(
+        g.copyWith(
+          loggedMinutes: newMin,
+          loggedHours: newMin ~/ 60,
+          milestones: updatedMilestones,
+        ),
+      );
     }
 
     final todayKey = formatDateKey(DateTime.now());

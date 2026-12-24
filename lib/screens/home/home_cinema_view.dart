@@ -41,6 +41,15 @@ class HomeCinemaView extends StatelessWidget {
   final VoidCallback onNotifyFloatingTimer;
   final VoidCallback onRequestStopOrPause;
   final VoidCallback onOpenGoalMilestonePicker;
+
+  /// True while a focus session is in progress, so the subtask can be finished
+  /// and swapped without stopping the timer.
+  final bool canSplitSession;
+
+  /// Minutes this session has already banked on the subtask on screen.
+  final int segmentMinutes;
+  final VoidCallback onSwitchSubtask;
+  final VoidCallback onCompleteSubtaskAndSwitch;
   final VoidCallback onReset;
   final VoidCallback onCancelSession;
   final VoidCallback onSaveSession;
@@ -70,11 +79,27 @@ class HomeCinemaView extends StatelessWidget {
     required this.onNotifyFloatingTimer,
     required this.onRequestStopOrPause,
     required this.onOpenGoalMilestonePicker,
+    required this.canSplitSession,
+    required this.segmentMinutes,
+    required this.onSwitchSubtask,
+    required this.onCompleteSubtaskAndSwitch,
     required this.onReset,
     required this.onCancelSession,
     required this.onSaveSession,
     required this.onMinimizeTimer,
   });
+
+  /// The subtask chip's text, with the minutes this session has already
+  /// banked on that subtask so the split is visible while it happens.
+  String get _subtaskLabel {
+    final milestone = selectedMilestone;
+    if (milestone != null) {
+      return segmentMinutes > 0
+          ? 'الخطوة: ${milestone.text} • $segmentMinutes د'
+          : 'الخطوة: ${milestone.text}';
+    }
+    return selectedGoal != null ? 'اختر خطوة فرعية' : 'ربط بهدف وخطوة فرعية';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -347,55 +372,88 @@ class HomeCinemaView extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: () => onOpenGoalMilestonePicker(),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: Colors.white.withOpacity(0.22),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: canSplitSession
+                                ? onSwitchSubtask
+                                : onOpenGoalMilestonePicker,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: Colors.white.withOpacity(0.22),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.checklist_rounded,
+                                    color: teal,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      _subtaskLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  const Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    color: Colors.white70,
+                                    size: 16,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.checklist_rounded,
+                        if (canSplitSession && selectedMilestone != null) ...[
+                          const SizedBox(width: 8),
+                          TextButton.icon(
+                            onPressed: onCompleteSubtaskAndSwitch,
+                            icon: const Icon(
+                              Icons.done_all_rounded,
                               color: teal,
                               size: 16,
                             ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                selectedMilestone != null
-                                    ? 'الخطوة: ${selectedMilestone!.text}'
-                                    : (selectedGoal != null
-                                          ? 'اختر خطوة فرعية'
-                                          : 'ربط بهدف وخطوة فرعية'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            label: const Text(
+                              'خلصتها',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            const Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              color: Colors.white70,
-                              size: 16,
+                            style: TextButton.styleFrom(
+                              backgroundColor: teal.withOpacity(0.18),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 22),
                     SizedBox(

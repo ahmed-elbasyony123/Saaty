@@ -21,6 +21,7 @@ Future<void> showManualPomodoroSheet({
     bool isManual,
     bool hardMode,
     bool alreadyCountedMinutesInTodayStats,
+    List<PomodoroSegment> segments,
   })?
   onRecordPomodoroSession,
   required void Function(int addMinutes, bool completedPomodoro) onStatsUpdated,
@@ -226,6 +227,8 @@ Future<void> showManualPomodoroSheet({
                           isManual: true,
                           hardMode: false,
                           alreadyCountedMinutesInTodayStats: false,
+                          // A manual entry covers one subtask; it is never split.
+                          segments: const [],
                         );
                       } else {
                         onStatsUpdated(mins, true);

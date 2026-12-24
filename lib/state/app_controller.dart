@@ -386,6 +386,7 @@ class AppController extends ChangeNotifier {
     bool isManual = false,
     bool hardMode = false,
     bool alreadyCountedMinutesInTodayStats = false,
+    List<PomodoroSegment> segments = const [],
   }) =>
       timer.recordPomodoroSession(
         durationMinutes: durationMinutes,
@@ -396,6 +397,7 @@ class AppController extends ChangeNotifier {
         isManual: isManual,
         hardMode: hardMode,
         alreadyCountedMinutesInTodayStats: alreadyCountedMinutesInTodayStats,
+        segments: segments,
       );
 
   Future<void> deletePomodoroSession(PomodoroSession session) =>
@@ -527,6 +529,9 @@ class AppController extends ChangeNotifier {
       journal.toggleMilestone(goalId, milestoneId, done);
 
   Future<void> addHourToGoal(String goalId) => journal.addHourToGoal(goalId);
+
+  Future<void> reorderMilestones(String goalId, int oldIndex, int newIndex) =>
+      journal.reorderMilestones(goalId, oldIndex, newIndex);
 
   void focusGoal(Goal goal) => journal.focusGoal(goal);
 

@@ -469,6 +469,7 @@ class MainShell extends StatelessWidget {
                         await c.addHourToGoal(goalId);
                       },
                       onFocusGoal: c.focusGoal,
+                      onReorderMilestones: c.reorderMilestones,
                     ),
                   ],
                 );

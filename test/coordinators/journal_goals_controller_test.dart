@@ -171,6 +171,93 @@ void main() {
     expect(await data.getAllEntries(), isEmpty);
   });
 
+  test('reordering subtasks stores the order the user dropped them in',
+      () async {
+    final journal = build();
+    await data.upsertGoal(
+      Goal(
+        id: 'g1',
+        title: 'Ship',
+        category: 'work',
+        targetHours: 2,
+        milestones: [
+          GoalMilestone(id: 'mA', goalId: 'g1', text: 'A'),
+          GoalMilestone(id: 'mB', goalId: 'g1', text: 'B'),
+          GoalMilestone(id: 'mC', goalId: 'g1', text: 'C'),
+        ],
+      ),
+    );
+    state.goals = await data.getAllGoals();
+
+    // Dragging the first row past the last one reports the gap index 3.
+    await journal.reorderMilestones('g1', 0, 3);
+
+    expect(
+      (await data.getAllGoals()).single.milestones.map((m) => m.id),
+      ['mB', 'mC', 'mA'],
+    );
+  });
+
+  test('dropping a subtask back where it already is changes nothing',
+      () async {
+    final journal = build();
+    await data.upsertGoal(
+      Goal(
+        id: 'g1',
+        title: 'Ship',
+        category: 'work',
+        targetHours: 2,
+        milestones: [
+          GoalMilestone(id: 'mA', goalId: 'g1', text: 'A'),
+          GoalMilestone(id: 'mB', goalId: 'g1', text: 'B'),
+        ],
+      ),
+    );
+    state.goals = await data.getAllGoals();
+
+    // Dropping the first row into the gap just below it reports index 1,
+    // which is the slot it already fills.
+    await journal.reorderMilestones('g1', 0, 1);
+
+    expect(
+      (await data.getAllGoals()).single.milestones.map((m) => m.id),
+      ['mA', 'mB'],
+    );
+  });
+
+  test('dragging a subtask up lands it before the row it was dropped on',
+      () async {
+    final journal = build();
+    await data.upsertGoal(
+      Goal(
+        id: 'g1',
+        title: 'Ship',
+        category: 'work',
+        targetHours: 2,
+        milestones: [
+          GoalMilestone(id: 'mA', goalId: 'g1', text: 'A'),
+          GoalMilestone(id: 'mB', goalId: 'g1', text: 'B'),
+        ],
+      ),
+    );
+    state.goals = await data.getAllGoals();
+
+    await journal.reorderMilestones('g1', 1, 0);
+
+    expect(
+      (await data.getAllGoals()).single.milestones.map((m) => m.id),
+      ['mB', 'mA'],
+    );
+  });
+
+  test('reordering inside an unknown goal is a no-op', () async {
+    final journal = build();
+
+    await journal.reorderMilestones('missing', 0, 1);
+
+    expect(await data.getAllGoals(), isEmpty);
+  });
+
   test('a failed write still surfaces the row the store holds', () async {
     final journal = build();
     await journal.saveEntry(_entry(hour: 9));

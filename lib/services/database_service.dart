@@ -31,7 +31,7 @@ class DatabaseService implements AppDataStore {
     final fullPath = p.join(dbPath, 'saaty_v2.db');
     _db = await openDatabase(
       fullPath,
-      version: 7,
+      version: 8,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE journal_entries (
@@ -71,7 +71,8 @@ class DatabaseService implements AppDataStore {
             goal_id TEXT NOT NULL,
             text TEXT NOT NULL,
             done INTEGER NOT NULL,
-            spent_minutes INTEGER NOT NULL DEFAULT 0
+            spent_minutes INTEGER NOT NULL DEFAULT 0,
+            position INTEGER NOT NULL DEFAULT 0
           )
         ''');
         await db.execute('''
@@ -103,7 +104,8 @@ class DatabaseService implements AppDataStore {
             task_text TEXT NOT NULL,
             is_manual INTEGER NOT NULL DEFAULT 0,
             xp_earned INTEGER NOT NULL DEFAULT 0,
-            hard_mode INTEGER NOT NULL DEFAULT 0
+            hard_mode INTEGER NOT NULL DEFAULT 0,
+            segments_json TEXT
           )
         ''');
         await db.execute(
@@ -225,6 +227,26 @@ class DatabaseService implements AppDataStore {
             logError('dbUpgrade<7-pomo', e, st);
           }
         }
+        if (oldVersion < 8) {
+          // Subtask order inside a goal, and the subtask split of a session.
+          try {
+            await db.execute(
+              'ALTER TABLE goal_milestones ADD COLUMN position INTEGER NOT NULL DEFAULT 0',
+            );
+            // Older rows only had their insertion order; keep exactly that
+            // order so nothing visibly moves on upgrade.
+            await db.execute('UPDATE goal_milestones SET position = rowid');
+          } catch (e, st) {
+            logError('dbUpgrade<8-ms-position', e, st);
+          }
+          try {
+            await db.execute(
+              'ALTER TABLE pomodoro_sessions ADD COLUMN segments_json TEXT',
+            );
+          } catch (e, st) {
+            logError('dbUpgrade<8-segments', e, st);
+          }
+        }
       },
     );
     return _db!;
@@ -293,7 +315,10 @@ class DatabaseService implements AppDataStore {
       'goals',
       where: includeDeleted ? null : 'deleted_at IS NULL',
     );
-    final msRows = await db.query('goal_milestones');
+    final msRows = await db.query(
+      'goal_milestones',
+      orderBy: 'position ASC, rowid ASC',
+    );
     final msByGoal = <String, List<GoalMilestone>>{};
     for (final row in msRows) {
       final ms = GoalMilestone.fromDbMap(row);
@@ -318,10 +343,13 @@ class DatabaseService implements AppDataStore {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
       await txn.delete('goal_milestones', where: 'goal_id = ?', whereArgs: [goal.id]);
+      // The list order is the order the user sees, so it is what gets stored:
+      // dragging a subtask rewrites these positions.
+      var position = 0;
       for (final ms in goal.milestones) {
         await txn.insert(
           'goal_milestones',
-          ms.toDbMap(),
+          {...ms.toDbMap(), 'position': position++},
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
       }
