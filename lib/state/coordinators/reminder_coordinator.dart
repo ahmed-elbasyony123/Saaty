@@ -9,6 +9,13 @@ import '../../platform/platform.dart';
 import '../../services/ai_autopilot_service.dart';
 import '../../services/app_log.dart';
 import '../../services/hard_mode_service.dart';
+import '../../services/quiet_window_service.dart';
+import '../../services/recap_service.dart';
+import '../../services/reminder_copy.dart';
+import '../../services/reminder_dedupe_store.dart';
+import '../../services/reminder_runner.dart';
+import '../../services/reminder_scheduler.dart';
+import '../../services/reminder_toast_plan.dart';
 import '../app_session_state.dart';
 import '../session_hooks.dart';
 import 'busy_hours.dart';
@@ -24,6 +31,7 @@ class ReminderCoordinator {
     required this.journal,
     required this.openCheckinSheet,
     required this.onOpenRecap,
+    this.reminderRunner,
   });
 
   final AppDependencies dependencies;
@@ -33,10 +41,21 @@ class ReminderCoordinator {
   final void Function(BuildContext context, {int? hour}) openCheckinSheet;
   final VoidCallback onOpenRecap;
 
+  /// Injected runner, for tests that drive the tick by hand. Production builds
+  /// one from the session's settings and transport.
+  final ReminderRunner? reminderRunner;
+
+  /// Device-local dedupe keys: which wall-clock slot already fired. Never
+  /// synced, so a reminder shown on the phone cannot silence this PC.
+  final ReminderDedupeStore _dedupeStore = const SharedPrefsReminderDedupeStore();
+
+  ReminderRunner? _runner;
+
   bool _disposed = false;
 
   void dispose() {
     _disposed = true;
+    unawaited(_runner?.stop() ?? Future<void>.value());
   }
 
   /// Wires notification callbacks and schedules the first round of reminders.
@@ -62,6 +81,7 @@ class ReminderCoordinator {
         },
       );
       await importPendingOverlayEntries();
+      await _startInProcessReminders();
       await dependencies.reminders.scheduleHourlyReminders(
         state.settings,
         busyHours: busyHoursFor(state.todayCalendarEvents),
@@ -169,10 +189,93 @@ class ReminderCoordinator {
         state.settings,
         busyHours: busyHoursFor(state.todayCalendarEvents),
       );
+      await _runner?.poke();
       await syncOverlayAlarms();
       await syncStreakRiskReminder();
     } catch (e, st) {
       logError('rescheduleReminders', e, st);
+    }
+  }
+
+  /// Starts the wall-clock reminder loop on platforms whose transport cannot
+  /// schedule ahead (desktop), and does nothing where the OS owns the schedule.
+  Future<void> _startInProcessReminders() async {
+    if (_runner != null || _disposed) return;
+    final transport = dependencies.notifications;
+    if (!transport.requiresInProcessScheduler) return;
+    transport.attachFallback(
+      tray: dependencies.tray,
+      onBanner: (title, body) => hooks.showSnack('$title\n$body'),
+    );
+    final runner = reminderRunner ??
+        ReminderRunner(
+          scheduler: ReminderScheduler(),
+          store: _dedupeStore,
+          transport: transport,
+          readInputs: _readReminderInputs,
+          buildPlan: _buildReminderToastPlan,
+        );
+    _runner = runner;
+    await runner.start();
+  }
+
+  /// Re-reads everything the scheduler needs. Called on every tick, so quiet
+  /// windows, calendar busy hours, mute-until and the streak state are never a
+  /// launch-time snapshot.
+  Future<ReminderInputs> _readReminderInputs() async {
+    final quietWindows = await QuietWindowService.instance.load();
+    return ReminderInputs(
+      settings: state.settings,
+      busyHours: busyHoursFor(state.todayCalendarEvents),
+      quietWindows: quietWindows,
+      lastFiredSlotKeys: await _dedupeStore.load(),
+      readStreakRisk: _readStreakRisk,
+    );
+  }
+
+  /// Live streak state: the 9:00 PM warning must not fire after the user has
+  /// logged activity, even if the app has been open since the morning.
+  StreakRiskSnapshot _readStreakRisk() {
+    final todayKey = formatDateKey(DateTime.now());
+    final hasActivityToday = state.entries.any((e) => e.date == todayKey) ||
+        state.pomodoroSessions.any((p) => p.date == todayKey);
+    return StreakRiskSnapshot(
+      currentStreak: state.streakSummary.currentStreak,
+      hasActivityToday: hasActivityToday,
+    );
+  }
+
+  ReminderToastPlan _buildReminderToastPlan(ReminderFire fire) {
+    final settings = state.settings;
+    switch (fire.kind) {
+      case ReminderKind.hourlyCheckin:
+        final message = pickReminderMessage(
+          hour: fire.hour,
+          weekday: fire.slotStart.weekday,
+          interval: fire.intervalHours,
+          mode: settings.reminderMode,
+        );
+        return buildReminderToastPlan(
+          fire: fire,
+          settings: settings,
+          title: message.title,
+          body: message.body,
+        );
+      case ReminderKind.eveningRecap:
+        return buildReminderToastPlan(
+          fire: fire,
+          settings: settings,
+          title: RecapService.title,
+          body: RecapService.genericBody,
+        );
+      case ReminderKind.streakRisk:
+        final message = streakRiskMessage(fire.streakDays);
+        return buildReminderToastPlan(
+          fire: fire,
+          settings: settings,
+          title: message.title,
+          body: message.body,
+        );
     }
   }
 
