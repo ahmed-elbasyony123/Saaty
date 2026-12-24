@@ -488,7 +488,7 @@ class MainShell extends StatelessWidget {
                         selectedIndex: bar.indexOf(activeTab),
                         onDestinationSelected: (i) {
                           HapticService.select();
-                          c.setTab(bar[i].index);
+                          c.selectDestination(bar[i].index);
                         },
                         labelType: NavigationRailLabelType.all,
                         destinations: [
@@ -522,7 +522,7 @@ class MainShell extends StatelessWidget {
                     selectedIndex: bar.indexOf(activeTab),
                     onDestinationSelected: (i) {
                       HapticService.select();
-                      c.setTab(bar[i].index);
+                      c.selectDestination(bar[i].index);
                     },
                     destinations: [
                       for (final tab in bar)

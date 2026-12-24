@@ -425,6 +425,23 @@ class AppController extends ChangeNotifier {
     _notify();
   }
 
+  /// Navigation from the shell's own chrome: the sidebar and the bottom bar.
+  ///
+  /// Re-selecting the destination that is already showing is not a no-op while
+  /// a full-screen session sits on top of it. Pressing Home during a Pomodoro
+  /// means "shrink this and give me the app back", so the session drops to the
+  /// floating pill and keeps running. Without this the tap wrote the same tab
+  /// index back, rebuilt an identical tree, and cinema mode stayed on.
+  void selectDestination(int index) {
+    final fullScreenSession = cinemaMode;
+    if (fullScreenSession) setCinemaMode(false);
+    if (state.tabIndex == index) {
+      if (fullScreenSession) minimizeTimer();
+      return;
+    }
+    setTab(index);
+  }
+
   Future<void> _refreshWidgets() async {
     if (!capabilities.supportsHomeWidgets) return;
     try {
