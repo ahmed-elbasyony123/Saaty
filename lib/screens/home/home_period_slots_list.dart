@@ -123,7 +123,7 @@ class HomePeriodSlotsList extends StatelessWidget {
                     ),
                     if (entries.isNotEmpty)
                       Text(
-                        entries.first.mood,
+                        entries.first.mood ?? '',
                         style: const TextStyle(fontSize: 18),
                       )
                     else

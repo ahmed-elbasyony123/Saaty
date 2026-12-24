@@ -57,9 +57,11 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
     final distractionHours = scoped.where((e) => e.category == 'تشتت').length;
     final productiveHours = (totalHours - distractionHours).clamp(0, 999);
     // No 0.0 average for an empty day: the number is absent, not zero.
-    final double? avgFocus = scoped.isEmpty
+    final focusScores =
+        scoped.map((e) => e.focusScore).whereType<int>().toList();
+    final double? avgFocus = focusScores.isEmpty
         ? null
-        : scoped.fold<int>(0, (s, e) => s + e.focusScore) / scoped.length;
+        : focusScores.fold<int>(0, (s, v) => s + v) / focusScores.length;
 
     // Peak hour needs the same minimum as everywhere else: work/study hours
     // only, several of them, on more than one day.

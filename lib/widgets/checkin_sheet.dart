@@ -37,7 +37,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
 
   late int _hour;
   late String _category;
-  late String _mood;
+  String? _mood;
   String? _goalId;
   late TextEditingController _textController;
 
@@ -58,7 +58,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
     super.initState();
     _hour = widget.existingEntry?.hour ?? widget.initialHour;
     _category = widget.existingEntry?.category ?? 'عمل';
-    _mood = widget.existingEntry?.mood ?? '😊';
+    _mood = widget.existingEntry?.mood;
     _goalId = widget.existingEntry?.goalId ?? widget.prefillGoalId;
     _textController = TextEditingController(
       text: widget.existingEntry?.text ?? widget.prefillText ?? '',
@@ -377,6 +377,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
       text: txt,
       category: _category,
       mood: _mood,
+      observedAt: DateTime.now().millisecondsSinceEpoch,
       goalId: _goalId,
       syncedToCalendar: widget.existingEntry?.syncedToCalendar ?? false,
       calendarEventId: widget.existingEntry?.calendarEventId,
@@ -546,7 +547,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
                   if (_categories.any((c) => c.name == auto.category)) {
                     _category = auto.category;
                   }
-                  _mood = auto.mood;
+                  if (auto.mood != null) _mood = auto.mood;
                   if (auto.matchedGoalId != null) {
                     _goalId = auto.matchedGoalId;
                   }
@@ -579,7 +580,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                  '✨ تم التصنيف التلقائي ($_category • $_mood) — يمكنك التعديل يدوياً',
+                  '✨ تم التصنيف التلقائي ($_category${_mood == null ? '' : ' • $_mood'}) — يمكنك التعديل يدوياً',
                   style: TextStyle(
                     fontSize: 11,
                     color: Theme.of(context).colorScheme.primary,
@@ -616,7 +617,10 @@ class _CheckinSheetState extends State<CheckinSheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('مستوى التركيز:', style: TextStyle(fontSize: 13)),
+                const Text(
+                  'مستوى التركيز (اختياري):',
+                  style: TextStyle(fontSize: 13),
+                ),
                 Row(
                   children: _moods.map((m) {
                     final selected = m == _mood;
@@ -627,7 +631,9 @@ class _CheckinSheetState extends State<CheckinSheet> {
                         selected: selected,
                         onSelected: (_) {
                           HapticService.tap();
-                          setState(() => _mood = m);
+                          // Tapping the chosen mood again clears it: skipping
+                          // is a real path, one tap, with no nag.
+                          setState(() => _mood = selected ? null : m);
                         },
                       ),
                     );

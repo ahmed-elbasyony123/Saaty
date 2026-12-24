@@ -79,7 +79,8 @@ class WeeklyStatsService {
     final slots = <String>{};
     final days = <String>{};
     final counts = <String, int>{};
-    final totalFocus = inRange.fold<int>(0, (sum, e) => sum + e.focusScore);
+    final focusScores = inRange.map((e) => e.focusScore).whereType<int>().toList();
+    final totalFocus = focusScores.fold<int>(0, (sum, v) => sum + v);
     for (final e in inRange) {
       slots.add('${e.date}#${e.hour}');
       days.add(e.date);
@@ -103,7 +104,9 @@ class WeeklyStatsService {
       hours: slots.length,
       loggedDays: days.length,
       entries: inRange.length,
-      avgFocus: totalFocus / inRange.length,
+      // Averaged over the entries that carry a mood, not over all of them:
+      // an entry without one is not a zero.
+      avgFocus: focusScores.isEmpty ? null : totalFocus / focusScores.length,
       topCategory: top,
     );
   }

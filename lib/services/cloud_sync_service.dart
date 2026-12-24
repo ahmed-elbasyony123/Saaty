@@ -104,7 +104,9 @@ class CloudSyncService {
       hour: (row['hour'] as num).toInt(),
       text: text,
       category: row['category'] as String? ?? 'عمل',
-      mood: row['mood'] as String? ?? '😊',
+      mood: row['mood'] as String?,
+      source: row['source'] as String? ?? JournalEntry.sourceLegacy,
+      observedAt: (row['observed_at'] as num?)?.toInt(),
       goalId: row['goal_id'] as String?,
       updatedAt: (row['updated_at'] as num?)?.toInt() ?? 0,
       deletedAt: deletedAt,
@@ -220,7 +222,7 @@ class CloudSyncService {
   /// Converts one server health row into a local [HealthLog].
   static HealthLog healthFromRemote(Map<String, dynamic> row) => HealthLog(
         date: row['date'] as String,
-        sleepHours: (row['sleep_hours'] as num?)?.toDouble() ?? 7.0,
+        sleepHours: (row['sleep_hours'] as num?)?.toDouble(),
         steps: (row['steps'] as num?)?.toInt() ?? 0,
         activityMinutes: (row['activity_minutes'] as num?)?.toInt() ?? 0,
         updatedAt: (row['updated_at'] as num?)?.toInt() ?? 0,

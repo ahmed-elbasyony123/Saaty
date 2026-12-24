@@ -219,7 +219,7 @@ class _JournalScreenState extends State<JournalScreen> {
                           side: BorderSide(color: cs.outlineVariant),
                         ),
                         child: ListTile(
-                          leading: Text(entry.mood, style: const TextStyle(fontSize: 22)),
+                          leading: Text(entry.mood ?? '', style: const TextStyle(fontSize: 22)),
                           title: Text(
                             '${entry.date} • ${formatHourArabic(entry.hour)} • ${entry.category}',
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
@@ -344,7 +344,7 @@ class _JournalScreenState extends State<JournalScreen> {
                             const Spacer(),
                             if (entries.isNotEmpty)
                               Text(
-                                entries.first.mood,
+                                entries.first.mood ?? '',
                                 style: const TextStyle(fontSize: 20),
                               ),
                           ],

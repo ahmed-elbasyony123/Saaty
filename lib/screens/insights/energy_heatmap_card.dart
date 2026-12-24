@@ -56,10 +56,13 @@ class EnergyHeatmapCard extends StatelessWidget {
                               e.date == key && e.hour >= minH && e.hour <= maxH,
                         )
                         .toList();
-                    final double? avg = matches.isEmpty
+                    // Entries with no mood contribute nothing rather than a
+                    // made-up middle score.
+                    final scores =
+                        matches.map((e) => e.focusScore).whereType<int>().toList();
+                    final double? avg = scores.isEmpty
                         ? null
-                        : matches.fold<int>(0, (s, e) => s + e.focusScore) /
-                              matches.length;
+                        : scores.fold<int>(0, (s, v) => s + v) / scores.length;
                     return Expanded(
                       child: Container(
                         height: 26,

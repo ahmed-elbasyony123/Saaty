@@ -3,12 +3,15 @@ import '../models/signal_coverage.dart';
 
 class AutoClassification {
   final String category;
-  final String mood;
+
+  /// Null when the text said nothing about how the user felt. Guessing 😊 made
+  /// every unclassified entry look like a solid 3/4 focus day.
+  final String? mood;
   final String? matchedGoalId;
 
   AutoClassification({
     required this.category,
-    required this.mood,
+    this.mood,
     this.matchedGoalId,
   });
 }
@@ -111,7 +114,9 @@ class AiAutoPilotService {
       }
     });
 
-    String mood = '😊';
+    // Only a word the user actually wrote sets a mood. No default: an entry
+    // with nothing said about it carries no mood.
+    String? mood;
     if (lower.contains('تعب') || lower.contains('مرهق') || lower.contains('نعسان') || lower.contains('صداع')) {
       mood = '😴';
     } else if (lower.contains('تركيز') || lower.contains('أنجزت') || lower.contains('خلصت') || lower.contains('عميق')) {
@@ -193,10 +198,12 @@ class AiAutoPilotService {
         }
         prevH = e.hour;
         if (runLen > maxConsecutiveBlock) maxConsecutiveBlock = runLen;
+        final score = e.focusScore;
+        if (score == null) continue;
         if (runLen == 1) {
-          firstHourScores.add(e.focusScore);
+          firstHourScores.add(score);
         } else {
-          laterHourScores.add(e.focusScore);
+          laterHourScores.add(score);
         }
       }
     }
@@ -220,15 +227,18 @@ class AiAutoPilotService {
     }).toList();
     double? avgSleep;
     var sleepPenalty = 0;
-    if (windowHealth.length >= SignalThresholds.burnoutSleepDays) {
-      avgSleep =
-          windowHealth.fold<double>(0, (s, h) => s + h.sleepHours) / windowHealth.length;
+    final sleepValues =
+        windowHealth.map((h) => h.sleepHours).whereType<double>().toList();
+    if (sleepValues.length >= SignalThresholds.burnoutSleepDays) {
+      avgSleep = sleepValues.fold<double>(0, (s, v) => s + v) / sleepValues.length;
       sleepPenalty =
           avgSleep < 7.0 ? ((7.0 - avgSleep) * 16).round().clamp(0, 32) : 0;
     }
 
     // 3. Workload, late-night and recovery ratios.
-    final lowFocusCount = recent.where((e) => e.focusScore <= 2).length;
+    // A day with no mood logged is not evidence of low focus.
+    final lowFocusCount =
+        recent.where((e) => (e.focusScore ?? 99) <= 2).length;
     final lowFocusRatio = lowFocusCount / recent.length;
     final lateNightCount = recent
         .where((e) => e.hour >= 22 && kFocusCategories.contains(e.category))

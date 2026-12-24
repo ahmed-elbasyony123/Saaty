@@ -66,7 +66,8 @@ class HealthCoachService {
   }) {
     final sleepByDate = <String, double>{};
     for (final h in healthLogs) {
-      sleepByDate[h.date] = h.sleepHours;
+      final sleep = h.sleepHours;
+      if (sleep != null) sleepByDate[h.date] = sleep;
     }
 
     final goodScores = <int>[];
@@ -78,11 +79,15 @@ class HealthCoachService {
       if (e.isDeleted) continue;
       final sleep = sleepByDate[e.date];
       if (sleep == null) continue;
+      // A day with no mood has no focus value to compare, so it drops out of
+      // the buckets rather than counting as an average day.
+      final score = e.focusScore;
+      if (score == null) continue;
       if (sleep >= 7.0) {
-        goodScores.add(e.focusScore);
+        goodScores.add(score);
         goodDates.add(e.date);
       } else {
-        lowScores.add(e.focusScore);
+        lowScores.add(score);
         lowDates.add(e.date);
       }
     }
@@ -158,6 +163,7 @@ class HealthCoachService {
             e.hour == hour &&
             kFocusCategories.contains(e.category))
         .map((e) => e.focusScore)
+        .whereType<int>()
         .toList();
     final avg = scores.reduce((a, b) => a + b) / scores.length;
     return 'أعلى ذروة لتركيزك هي حول الساعة ${formatHourArabic(hour)} (متوسط تركيز ${avg.toStringAsFixed(1)}/4) — '
@@ -199,9 +205,11 @@ class HealthCoachService {
         return 'لسه مسجّلتش ساعات نوم. سجّل نومك من كارت الصحة فوق وأنا أحسبلك علاقته بتركيزك.\n'
             '${analysis.collectingMessage}';
       }
-      final loggedDays = healthLogs.length;
-      final avgSleep = healthLogs.fold<double>(0, (s, h) => s + h.sleepHours) /
-          loggedDays;
+      final sleepValues =
+          healthLogs.map((h) => h.sleepHours).whereType<double>().toList();
+      final loggedDays = sleepValues.length;
+      final avgSleep =
+          sleepValues.fold<double>(0, (s, v) => s + v) / loggedDays;
       final prefix =
           'متوسط نومك المسجّل هو ${avgSleep.toStringAsFixed(1)} ساعة يومياً على أساس $loggedDays يوم مسجّل.';
       return analysis.isCollecting
