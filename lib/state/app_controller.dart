@@ -149,10 +149,10 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
-    state.dispose();
     _disposed = true;
     sync.dispose();
     reminders.dispose();
+    state.dispose();
     super.dispose();
   }
 
