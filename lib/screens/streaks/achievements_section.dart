@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../theme/desktop_theme.dart';
 import '../../theme/desktop_tokens.dart';
 import '../../models/app_models.dart';
+import '../../theme/desktop_theme.dart';
+import '../../theme/desktop_tokens.dart';
+import '../../widgets/desktop/desktop_grid.dart';
 import 'streaks_palette.dart';
 import '../../services/achievement_service.dart';
 import '../../widgets/saaty_lottie.dart';
@@ -123,6 +126,277 @@ class AchievementsSection extends StatelessWidget {
     );
   }
 
+
+
+  /// The desktop achievements tab: the counts and the filter on one line, then
+  /// the tracks two to a grid row. The gradient banner stays a mobile-only
+  /// treatment, so the desktop header is the shell's own card and type.
+  Widget _buildDesktop(
+    BuildContext context, {
+    required List<AchievementProgress> filtered,
+    required List<AchievementProgress> claimableList,
+    required int totalTiers,
+    required int unlockedTiers,
+  }) {
+    final palette = SaatyPaletteScope.paletteOf(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              'لوحة الإنجازات',
+              style: SaatyType.headingStyle(palette.inkPrimary, size: 16),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              'فتحت $unlockedTiers من أصل $totalTiers شارة • ${claimableList.length} مكافأة جاهزة للاستلام',
+              style: SaatyType.bodyStyle(palette.inkTertiary, size: 12),
+            ),
+            const Spacer(),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  label: Text('الكل (${achievements.length})'),
+                  selected: filter == 0,
+                  onSelected: (_) => onFilterChanged(0),
+                ),
+                ChoiceChip(
+                  label: Text('جاهز للاستلام ✨ (${claimableList.length})'),
+                  selected: filter == 1,
+                  onSelected: (_) => onFilterChanged(1),
+                ),
+                ChoiceChip(
+                  label: Text(
+                    'مكتمل 💎 (${achievements.where((a) => a.allCompleted).length})',
+                  ),
+                  selected: filter == 2,
+                  onSelected: (_) => onFilterChanged(2),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: SaatyMetrics.gridGutter),
+        if (filtered.isEmpty)
+          DesktopCard(
+            child: Text(
+              filter == 1
+                  ? 'لا توجد مكافآت غير مستلمة حالياً — واصل التركيز لفتح الشارة التالية!'
+                  : 'واصل التقدّم لإكمال أول إنجاز ماسي 💎',
+              style: SaatyType.bodyStyle(palette.inkSecondary),
+            ),
+          )
+        else
+          DesktopGridFlow(
+            span: 6,
+            children: [
+              for (final ach in filtered) _achievementCard(context, ach),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// One achievement track, shared by the mobile list and the desktop grid so
+  /// the card, its spoiler mask and its claim button are the same in both.
+  Widget _achievementCard(BuildContext context, AchievementProgress ach) {
+    final cs = Theme.of(context).colorScheme;
+    final accent = Color(ach.colorValue);
+    final tier = ach.displayTier;
+    final displayLocked = ach.displayTierIndex >= ach.unlockedCount;
+    final claimIdx = ach.nextClaimableTierIndex;
+    return Container(
+  margin: const EdgeInsets.only(bottom: 12),
+  padding: const EdgeInsets.all(14),
+  decoration: BoxDecoration(
+    color: cs.surface,
+    borderRadius: BorderRadius.circular(20),
+    border: Border.all(
+      color: claimIdx != null
+          ? StreaksPalette.duoGold
+          : cs.outlineVariant,
+      width: claimIdx != null ? 2 : 1,
+    ),
+  ),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          if (ach.isBigYahuTrack)
+            Container(
+              key: badgeKey,
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: ach.allCompleted
+                      ? const [Color(0xFF0038B8), Color(0xFF1D4ED8)]
+                      : [
+                          const Color(0xFF0038B8).withOpacity(0.22),
+                          const Color(0xFF0F172A).withOpacity(0.15),
+                        ],
+                ),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: ach.allCompleted
+                      ? const Color(0xFF93C5FD)
+                      : const Color(0xFF0038B8).withOpacity(0.45),
+                  width: 1.8,
+                ),
+              ),
+              child: Opacity(
+                opacity: ach.allCompleted ? 1.0 : 0.45,
+                child: const SaatyLottie(
+                  assetName: 'mascot_big_yahu.json',
+                  size: 54,
+                  moodOverride: SaatyMood.bigYahu,
+                ),
+              ),
+            )
+          else
+            Container(
+              width: 50,
+              height: 50,
+              decoration: BoxDecoration(
+                color: accent.withOpacity(0.14),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Center(
+                child: Text(
+                  ach.emoji,
+                  style: const TextStyle(fontSize: 26),
+                ),
+              ),
+            ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        ach.title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      displayLocked
+                          ? '❓ شارة مقفلة'
+                          : '${tier.rankEmoji} ${tier.displayLabel}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11.5,
+                        color: accent,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  // The focus track's blurb spells out every tier
+                  // name, so it stays hidden until the track is done.
+                  ach.isBigYahuTrack && !ach.allCompleted
+                      ? 'واصل التركيز لفتح الشارة التالية — التفاصيل تظهر بعد فتحها 🔒'
+                      : ach.description,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      // Spoiler-free tier track: unlocked tiers, then the single
+      // next tier behind a "?" mask.
+      _tierTrack(context, ach, accent),
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: ach.displayProgress,
+                    minHeight: 8,
+                    backgroundColor: cs.surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation<Color>(accent),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${ach.currentValue} / ${tier.target} ${ach.unitLabel} • المكافأة: +${tier.xpReward} XP',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+          if (claimIdx != null) ...[
+            const SizedBox(width: 10),
+            TactileButton(
+              label: 'استلام +${ach.tiers[claimIdx].xpReward} ⚡',
+              color: StreaksPalette.duoGreen,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 8,
+              ),
+              borderRadius: 12,
+              onPressed: () => onClaimTier(ach, claimIdx),
+            ),
+          ] else if (ach.allCompleted) ...[
+            const SizedBox(width: 10),
+            const Chip(
+              label: Text('مكتمل 💎', style: TextStyle(fontSize: 11)),
+              visualDensity: VisualDensity.compact,
+            ),
+          ],
+          // Preview only after the first tier is unlocked; before
+          // that the cutscene would spoil the reward.
+          if (ach.isBigYahuTrack && ach.unlockedCount > 0) ...[
+            const SizedBox(width: 6),
+            IconButton(
+              tooltip: 'معاينة أنيميشن Big yahu',
+              onPressed: () {
+                Offset? targetCenter;
+                final box =
+                    badgeKey.currentContext?.findRenderObject()
+                        as RenderBox?;
+                if (box != null) {
+                  targetCenter = box.localToGlobal(
+                    box.size.center(Offset.zero),
+                  );
+                }
+                BigYahuCutsceneOverlay.show(
+                  context,
+                  badgeTargetGlobalCenter: targetCenter,
+                  isPreview: true,
+                );
+              },
+              icon: const Icon(
+                Icons.play_circle_fill_rounded,
+                color: Color(0xFF0038B8),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ],
+  ),
+);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -137,6 +411,16 @@ class AchievementsSection extends StatelessWidget {
       2 => achievements.where((a) => a.allCompleted).toList(),
       _ => achievements,
     };
+    final desktop = SaatyPaletteScope.maybeMetricsOf(context);
+    if (desktop != null) {
+      return _buildDesktop(
+        context,
+        filtered: filtered,
+        claimableList: claimableList,
+        totalTiers: totalTiers,
+        unlockedTiers: unlockedTiers,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -236,202 +520,7 @@ color: SaatyPaletteScope.paletteOf(context).card,
             ),
           ),
         ...filtered.map((ach) {
-          final accent = Color(ach.colorValue);
-          final tier = ach.displayTier;
-          final displayLocked = ach.displayTierIndex >= ach.unlockedCount;
-          final claimIdx = ach.nextClaimableTierIndex;
-          return Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: cs.surface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: claimIdx != null
-                    ? StreaksPalette.duoGold
-                    : cs.outlineVariant,
-                width: claimIdx != null ? 2 : 1,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    if (ach.isBigYahuTrack)
-                      Container(
-                        key: badgeKey,
-                        width: 60,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: ach.allCompleted
-                                ? const [Color(0xFF0038B8), Color(0xFF1D4ED8)]
-                                : [
-                                    const Color(0xFF0038B8).withOpacity(0.22),
-                                    const Color(0xFF0F172A).withOpacity(0.15),
-                                  ],
-                          ),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: ach.allCompleted
-                                ? const Color(0xFF93C5FD)
-                                : const Color(0xFF0038B8).withOpacity(0.45),
-                            width: 1.8,
-                          ),
-                        ),
-                        child: Opacity(
-                          opacity: ach.allCompleted ? 1.0 : 0.45,
-                          child: const SaatyLottie(
-                            assetName: 'mascot_big_yahu.json',
-                            size: 54,
-                            moodOverride: SaatyMood.bigYahu,
-                          ),
-                        ),
-                      )
-                    else
-                      Container(
-                        width: 50,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color: accent.withOpacity(0.14),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Center(
-                          child: Text(
-                            ach.emoji,
-                            style: const TextStyle(fontSize: 26),
-                          ),
-                        ),
-                      ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  ach.title,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                displayLocked
-                                    ? '❓ شارة مقفلة'
-                                    : '${tier.rankEmoji} ${tier.displayLabel}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 11.5,
-                                  color: accent,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            // The focus track's blurb spells out every tier
-                            // name, so it stays hidden until the track is done.
-                            ach.isBigYahuTrack && !ach.allCompleted
-                                ? 'واصل التركيز لفتح الشارة التالية — التفاصيل تظهر بعد فتحها 🔒'
-                                : ach.description,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                // Spoiler-free tier track: unlocked tiers, then the single
-                // next tier behind a "?" mask.
-                _tierTrack(context, ach, accent),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: LinearProgressIndicator(
-                              value: ach.displayProgress,
-                              minHeight: 8,
-                              // The card surface and the default track are the
-                              // same near-black, so an empty bar vanished
-                              // instead of reading as "nothing yet".
-                              backgroundColor: SaatyPaletteScope.paletteOf(
-                                context,
-                              ).border,
-                              valueColor: AlwaysStoppedAnimation<Color>(accent),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${ach.currentValue} / ${tier.target} ${ach.unitLabel} • المكافأة: +${tier.xpReward} XP',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (claimIdx != null) ...[
-                      const SizedBox(width: 10),
-                      TactileButton(
-                        label: 'استلام +${ach.tiers[claimIdx].xpReward} ⚡',
-                        color: StreaksPalette.duoGreen,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        borderRadius: 12,
-                        onPressed: () => onClaimTier(ach, claimIdx),
-                      ),
-                    ] else if (ach.allCompleted) ...[
-                      const SizedBox(width: 10),
-                      const Chip(
-                        label: Text('مكتمل 💎', style: TextStyle(fontSize: 11)),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ],
-                    // Preview only after the first tier is unlocked; before
-                    // that the cutscene would spoil the reward.
-                    if (ach.isBigYahuTrack && ach.unlockedCount > 0) ...[
-                      const SizedBox(width: 6),
-                      IconButton(
-                        tooltip: 'معاينة أنيميشن Big yahu',
-                        onPressed: () {
-                          Offset? targetCenter;
-                          final box =
-                              badgeKey.currentContext?.findRenderObject()
-                                  as RenderBox?;
-                          if (box != null) {
-                            targetCenter = box.localToGlobal(
-                              box.size.center(Offset.zero),
-                            );
-                          }
-                          BigYahuCutsceneOverlay.show(
-                            context,
-                            badgeTargetGlobalCenter: targetCenter,
-                            isPreview: true,
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.play_circle_fill_rounded,
-                          color: Color(0xFF0038B8),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          );
+          return _achievementCard(context, ach);
         }),
       ],
     );

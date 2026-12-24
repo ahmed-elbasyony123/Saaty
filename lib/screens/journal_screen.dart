@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../theme/desktop_theme.dart';
+import '../theme/desktop_tokens.dart';
+import '../widgets/desktop/desktop_grid.dart';
 import '../models/app_models.dart';
 import '../widgets/saaty_lottie.dart';
 import '../services/database_service.dart';
@@ -154,6 +157,17 @@ class _JournalScreenState extends State<JournalScreen> {
     }
     rows.sort((a, b) => a.startHour.compareTo(b.startHour));
 
+    final desktop = SaatyPaletteScope.maybeMetricsOf(context);
+    if (desktop != null) {
+      return _buildDesktop(
+        context,
+        rows: rows,
+        dateKey: dateKey,
+        isToday: isToday,
+        nowHour: nowHour,
+      );
+    }
+
     return Column(
       children: [
         // SQLite Search Bar
@@ -281,175 +295,357 @@ class _JournalScreenState extends State<JournalScreen> {
               itemCount: rows.length,
               itemBuilder: (context, index) {
                 final row = rows[index];
-                final slotStart = row.startHour;
-                final slotInterval = row.interval;
                 final entries = row.entries;
-                final calEvents = row.calendarEvents;
 
                 if (_categoryFilter != 'الكل' &&
                     !entries.any((e) => e.category == _categoryFilter)) {
                   return const SizedBox.shrink();
                 }
-                final showEvents = _categoryFilter == 'الكل';
-
-                final isCurrent = isToday &&
-                    nowHour >= slotStart &&
-                    nowHour < slotStart + slotInterval;
-
-                return Card(
-                  elevation: 0,
-                  margin: const EdgeInsets.only(bottom: 10),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(
-                      color: isCurrent ? cs.primary : cs.outlineVariant,
-                      width: isCurrent ? 1.5 : 1,
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              formatSlotRangeArabic(slotStart, slotInterval),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                              ),
-                            ),
-                            if (isCurrent) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: cs.primary.withOpacity(0.12),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  'الفترة الحالية',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: cs.primary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            const Spacer(),
-                            if (entries.isNotEmpty)
-                              Text(
-                                entries.first.mood ?? '',
-                                style: const TextStyle(fontSize: 20),
-                              ),
-                          ],
-                        ),
-                        // Calendar events inside this slot, sorted by time.
-                        if (showEvents && calEvents.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          ...calEvents.map((ev) {
-                            return InkWell(
-                              borderRadius: BorderRadius.circular(10),
-                              onTap: () => widget.onOpenCheckin(
-                                hour: slotStart,
-                                dateKey: dateKey,
-                                prefillText: ev.title,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 4),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text('📅 ', style: TextStyle(fontSize: 12)),
-                                    Expanded(
-                                      child: Text.rich(
-                                        TextSpan(
-                                          children: [
-                                            TextSpan(
-                                              text: _eventTimeLabel(ev),
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w700,
-                                                color: cs.secondary,
-                                              ),
-                                            ),
-                                            TextSpan(
-                                              text: '  ${ev.title}',
-                                              style: const TextStyle(fontSize: 12),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    Icon(
-                                      Icons.add_circle_outline,
-                                      size: 16,
-                                      color: cs.primary,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          }),
-                        ],
-                        if (entries.isEmpty && !(showEvents && calEvents.isNotEmpty)) ...[
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'فترة فارغة — لم يتم التسجيل',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                              TextButton.icon(
-                                onPressed: () => widget.onOpenCheckin(
-                                  hour: slotStart,
-                                  dateKey: dateKey,
-                                ),
-                                icon: const Icon(Icons.add, size: 18),
-                                label: const Text('املأ'),
-                              ),
-                            ],
-                          ),
-                        ],
-                        if (entries.isEmpty && showEvents && calEvents.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              onPressed: () => widget.onOpenCheckin(
-                                hour: slotStart,
-                                dateKey: dateKey,
-                                prefillText: calEvents.first.title,
-                              ),
-                              icon: const Icon(Icons.add, size: 18),
-                              label: const Text('سجّل هذه الفترة'),
-                            ),
-                          ),
-                        ],
-                        // All manual entries of this slot, grouped and sorted.
-                        for (final entry in entries) ...[
-                          const Divider(height: 16),
-                          _buildEntryBlock(context, entry, isToday),
-                        ],
-                      ],
-                    ),
-                  ),
+                return _slotCard(
+                  context,
+                  row,
+                  dateKey: dateKey,
+                  isToday: isToday,
+                  nowHour: nowHour,
                 );
               },
             ),
           ),
         ],
       ],
+    );
+  }
+
+
+  /// The desktop journal: the shell hosts the screen, so there is no second
+  /// AppBar and no fixed mobile strip. The day controls sit on the title line,
+  /// the categories under it, and the day's slots run three to a grid row so a
+  /// whole day is readable without scrolling past one card at a time.
+  Widget _buildDesktop(
+    BuildContext context, {
+    required List<_JournalRow> rows,
+    required String dateKey,
+    required bool isToday,
+    required int nowHour,
+  }) {
+    final palette = SaatyPaletteScope.paletteOf(context);
+    final results = _searchResults;
+    final visibleRows = results != null
+        ? const <_JournalRow>[]
+        : rows
+            .where(
+              (row) =>
+                  _categoryFilter == 'الكل' ||
+                  row.entries.any((e) => e.category == _categoryFilter),
+            )
+            .toList();
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DesktopScreenHeader(
+            title: 'الجورنال',
+            subtitle: isToday ? 'اليوم • $dateKey' : dateKey,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'اليوم السابق',
+                  onPressed: () => setState(
+                    () => _selectedDate =
+                        _selectedDate.subtract(const Duration(days: 1)),
+                  ),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+                IconButton(
+                  tooltip: 'اليوم التالي',
+                  onPressed: () => setState(
+                    () => _selectedDate =
+                        _selectedDate.add(const Duration(days: 1)),
+                  ),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 280,
+                  child: TextField(
+                    controller: _searchCtrl,
+                    onChanged: _runSearch,
+                    decoration: InputDecoration(
+                      hintText: 'ابحث في يومياتك وملاحظاتك...',
+                      prefixIcon: const Icon(Icons.search, size: 18),
+                      suffixIcon: _searchCtrl.text.isNotEmpty
+                          ? IconButton(
+                              onPressed: () {
+                                _searchCtrl.clear();
+                                _runSearch('');
+                              },
+                              icon: const Icon(Icons.clear, size: 18),
+                            )
+                          : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final cat in _categories)
+                ChoiceChip(
+                  label: Text(cat),
+                  selected: _categoryFilter == cat,
+                  onSelected: (_) => setState(() => _categoryFilter = cat),
+                ),
+            ],
+          ),
+          const SizedBox(height: SaatyMetrics.gridGutter),
+          if (results != null)
+            results.isEmpty
+                ? DesktopCard(
+                    child: Text(
+                      'لا توجد نتائج مطابقة.',
+                      style: SaatyType.bodyStyle(palette.inkSecondary),
+                    ),
+                  )
+                : DesktopGridFlow(
+                    span: 4,
+                    children: [
+                      for (final entry in results)
+                        DesktopCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    entry.mood ?? '',
+                                    style: const TextStyle(fontSize: 20),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '${entry.date} • ${formatHourArabic(entry.hour)} • ${entry.category}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                entry.text,
+                                style:
+                                    SaatyType.bodyStyle(palette.inkSecondary),
+                              ),
+                              const SizedBox(height: 4),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton.icon(
+                                  onPressed: () =>
+                                      widget.onOpenCheckin(existing: entry),
+                                  icon:
+                                      const Icon(Icons.edit_outlined, size: 16),
+                                  label: const Text('تعديل'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  )
+          else
+            DesktopGridFlow(
+              span: 4,
+              children: [
+                for (final row in visibleRows)
+                  _slotCard(
+                    context,
+                    row,
+                    dateKey: dateKey,
+                    isToday: isToday,
+                    nowHour: nowHour,
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// One slot of the day, shared by the mobile list and the desktop grid so a
+  /// slot reads the same in both compositions.
+  Widget _slotCard(
+    BuildContext context,
+    _JournalRow row, {
+    required String dateKey,
+    required bool isToday,
+    required int nowHour,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final slotStart = row.startHour;
+    final slotInterval = row.interval;
+    final entries = row.entries;
+    final calEvents = row.calendarEvents;
+    final showEvents = _categoryFilter == 'الكل';
+    final isCurrent = isToday &&
+        nowHour >= slotStart &&
+        nowHour < slotStart + slotInterval;
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: isCurrent ? cs.primary : cs.outlineVariant,
+          width: isCurrent ? 1.5 : 1,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  formatSlotRangeArabic(slotStart, slotInterval),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+                if (isCurrent) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.primary.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'الفترة الحالية',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: cs.primary,
+                      ),
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                if (entries.isNotEmpty)
+                  Text(
+                    entries.first.mood ?? '',
+                    style: const TextStyle(fontSize: 20),
+                  ),
+              ],
+            ),
+            // Calendar events inside this slot, sorted by time.
+            if (showEvents && calEvents.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ...calEvents.map((ev) {
+                return InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => widget.onOpenCheckin(
+                    hour: slotStart,
+                    dateKey: dateKey,
+                    prefillText: ev.title,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('📅 ', style: TextStyle(fontSize: 12)),
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: _eventTimeLabel(ev),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: cs.secondary,
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: '  ${ev.title}',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.add_circle_outline,
+                          size: 16,
+                          color: cs.primary,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ],
+            if (entries.isEmpty && !(showEvents && calEvents.isNotEmpty)) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'فترة فارغة — لم يتم التسجيل',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => widget.onOpenCheckin(
+                      hour: slotStart,
+                      dateKey: dateKey,
+                    ),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('املأ'),
+                  ),
+                ],
+              ),
+            ],
+            if (entries.isEmpty && showEvents && calEvents.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => widget.onOpenCheckin(
+                    hour: slotStart,
+                    dateKey: dateKey,
+                    prefillText: calEvents.first.title,
+                  ),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('سجّل هذه الفترة'),
+                ),
+              ),
+            ],
+            // All manual entries of this slot, grouped and sorted.
+            for (final entry in entries) ...[
+              const Divider(height: 16),
+              _buildEntryBlock(context, entry, isToday),
+            ],
+          ],
+        ),
+      ),
     );
   }
 

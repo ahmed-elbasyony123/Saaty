@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-
-import '../../theme/desktop_theme.dart';
-import '../../theme/desktop_tokens.dart';
+import '../theme/desktop_theme.dart';
+import '../theme/desktop_tokens.dart';
+import '../widgets/desktop/desktop_grid.dart';
 import 'streaks/league_progression_section.dart';
 import 'streaks/quests_section.dart';
 import 'streaks/streak_hero_banner.dart';
@@ -234,6 +234,16 @@ class _StreaksScreenState extends State<StreaksScreen>
           userStreak: widget.summary.currentStreak,
         );
 
+    final desktop = SaatyPaletteScope.maybeMetricsOf(context);
+    if (desktop != null) {
+      return _buildDesktop(
+        context,
+        achievements: achievements,
+        claimableAchCount: claimableAchCount,
+        players: players,
+      );
+    }
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
       children: [
@@ -420,99 +430,346 @@ color: SaatyPaletteScope.paletteOf(context).card,
               ),
             ),
           const SizedBox(height: 4),
-          ...List.generate(players.length, (idx) {
-            final p = players[idx];
-            final rank = idx + 1;
-            final isPromotion = rank <= 3;
-            return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: p.isCurrentUser
-                    ? _duoGreen.withOpacity(0.14)
-                    : cs.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: p.isCurrentUser ? _duoGreen : cs.outlineVariant,
-                  width: p.isCurrentUser ? 2.2 : 1.2,
-                ),
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 30,
-                    child: Text(
-                      rank == 1
-                          ? '🥇'
-                          : rank == 2
-                          ? '🥈'
-                          : rank == 3
-                          ? '🥉'
-                          : '$rank',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: rank <= 3 ? 20 : 15,
-                        fontWeight: FontWeight.w800,
-                        color: isPromotion ? _duoGreen : cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: cs.surfaceContainerHighest,
-                    child: Text(
-                      p.avatarEmoji,
-                      style: const TextStyle(fontSize: 20),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          p.isCurrentUser
-                              ? (p.name.trim() == 'أنت'
-                                    ? 'أنت'
-                                    : '${p.name} (أنت)')
-                              : p.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                        Text(
-                          '🔥 سلسلة ${p.streakDays} أيام',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _duoGold.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '${p.xp} XP',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFFB45309),
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
+          ...List.generate(
+            players.length,
+            (idx) => _leagueRow(context, players[idx], idx + 1),
+          ),
         ],
       ],
     );
   }
+  /// The desktop streaks screen. The shell hosts it, so the three sub-tabs are
+  /// a segmented control on the title line rather than a second header, and
+  /// each tab lays its sections out on the same twelve-column grid as Home and
+  /// الإحصائيات: the hero and the league beside it, the weekly track beside the
+  /// shared quest, the milestone path beside the friend quest. Every card keeps
+  /// its own height instead of being stretched into a band.
+  Widget _buildDesktop(
+    BuildContext context, {
+    required List<AchievementProgress> achievements,
+    required int claimableAchCount,
+    required List<LeaderboardPlayer> players,
+  }) {
+    final palette = SaatyPaletteScope.paletteOf(context);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DesktopScreenHeader(
+            title: 'السلسلة',
+            subtitle:
+                '${widget.summary.currentStreak} يوم متتالي • ${widget.summary.totalXp} XP',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.onOpenShop != null) ...[
+                  OutlinedButton.icon(
+                    onPressed: widget.onOpenShop,
+                    icon: const Icon(Icons.storefront_rounded, size: 18),
+                    label: const Text('متجر الـ XP'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                if (widget.onOpenFocusRooms != null) ...[
+                  OutlinedButton.icon(
+                    onPressed: widget.onOpenFocusRooms,
+                    icon: const Icon(Icons.groups_rounded, size: 18),
+                    label: const Text('غرف التركيز'),
+                  ),
+                  const SizedBox(width: 16),
+                ],
+                _subTabSwitcher(claimableAchCount),
+              ],
+            ),
+          ),
+          const SizedBox(height: SaatyMetrics.gridGutter),
+          if (_subTab == 0) ...[
+            DesktopGridRow(
+              cells: [
+                DesktopCell(
+                  7,
+                  StreakHeroBanner(
+                    summary: widget.summary,
+                    totalLoggedHours: widget.totalLoggedHours,
+                    flameAnimation: _flameCtrl,
+                    settings: widget.settings,
+                    canRepairStreak: widget.canRepairStreak,
+                    onRepairStreak: widget.onRepairStreak,
+                  ),
+                ),
+                DesktopCell(
+                  5,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      LeagueProgressionSection(summary: widget.summary),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: SaatyMetrics.gridGutter),
+            DesktopGridRow(
+              cells: [
+                DesktopCell(5, WeeklyStreakTrack(summary: widget.summary)),
+                DesktopCell(
+                  7,
+                  DailyQuestsSection(
+                    dailyQuests: widget.dailyQuests,
+                    onClaimDailyQuest: widget.onClaimDailyQuest,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: SaatyMetrics.gridGutter),
+            DesktopGridRow(
+              cells: [
+                DesktopCell(
+                  7,
+                  WindingMilestoneTrack(
+                    summary: widget.summary,
+                    totalLoggedHours: widget.totalLoggedHours,
+                    settings: widget.settings,
+                    claimedChests: _claimedChests,
+                    onClaimChest: _claimChest,
+                    onClaimChestXp: widget.onClaimChestXp,
+                  ),
+                ),
+                DesktopCell(
+                  5,
+                  FriendQuestCard(
+                    settings: widget.settings,
+                    totalLoggedHours: widget.totalLoggedHours,
+                    friendQuestClaimed: _questClaimed,
+                    onClaimFriendQuest: () async {
+                      setState(() => _questClaimed = true);
+                      await _persistFriendQuestClaimed();
+                    },
+                    onClaimChestXp: widget.onClaimChestXp,
+                  ),
+                ),
+              ],
+            ),
+          ] else if (_subTab == 2) ...[
+            AchievementsSection(
+              achievements: achievements,
+              filter: _achFilter,
+              onFilterChanged: (v) => setState(() => _achFilter = v),
+              claimedKeys: _claimedAchievementKeys,
+              onClaimTier: _claimAchievementTier,
+              badgeKey: _bigYahuBadgeKey,
+              settings: widget.settings,
+            ),
+          ] else ...[
+            DesktopGridRow(
+              cells: [
+                DesktopCell(5, _leagueSummaryCard(context, palette)),
+                DesktopCell(
+                  7,
+                  DesktopCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'ترتيب الأسبوع',
+                          style:
+                              SaatyType.headingStyle(palette.inkPrimary, size: 15),
+                        ),
+                        const SizedBox(height: 8),
+                        if (_loadingLeague)
+                          const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else
+                          for (var i = 0; i < players.length; i++)
+                            _leagueRow(context, players[i], i + 1),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _subTabSwitcher(int claimableAchCount) {
+    return SegmentedButton<int>(
+      segments: [
+        const ButtonSegment(
+          value: 0,
+          icon: Icon(Icons.local_fire_department_rounded),
+          label: Text('السلسلة'),
+        ),
+        ButtonSegment(
+          value: 2,
+          icon: const Icon(Icons.military_tech_rounded),
+          label: Text(
+            claimableAchCount > 0 ? 'الإنجازات ($claimableAchCount)' : 'الإنجازات',
+          ),
+        ),
+        const ButtonSegment(
+          value: 1,
+          icon: Icon(Icons.emoji_events_rounded),
+          label: Text('الدوري'),
+        ),
+      ],
+      selected: {_subTab},
+      onSelectionChanged: (s) {
+        HapticService.select();
+        setState(() => _subTab = s.first);
+        if (s.first == 1) {
+          _loadLiveLeague();
+          widget.onLeagueOpened?.call();
+        }
+      },
+    );
+  }
+
+  /// The league you are in, as a shell card rather than the gradient banner the
+  /// mobile tab uses: on the desktop the header line is the only band.
+  Widget _leagueSummaryCard(BuildContext context, SaatyPalette palette) {
+    return DesktopCard(
+      accent: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                widget.summary.leagueEmoji,
+                style: const TextStyle(fontSize: 32),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.summary.leagueName,
+                      style: SaatyType.headingStyle(palette.inkPrimary, size: 18),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'أعلى 3 متسابقين يصعدون للدوري التالي هذا الأسبوع!',
+                      style: SaatyType.bodyStyle(palette.inkSecondary, size: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: _loadingLeague ? null : _loadLiveLeague,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: Text(
+                  _loadingLeague ? 'جاري التحديث...' : 'تحديث الدوري الحي',
+                ),
+              ),
+            ],
+          ),
+          if (widget.settings.supabaseUrl.trim().isEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'سجّل الدخول من الإعدادات عشان تنضم للدوري الجماعي. حالياً يظهر حسابك فقط.',
+              style: SaatyType.bodyStyle(palette.inkTertiary, size: 11),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// One rank of the leaderboard, shared by the mobile list and the desktop
+  /// card so a player reads the same in both.
+  Widget _leagueRow(BuildContext context, LeaderboardPlayer p, int rank) {
+    final cs = Theme.of(context).colorScheme;
+    final isPromotion = rank <= 3;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: p.isCurrentUser
+            ? _duoGreen.withOpacity(0.14)
+            : cs.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: p.isCurrentUser ? _duoGreen : cs.outlineVariant,
+          width: p.isCurrentUser ? 2.2 : 1.2,
+        ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 30,
+            child: Text(
+              rank == 1
+                  ? '🥇'
+                  : rank == 2
+                  ? '🥈'
+                  : rank == 3
+                  ? '🥉'
+                  : '$rank',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: rank <= 3 ? 20 : 15,
+                fontWeight: FontWeight.w800,
+                color: isPromotion ? _duoGreen : cs.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          CircleAvatar(
+            radius: 20,
+            backgroundColor: cs.surfaceContainerHighest,
+            child: Text(p.avatarEmoji, style: const TextStyle(fontSize: 20)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p.isCurrentUser
+                      ? (p.name.trim() == 'أنت' ? 'أنت' : '${p.name} (أنت)')
+                      : p.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+                Text(
+                  '🔥 سلسلة ${p.streakDays} أيام',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: _duoGold.withOpacity(0.2),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              '${p.xp} XP',
+              style: const TextStyle(
+                fontWeight: FontWeight.w900,
+                color: Color(0xFFB45309),
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
 }

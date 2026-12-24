@@ -44,14 +44,21 @@ class LeagueProgressionSection extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    '${summary.leagueEmoji} ${summary.leagueName}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
+                  // Flexible: on the desktop grid this card is a cell, not the
+                  // full phone width, so the league name ellipsizes instead of
+                  // overflowing the row.
+                  Flexible(
+                    child: Text(
+                      '${summary.leagueEmoji} ${summary.leagueName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   if (summary.streakMultiplier > 1.0)
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -83,8 +90,13 @@ class LeagueProgressionSection extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              // A Wrap, not a Row: in a grid cell the two figures no longer fit
+              // on one line, and they must not overflow the card.
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
                 children: [
                   Text(
                     '${summary.currentLevelXp} / ${summary.nextLevelXpRequired} XP للمستوى التالي',
