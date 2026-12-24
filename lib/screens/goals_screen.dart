@@ -7,6 +7,10 @@ import '../services/sound_service.dart';
 class GoalsScreen extends StatelessWidget {
   final List<Goal> goals;
   final List<JournalEntry> entries;
+
+  /// Pomodoro/Focus sessions, used so a goal worked on through the timer is
+  /// not reported as stale just because no journal entry was written.
+  final List<PomodoroSession> pomodoroSessions;
   final void Function(Goal goal) onSaveGoal;
   final ValueChanged<String> onDeleteGoal;
   final void Function(String goalId, String milestoneId, bool done)
@@ -18,6 +22,7 @@ class GoalsScreen extends StatelessWidget {
     super.key,
     required this.goals,
     this.entries = const [],
+    this.pomodoroSessions = const [],
     required this.onSaveGoal,
     required this.onDeleteGoal,
     required this.onToggleMilestone,
@@ -353,16 +358,34 @@ class GoalsScreen extends StatelessWidget {
   }
 
   /// Hours logged for [goal] in the last 14 days. Used for the forecast.
+  ///
+  /// Pomodoro/Focus sessions count as well: finishing a session on a goal adds
+  /// minutes to that goal without creating a journal entry, so counting only
+  /// [entries] used to flag actively worked goals as stale.
   double _weeklyPace(Goal goal) {
     final cutoff = DateTime.now().subtract(const Duration(days: 14));
-    int count = 0;
     final goalId = goal.id;
+    int minutes = 0;
     for (final e in entries) {
       if (e.goalId != goalId) continue;
       final dt = DateTime.tryParse(e.date);
-      if (dt != null && !dt.isBefore(cutoff)) count++;
+      if (dt != null && !dt.isBefore(cutoff)) minutes += 60;
     }
-    return count / 2.0; // hours per week
+    for (final p in pomodoroSessions) {
+      if (p.goalId != goalId) continue;
+      final started = DateTime.fromMillisecondsSinceEpoch(p.startedAt);
+      if (!started.isBefore(cutoff)) minutes += p.durationMinutes;
+    }
+    return minutes / 60.0 / 2.0; // hours per week
+  }
+
+  /// True when [goal] itself records work in the last [days] days.
+  bool _workedWithin(Goal goal, int days) {
+    final raw = goal.lastWorkedDate;
+    if (raw == null || raw.isEmpty) return false;
+    final dt = DateTime.tryParse(raw);
+    if (dt == null) return false;
+    return !dt.isBefore(DateTime.now().subtract(Duration(days: days)));
   }
 
   String _dateLabel(DateTime d) {
@@ -390,8 +413,13 @@ class GoalsScreen extends StatelessWidget {
     if (remaining == 0) {
       forecastText = 'لا تحتاج ساعات إضافية لهذا الهدف.';
     } else if (pace <= 0) {
-      forecastText = 'لم تسجّل ساعات لهذا الهدف في آخر أسبوعين.';
-      color = const Color(0xFFB45309);
+      // Only claim the goal is stale when the goal itself has no work either.
+      if (_workedWithin(g, 14)) {
+        forecastText = 'سجّلت تقدّماً على هذا الهدف مؤخراً — أضف ساعات جديدة لتحديث التوقع.';
+      } else {
+        forecastText = 'لم تسجّل ساعات لهذا الهدف في آخر أسبوعين.';
+        color = const Color(0xFFB45309);
+      }
     } else {
       final days = (remaining / (pace / 7.0)).ceil();
       final forecastDate = now.add(Duration(days: days));

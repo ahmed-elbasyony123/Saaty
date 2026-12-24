@@ -109,23 +109,25 @@ void main() {
       expect(s.last7DaysCompleted.last, isTrue);
     });
 
-    test('league rises with XP across expanded 8 tiers', () {
-      final diamond = StreakService.compute(
+    test('league rises with XP across the twelve-tier ladder', () {
+      StreakSummary at(int xp) => StreakService.compute(
         entries: [],
         goals: [],
         totalPomodoros: 0,
-        bonusXp: 13000,
+        bonusXp: xp,
       );
-      expect(diamond.leagueName, 'الدوري الماسي');
 
-      final legendary = StreakService.compute(
-        entries: [],
-        goals: [],
-        totalPomodoros: 0,
-        bonusXp: 25000,
-      );
-      expect(legendary.leagueName, 'الدوري الأسطوري');
-      expect(legendary.level, greaterThan(10));
+      expect(at(0).leagueName, 'الدوري البرونزي');
+      expect(at(700).leagueName, 'الدوري الذهبي');
+      expect(at(13000).leagueName, 'الدوري الماسي');
+      expect(at(13000).nextLeagueName, 'الدوري الأسطوري');
+      expect(at(25000).leagueName, 'دوري النخبة');
+      expect(at(25000).level, greaterThan(10));
+
+      final top = at(85000);
+      expect(top.leagueName, 'دوري ساعو الأعظم');
+      expect(top.nextLeagueName, isNull);
+      expect(top.xpToNextLeague, 0);
     });
 
     test('duration-scaled pomodoro XP rewards longer sessions and hard mode', () {

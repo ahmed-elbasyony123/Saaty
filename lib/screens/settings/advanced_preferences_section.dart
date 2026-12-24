@@ -6,7 +6,6 @@ import '../../services/haptic_service.dart';
 import '../../services/backup_service.dart';
 import '../../services/sound_service.dart';
 import '../../services/update_check_service.dart';
-import '../../widgets/saaty_cutscene_overlay.dart';
 
 class AdvancedPreferencesSection extends StatelessWidget {
   final AppSettings settings;
@@ -129,21 +128,6 @@ class AdvancedPreferencesSection extends StatelessWidget {
                   HapticService.select();
                   onSettingsChanged(s.copyWith(pomodoroRounds: v.round()));
                 },
-              ),
-              const SizedBox(height: 4),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    HapticService.tap();
-                    SaatyCutsceneOverlay.showShowcaseSheet(
-                      context,
-                      accessoryKey: s.mascotAccessory,
-                    );
-                  },
-                  icon: const Icon(Icons.movie_filter_rounded, size: 18),
-                  label: const Text('🎬 معاينة مشاهد وأصوات ساعو التفاعلية'),
-                ),
               ),
               const Divider(),
               Row(
