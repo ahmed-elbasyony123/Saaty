@@ -9,7 +9,15 @@ import '../../theme/desktop_tokens.dart';
 /// It is presentational on purpose: the shell passes the numbers and the
 /// callbacks, so the same card can sit in Home, in the cinema view, or behind
 /// Mini Mode later without owning any timer state.
-class DesktopTimerCard extends StatelessWidget {
+/// A goal the timer card can switch to in place.
+class DesktopTimerGoal {
+  const DesktopTimerGoal({required this.id, required this.label});
+
+  final String id;
+  final String label;
+}
+
+class DesktopTimerCard extends StatefulWidget {
   const DesktopTimerCard({
     super.key,
     required this.phaseLabel,
@@ -27,6 +35,10 @@ class DesktopTimerCard extends StatelessWidget {
     this.onMinimize,
     this.onOpenTask,
     this.hint,
+    this.goals = const [],
+    this.currentGoalId,
+    this.onGoalChanged,
+    this.onTaskChanged,
   });
 
   /// e.g. "جلسة تركيز".
@@ -61,6 +73,121 @@ class DesktopTimerCard extends StatelessWidget {
   /// The keyboard hint line under the dots.
   final String? hint;
 
+  /// The goals the card can switch to without leaving a running session.
+  final List<DesktopTimerGoal> goals;
+
+  final String? currentGoalId;
+
+  /// Called with the chosen goal id, or null for "no goal".
+  final ValueChanged<String?>? onGoalChanged;
+
+  /// Called with the edited task name when the user commits it.
+  final ValueChanged<String>? onTaskChanged;
+
+  @override
+  State<DesktopTimerCard> createState() => _DesktopTimerCardState();
+}
+
+class _DesktopTimerCardState extends State<DesktopTimerCard> {
+  late final TextEditingController _task = TextEditingController(
+    text: widget.taskName,
+  );
+
+  @override
+  void didUpdateWidget(covariant DesktopTimerCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A task renamed elsewhere, or a new session, must show here too, unless
+    // the user is mid-edit in this field.
+    if (oldWidget.taskName != widget.taskName && !_task.selection.isValid) {
+      _task.text = widget.taskName;
+    }
+  }
+
+  @override
+  void dispose() {
+    _task.dispose();
+    super.dispose();
+  }
+
+  void _commitTask() {
+    final text = _task.text.trim();
+    if (text.isEmpty || text == widget.taskName) return;
+    widget.onTaskChanged?.call(text);
+  }
+
+  /// The task name and the goal are edited inside the card: a running session
+  /// must never send the user to another screen to rename it or re-file it.
+  Widget _taskEditor(SaatyPalette palette) {
+    if (widget.onTaskChanged == null) {
+      return Text(
+        widget.taskName,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: SaatyType.headingStyle(palette.inkPrimary, size: 16),
+      );
+    }
+    return TextField(
+      controller: _task,
+      textAlign: TextAlign.center,
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => _commitTask(),
+      onTapOutside: (_) {
+        _commitTask();
+        FocusScope.of(context).unfocus();
+      },
+      style: SaatyType.headingStyle(palette.inkPrimary, size: 16),
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: 'ما الذي تعمل عليه؟',
+        hintStyle: SaatyType.bodyStyle(palette.inkTertiary, size: 14),
+        filled: false,
+        border: InputBorder.none,
+        suffixIcon: IconButton(
+          tooltip: 'حفظ المهمة',
+          icon: Icon(Icons.check, size: 16, color: palette.accent),
+          onPressed: _commitTask,
+        ),
+      ),
+    );
+  }
+
+  Widget _goalPicker(SaatyPalette palette) {
+    final current = widget.goals
+        .where((g) => g.id == widget.currentGoalId)
+        .map((g) => g.label)
+        .firstOrNull;
+    return PopupMenuButton<String?>(
+      tooltip: 'اختر الهدف',
+      onSelected: (id) => widget.onGoalChanged?.call(id),
+      itemBuilder: (context) => [
+        for (final goal in widget.goals)
+          PopupMenuItem<String?>(value: goal.id, child: Text(goal.label)),
+        const PopupMenuItem<String?>(value: null, child: Text('بدون هدف')),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: palette.sidebar,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: palette.border, width: SaatyShape.hairline),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.flag_outlined, size: 13, color: palette.inkTertiary),
+            const SizedBox(width: 6),
+            Text(
+              current ?? 'بدون هدف',
+              style: SaatyType.bodyStyle(palette.inkSecondary, size: 11.5),
+            ),
+            Icon(Icons.expand_more, size: 14, color: palette.inkTertiary),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = SaatyPaletteScope.paletteOf(context);
@@ -79,60 +206,58 @@ class DesktopTimerCard extends StatelessWidget {
           Row(
             children: [
               Text(
-                phaseLabel,
+                widget.phaseLabel,
                 style: SaatyType.headingStyle(palette.inkPrimary, size: 15),
               ),
               const Spacer(),
-              if (sessionLabel != null)
+              if (widget.sessionLabel != null)
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: palette.accent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    sessionLabel!,
+                    widget.sessionLabel!,
                     style: SaatyType.bodyStyle(palette.accent, size: 11),
                   ),
                 ),
             ],
           ),
           const SizedBox(height: 14),
-          Center(
-            child: _ring(palette, metrics),
-          ),
+          Center(child: _ring(palette, metrics)),
           const SizedBox(height: 16),
+          _taskEditor(palette),
+          const SizedBox(height: 6),
+          if (widget.goals.isNotEmpty || widget.onGoalChanged != null) ...[
+            Center(child: _goalPicker(palette)),
+            const SizedBox(height: 4),
+          ],
           Text(
-            taskName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: SaatyType.headingStyle(palette.inkPrimary, size: 16),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            meta,
+            widget.meta,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: SaatyType.bodyStyle(palette.inkTertiary, size: 11.5),
           ),
-          if (stepCount > 0) ...[
+          if (widget.stepCount > 0) ...[
             const SizedBox(height: 10),
             Center(child: _steps(palette)),
           ],
-          if (hint != null) ...[
+          if (widget.hint != null) ...[
             const SizedBox(height: 8),
             Text(
-              hint!,
+              widget.hint!,
               textAlign: TextAlign.center,
               style: SaatyType.bodyStyle(palette.inkTertiary, size: 10.5),
             ),
           ],
           const SizedBox(height: 14),
           FilledButton(
-            onPressed: onToggle,
+            onPressed: widget.onToggle,
             style: FilledButton.styleFrom(
               backgroundColor: palette.accent,
               foregroundColor: const Color(0xFF06131A),
@@ -142,7 +267,7 @@ class DesktopTimerCard extends StatelessWidget {
               ),
             ),
             child: Text(
-              isRunning ? 'إيقاف مؤقت' : 'ابدأ بومودورو',
+              widget.isRunning ? 'إيقاف مؤقت' : 'ابدأ بومودورو',
               style: SaatyType.labelStyle(const Color(0xFF06131A), size: 14),
             ),
           ),
@@ -151,7 +276,7 @@ class DesktopTimerCard extends StatelessWidget {
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: onEnd,
+                  onPressed: widget.onEnd,
                   style: _secondary(palette),
                   child: Text(
                     'إنهاء الجلسة',
@@ -162,7 +287,7 @@ class DesktopTimerCard extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton(
-                  onPressed: onShortBreak,
+                  onPressed: widget.onShortBreak,
                   style: _secondary(palette),
                   child: Text(
                     'راحة قصيرة',
@@ -180,21 +305,21 @@ class DesktopTimerCard extends StatelessWidget {
                 palette,
                 icon: Icons.menu,
                 tooltip: 'المهمة الحالية',
-                onPressed: onOpenTask,
+                onPressed: widget.onOpenTask,
               ),
               const SizedBox(width: 10),
               _roundAction(
                 palette,
                 icon: Icons.open_in_full,
                 tooltip: 'تصغير النافذة',
-                onPressed: onMinimize,
+                onPressed: widget.onMinimize,
               ),
               const SizedBox(width: 10),
               _roundAction(
                 palette,
                 icon: Icons.remove,
                 tooltip: 'أقل',
-                onPressed: onMinimize,
+                onPressed: widget.onMinimize,
               ),
             ],
           ),
@@ -204,12 +329,12 @@ class DesktopTimerCard extends StatelessWidget {
   }
 
   ButtonStyle _secondary(SaatyPalette palette) => OutlinedButton.styleFrom(
-        side: BorderSide(color: palette.border, width: SaatyShape.hairline),
-        minimumSize: const Size.fromHeight(38),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
-        ),
-      );
+    side: BorderSide(color: palette.border, width: SaatyShape.hairline),
+    minimumSize: const Size.fromHeight(38),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
+    ),
+  );
 
   Widget _roundAction(
     SaatyPalette palette, {
@@ -247,7 +372,7 @@ class DesktopTimerCard extends StatelessWidget {
             width: size,
             height: size,
             child: CircularProgressIndicator(
-              value: progress.clamp(0, 1),
+              value: widget.progress.clamp(0, 1),
               strokeWidth: size >= 240 ? 7 : 6,
               backgroundColor: palette.border,
               valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
@@ -257,7 +382,7 @@ class DesktopTimerCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                remaining,
+                widget.remaining,
                 textDirection: TextDirection.ltr,
                 style: SaatyType.clockStyle(
                   palette.inkPrimary,
@@ -280,13 +405,13 @@ class DesktopTimerCard extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (var i = 0; i < stepCount; i++) ...[
+        for (var i = 0; i < widget.stepCount; i++) ...[
           if (i > 0) const SizedBox(width: 5),
           Container(
-            width: i == stepIndex ? 18 : 12,
+            width: i == widget.stepIndex ? 18 : 12,
             height: 4,
             decoration: BoxDecoration(
-              color: i <= stepIndex ? palette.accent : palette.border,
+              color: i <= widget.stepIndex ? palette.accent : palette.border,
               borderRadius: BorderRadius.circular(2),
             ),
           ),

@@ -73,7 +73,7 @@ void main() {
     expect(title.dx, closeTo(bar.center.dx, 2));
   });
 
-  testWidgets('caption controls sit at the far left in Windows order',
+  testWidgets('caption controls mirror for RTL: close on the outer left edge',
       (tester) async {
     await tester.pumpWidget(_host(const DesktopTitleBar(title: 'الرئيسية')));
 
@@ -82,10 +82,12 @@ void main() {
     final close = tester.getCenter(find.byIcon(Icons.close));
     final title = tester.getCenter(find.text('الرئيسية'));
 
-    expect(minimize.dx, lessThan(maximize.dx));
-    expect(maximize.dx, lessThan(close.dx));
-    expect(close.dx, lessThan(title.dx));
-    expect(minimize.dx, lessThan(60));
+    // An Arabic Windows puts close on the outer (left) edge, then maximize,
+    // then minimize.
+    expect(close.dx, lessThan(maximize.dx));
+    expect(maximize.dx, lessThan(minimize.dx));
+    expect(minimize.dx, lessThan(title.dx));
+    expect(close.dx, lessThan(60));
   });
 
   testWidgets('no second header: no logo, Mini Mode, sync or AppBar',

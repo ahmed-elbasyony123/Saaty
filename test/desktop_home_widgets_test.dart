@@ -51,6 +51,17 @@ void main() {
       expect(bar.value, 0.78);
     });
 
+    testWidgets('with no data it prints a dash, never a fabricated figure',
+        (tester) async {
+      await tester.pumpWidget(_host(
+        const DesktopStatCard(label: 'الطاقة الآن'),
+      ));
+
+      expect(find.text('—'), findsOneWidget);
+      expect(find.text(DesktopStatCard.emptyLabel), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    });
+
     testWidgets('the value uses the card and hairline tokens', (tester) async {
       await tester.pumpWidget(_host(
         const DesktopStatCard(label: 'تركيز اليوم', value: '3:42'),

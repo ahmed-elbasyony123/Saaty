@@ -126,10 +126,14 @@ class DesktopSidebar extends StatelessWidget {
             palette: palette,
             onTap: onLock!,
           ),
+        // Settings is a destination, not a utility: it is pinned above the
+        // version line so it is always reachable from anywhere in the shell.
         if (onOpenSettings != null)
-          _SidebarAction(
+          _SidebarDestination(
             icon: Icons.settings_outlined,
+            selectedIcon: Icons.settings,
             label: 'الإعدادات',
+            selected: false,
             iconOnly: _iconOnly,
             palette: palette,
             onTap: onOpenSettings!,
@@ -191,14 +195,22 @@ class DesktopSidebar extends StatelessWidget {
 
 class _SidebarDestination extends StatefulWidget {
   const _SidebarDestination({
-    required this.tab,
+    this.tab,
+    this.icon,
+    this.selectedIcon,
+    this.label,
     required this.selected,
     required this.iconOnly,
     required this.palette,
     required this.onTap,
-  });
+  }) : assert(tab != null || (icon != null && label != null));
 
-  final SaatyTab tab;
+  final SaatyTab? tab;
+
+  /// Used for destinations that are not one of the five tabs, such as settings.
+  final IconData? icon;
+  final IconData? selectedIcon;
+  final String? label;
   final bool selected;
   final bool iconOnly;
   final SaatyPalette palette;
@@ -245,7 +257,9 @@ class _SidebarDestinationState extends State<_SidebarDestination> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    selected ? widget.tab.selectedIcon : widget.tab.icon,
+                    selected
+                        ? (widget.selectedIcon ?? widget.tab!.selectedIcon)
+                        : (widget.icon ?? widget.tab!.icon),
                     size: 18,
                     color: selected ? palette.accent : palette.inkSecondary,
                   ),
@@ -253,7 +267,7 @@ class _SidebarDestinationState extends State<_SidebarDestination> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        widget.tab.label,
+                        widget.label ?? widget.tab!.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: SaatyType.labelStyle(

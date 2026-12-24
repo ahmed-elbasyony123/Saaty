@@ -95,22 +95,8 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _CaptionButton(
-                      icon: Icons.remove,
-                      tooltip: DesktopTitleBar.minimizeTooltip,
-                      palette: palette,
-                      onPressed: widget.onMinimize,
-                    ),
-                    _CaptionButton(
-                      icon: widget.isMaximized
-                          ? Icons.filter_none
-                          : Icons.crop_square,
-                      tooltip: widget.isMaximized
-                          ? DesktopTitleBar.restoreTooltip
-                          : DesktopTitleBar.maximizeTooltip,
-                      palette: palette,
-                      onPressed: widget.onMaximizeToggle,
-                    ),
+                    // Mirrored for an RTL Windows: close on the outer (left)
+                    // edge, then maximize, then minimize.
                     MouseRegion(
                       onEnter: (_) => setState(() => _hoveringClose = true),
                       onExit: (_) => setState(() => _hoveringClose = false),
@@ -122,6 +108,22 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
                         hovering: _hoveringClose,
                         onPressed: widget.onClose,
                       ),
+                    ),
+                    _CaptionButton(
+                      icon: widget.isMaximized
+                          ? Icons.filter_none
+                          : Icons.crop_square,
+                      tooltip: widget.isMaximized
+                          ? DesktopTitleBar.restoreTooltip
+                          : DesktopTitleBar.maximizeTooltip,
+                      palette: palette,
+                      onPressed: widget.onMaximizeToggle,
+                    ),
+                    _CaptionButton(
+                      icon: Icons.remove,
+                      tooltip: DesktopTitleBar.minimizeTooltip,
+                      palette: palette,
+                      onPressed: widget.onMinimize,
                     ),
                   ],
                 ),

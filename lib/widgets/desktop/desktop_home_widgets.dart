@@ -9,14 +9,20 @@ class DesktopStatCard extends StatelessWidget {
   const DesktopStatCard({
     super.key,
     required this.label,
-    required this.value,
+    this.value,
     this.unit,
     this.progress,
   });
 
   final String label;
-  final String value;
+
+  /// The figure, or null when there is nothing to show. A null value prints a
+  /// dash and [emptyLabel] rather than a plausible-looking zero.
+  final String? value;
   final String? unit;
+
+  /// Shown in place of the unit when [value] is null.
+  static const String emptyLabel = 'لا توجد بيانات';
 
   /// 0 to 1 when the card shows a bar, null when it does not.
   final double? progress;
@@ -49,16 +55,26 @@ class DesktopStatCard extends StatelessWidget {
             children: [
               Flexible(
                 child: Text(
-                  value,
+                  value ?? '—',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: SaatyType.headingStyle(palette.inkPrimary, size: 22)
-                      .copyWith(
-                    fontFeatures: SaatyType.tabular,
-                  ),
+                  style: SaatyType.headingStyle(
+                    value == null ? palette.inkTertiary : palette.inkPrimary,
+                    size: 22,
+                  ).copyWith(fontFeatures: SaatyType.tabular),
                 ),
               ),
-              if (unit != null) ...[
+              if (value == null) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    emptyLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SaatyType.bodyStyle(palette.inkTertiary, size: 11),
+                  ),
+                ),
+              ] else if (unit != null) ...[
                 const SizedBox(width: 4),
                 Text(
                   unit!,

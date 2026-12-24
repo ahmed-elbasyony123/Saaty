@@ -137,12 +137,26 @@ void main() {
 
     await tester.tap(find.text('تسجيل سريع'));
     await tester.tap(find.text('قفل الآن'));
-    await tester.tap(find.text('الإعدادات'));
     await tester.pump();
 
     expect(checkin, 1);
     expect(lock, 1);
-    expect(settings, 1);
+    expect(settings, 0);
+  });
+
+  testWidgets('settings is a pinned destination above the version line',
+      (tester) async {
+    var opened = 0;
+    await tester.pumpWidget(_host(_sidebar(onSettings: () => opened++)));
+
+    final settings = tester.getRect(find.text('الإعدادات'));
+    final version = tester.getRect(find.text('نسخة سطح المكتب'));
+    expect(settings.top, lessThan(version.top));
+    expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+
+    await tester.tap(find.text('الإعدادات'));
+    await tester.pump();
+    expect(opened, 1);
   });
 
   testWidgets('the footer carries the sync line when there is one',

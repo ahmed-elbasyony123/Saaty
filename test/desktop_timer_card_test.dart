@@ -120,6 +120,60 @@ void main() {
     expect(broke, 1);
   });
 
+  testWidgets('the task can be renamed inside the card, without leaving it',
+      (tester) async {
+    final renamed = <String>[];
+
+    await tester.pumpWidget(_host(DesktopTimerCard(
+      phaseLabel: 'جلسة تركيز',
+      sessionLabel: null,
+      remaining: '08:12',
+      taskName: 'العمل على أهم مهمة اليوم',
+      meta: '25 دقيقة',
+      progress: 0.5,
+      isRunning: true,
+      onTaskChanged: renamed.add,
+    )));
+
+    // The card is still the only route on screen: renaming happens in place.
+    expect(find.byType(DesktopTimerCard), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'مراجعة الكود');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+
+    expect(renamed, ['مراجعة الكود']);
+  });
+
+  testWidgets('the goal can be switched inside the card', (tester) async {
+    final picked = <String?>[];
+
+    await tester.pumpWidget(_host(DesktopTimerCard(
+      phaseLabel: 'جلسة تركيز',
+      sessionLabel: null,
+      remaining: '08:12',
+      taskName: 'مهمة',
+      meta: '25 دقيقة',
+      progress: 0.5,
+      isRunning: true,
+      currentGoalId: 'g1',
+      goals: const [
+        DesktopTimerGoal(id: 'g1', label: 'هدف أول'),
+        DesktopTimerGoal(id: 'g2', label: 'هدف ثانٍ'),
+      ],
+      onGoalChanged: picked.add,
+    )));
+
+    expect(find.text('هدف أول'), findsOneWidget);
+
+    await tester.tap(find.text('هدف أول'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('هدف ثانٍ').last);
+    await tester.pumpAndSettle();
+
+    expect(picked, ['g2']);
+  });
+
   testWidgets('the step dots mark where in the session we are', (tester) async {
     await tester.pumpWidget(_host(const DesktopTimerCard(
       phaseLabel: 'جلسة تركيز',
