@@ -396,7 +396,13 @@ jobs:
           echo "Parsed app version: ${app_version}+${app_build}"
 
       - name: Build Windows release
-        shell: bash
+        # PowerShell, not bash, and that is the fix. Under the Git Bash shell
+        # this step used to take, `flutter` resolves to the POSIX wrapper and
+        # the toolchain is not found the way it is from PowerShell: CMake stops
+        # at the app's `project()` with "No CMAKE_CXX_COMPILER could be found"
+        # even though the same runner, the same Flutter and the same command
+        # build fine from PowerShell (windows.yml proves it).
+        shell: pwsh
         env:
           # audioplayers_windows and local_auth_windows still use the
           # deprecated <experimental/coroutine> and /await, which recent MSVC
@@ -414,17 +420,19 @@ jobs:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           APP_VERSION: ${{ steps.app_meta.outputs.version }}
           APP_BUILD: ${{ steps.app_meta.outputs.build }}
-        run: >-
-          flutter build windows --release
-          --dart-define="GOOGLE_DESKTOP_CLIENT_ID=$GOOGLE_DESKTOP_CLIENT_ID"
-          --dart-define="GOOGLE_DESKTOP_CLIENT_SECRET=$GOOGLE_DESKTOP_CLIENT_SECRET"
-          --dart-define="CLERK_PUBLISHABLE_KEY=$CLERK_PUBLISHABLE_KEY"
-          --dart-define="SUPABASE_URL=${SUPABASE_URL:-https://pwmbpzgxhdyupkntfzue.supabase.co}"
-          --dart-define="SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-sb_publishable_mny6Sx7puhqBI9PoO-nt4g_z1SWuSug}"
-          --dart-define="GITHUB_REPO=${{ github.repository }}"
-          --dart-define="SENTRY_DSN=$SENTRY_DSN"
-          --dart-define="APP_VERSION=$APP_VERSION"
-          --dart-define="APP_BUILD=$APP_BUILD"
+        run: |
+          $supabaseUrl = if ($env:SUPABASE_URL) { $env:SUPABASE_URL } else { 'https://pwmbpzgxhdyupkntfzue.supabase.co' }
+          $supabaseKey = if ($env:SUPABASE_ANON_KEY) { $env:SUPABASE_ANON_KEY } else { 'sb_publishable_mny6Sx7puhqBI9PoO-nt4g_z1SWuSug' }
+          flutter build windows --release `
+            --dart-define="GOOGLE_DESKTOP_CLIENT_ID=$env:GOOGLE_DESKTOP_CLIENT_ID" `
+            --dart-define="GOOGLE_DESKTOP_CLIENT_SECRET=$env:GOOGLE_DESKTOP_CLIENT_SECRET" `
+            --dart-define="CLERK_PUBLISHABLE_KEY=$env:CLERK_PUBLISHABLE_KEY" `
+            --dart-define="SUPABASE_URL=$supabaseUrl" `
+            --dart-define="SUPABASE_ANON_KEY=$supabaseKey" `
+            --dart-define="GITHUB_REPO=ahmed-elbasyony123/Saaty" `
+            --dart-define="SENTRY_DSN=$env:SENTRY_DSN" `
+            --dart-define="APP_VERSION=$env:APP_VERSION" `
+            --dart-define="APP_BUILD=$env:APP_BUILD"
 
       - name: Package the release (app-local MSVC runtime, portable zip)
         id: package
