@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../models/app_models.dart';
 import '../../platform/platform.dart';
 import '../../services/app_log.dart';
+import '../../services/pomodoro_service.dart';
 import '../../services/streak_service.dart';
 import '../app_session_state.dart';
 import '../pomodoro_timer.dart';
@@ -159,7 +160,7 @@ class TimerSessionController {
           );
 
     final session = PomodoroSession(
-      id: 'p_${DateTime.now().millisecondsSinceEpoch}',
+      id: PomodoroService.newSessionId(),
       date: sessionDate,
       startedAt: startedAt.millisecondsSinceEpoch,
       durationMinutes: safeMin,

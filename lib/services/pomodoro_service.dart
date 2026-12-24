@@ -1,3 +1,5 @@
+import 'dart:math';
+
 enum PomodoroPhase { focus, shortBreak, longBreak }
 
 /// Pure Pomodoro cycle logic: configurable [roundsPerCycle] focus sessions
@@ -7,6 +9,18 @@ enum PomodoroPhase { focus, shortBreak, longBreak }
 class PomodoroService {
   static const int defaultRoundsPerCycle = 4;
   static const int longBreakEvery = 4;
+
+  /// A session id that stays unique across devices.
+  ///
+  /// The millisecond alone is not enough: two devices that finish a session in
+  /// the same millisecond would collide on the primary key, and the cloud row
+  /// would silently swallow one of them. The random suffix keeps them apart.
+  static String newSessionId({int? nowMs, Random? random}) {
+    final ms = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    final rnd = random ?? Random();
+    final suffix = rnd.nextInt(1 << 20).toRadixString(16).padLeft(5, '0');
+    return 'p_${ms}_$suffix';
+  }
 
   static int durationSeconds(
     PomodoroPhase phase, {

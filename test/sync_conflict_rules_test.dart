@@ -1,7 +1,10 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saaty_journal/models/app_models.dart';
 import 'package:saaty_journal/platform/app_data_store.dart';
 import 'package:saaty_journal/services/cloud_sync_service.dart';
+import 'package:saaty_journal/services/pomodoro_service.dart';
 
 JournalEntry _entry({
   String id = 'e1',
@@ -46,6 +49,8 @@ PomodoroSession _session({
     );
 
 void main() {
+  _pomodoroIdTests();
+
   group('deterministic tie-breaking', () {
     test('a newer stamp wins regardless of id', () {
       expect(
@@ -249,6 +254,23 @@ void main() {
       );
 
       expect(plan.toWrite, isEmpty);
+    });
+  });
+}
+
+void _pomodoroIdTests() {
+  group('Pomodoro session ids', () {
+    test('the same millisecond still yields different ids', () {
+      final a = PomodoroService.newSessionId(nowMs: 1700000000000);
+      final b = PomodoroService.newSessionId(nowMs: 1700000000000);
+      expect(a, isNot(b));
+      expect(a.startsWith('p_1700000000000_'), isTrue);
+      expect(b.startsWith('p_1700000000000_'), isTrue);
+    });
+
+    test('the id keeps the p_<ms>_<rand> shape', () {
+      final id = PomodoroService.newSessionId(nowMs: 42, random: Random(7));
+      expect(RegExp(r'^p_42_[0-9a-f]{5}$').hasMatch(id), isTrue);
     });
   });
 }
