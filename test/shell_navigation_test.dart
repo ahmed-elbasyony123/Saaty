@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saaty_journal/app/main_shell.dart';
 import 'package:saaty_journal/platform/platform.dart';
 import 'package:saaty_journal/state/app_controller.dart';
+import 'package:saaty_journal/widgets/desktop/desktop_sidebar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Navigation from the shell's own chrome, while a session is running.
@@ -52,6 +53,13 @@ void main() {
     expect(controller.cinemaMode, isTrue);
   }
 
+  /// The sidebar's own copy of a destination label; the title bar carries the
+  /// active screen's label too, so a bare text finder is ambiguous.
+  Finder sidebarLabel(String label) => find.descendant(
+        of: find.byType(DesktopSidebar),
+        matching: find.text(label),
+      );
+
   Future<void> pumpShell(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -70,9 +78,9 @@ void main() {
     await pumpShell(tester);
 
     // The sidebar is on screen during the session, so it looks live.
-    expect(find.text('الرئيسية'), findsWidgets);
+    expect(sidebarLabel('الرئيسية'), findsOneWidget);
 
-    await tester.tap(find.text('الرئيسية').first);
+    await tester.tap(sidebarLabel('الرئيسية'));
     await tester.pump();
 
     expect(controller.cinemaMode, isFalse,
@@ -88,7 +96,7 @@ void main() {
     startFullScreenSession();
     await pumpShell(tester);
 
-    await tester.tap(find.text('الجورنال').first);
+    await tester.tap(sidebarLabel('الجورنال'));
     await tester.pump();
 
     expect(controller.cinemaMode, isFalse);
@@ -101,7 +109,7 @@ void main() {
     controller.setTab(0);
     await pumpShell(tester);
 
-    await tester.tap(find.text('الرئيسية').first);
+    await tester.tap(sidebarLabel('الرئيسية'));
     await tester.pump();
 
     expect(controller.tabIndex, 0);

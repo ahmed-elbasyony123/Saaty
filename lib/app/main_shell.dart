@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+
+import '../theme/desktop_theme.dart';
+import '../theme/desktop_tokens.dart';
+import '../widgets/desktop/desktop_sidebar.dart';
+import '../widgets/desktop/desktop_title_bar.dart';
 import '../models/app_models.dart';
 import '../models/app_tabs.dart';
 import '../screens/focus_rooms_screen.dart';
@@ -73,7 +78,8 @@ class MainShell extends StatelessWidget {
                   streakDays: sum.currentStreak,
                 );
                 c.showSnack(switch (outcome) {
-                  ObsidianExportOutcome.opened => 'تم فتح يوميات اليوم في Obsidian ✓',
+                  ObsidianExportOutcome.opened =>
+                    'تم فتح يوميات اليوم في Obsidian ✓',
                   ObsidianExportOutcome.savedToFile =>
                     'تم حفظ ملف Markdown — افتحه من Obsidian',
                   ObsidianExportOutcome.cancelled =>
@@ -117,442 +123,502 @@ class MainShell extends StatelessWidget {
     final activeTab = BottomTabLayout.effective(c.settings, c.tabIndex);
 
     return Builder(
-      builder: (ctx) => Stack(
-        children: [
-          Scaffold(
-            backgroundColor: cinemaMode ? const Color(0xFF0B1120) : null,
-            appBar: cinemaMode
-                ? null
-                : AppBar(
-                    title: const Text(
-                      'ساعتي',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    actions: [
-                      if (c.settings.streaksEnabled)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(20),
-                        onTap: () => c.setTab(SaatyTab.streaks.index),
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(vertical: 10),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(
-                              0xFFFF9600,
-                            ).withValues(alpha: 0.16),
+      builder: (ctx) {
+        final isDesktopWindow = MediaQuery.sizeOf(ctx).width >= 800;
+        return Stack(
+          children: [
+            Scaffold(
+              backgroundColor: cinemaMode ? const Color(0xFF0B1120) : null,
+              // A desktop window draws its own 38 px title bar, so the mobile
+              // AppBar would be a second, scattered header over the full width.
+              appBar: (cinemaMode || isDesktopWindow)
+                  ? null
+                  : AppBar(
+                      title: const Text(
+                        'ساعتي',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      actions: [
+                        if (c.settings.streaksEnabled)
+                          InkWell(
                             borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.local_fire_department_rounded,
-                                color: Color(0xFFFF9600),
-                                size: 18,
+                            onTap: () => c.setTab(SaatyTab.streaks.index),
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(vertical: 10),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
                               ),
-                              const SizedBox(width: 3),
-                              Text(
-                                // The streak is computed from the rows, which
-                                // may still be loading.
-                                c.contentLoaded
-                                    ? '${streakSummary.currentStreak}'
-                                    : '…',
-                                style: const TextStyle(
-                                  color: Color(0xFFFF9600),
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 14,
+                              decoration: BoxDecoration(
+                                color: const Color(
+                                  0xFFFF9600,
+                                ).withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.local_fire_department_rounded,
+                                    color: Color(0xFFFF9600),
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    // The streak is computed from the rows, which
+                                    // may still be loading.
+                                    c.contentLoaded
+                                        ? '${streakSummary.currentStreak}'
+                                        : '…',
+                                    style: const TextStyle(
+                                      color: Color(0xFFFF9600),
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (c.settings.journalEnabled)
+                          IconButton(
+                            tooltip: 'سجّل الساعة الحالية',
+                            onPressed: () => c.openCheckinSheet(
+                              ctx,
+                              hour: slotStartForHour(
+                                DateTime.now().hour,
+                                c.settings.startHour,
+                                c.settings.checkinIntervalHours,
+                              ),
+                            ),
+                            icon: const Icon(Icons.add_circle_outline),
+                          ),
+                        IconButton(
+                          tooltip: 'الإعدادات',
+                          onPressed: () => _openSettingsPage(ctx),
+                          icon: const Icon(Icons.settings_outlined),
+                        ),
+                      ],
+                    ),
+              body: LayoutBuilder(
+                builder: (context, constraints) {
+                  // Auto-activate Wear OS watch interface on smartwatch screens (Android only)
+                  if (c.capabilities.shouldAutoActivateWatchMode(
+                    maxWidth: constraints.maxWidth,
+                    maxHeight: constraints.maxHeight,
+                  )) {
+                    return WatchScreen(
+                      focusMinutes: c.settings.focusMinutes,
+                      streakDays: streakSummary.currentStreak,
+                      goals: c.goals,
+                      onQuickLog: (entry) => c.saveEntry(entry),
+                    );
+                  }
+                  final isWide = constraints.maxWidth >= 800;
+                  // The rows behind the shell may still be loading. Draw the
+                  // layout's shape instead of a screen of zeroes that reads as
+                  // "nothing logged today".
+                  final content = c.contentLoaded
+                      ? IndexedStack(
+                          index: activeTab.index,
+                          children: [
+                            HomeScreen(
+                              controller: c.timer,
+                              settings: c.settings,
+                              entries: c.entries,
+                              goals: c.goals,
+                              todayCalendarEvents: c.todayCalendarEvents,
+                              currentTask: c.currentTask,
+                              currentGoalId: c.currentGoalId,
+                              currentMilestoneId: c.currentMilestoneId,
+                              focusMinutesToday: c.focusMinutesToday,
+                              pomodorosToday: c.pomodorosToday,
+                              currentStreak: streakSummary.currentStreak,
+                              cinemaMode: cinemaMode,
+                              onTaskChanged: c.setTask,
+                              onGoalChanged: c.setGoal,
+                              onMilestoneChanged: c.setMilestone,
+                              onToggleMilestone: c.toggleMilestone,
+                              onOpenCheckin:
+                                  ({hour, prefillText, prefillGoalId}) =>
+                                      c.openCheckinSheet(
+                                        ctx,
+                                        hour: hour,
+                                        prefillText: prefillText,
+                                        prefillGoalId: prefillGoalId,
+                                      ),
+                              onTestReminder: () =>
+                                  NotificationService.instance.showTestReminder(
+                                    c.settings.reminderMode,
+                                    soundKey: c.settings.notificationSoundKey,
+                                  ),
+                              onOpenFocusRooms: () {
+                                Navigator.of(ctx).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => FocusRoomsScreen(
+                                      settings: c.settings,
+                                      userName: c.settings.displayName,
+                                      userAvatar: c.settings.avatarEmoji,
+                                      onCompleteRoomSessionXp: (xp) {
+                                        c.claimBonusXp(xp);
+                                      },
+                                    ),
+                                  ),
+                                );
+                              },
+                              onOpenHealthCoach: () {
+                                Navigator.of(ctx).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => HealthCoachScreen(
+                                      entries: c.entries,
+                                      goals: c.goals,
+                                      healthLogs: c.healthLogs,
+                                      onSaveHealthLog: (log) async {
+                                        await c.saveHealthLog(log);
+                                      },
+                                    ),
+                                  ),
+                                );
+                              },
+                              onOpenWatchMode: c.capabilities.supportsWatchMode
+                                  ? () {
+                                      Navigator.of(ctx).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => WatchScreen(
+                                            focusMinutes:
+                                                c.settings.focusMinutes,
+                                            streakDays:
+                                                streakSummary.currentStreak,
+                                            goals: c.goals,
+                                            onQuickLog: (entry) =>
+                                                c.saveEntry(entry),
+                                            onExitWatchPreview: () =>
+                                                Navigator.of(ctx).pop(),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  : null,
+                              onOpenSummary: () {
+                                Navigator.of(ctx).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => SummaryDashboardScreen(
+                                      entries: c.entries,
+                                      goals: c.goals,
+                                      streakDays: streakSummary.currentStreak,
+                                      focusMinutesToday: c.focusMinutesToday,
+                                      mascotAccessory:
+                                          c.settings.mascotAccessory,
+                                      startHour: c.settings.startHour,
+                                      endHour: c.settings.endHour,
+                                      checkinIntervalHours:
+                                          c.settings.checkinIntervalHours,
+                                    ),
+                                  ),
+                                );
+                              },
+                              onOpenShop: () {
+                                Navigator.of(ctx).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => ListenableBuilder(
+                                      listenable: c,
+                                      builder: (_, __) => ShopScreen(
+                                        availableXp:
+                                            (c.streakSummary.totalXp -
+                                                    c.settings.spentXp)
+                                                .clamp(0, 10000000),
+                                        settings: c.settings,
+                                        onUpdateSettings: c.updateSettings,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                              autoStartPomodoroSignal:
+                                  c.autoStartPomodoroSignal,
+                              availableUpdate: c.availableUpdate,
+                              onDismissUpdate: c.dismissUpdateBanner,
+                              onOpenZen: () {
+                                Navigator.of(ctx).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => ZenTimerScreen(
+                                      initialMinutes: c.settings.focusMinutes,
+                                      currentTask: c.currentTask,
+                                      mascotAccessory:
+                                          c.settings.mascotAccessory,
+                                      onSessionCompleted: () async {
+                                        await c.recordPomodoroSession(
+                                          durationMinutes:
+                                              c.settings.focusMinutes,
+                                          goalId: c.currentGoalId,
+                                          milestoneId: c.currentMilestoneId,
+                                          taskText: c.currentTask,
+                                          isManual: false,
+                                          hardMode: false,
+                                          alreadyCountedMinutesInTodayStats:
+                                              false,
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                            JournalScreen(
+                              settings: c.settings,
+                              entries: c.entries,
+                              goals: c.goals,
+                              todayCalendarEvents: c.todayCalendarEvents,
+                              onOpenCheckin:
+                                  ({hour, existing, dateKey, prefillText}) =>
+                                      c.openCheckinSheet(
+                                        ctx,
+                                        hour: hour,
+                                        existing: existing,
+                                        dateKey: dateKey,
+                                        prefillText: prefillText,
+                                      ),
+                              onDeleteEntry: (id) async {
+                                await c.deleteEntry(id);
+                              },
+                              onSyncEntryToCalendar: (entry) async {
+                                await c.syncEntryToCalendar(entry);
+                              },
+                            ),
+                            StreaksScreen(
+                              summary: streakSummary,
+                              settings: c.settings,
+                              totalLoggedHours: c.entries.length,
+                              entries: c.entries,
+                              goals: c.goals,
+                              pomodoroSessions: c.pomodoroSessions,
+                              isActive: c.tabIndex == SaatyTab.streaks.index,
+                              onClaimChestXp: (xp) {
+                                c.claimBonusXp(xp);
+                              },
+                              onOpenShop: () {
+                                Navigator.of(ctx).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => ListenableBuilder(
+                                      listenable: c,
+                                      builder: (_, __) => ShopScreen(
+                                        availableXp:
+                                            (c.streakSummary.totalXp -
+                                                    c.settings.spentXp)
+                                                .clamp(0, 10000000),
+                                        settings: c.settings,
+                                        onUpdateSettings: c.updateSettings,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                              onOpenFocusRooms: () {
+                                Navigator.of(ctx).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => FocusRoomsScreen(
+                                      settings: c.settings,
+                                      userName: c.settings.displayName,
+                                      userAvatar: c.settings.avatarEmoji,
+                                      onCompleteRoomSessionXp: (xp) {
+                                        c.claimBonusXp(xp);
+                                      },
+                                    ),
+                                  ),
+                                );
+                              },
+                              onLeagueOpened: () => c.scheduleAutoCloudSync(),
+                              dailyQuests: c.todayDailyQuests,
+                              onClaimDailyQuest: c.claimDailyQuest,
+                              canRepairStreak: c.canRepairStreakThisMonth,
+                              onRepairStreak: () async {
+                                await c.repairStreakForCurrentMonth();
+                              },
+                            ),
+                            InsightsScreen(
+                              entries: c.entries,
+                              goals: c.goals,
+                              healthLogs: c.healthLogs,
+                              pomodoroSessions: c.pomodoroSessions,
+                              onDeletePomodoroSession: c.deletePomodoroSession,
+                              settings: c.settings,
+                              onFocusStaleGoal: c.focusGoal,
+                              onApplyAdaptivePomodoro: (fMin, bMin) {
+                                c.applyAdaptivePomodoro(fMin, bMin);
+                              },
+                              onOpenSummary: () {
+                                Navigator.of(ctx).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => SummaryDashboardScreen(
+                                      entries: c.entries,
+                                      goals: c.goals,
+                                      streakDays: streakSummary.currentStreak,
+                                      focusMinutesToday: c.focusMinutesToday,
+                                      mascotAccessory:
+                                          c.settings.mascotAccessory,
+                                      startHour: c.settings.startHour,
+                                      endHour: c.settings.endHour,
+                                      checkinIntervalHours:
+                                          c.settings.checkinIntervalHours,
+                                    ),
+                                  ),
+                                );
+                              },
+                              onOpenHealthCoach: () {
+                                Navigator.of(ctx).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => HealthCoachScreen(
+                                      entries: c.entries,
+                                      goals: c.goals,
+                                      healthLogs: c.healthLogs,
+                                      onSaveHealthLog: (log) async {
+                                        await c.saveHealthLog(log);
+                                      },
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                            GoalsScreen(
+                              goals: c.goals,
+                              entries: c.entries,
+                              pomodoroSessions: c.pomodoroSessions,
+                              onSaveGoal: (goal) async {
+                                await c.saveGoal(goal);
+                              },
+                              onDeleteGoal: (id) async {
+                                await c.deleteGoal(id);
+                              },
+                              onToggleMilestone: (goalId, mId, done) async {
+                                await c.toggleMilestone(goalId, mId, done);
+                              },
+                              onAddHour: (goalId) async {
+                                await c.addHourToGoal(goalId);
+                              },
+                              onFocusGoal: c.focusGoal,
+                              onReorderMilestones: c.reorderMilestones,
+                            ),
+                          ],
+                        )
+                      : const StartupSkeleton();
+                  if (!isWide) return content;
+                  // The shell owns the window: a title bar across the top, the
+                  // sidebar next to the content with a gutter, and a content
+                  // column that scales with the window instead of sitting in a
+                  // fixed mobile strip.
+                  final metrics = SaatyMetrics.forWidth(constraints.maxWidth);
+                  const gutter =
+                      24.0; // the grid gutter between the sidebar and the column
+                  return SaatyPaletteScope(
+                    palette: SaatyPalette.of(Theme.of(context).brightness),
+                    metrics: metrics,
+                    child: Column(
+                      children: [
+                        DesktopTitleBar(
+                          title: activeTab.label,
+                          streakDays:
+                              c.settings.streaksEnabled && c.contentLoaded
+                              ? streakSummary.currentStreak
+                              : null,
+                          onMinimize: () => c.dependencies.window.minimize(),
+                          onMaximizeToggle: () =>
+                              c.dependencies.window.toggleMaximize(),
+                          onClose: () => c.dependencies.window.close(),
+                          onDragStart: () =>
+                              c.dependencies.window.startDragging(),
+                        ),
+                        Expanded(
+                          child: Row(
+                            children: [
+                              DesktopSidebar(
+                                tabs: bar,
+                                activeTab: activeTab,
+                                metrics: metrics,
+                                onSelectTab: (index) {
+                                  HapticService.select();
+                                  c.selectDestination(index);
+                                },
+                                onQuickCheckin: c.settings.journalEnabled
+                                    ? () => c.openCheckinSheet(
+                                        ctx,
+                                        hour: slotStartForHour(
+                                          DateTime.now().hour,
+                                          c.settings.startHour,
+                                          c.settings.checkinIntervalHours,
+                                        ),
+                                      )
+                                    : null,
+                                onOpenSettings: () => _openSettingsPage(ctx),
+                                onLock: c.lockActive ? c.lockNow : null,
+                                streakDays:
+                                    c.settings.streaksEnabled && c.contentLoaded
+                                    ? streakSummary.currentStreak
+                                    : null,
+                              ),
+                              Expanded(
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: gutter,
+                                  ),
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: metrics.contentMaxWidth,
+                                      ),
+                                      child: content,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                      if (c.settings.journalEnabled)
-                      IconButton(
-                        tooltip: 'سجّل الساعة الحالية',
-                        onPressed: () => c.openCheckinSheet(
-                          ctx,
-                          hour: slotStartForHour(
-                            DateTime.now().hour,
-                            c.settings.startHour,
-                            c.settings.checkinIntervalHours,
-                          ),
-                        ),
-                        icon: const Icon(Icons.add_circle_outline),
-                      ),
-                      IconButton(
-                        tooltip: 'الإعدادات',
-                        onPressed: () => _openSettingsPage(ctx),
-                        icon: const Icon(Icons.settings_outlined),
-                      ),
-                    ],
-                  ),
-            body: LayoutBuilder(
-              builder: (context, constraints) {
-                // Auto-activate Wear OS watch interface on smartwatch screens (Android only)
-                if (c.capabilities.shouldAutoActivateWatchMode(
-                  maxWidth: constraints.maxWidth,
-                  maxHeight: constraints.maxHeight,
-                )) {
-                  return WatchScreen(
-                    focusMinutes: c.settings.focusMinutes,
-                    streakDays: streakSummary.currentStreak,
-                    goals: c.goals,
-                    onQuickLog: (entry) => c.saveEntry(entry),
+                      ],
+                    ),
                   );
-                }
-                final isWide = constraints.maxWidth >= 800;
-                // The rows behind the shell may still be loading. Draw the
-                // layout's shape instead of a screen of zeroes that reads as
-                // "nothing logged today".
-                final content = c.contentLoaded
-                    ? IndexedStack(
-                  index: activeTab.index,
-                  children: [
-                    HomeScreen(
-                      controller: c.timer,
-                      settings: c.settings,
-                      entries: c.entries,
-                      goals: c.goals,
-                      todayCalendarEvents: c.todayCalendarEvents,
-                      currentTask: c.currentTask,
-                      currentGoalId: c.currentGoalId,
-                      currentMilestoneId: c.currentMilestoneId,
-                      focusMinutesToday: c.focusMinutesToday,
-                      pomodorosToday: c.pomodorosToday,
-                      currentStreak: streakSummary.currentStreak,
-                      cinemaMode: cinemaMode,
-                      onTaskChanged: c.setTask,
-                      onGoalChanged: c.setGoal,
-                      onMilestoneChanged: c.setMilestone,
-                      onToggleMilestone: c.toggleMilestone,
-                      onOpenCheckin: ({hour, prefillText, prefillGoalId}) =>
-                          c.openCheckinSheet(
-                            ctx,
-                            hour: hour,
-                            prefillText: prefillText,
-                            prefillGoalId: prefillGoalId,
-                          ),
-                      onTestReminder: () =>
-                          NotificationService.instance.showTestReminder(
-                            c.settings.reminderMode,
-                            soundKey: c.settings.notificationSoundKey,
-                          ),
-                      onOpenFocusRooms: () {
-                        Navigator.of(ctx).push(
-                          MaterialPageRoute(
-                            builder: (_) => FocusRoomsScreen(
-                              settings: c.settings,
-                              userName: c.settings.displayName,
-                              userAvatar: c.settings.avatarEmoji,
-                              onCompleteRoomSessionXp: (xp) {
-                                c.claimBonusXp(xp);
-                              },
-                            ),
-                          ),
-                        );
-                      },
-                      onOpenHealthCoach: () {
-                        Navigator.of(ctx).push(
-                          MaterialPageRoute(
-                            builder: (_) => HealthCoachScreen(
-                              entries: c.entries,
-                              goals: c.goals,
-                              healthLogs: c.healthLogs,
-                              onSaveHealthLog: (log) async {
-                                await c.saveHealthLog(log);
-                              },
-                            ),
-                          ),
-                        );
-                      },
-                      onOpenWatchMode: c.capabilities.supportsWatchMode
-                          ? () {
-                              Navigator.of(ctx).push(
-                                MaterialPageRoute(
-                                  builder: (_) => WatchScreen(
-                                    focusMinutes: c.settings.focusMinutes,
-                                    streakDays: streakSummary.currentStreak,
-                                    goals: c.goals,
-                                    onQuickLog: (entry) => c.saveEntry(entry),
-                                    onExitWatchPreview: () =>
-                                        Navigator.of(ctx).pop(),
-                                  ),
-                                ),
-                              );
-                            }
-                          : null,
-                      onOpenSummary: () {
-                        Navigator.of(ctx).push(
-                          MaterialPageRoute(
-                            builder: (_) => SummaryDashboardScreen(
-                              entries: c.entries,
-                              goals: c.goals,
-                              streakDays: streakSummary.currentStreak,
-                              focusMinutesToday: c.focusMinutesToday,
-                              mascotAccessory: c.settings.mascotAccessory,
-                              startHour: c.settings.startHour,
-                              endHour: c.settings.endHour,
-                              checkinIntervalHours:
-                                  c.settings.checkinIntervalHours,
-                            ),
-                          ),
-                        );
-                      },
-                      onOpenShop: () {
-                        Navigator.of(ctx).push(
-                          MaterialPageRoute(
-                            builder: (_) => ListenableBuilder(
-                              listenable: c,
-                              builder: (_, __) => ShopScreen(
-                                availableXp:
-                                    (c.streakSummary.totalXp -
-                                            c.settings.spentXp)
-                                        .clamp(0, 10000000),
-                                settings: c.settings,
-                                onUpdateSettings: c.updateSettings,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                      autoStartPomodoroSignal: c.autoStartPomodoroSignal,
-                      availableUpdate: c.availableUpdate,
-                      onDismissUpdate: c.dismissUpdateBanner,
-                      onOpenZen: () {
-                        Navigator.of(ctx).push(
-                          MaterialPageRoute(
-                            builder: (_) => ZenTimerScreen(
-                              initialMinutes: c.settings.focusMinutes,
-                              currentTask: c.currentTask,
-                              mascotAccessory: c.settings.mascotAccessory,
-                              onSessionCompleted: () async {
-                                await c.recordPomodoroSession(
-                                  durationMinutes: c.settings.focusMinutes,
-                                  goalId: c.currentGoalId,
-                                  milestoneId: c.currentMilestoneId,
-                                  taskText: c.currentTask,
-                                  isManual: false,
-                                  hardMode: false,
-                                  alreadyCountedMinutesInTodayStats: false,
-                                );
-                              },
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    JournalScreen(
-                      settings: c.settings,
-                      entries: c.entries,
-                      goals: c.goals,
-                      todayCalendarEvents: c.todayCalendarEvents,
-                      onOpenCheckin: ({hour, existing, dateKey, prefillText}) =>
-                          c.openCheckinSheet(
-                            ctx,
-                            hour: hour,
-                            existing: existing,
-                            dateKey: dateKey,
-                            prefillText: prefillText,
-                          ),
-                      onDeleteEntry: (id) async {
-                        await c.deleteEntry(id);
-                      },
-                      onSyncEntryToCalendar: (entry) async {
-                        await c.syncEntryToCalendar(entry);
-                      },
-                    ),
-                    StreaksScreen(
-                      summary: streakSummary,
-                      settings: c.settings,
-                      totalLoggedHours: c.entries.length,
-                      entries: c.entries,
-                      goals: c.goals,
-                      pomodoroSessions: c.pomodoroSessions,
-                      isActive: c.tabIndex == SaatyTab.streaks.index,
-                      onClaimChestXp: (xp) {
-                        c.claimBonusXp(xp);
-                      },
-                      onOpenShop: () {
-                        Navigator.of(ctx).push(
-                          MaterialPageRoute(
-                            builder: (_) => ListenableBuilder(
-                              listenable: c,
-                              builder: (_, __) => ShopScreen(
-                                availableXp:
-                                    (c.streakSummary.totalXp -
-                                            c.settings.spentXp)
-                                        .clamp(0, 10000000),
-                                settings: c.settings,
-                                onUpdateSettings: c.updateSettings,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                      onOpenFocusRooms: () {
-                        Navigator.of(ctx).push(
-                          MaterialPageRoute(
-                            builder: (_) => FocusRoomsScreen(
-                              settings: c.settings,
-                              userName: c.settings.displayName,
-                              userAvatar: c.settings.avatarEmoji,
-                              onCompleteRoomSessionXp: (xp) {
-                                c.claimBonusXp(xp);
-                              },
-                            ),
-                          ),
-                        );
-                      },
-                      onLeagueOpened: () => c.scheduleAutoCloudSync(),
-                      dailyQuests: c.todayDailyQuests,
-                      onClaimDailyQuest: c.claimDailyQuest,
-                      canRepairStreak: c.canRepairStreakThisMonth,
-                      onRepairStreak: () async {
-                        await c.repairStreakForCurrentMonth();
-                      },
-                    ),
-                    InsightsScreen(
-                      entries: c.entries,
-                      goals: c.goals,
-                      healthLogs: c.healthLogs,
-                      pomodoroSessions: c.pomodoroSessions,
-                      onDeletePomodoroSession: c.deletePomodoroSession,
-                      settings: c.settings,
-                      onFocusStaleGoal: c.focusGoal,
-                      onApplyAdaptivePomodoro: (fMin, bMin) {
-                        c.applyAdaptivePomodoro(fMin, bMin);
-                      },
-                      onOpenSummary: () {
-                        Navigator.of(ctx).push(
-                          MaterialPageRoute(
-                            builder: (_) => SummaryDashboardScreen(
-                              entries: c.entries,
-                              goals: c.goals,
-                              streakDays: streakSummary.currentStreak,
-                              focusMinutesToday: c.focusMinutesToday,
-                              mascotAccessory: c.settings.mascotAccessory,
-                              startHour: c.settings.startHour,
-                              endHour: c.settings.endHour,
-                              checkinIntervalHours:
-                                  c.settings.checkinIntervalHours,
-                            ),
-                          ),
-                        );
-                      },
-                      onOpenHealthCoach: () {
-                        Navigator.of(ctx).push(
-                          MaterialPageRoute(
-                            builder: (_) => HealthCoachScreen(
-                              entries: c.entries,
-                              goals: c.goals,
-                              healthLogs: c.healthLogs,
-                              onSaveHealthLog: (log) async {
-                                await c.saveHealthLog(log);
-                              },
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    GoalsScreen(
-                      goals: c.goals,
-                      entries: c.entries,
-                      pomodoroSessions: c.pomodoroSessions,
-                      onSaveGoal: (goal) async {
-                        await c.saveGoal(goal);
-                      },
-                      onDeleteGoal: (id) async {
-                        await c.deleteGoal(id);
-                      },
-                      onToggleMilestone: (goalId, mId, done) async {
-                        await c.toggleMilestone(goalId, mId, done);
-                      },
-                      onAddHour: (goalId) async {
-                        await c.addHourToGoal(goalId);
-                      },
-                      onFocusGoal: c.focusGoal,
-                      onReorderMilestones: c.reorderMilestones,
-                    ),
-                  ],
-                )
-                    : const StartupSkeleton();
-                if (!isWide) return content;
-                return Row(
-                  children: [
-                    if (bar.length > 1)
-                      NavigationRail(
-                        selectedIndex: bar.indexOf(activeTab),
-                        onDestinationSelected: (i) {
-                          HapticService.select();
-                          c.selectDestination(bar[i].index);
-                        },
-                        labelType: NavigationRailLabelType.all,
-                        destinations: [
-                          for (final tab in bar)
-                            NavigationRailDestination(
-                              icon: Icon(tab.icon),
-                              selectedIcon: Icon(tab.selectedIcon),
-                              label: Text(tab.label),
-                            ),
-                        ],
-                      ),
-                    if (bar.length > 1) const VerticalDivider(width: 1),
-                    Expanded(
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 760),
-                          child: content,
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            bottomNavigationBar:
-                (cinemaMode ||
-                    MediaQuery.of(ctx).size.width >= 800 ||
-                    bar.length < 2)
-                ? null
-                : NavigationBar(
-                    selectedIndex: bar.indexOf(activeTab),
-                    onDestinationSelected: (i) {
-                      HapticService.select();
-                      c.selectDestination(bar[i].index);
-                    },
-                    destinations: [
-                      for (final tab in bar)
-                        NavigationDestination(
-                          icon: Icon(tab.icon),
-                          selectedIcon: Icon(tab.selectedIcon),
-                          label: tab.label,
-                        ),
-                    ],
-                  ),
-          ),
-          if (c.activeTimerRunning && c.timerMinimized && !cinemaMode)
-            _FloatingTimerPill(controller: c),
-          if (!c.settings.tourDone &&
-              !cinemaMode &&
-              !(c.lockActive && !c.unlocked))
-            AppTourOverlay(
-              onSwitchTab: c.setTab,
-              onFinished: () =>
-                  c.updateSettings(c.settings.copyWith(tourDone: true)),
-            ),
-          if (c.lockActive && !c.unlocked)
-            Positioned.fill(
-              child: LockScreen(
-                expectedPinHash: c.settings.pinHash,
-                onUnlocked: c.markUnlocked,
+                },
               ),
+              bottomNavigationBar:
+                  (cinemaMode ||
+                      MediaQuery.of(ctx).size.width >= 800 ||
+                      bar.length < 2)
+                  ? null
+                  : NavigationBar(
+                      selectedIndex: bar.indexOf(activeTab),
+                      onDestinationSelected: (i) {
+                        HapticService.select();
+                        c.selectDestination(bar[i].index);
+                      },
+                      destinations: [
+                        for (final tab in bar)
+                          NavigationDestination(
+                            icon: Icon(tab.icon),
+                            selectedIcon: Icon(tab.selectedIcon),
+                            label: tab.label,
+                          ),
+                      ],
+                    ),
             ),
-        ],
-      ),
+            if (c.activeTimerRunning && c.timerMinimized && !cinemaMode)
+              _FloatingTimerPill(controller: c),
+            if (!c.settings.tourDone &&
+                !cinemaMode &&
+                !(c.lockActive && !c.unlocked))
+              AppTourOverlay(
+                onSwitchTab: c.setTab,
+                onFinished: () =>
+                    c.updateSettings(c.settings.copyWith(tourDone: true)),
+              ),
+            if (c.lockActive && !c.unlocked)
+              Positioned.fill(
+                child: LockScreen(
+                  expectedPinHash: c.settings.pinHash,
+                  onUnlocked: c.markUnlocked,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

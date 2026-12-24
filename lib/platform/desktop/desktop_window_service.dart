@@ -33,6 +33,13 @@ abstract class WindowDriver {
 
   /// Runs when the user asks to close the window.
   void onCloseRequested(void Function() handler);
+
+  /// Hides the OS frame so the app draws its own title bar. Platforms without
+  /// a frame keep the default body.
+  Future<void> useCustomTitleBar() async {}
+
+  /// Begins an OS window drag from a point the app chose.
+  Future<void> startDragging() async {}
 }
 
 /// [WindowDriver] backed by `window_manager` and `screen_retriever`.
@@ -42,6 +49,15 @@ class WindowManagerDriver implements WindowDriver {
 
   @override
   Future<void> setMinimumSize(Size size) => windowManager.setMinimumSize(size);
+
+  @override
+  Future<void> useCustomTitleBar() => windowManager.setTitleBarStyle(
+    TitleBarStyle.hidden,
+    windowButtonVisibility: false,
+  );
+
+  @override
+  Future<void> startDragging() => windowManager.startDragging();
 
   @override
   Future<Rect?> currentBounds() async {
@@ -125,10 +141,10 @@ class DesktopWindowService implements WindowService {
     WindowBoundsStore? store,
     bool startHidden = false,
     bool? isSupported,
-  })  : _driver = driver ?? WindowManagerDriver(),
-        _store = store ?? const SharedPreferencesWindowBoundsStore(),
-        _startHidden = startHidden,
-        _isSupported = isSupported;
+  }) : _driver = driver ?? WindowManagerDriver(),
+       _store = store ?? const SharedPreferencesWindowBoundsStore(),
+       _startHidden = startHidden,
+       _isSupported = isSupported;
 
   final WindowDriver _driver;
   final WindowBoundsStore _store;
@@ -149,6 +165,9 @@ class DesktopWindowService implements WindowService {
     if (!isSupported || _initialized) return;
     try {
       await _driver.ensureInitialized();
+      // The app draws its own 38 px title bar, so the OS frame goes away
+      // before the window is ever shown.
+      await _driver.useCustomTitleBar();
       // The shell decides what closing means, so the window must not close
       // itself on the way out.
       await _driver.setPreventClose(true);
@@ -188,6 +207,9 @@ class DesktopWindowService implements WindowService {
 
   @override
   Future<void> toggleMaximize() => _guard(_driver.toggleMaximize);
+
+  @override
+  Future<void> startDragging() => _guard(_driver.startDragging);
 
   @override
   Future<void> close() async {
