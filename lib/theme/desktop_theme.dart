@@ -7,10 +7,7 @@ import 'desktop_tokens.dart';
 /// [accent] is the user's chosen accent from Settings. When it is null the
 /// palette's own accent is used, so an untouched install renders exactly the
 /// spec tokens.
-ThemeData buildDesktopTheme({
-  required Brightness brightness,
-  Color? accent,
-}) {
+ThemeData buildDesktopTheme({required Brightness brightness, Color? accent}) {
   final base = SaatyPalette.of(brightness);
   final palette = accent == null ? base : base.withAccent(accent);
 
@@ -34,7 +31,10 @@ ThemeData buildDesktopTheme({
     onError: Colors.white,
   );
 
-  final hairline = BorderSide(color: palette.border, width: SaatyShape.hairline);
+  final hairline = BorderSide(
+    color: palette.border,
+    width: SaatyShape.hairline,
+  );
 
   return ThemeData(
     useMaterial3: true,
@@ -122,7 +122,10 @@ ThemeData buildDesktopTheme({
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
-        borderSide: BorderSide(color: palette.accent, width: SaatyShape.hairline),
+        borderSide: BorderSide(
+          color: palette.accent,
+          width: SaatyShape.hairline,
+        ),
       ),
     ),
     scrollbarTheme: ScrollbarThemeData(
@@ -171,13 +174,12 @@ class SaatyScrollBehavior extends MaterialScrollBehavior {
     BuildContext context,
     Widget child,
     ScrollableDetails details,
-  ) =>
-      Scrollbar(
-        controller: details.controller,
-        thickness: 6,
-        radius: const Radius.circular(4),
-        child: child,
-      );
+  ) => Scrollbar(
+    controller: details.controller,
+    thickness: 6,
+    radius: const Radius.circular(4),
+    child: child,
+  );
 }
 
 /// Exposes the active [SaatyPalette] to the shell without threading it through
@@ -194,15 +196,19 @@ class SaatyPaletteScope extends InheritedWidget {
   final SaatyMetrics metrics;
 
   static SaatyPalette paletteOf(BuildContext context) {
-    final scope =
-        context.dependOnInheritedWidgetOfExactType<SaatyPaletteScope>();
-    return scope?.palette ??
-        SaatyPalette.of(Theme.of(context).brightness);
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<SaatyPaletteScope>();
+    return scope?.palette ?? SaatyPalette.of(Theme.of(context).brightness);
   }
 
+  /// Null outside the desktop shell, so a screen can tell whether the shell is
+  /// the thing laying it out.
+  static SaatyMetrics? maybeMetricsOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SaatyPaletteScope>()?.metrics;
+
   static SaatyMetrics metricsOf(BuildContext context) {
-    final scope =
-        context.dependOnInheritedWidgetOfExactType<SaatyPaletteScope>();
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<SaatyPaletteScope>();
     return scope?.metrics ??
         SaatyMetrics.forWidth(MediaQuery.sizeOf(context).width);
   }
