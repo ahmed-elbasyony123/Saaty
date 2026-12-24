@@ -630,6 +630,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
                     return Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: ChoiceChip(
+                        key: ValueKey('mood_chip_${_moods.indexOf(m)}'),
                         label: Text(m, style: const TextStyle(fontSize: 18)),
                         selected: selected,
                         onSelected: (_) {
