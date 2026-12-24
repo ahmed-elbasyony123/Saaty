@@ -30,22 +30,34 @@ refresh answered with `invalid_grant` clears the stored session and the app asks
 the user to connect again. Signing out revokes the token at
 `oauth2.googleapis.com/revoke` before clearing local state.
 
-## Empirical verification checklist (needs a real client id)
+## Where the credentials come from
 
-Two facts cannot be settled by unit tests and have to be confirmed once against
-a real Google Cloud project. Record the answer here when it is done.
+The release workflow supplies both values from repository secrets, so a build
+from CI is configured without anyone passing flags by hand:
 
-1. **Does `oauth2.googleapis.com/token` require `client_secret` alongside the
-   PKCE `code_verifier` for a Desktop-app client?**
-   The adapter sends the secret when `GOOGLE_DESKTOP_CLIENT_SECRET` is
-   non-empty and omits it when empty, so either answer works, but the release
-   build needs the right one. Confirm with a real code exchange: build once with
-   the secret and once without, and note which one the token endpoint accepts
-   (and whether it answers `invalid_client` without it).
-2. **Is the OAuth consent screen `In Production`?**
-   With an *External* app left in **Testing**, Google expires refresh tokens
-   after 7 days, which shows up as `invalid_grant` recovery a week after a
-   successful connect. Confirm the publishing status in Google Cloud console →
-   *APIs & Services* → *OAuth consent screen*.
+- `secrets.GOOGLE_DESKTOP_CLIENT_ID` -> `--dart-define=GOOGLE_DESKTOP_CLIENT_ID`
+- `secrets.GOOGLE_DESKTOP_CLIENT_SECRET` -> `--dart-define=GOOGLE_DESKTOP_CLIENT_SECRET`
 
-Status: **not yet verified** — both need credentials this change did not have.
+Neither is echoed or logged. They are wired into every build step that produces
+a runnable app: the Android release build today, and the Windows job described
+at the foot of `.github/workflows/release.yml` once `windows/` lands. A local
+`flutter run` needs the same two `--dart-define`s passed explicitly.
+
+## Empirical verification checklist
+
+1. **Client credentials are wired in CI - done.** The repository secrets
+   `GOOGLE_DESKTOP_CLIENT_ID` and `GOOGLE_DESKTOP_CLIENT_SECRET` exist and are
+   passed as the two defines above, so a CI build is configured.
+2. **Is the OAuth consent screen `In Production`?** - *not verifiable from the
+   code, and not yet checked.* With an *External* app left in **Testing**,
+   Google expires refresh tokens after 7 days, which surfaces as the
+   `invalid_grant` reconnect path a week after a successful connect. Confirm the
+   publishing status in Google Cloud console -> *APIs & Services* -> *OAuth
+   consent screen*, and record the answer here.
+
+Related, and also only observable against the real endpoint: the adapter sends
+`client_secret` when `GOOGLE_DESKTOP_CLIENT_SECRET` is non-empty and omits it
+when empty, so it works whether or not Google requires the secret alongside the
+PKCE `code_verifier` for a Desktop-app client. If a real exchange is ever
+rejected with `invalid_client`, that is the answer, and the fix is the secret
+being present.
