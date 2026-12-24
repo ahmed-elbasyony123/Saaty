@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../theme/desktop_theme.dart';
+import '../theme/desktop_tokens.dart';
+
 import '../models/app_models.dart';
 import '../widgets/saaty_lottie.dart';
 import 'insights/category_donut_card.dart';
@@ -52,6 +55,10 @@ class _InsightsScreenState extends State<InsightsScreen> {
       return dt != null && !dt.isBefore(cutoff);
     }).toList();
 
+    final desktop = SaatyPaletteScope.maybeMetricsOf(context);
+    if (desktop != null) {
+      return _buildDesktop(context, filtered);
+    }
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
@@ -179,6 +186,87 @@ class _InsightsScreenState extends State<InsightsScreen> {
           onDeletePomodoroSession: widget.onDeletePomodoroSession,
         ),
       ],
+    );
+  }
+
+  /// The desktop stats screen: the range control across the top, then a 7/5
+  /// row of the weekly chart and the heatmap, then a 5/4/3 row of the category
+  /// bars, the insight and the session figures. No card stretches past its
+  /// content; the flex weights are the grid.
+  Widget _buildDesktop(BuildContext context, List<JournalEntry> filtered) {
+    final palette = SaatyPaletteScope.paletteOf(context);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                'تحليلات الإنتاجية والطاقة',
+                style: SaatyType.headingStyle(palette.inkPrimary, size: 18),
+              ),
+              const Spacer(),
+              SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment(value: 7, label: Text('آخر 7 أيام')),
+                  ButtonSegment(value: 30, label: Text('آخر 30 يوم')),
+                ],
+                selected: {_rangeDays},
+                onSelectionChanged: (s) => setState(() => _rangeDays = s.first),
+              ),
+            ],
+          ),
+          const SizedBox(height: SaatyMetrics.gridGutter),
+          _row(context, [
+            (
+              7,
+              WeeklyReflectionCard(
+                entries: widget.entries,
+                goals: widget.goals,
+                settings: widget.settings,
+              ),
+            ),
+            (5, EnergyHeatmapCard(entries: widget.entries)),
+          ]),
+          const SizedBox(height: SaatyMetrics.gridGutter),
+          _row(context, [
+            (5, GoalTimeBreakdownCard(goals: widget.goals)),
+            (4, CategoryDonutCard(entries: filtered)),
+            (
+              3,
+              PomodoroHistoryCard(
+                goals: widget.goals,
+                sessions: widget.pomodoroSessions,
+                onDeletePomodoroSession: widget.onDeletePomodoroSession,
+              ),
+            ),
+          ]),
+          const SizedBox(height: SaatyMetrics.gridGutter),
+          RadarCardsSection(
+            goals: widget.goals,
+            entries: widget.entries,
+            filteredEntries: filtered,
+            healthLogs: widget.healthLogs,
+            onFocusStaleGoal: widget.onFocusStaleGoal,
+            onApplyAdaptivePomodoro: widget.onApplyAdaptivePomodoro,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, List<(int, Widget)> cells) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < cells.length; i++) ...[
+            if (i > 0) const SizedBox(width: SaatyMetrics.gridGutter),
+            Expanded(flex: cells[i].$1, child: cells[i].$2),
+          ],
+        ],
+      ),
     );
   }
 }
