@@ -5,8 +5,9 @@ import 'package:saaty_journal/platform/platform.dart';
 import 'package:saaty_journal/screens/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Characterization seam over `SettingsScreen`: the behaviour every section
-/// must keep once the screen is split into screen-private components.
+/// Characterization seam over `SettingsScreen`: the categorized hub lists
+/// every group, and each group's page keeps the behaviour it had when the
+/// sections were stacked on one screen.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -58,20 +59,36 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('renders every settings section', (tester) async {
+  Future<void> openCategory(WidgetTester tester, String title) async {
+    await tester.tap(find.text(title));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('the hub lists every settings category', (tester) async {
     await pumpSettings(tester);
 
     expect(find.text('الحساب والمزامنة'), findsOneWidget);
     expect(find.text('التذكيرات واليوميات'), findsOneWidget);
-    expect(find.text('الخصوصية'), findsOneWidget);
-    expect(find.text('متقدم'), findsOneWidget);
-    expect(find.text('إرسال اليوم إلى Notion'), findsOneWidget);
+    expect(find.text('الميزات والتبويبات'), findsOneWidget);
+    expect(find.text('الخصوصية والأمان'), findsOneWidget);
+    expect(find.text('المظهر والمتقدم'), findsOneWidget);
+    expect(find.text('التكاملات'), findsOneWidget);
+    expect(find.text('إدارة البيانات'), findsOneWidget);
+  });
+
+  testWidgets('the account page carries the sync section', (tester) async {
+    await pumpSettings(tester);
+    await openCategory(tester, 'الحساب والمزامنة');
+
+    expect(find.text('المزامنة السحابية'), findsOneWidget);
+    expect(find.text('مزامنة الآن'), findsOneWidget);
   });
 
   testWidgets('toggling the periodic reminder reports the new setting', (
     tester,
   ) async {
     await pumpSettings(tester);
+    await openCategory(tester, 'التذكيرات واليوميات');
 
     await tester.tap(find.text('تفعيل التذكير الدوري'));
     await tester.pumpAndSettle();
@@ -84,10 +101,19 @@ void main() {
     tester,
   ) async {
     await pumpSettings(tester);
+    await openCategory(tester, 'التذكيرات واليوميات');
 
     await tester.tap(find.text('جرّب الإشعار بصوته المخصص الآن'));
     await tester.pumpAndSettle();
 
     expect(testReminderCalls, 1);
+  });
+
+  testWidgets('the privacy page keeps the app lock controls', (tester) async {
+    await pumpSettings(tester);
+    await openCategory(tester, 'الخصوصية والأمان');
+
+    expect(find.text('قفل التطبيق والتشفير'), findsOneWidget);
+    expect(find.text('حفظ إعدادات الأمان'), findsOneWidget);
   });
 }

@@ -327,7 +327,9 @@ class NotificationService {
       final quietWindows = await QuietWindowService.instance.load();
 
       int id = 100;
-      if (settings.hourlyEnabled) {
+      // The Journal module owns the hourly check-in: switching it off stops the
+      // reminder even when the hourly toggle is still on.
+      if (settings.journalEnabled && settings.hourlyEnabled) {
         for (int h = settings.startHour; h <= settings.endHour; h += interval) {
           if (settings.smartDndEnabled) {
             var busy = false;

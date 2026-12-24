@@ -1258,20 +1258,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           minutesLeftInSlot: slotMinutesLeft,
           currentEntry: currentEntry,
         ),
-        const SizedBox(height: 16),
+        if (widget.settings.journalEnabled) ...[
+          const SizedBox(height: 16),
 
-        HomePeriodSlotsList(
-          settings: widget.settings,
-          displaySlots: displaySlots,
-          currentSlot: currentSlot,
-          interval: interval,
-          outsideDayRange: outsideDayRange,
-          todayLogs: todayLogs,
-          focusMinutesToday: widget.focusMinutesToday,
-          pomodorosToday: widget.pomodorosToday,
-          todayCalendarEvents: widget.todayCalendarEvents,
-          onOpenCheckin: widget.onOpenCheckin,
-        ),
+          HomePeriodSlotsList(
+            settings: widget.settings,
+            displaySlots: displaySlots,
+            currentSlot: currentSlot,
+            interval: interval,
+            outsideDayRange: outsideDayRange,
+            todayLogs: todayLogs,
+            focusMinutesToday: widget.focusMinutesToday,
+            pomodorosToday: widget.pomodorosToday,
+            todayCalendarEvents: widget.todayCalendarEvents,
+            onOpenCheckin: widget.onOpenCheckin,
+          ),
+        ],
       ],
     );
   }

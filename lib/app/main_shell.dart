@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
+import '../models/app_tabs.dart';
 import '../screens/focus_rooms_screen.dart';
 import '../screens/goals_screen.dart';
 import '../screens/health_coach_screen.dart';
@@ -106,6 +107,11 @@ class MainShell extends StatelessWidget {
     final c = controller;
     final streakSummary = c.streakSummary;
     final cinemaMode = c.cinemaMode;
+    // The bar shows the modules the user kept and the tabs they did not hide;
+    // `activeTab` is where the shell actually renders, so a tab that just
+    // became hidden falls back to Home instead of blanking the shell.
+    final bar = BottomTabLayout.visible(c.settings);
+    final activeTab = BottomTabLayout.effective(c.settings, c.tabIndex);
 
     return Builder(
       builder: (ctx) => Stack(
@@ -120,9 +126,10 @@ class MainShell extends StatelessWidget {
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     actions: [
+                      if (c.settings.streaksEnabled)
                       InkWell(
                         borderRadius: BorderRadius.circular(20),
-                        onTap: () => c.setTab(2),
+                        onTap: () => c.setTab(SaatyTab.streaks.index),
                         child: Container(
                           margin: const EdgeInsets.symmetric(vertical: 10),
                           padding: const EdgeInsets.symmetric(
@@ -156,6 +163,7 @@ class MainShell extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (c.settings.journalEnabled)
                       IconButton(
                         tooltip: 'سجّل الساعة الحالية',
                         onPressed: () => c.openCheckinSheet(
@@ -191,7 +199,7 @@ class MainShell extends StatelessWidget {
                 }
                 final isWide = constraints.maxWidth >= 800;
                 final content = IndexedStack(
-                  index: c.tabIndex,
+                  index: activeTab.index,
                   children: [
                     HomeScreen(
                       timer: c.timer.timer,
@@ -359,7 +367,7 @@ class MainShell extends StatelessWidget {
                       entries: c.entries,
                       goals: c.goals,
                       pomodoroSessions: c.pomodoroSessions,
-                      isActive: c.tabIndex == 2,
+                      isActive: c.tabIndex == SaatyTab.streaks.index,
                       onClaimChestXp: (xp) {
                         c.claimBonusXp(xp);
                       },
@@ -467,44 +475,24 @@ class MainShell extends StatelessWidget {
                 if (!isWide) return content;
                 return Row(
                   children: [
-                    NavigationRail(
-                      selectedIndex: c.tabIndex,
-                      onDestinationSelected: (i) {
-                        HapticService.select();
-                        c.setTab(i);
-                      },
-                      labelType: NavigationRailLabelType.all,
-                      destinations: const [
-                        NavigationRailDestination(
-                          icon: Icon(Icons.home_outlined),
-                          selectedIcon: Icon(Icons.home),
-                          label: Text('الرئيسية'),
-                        ),
-                        NavigationRailDestination(
-                          icon: Icon(Icons.menu_book_outlined),
-                          selectedIcon: Icon(Icons.menu_book),
-                          label: Text('الجورنال'),
-                        ),
-                        NavigationRailDestination(
-                          icon: Icon(Icons.local_fire_department_outlined),
-                          selectedIcon: Icon(
-                            Icons.local_fire_department_rounded,
-                          ),
-                          label: Text('السلسلة'),
-                        ),
-                        NavigationRailDestination(
-                          icon: Icon(Icons.bar_chart_outlined),
-                          selectedIcon: Icon(Icons.bar_chart_rounded),
-                          label: Text('الإحصائيات'),
-                        ),
-                        NavigationRailDestination(
-                          icon: Icon(Icons.flag_outlined),
-                          selectedIcon: Icon(Icons.flag),
-                          label: Text('الأهداف'),
-                        ),
-                      ],
-                    ),
-                    const VerticalDivider(width: 1),
+                    if (bar.length > 1)
+                      NavigationRail(
+                        selectedIndex: bar.indexOf(activeTab),
+                        onDestinationSelected: (i) {
+                          HapticService.select();
+                          c.setTab(bar[i].index);
+                        },
+                        labelType: NavigationRailLabelType.all,
+                        destinations: [
+                          for (final tab in bar)
+                            NavigationRailDestination(
+                              icon: Icon(tab.icon),
+                              selectedIcon: Icon(tab.selectedIcon),
+                              label: Text(tab.label),
+                            ),
+                        ],
+                      ),
+                    if (bar.length > 1) const VerticalDivider(width: 1),
                     Expanded(
                       child: Center(
                         child: ConstrainedBox(
@@ -518,40 +506,23 @@ class MainShell extends StatelessWidget {
               },
             ),
             bottomNavigationBar:
-                (cinemaMode || MediaQuery.of(ctx).size.width >= 800)
+                (cinemaMode ||
+                    MediaQuery.of(ctx).size.width >= 800 ||
+                    bar.length < 2)
                 ? null
                 : NavigationBar(
-                    selectedIndex: c.tabIndex,
+                    selectedIndex: bar.indexOf(activeTab),
                     onDestinationSelected: (i) {
                       HapticService.select();
-                      c.setTab(i);
+                      c.setTab(bar[i].index);
                     },
-                    destinations: const [
-                      NavigationDestination(
-                        icon: Icon(Icons.home_outlined),
-                        selectedIcon: Icon(Icons.home),
-                        label: 'الرئيسية',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.menu_book_outlined),
-                        selectedIcon: Icon(Icons.menu_book),
-                        label: 'الجورنال',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.local_fire_department_outlined),
-                        selectedIcon: Icon(Icons.local_fire_department_rounded),
-                        label: 'السلسلة',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.bar_chart_outlined),
-                        selectedIcon: Icon(Icons.bar_chart_rounded),
-                        label: 'الإحصائيات',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.flag_outlined),
-                        selectedIcon: Icon(Icons.flag),
-                        label: 'الأهداف',
-                      ),
+                    destinations: [
+                      for (final tab in bar)
+                        NavigationDestination(
+                          icon: Icon(tab.icon),
+                          selectedIcon: Icon(tab.selectedIcon),
+                          label: tab.label,
+                        ),
                     ],
                   ),
           ),

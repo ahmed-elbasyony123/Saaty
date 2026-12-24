@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
+import '../models/app_tabs.dart';
 import '../platform/platform.dart';
 import 'app_session_state.dart';
 import 'coordinators/busy_hours.dart';
@@ -438,6 +439,11 @@ class AppController extends ChangeNotifier {
 
   Future<void> updateSettings(AppSettings updated) async {
     state.settings = updated;
+    // A tab can disappear two ways: the user hid it, or a feature toggle turned
+    // its module off. Either way the shell must not keep it selected.
+    if (BottomTabLayout.visibleIndexOf(updated, state.tabIndex) == null) {
+      state.tabIndex = SaatyTab.home.index;
+    }
     await dependencies.haptics.setEnabled(updated.hapticsEnabled);
     await dependencies.sound.setEnabled(updated.soundsEnabled);
     _notify();

@@ -40,6 +40,10 @@ class SettingsSyncCodec {
     'friendQuestCode',
     'friendQuestPartner',
     'friendQuestTargetHours',
+    'journalEnabled',
+    'insightsEnabled',
+    'streaksEnabled',
+    'goalsEnabled',
   };
 
   static const Set<String> walletFields = {
@@ -72,6 +76,8 @@ class SettingsSyncCodec {
     'appLockEnabled',
     'e2eeEnabled',
     'lastCloudSyncAt',
+    'bottomTabOrder',
+    'hiddenBottomTabs',
   };
 
   static const Set<String> secretFields = {

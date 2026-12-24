@@ -92,7 +92,9 @@ class ReminderCoordinator {
   Future<void> syncOverlayAlarms() async {
     if (!dependencies.capabilities.supportsOverlayPermission) return;
     try {
-      if (state.settings.overlayCheckinEnabled && state.settings.hourlyEnabled) {
+      if (state.settings.journalEnabled &&
+          state.settings.overlayCheckinEnabled &&
+          state.settings.hourlyEnabled) {
         final ok = await HardModeService.canDrawOverlays();
         if (ok) {
           await HardModeService.scheduleOverlayCheckins(
