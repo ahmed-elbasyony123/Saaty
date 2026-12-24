@@ -100,20 +100,25 @@ class WeeklyReflectionCardState extends State<WeeklyReflectionCard> {
                   child: Text('• $h', style: const TextStyle(fontSize: 13)),
                 ),
               ),
-              const Divider(height: 18),
-              Text(
-                '⚡ ${_reflection!.peakInsight}',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: cs.primary,
-                  fontWeight: FontWeight.w600,
+              // An empty field is absent, not an "⚡ " with nothing after it.
+              if (_reflection!.peakInsight.trim().isNotEmpty) ...[
+                const Divider(height: 18),
+                Text(
+                  '⚡ ${_reflection!.peakInsight}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: cs.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '💡 ${_reflection!.nextWeekTip}',
-                style: const TextStyle(fontSize: 12),
-              ),
+              ],
+              if (_reflection!.nextWeekTip.trim().isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  '💡 ${_reflection!.nextWeekTip}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
             ],
           ],
         ),

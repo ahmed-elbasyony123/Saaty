@@ -220,16 +220,21 @@ class Goal {
 
   int get progressPercent => (progress * 100).round();
 
-  int get staleDays {
-    if (lastWorkedDate == null || lastWorkedDate!.isEmpty) return 3;
+  /// Days since the goal was last worked on, or null when it never was.
+  /// Returning 3 for "never" made a goal created today read as stale for
+  /// three days; the absence of a date is not a measurement.
+  int? get staleDays {
+    if (lastWorkedDate == null || lastWorkedDate!.isEmpty) return null;
     final dt = DateTime.tryParse(lastWorkedDate!);
-    if (dt == null) return 0;
+    if (dt == null) return null;
     return DateTime.now().difference(dt).inDays.clamp(0, 999);
   }
 
   bool get isStale {
     if (progressPercent >= 100) return false;
-    return staleDays >= 3;
+    final days = staleDays;
+    if (days == null) return false;
+    return days >= 3;
   }
 
   Goal copyWith({

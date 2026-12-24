@@ -1,4 +1,5 @@
 import '../models/app_models.dart';
+import '../models/signal_coverage.dart';
 
 class AutoClassification {
   final String category;
@@ -12,16 +13,25 @@ class AutoClassification {
   });
 }
 
+/// The computed burnout index. Every field that can be missing is nullable:
+/// a component with no data is absent, not a constant.
 class BurnoutReport {
   final String level; // 'منخفض' | 'متوسط' | 'مرتفع'
-  final int riskScore; // 0..100
+  final int riskScore; // 0..100 weighted index, not a probability
   final String explanation;
   final int recommendedFocusMin;
   final int recommendedBreakMin;
-  final double avgFirstHourFocus;
-  final double avgLaterHoursFocus;
-  final int fatigueDropPercent;
-  final double avgSleepHours;
+
+  /// Null when there is no consecutive-hour data to compare.
+  final double? avgFirstHourFocus;
+  final double? avgLaterHoursFocus;
+
+  /// Null when no day has two consecutive work/study hours.
+  final int? fatigueDropPercent;
+
+  /// Null when there is no sleep log inside the window.
+  final double? avgSleepHours;
+
   final int lateNightHours;
   final int restHours;
   final int sampleSize;
@@ -33,15 +43,35 @@ class BurnoutReport {
     required this.explanation,
     required this.recommendedFocusMin,
     required this.recommendedBreakMin,
-    this.avgFirstHourFocus = 0,
-    this.avgLaterHoursFocus = 0,
-    this.fatigueDropPercent = 0,
-    this.avgSleepHours = 0,
+    this.avgFirstHourFocus,
+    this.avgLaterHoursFocus,
+    this.fatigueDropPercent,
+    this.avgSleepHours,
     this.lateNightHours = 0,
     this.restHours = 0,
     this.sampleSize = 0,
     this.mathBreakdown = const [],
   });
+}
+
+/// Either the index or the collecting state that replaces it, plus the
+/// coverage counts the card needs to show its progress.
+class BurnoutAnalysis {
+  final BurnoutReport? report;
+  final SignalCoverage coverage;
+
+  BurnoutAnalysis({required this.report, required this.coverage});
+
+  bool get isCollecting => report == null;
+
+  /// The honest "collecting data" state (audit section 7).
+  String get collectingMessage =>
+      'كاشف الإرهاق بيجمع بيانات. محتاج ${SignalThresholds.burnoutWorkDays} أيام فيها ساعات عمل أو مذاكرة، '
+      'و${SignalThresholds.burnoutConsecutiveDays} أيام فيهم ساعتين متتاليتين، '
+      'و${SignalThresholds.burnoutSleepDays} أيام نوم مسجّل.\n'
+      'أيام العمل: ${coverage.workStudyDays}/${SignalThresholds.burnoutWorkDays} • '
+      'ساعات متتالية: ${coverage.consecutiveRunDays}/${SignalThresholds.burnoutConsecutiveDays} • '
+      'نوم: ${coverage.sleepDays}/${SignalThresholds.burnoutSleepDays}';
 }
 
 class AiAutoPilotService {
@@ -108,47 +138,52 @@ class AiAutoPilotService {
     return AutoClassification(category: bestCat, mood: mood, matchedGoalId: matchedGoalId);
   }
 
-  /// Real quantitative fatigue & burnout model based on:
-  /// 1) Consecutive-hour focus decay curve (Hour 1 vs Hour 2+ in same-day streaks)
-  /// 2) Sleep deficit weight (from HealthLog if available)
-  /// 3) Late-night cognitive load (>= 22:00)
-  /// 4) Recovery/Rest ratio & Distraction ratio
-  static BurnoutReport analyzeBurnout(
+  /// Weighted fatigue index over the last [SignalThresholds.windowDays] days.
+  ///
+  /// Every component needs its own minimum; until all three are met the
+  /// analysis is a collecting state and no score is produced. The old code
+  /// returned a hardcoded 10 for an empty account, invented a 3.0/4 fatigue
+  /// baseline and a 7.0 h sleep average, subtracted 8 points for the absence
+  /// of rest data, and clamped the result into 8..96 so it always looked
+  /// computed.
+  static BurnoutAnalysis analyzeBurnout(
     List<JournalEntry> entries, {
     List<HealthLog> healthLogs = const [],
+    DateTime? now,
   }) {
-    final cutoff = DateTime.now().subtract(const Duration(days: 14));
-    final recent = entries.where((e) {
+    final today = now ?? DateTime.now();
+    final cutoff = today.subtract(const Duration(days: SignalThresholds.windowDays));
+    final live = entries.where((e) => !e.isDeleted).toList();
+    final coverage = SignalCoverage.from(
+      entries: live,
+      healthLogs: healthLogs,
+      now: today,
+    );
+
+    final recent = live.where((e) {
       final dt = DateTime.tryParse(e.date);
       return dt != null && !dt.isBefore(cutoff);
     }).toList();
 
-    if (recent.isEmpty) {
-      return BurnoutReport(
-        level: 'منخفض',
-        riskScore: 10,
-        explanation: 'سجّل 3 ساعات على الأقل ليبدأ المحرك الرياضي بحساب منحنى هبوط التركيز الخاص بك.',
-        recommendedFocusMin: 25,
-        recommendedBreakMin: 5,
-        mathBreakdown: ['بانتظار بيانات كافية لحساب منحنى التعب الفعلي.'],
-      );
+    if (!coverage.burnoutReady || recent.isEmpty) {
+      return BurnoutAnalysis(report: null, coverage: coverage);
     }
 
-    // 1. Group work/study entries by day to compute Consecutive-Hour Focus Decay Curve
+    // 1. Consecutive-hour focus decay curve, work/study hours only.
     final byDate = <String, List<JournalEntry>>{};
     for (final e in recent) {
-      if (e.category == 'عمل' || e.category == 'دراسة') {
+      if (kFocusCategories.contains(e.category)) {
         byDate.putIfAbsent(e.date, () => []).add(e);
       }
     }
 
     final firstHourScores = <int>[];
     final laterHourScores = <int>[];
-    int maxConsecutiveBlock = 1;
+    var maxConsecutiveBlock = 1;
 
     for (final dayList in byDate.values) {
       dayList.sort((a, b) => a.hour.compareTo(b.hour));
-      int runLen = 0;
+      var runLen = 0;
       int? prevH;
       for (final e in dayList) {
         if (prevH != null && e.hour == prevH + 1) {
@@ -166,88 +201,132 @@ class AiAutoPilotService {
       }
     }
 
-    final avgFirst = firstHourScores.isEmpty
-        ? 3.0
-        : firstHourScores.reduce((a, b) => a + b) / firstHourScores.length;
-    final avgLater = laterHourScores.isEmpty
-        ? avgFirst
-        : laterHourScores.reduce((a, b) => a + b) / laterHourScores.length;
-    final decayPct = avgFirst > 0
-        ? (((avgFirst - avgLater) / avgFirst) * 100).round().clamp(0, 100)
-        : 0;
+    // No invented baseline: with no within-day run there is no decay figure.
+    double? avgFirst;
+    double? avgLater;
+    int? decayPct;
+    if (firstHourScores.isNotEmpty && laterHourScores.isNotEmpty) {
+      avgFirst = firstHourScores.reduce((a, b) => a + b) / firstHourScores.length;
+      avgLater = laterHourScores.reduce((a, b) => a + b) / laterHourScores.length;
+      if (avgFirst > 0) {
+        decayPct = (((avgFirst - avgLater) / avgFirst) * 100).round().clamp(0, 100);
+      }
+    }
 
-    // 2. Sleep Deficit Factor
-    final recentHealth = healthLogs.take(7).toList();
-    final avgSleep = recentHealth.isEmpty
-        ? 7.0
-        : recentHealth.fold<double>(0, (s, h) => s + h.sleepHours) / recentHealth.length;
-    final sleepPenalty = avgSleep < 7.0 ? ((7.0 - avgSleep) * 16).round().clamp(0, 32) : 0;
+    // 2. Sleep deficit, inside the same window, with no default when missing.
+    final windowHealth = healthLogs.where((h) {
+      final dt = DateTime.tryParse(h.date);
+      return dt != null && !dt.isBefore(cutoff);
+    }).toList();
+    double? avgSleep;
+    var sleepPenalty = 0;
+    if (windowHealth.length >= SignalThresholds.burnoutSleepDays) {
+      avgSleep =
+          windowHealth.fold<double>(0, (s, h) => s + h.sleepHours) / windowHealth.length;
+      sleepPenalty =
+          avgSleep < 7.0 ? ((7.0 - avgSleep) * 16).round().clamp(0, 32) : 0;
+    }
 
-    // 3. Workload, Late-Night & Recovery Ratios
+    // 3. Workload, late-night and recovery ratios.
     final lowFocusCount = recent.where((e) => e.focusScore <= 2).length;
     final lowFocusRatio = lowFocusCount / recent.length;
-    final lateNightCount = recent.where((e) => e.hour >= 22 && (e.category == 'عمل' || e.category == 'دراسة')).length;
-    final restCount = recent.where((e) => e.category == 'راحة' || e.category == 'صحة').length;
-    final distractionCount = recent.where((e) => e.category == 'تشتت').length;
+    final lateNightCount = recent
+        .where((e) => e.hour >= 22 && kFocusCategories.contains(e.category))
+        .length;
+    final restCount = recent
+        .where((e) => e.category == kRestCategory || e.category == kHealthCategory)
+        .length;
+    final distractionCount =
+        recent.where((e) => e.category == kDistractionCategory).length;
     final distractionRatio = distractionCount / recent.length;
 
-    // Weighted Composite Risk Score (0..100)
-    final decayWeight = (decayPct * 0.45).round();
+    // Weighted composite index (0..100). Weights are hand-tuned and published
+    // as such; this is an index, not a statistic.
+    final decayWeight = ((decayPct ?? 0) * 0.45).round();
     final lowFocusWeight = (lowFocusRatio * 35).round();
     final lateWeight = (lateNightCount * 8).clamp(0, 24);
     final distractionWeight = (distractionRatio * 20).round();
-    final recoveryBonus = restCount > 0 ? (restCount * 4).clamp(0, 14) : -8;
+    // Rest only ever reduces the index when rest was actually logged; absence
+    // of rest data is not evidence of burnout.
+    final recoveryBonus = restCount > 0 ? (restCount * 4).clamp(0, 14) : 0;
 
-    final risk = (decayWeight + lowFocusWeight + sleepPenalty + lateWeight + distractionWeight - recoveryBonus)
-        .clamp(8, 96);
+    final risk = (decayWeight +
+            lowFocusWeight +
+            sleepPenalty +
+            lateWeight +
+            distractionWeight -
+            recoveryBonus)
+        .clamp(0, 100);
 
-    // Mathematically derived Optimal Pomodoro Focus/Break Duration
-    int recFocus;
-    int recBreak;
-    String level;
-    String explanation;
+    // Rule-of-thumb focus/break split, not derived from the data.
+    final int recFocus;
+    final int recBreak;
+    final String level;
+    final String explanation;
 
-    if (risk >= 65 || decayPct >= 30) {
+    if (risk >= 65 || (decayPct ?? 0) >= 30) {
       level = 'مرتفع';
       recFocus = 20;
       recBreak = 8;
+      final sleepPart = avgSleep == null
+          ? ''
+          : ' مع متوسط نوم ${avgSleep.toStringAsFixed(1)} س';
+      final decayPart = decayPct == null
+          ? 'من غير بيانات ساعات متتالية كفاية'
+          : 'تركيزك يهبط بنسبة $decayPct% بعد الساعة الأولى المتواصلة';
       explanation =
-          'تركيزك يهبط بنسبة $decayPct% بعد الساعة الأولى المتواصلة (مع متوسط نوم ${avgSleep.toStringAsFixed(1)} س). الجلسات القصيرة (20/8) تمنع الإجهاد وتحافظ على جودة أدائك.';
-    } else if (risk >= 38 || decayPct >= 15) {
+          '$decayPart$sleepPart. جلسات 20 د تركيز / 8 د راحة تقليل الإجهاد — قاعدة تقريبية مش مشتقة من بياناتك.';
+    } else if (risk >= 38 || (decayPct ?? 0) >= 15) {
       level = 'متوسط';
       recFocus = 25;
       recBreak = 6;
+      final decayPart = decayPct == null
+          ? 'مفيش ساعات متتالية كفاية لقياس الهبوط'
+          : 'هبوط تركيزك التدريجي ($decayPct%) متوازن';
       explanation =
-          'هبوط تركيزك التدريجي ($decayPct%) متوازن؛ جلسات 25 د مع راحة 6 د هي النقطة المثلى قبل انخفاض كفاءتك الذهنية.';
+          '$decayPart؛ جلسات 25 د مع راحة 6 د — قاعدة تقريبية مش مشتقة من بياناتك.';
     } else {
       level = 'منخفض';
-      recFocus = avgFirst >= 3.4 ? 40 : 35;
+      recFocus = (avgFirst ?? 0) >= 3.4 ? 40 : 35;
       recBreak = 5;
+      final focusPart = avgFirst == null
+          ? 'مفيش بيانات كفاية لمنحنى التعب'
+          : 'متوسط تركيزك ${avgFirst.toStringAsFixed(1)}/4';
       explanation =
-          'استقرار تركيزك ممتاز (${avgFirst.toStringAsFixed(1)}/4) وهبوط التعب منخفض ($decayPct%). يمكنك العمل بكتل عميقة ($recFocus د) بأمان.';
+          '$focusPart وهبوط التعب ${decayPct == null ? 'غير متاح' : '$decayPct%'}. كتل 40 د شغل آمنة نسبياً — قاعدة تقريبية مش مشتقة من بياناتك.';
     }
 
     final breakdown = <String>[
-      'منحنى التعب: الساعة 1 (${avgFirst.toStringAsFixed(1)}/4) ← الساعات التالية (${avgLater.toStringAsFixed(1)}/4) = هبوط $decayPct%',
-      'متوسط النوم (آخر ${recentHealth.length} أيام): ${avgSleep.toStringAsFixed(1)} ساعة (تأثير: +$sleepPenalty%)',
-      'العمل المتأخر (بعد 10 م): $lateNightCount ساعات • ساعات الراحة/الصحة: $restCount',
+      if (avgFirst != null && avgLater != null && decayPct != null)
+        'منحنى التعب: الساعة 1 (${avgFirst.toStringAsFixed(1)}/4) ← الساعات التالية (${avgLater.toStringAsFixed(1)}/4) = هبوط $decayPct%'
+      else
+        'منحنى التعب: محتاج ${SignalThresholds.burnoutConsecutiveDays} أيام فيها ساعتين متتاليتين (عندك ${coverage.consecutiveRunDays}).',
+      if (avgSleep != null)
+        'متوسط النوم (${windowHealth.length} يوم داخل ${SignalThresholds.windowDays} يوم): ${avgSleep.toStringAsFixed(1)} ساعة (تأثير: +$sleepPenalty)'
+      else
+        'متوسط النوم: محتاج ${SignalThresholds.burnoutSleepDays} أيام نوم مسجّل (عندك ${coverage.sleepDays}).',
+      'العمل المتأخر (بعد 10 م): $lateNightCount ساعة • ساعات الراحة/الصحة: $restCount',
       'نسبة التشتت: ${(distractionRatio * 100).round()}% • أطول سلسلة عمل متواصل: $maxConsecutiveBlock س',
+      'الأوزان (0.45 للهبوط، 35 لنسبة التركيز المنخفض، 8 لكل ساعة متأخرة، 20 لنسبة التشتت) أوزان ثابتة، والنتيجة مؤشر مش احتمال.',
     ];
 
-    return BurnoutReport(
-      level: level,
-      riskScore: risk,
-      explanation: explanation,
-      recommendedFocusMin: recFocus,
-      recommendedBreakMin: recBreak,
-      avgFirstHourFocus: avgFirst,
-      avgLaterHoursFocus: avgLater,
-      fatigueDropPercent: decayPct,
-      avgSleepHours: avgSleep,
-      lateNightHours: lateNightCount,
-      restHours: restCount,
-      sampleSize: recent.length,
-      mathBreakdown: breakdown,
+    return BurnoutAnalysis(
+      report: BurnoutReport(
+        level: level,
+        riskScore: risk,
+        explanation: explanation,
+        recommendedFocusMin: recFocus,
+        recommendedBreakMin: recBreak,
+        avgFirstHourFocus: avgFirst,
+        avgLaterHoursFocus: avgLater,
+        fatigueDropPercent: decayPct,
+        avgSleepHours: avgSleep,
+        lateNightHours: lateNightCount,
+        restHours: restCount,
+        sampleSize: recent.length,
+        mathBreakdown: breakdown,
+      ),
+      coverage: coverage,
     );
   }
 }

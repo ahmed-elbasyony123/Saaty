@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/app_models.dart';
+import '../models/signal_coverage.dart';
 import 'app_log.dart';
 import 'clerk_auth_service.dart';
+import 'health_coach_service.dart';
 
 class WeeklyReflection {
   final String headline;
@@ -21,6 +23,11 @@ class WeeklyReflection {
 }
 
 class AiReflectionService {
+  /// The cloud model needs real data before it is asked to find a peak: one
+  /// row is an anecdote, and a model handed an anecdote invents the rest.
+  static const int minEntriesForCloud = 5;
+  static const int minDaysForCloud = 3;
+
   static Future<WeeklyReflection> generate({
     required List<JournalEntry> entries,
     required List<Goal> goals,
@@ -29,9 +36,13 @@ class AiReflectionService {
     final now = DateTime.now();
     final cutoff = now.subtract(const Duration(days: 7));
     final weekEntries = entries.where((e) {
+      if (e.isDeleted) return false;
       final dt = DateTime.tryParse(e.date);
       return dt != null && !dt.isBefore(cutoff);
     }).toList();
+    final weekDays = weekEntries.map((e) => e.date).toSet().length;
+    final enoughForCloud = weekEntries.length >= minEntriesForCloud &&
+        weekDays >= minDaysForCloud;
 
     // Try Supabase Edge Function (Gemini API) if configured
     final baseUrl = settings.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
@@ -41,7 +52,7 @@ class AiReflectionService {
     if (canCallCloud &&
         baseUrl.isNotEmpty &&
         anonKey.isNotEmpty &&
-        weekEntries.isNotEmpty) {
+        enoughForCloud) {
       try {
         final res = await http.post(
           Uri.parse('$baseUrl/functions/v1/weekly-reflection'),
@@ -62,19 +73,35 @@ class AiReflectionService {
                       'progress': g.progressPercent,
                     })
                 .toList(),
+            // The prompt is told how thin the data is, and the response is
+            // checked against these numbers before it is shown.
+            'coverage': {
+              'entries': weekEntries.length,
+              'days': weekDays,
+              'windowDays': 7,
+            },
           }),
         ).timeout(const Duration(seconds: 15));
         if (res.statusCode == 200) {
           final data = jsonDecode(res.body) as Map<String, dynamic>;
-          return WeeklyReflection(
-            headline: data['headline'] as String? ?? 'ملخص أسبوعك الذكي',
-            highlights: (data['highlights'] as List<dynamic>? ?? [])
-                .map((e) => e.toString())
-                .toList(),
-            peakInsight: data['peakInsight'] as String? ?? '',
-            nextWeekTip: data['nextWeekTip'] as String? ?? '',
-            fromCloudAi: true,
-          );
+          final headline = (data['headline'] as String? ?? '').trim();
+          final highlights = (data['highlights'] as List<dynamic>? ?? [])
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
+          final peakInsight = (data['peakInsight'] as String? ?? '').trim();
+          final nextWeekTip = (data['nextWeekTip'] as String? ?? '').trim();
+          // A response that says nothing usable is not shown; the local
+          // reflection is honest by construction.
+          if (headline.isNotEmpty || highlights.isNotEmpty) {
+            return WeeklyReflection(
+              headline: headline.isEmpty ? 'ملخص أسبوعك' : headline,
+              highlights: highlights,
+              peakInsight: peakInsight,
+              nextWeekTip: nextWeekTip,
+              fromCloudAi: true,
+            );
+          }
         }
       } catch (e, st) {
         logError('weeklyReflection', e, st);
@@ -102,37 +129,43 @@ class AiReflectionService {
     }
 
     final byCat = <String, int>{};
-    final hourScores = <int, List<int>>{};
+    final slots = <String>{};
     for (final e in weekEntries) {
       byCat[e.category] = (byCat[e.category] ?? 0) + 1;
-      hourScores.putIfAbsent(e.hour, () => []).add(e.focusScore);
+      slots.add('${e.date}#${e.hour}');
     }
+    final coverage = SignalCoverage.from(
+      entries: weekEntries,
+      healthLogs: const [],
+      windowDays: 7,
+    );
 
-    final topCat = byCat.entries.reduce((a, b) => a.value >= b.value ? a : b);
-    int bestHour = weekEntries.first.hour;
-    double bestAvg = -1;
-    hourScores.forEach((h, scores) {
-      final avg = scores.reduce((a, b) => a + b) / scores.length;
-      if (avg > bestAvg) {
-        bestAvg = avg;
-        bestHour = h;
-      }
-    });
+    final sortedCats = byCat.entries.toList()
+      ..sort((a, b) {
+        final byCount = b.value.compareTo(a.value);
+        return byCount != 0 ? byCount : a.key.compareTo(b.key);
+      });
+    final tied = sortedCats.length > 1 && sortedCats[1].value == sortedCats[0].value;
+    final topCat = sortedCats.first;
 
     final highFocusLogs = weekEntries.where((e) => e.focusScore >= 3).take(3).toList();
     final staleGoals = goals.where((g) => g.isStale).toList();
 
     return WeeklyReflection(
-      headline: 'سجّلت ${weekEntries.length} ساعة هذا الأسبوع — أكثرها في "${topCat.key}"',
+      headline: tied
+          ? 'سجّلت ${slots.length} ساعة هذا الأسبوع'
+          : 'سجّلت ${slots.length} ساعة هذا الأسبوع — أكثرها في "${topCat.key}"',
       highlights: highFocusLogs.isNotEmpty
           ? highFocusLogs
               .map((e) => '${e.mood} ${e.text.length > 55 ? "${e.text.substring(0, 55)}..." : e.text}')
               .toList()
-          : ['أكملت ${topCat.value} ساعات في تصنيف ${topCat.key}.'],
-      peakInsight:
-          'أعلى ذروة لتركيزك كانت حول الساعة ${formatHourArabic(bestHour)} — خصّص هذا الوقت لأصعب مهمة يومياً.',
+          : ['أكملت ${topCat.value} ساعة مسجّلة في تصنيف ${topCat.key}.'],
+      peakInsight: HealthCoachService.peakHourInsight(
+        entries: weekEntries,
+        coverage: coverage,
+      ),
       nextWeekTip: staleGoals.isNotEmpty
-          ? 'الهدف "${staleGoals.first.title}" متوقف منذ أيام؛ ابدأ به بجلسة بومودورو واحدة غداً.'
+          ? 'الهدف "${staleGoals.first.title}" متوقف منذ ${staleGoals.first.staleDays} أيام؛ ابدأ به بجلسة بومودورو واحدة غداً.'
           : 'حافظ على سلسلتك اليومية واربط كل ساعة بهدف محدد لرفع نسبة الإنجاز.',
       fromCloudAi: false,
     );

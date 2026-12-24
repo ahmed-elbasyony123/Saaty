@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
+import '../../models/signal_coverage.dart';
 import 'package:fl_chart/fl_chart.dart';
 
 class CategoryDonutCard extends StatelessWidget {
@@ -38,10 +39,16 @@ class CategoryDonutCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final catCounts = <String, int>{};
+    // Distinct (date, hour) slots, so a category is measured in hours of the
+    // day and not in number of entries.
+    final slotKeys = <String, Set<String>>{};
     for (final e in entries) {
-      catCounts[e.category] = (catCounts[e.category] ?? 0) + 1;
+      slotKeys.putIfAbsent(e.category, () => <String>{}).add('${e.date}#${e.hour}');
     }
+    final catCounts = <String, int>{
+      for (final entry in slotKeys.entries) entry.key: entry.value.length,
+    };
+    final totalSlots = catCounts.values.fold<int>(0, (a, b) => a + b);
 
     return Card(
       elevation: 0,
@@ -59,11 +66,17 @@ class CategoryDonutCard extends StatelessWidget {
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
             const SizedBox(height: 16),
-            if (catCounts.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
+            if (catCounts.isEmpty ||
+                totalSlots < SignalThresholds.categoryDonutEntries)
+              Padding(
+                padding: const EdgeInsets.all(24),
                 child: Center(
-                  child: Text('لا توجد بيانات كافية في هذه الفترة.'),
+                  child: Text(
+                    catCounts.isEmpty
+                        ? 'محتاجين ${SignalThresholds.categoryDonutEntries} ساعات مسجّلة على الأقل عشان نوريك التوزيع. عندك: 0.'
+                        : 'محتاجين ${SignalThresholds.categoryDonutEntries} ساعات مسجّلة على الأقل عشان نوريك التوزيع. عندك: $totalSlots.',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               )
             else
@@ -77,7 +90,7 @@ class CategoryDonutCard extends StatelessWidget {
                           centerSpaceRadius: 38,
                           sectionsSpace: 3,
                           sections: catCounts.entries.map((entry) {
-                            final pct = ((entry.value / entries.length) * 100)
+                            final pct = ((entry.value / totalSlots) * 100)
                                 .round();
                             return PieChartSectionData(
                               value: entry.value.toDouble(),
@@ -113,7 +126,7 @@ class CategoryDonutCard extends StatelessWidget {
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                '${entry.key} (${entry.value} س)',
+                                '${entry.key} (${entry.value} ساعة)',
                                 style: const TextStyle(fontSize: 12),
                               ),
                             ],
