@@ -40,6 +40,10 @@ void main() {
       rescheduleReminders: () async {},
     );
     return TimerSessionController(
+      // A fixed clock: these tests reason about which day a session lands in,
+      // and the real clock would make them fail when the suite runs just after
+      // midnight, which is exactly when a 25 minute session crosses the day.
+      clock: () => DateTime(2026, 12, 24, 22, 30),
       dependencies: AppDependencies.fake(
         capabilities: const PlatformCapabilities.windows(),
         data: data,
@@ -114,7 +118,8 @@ void main() {
   test('a session is stamped with the hour it started, not the hour it '
       'ended', () async {
     final timer = build();
-    final before = DateTime.now();
+    // Same fixed clock the controller uses.
+    final before = DateTime(2026, 12, 24, 22, 30);
 
     await timer.recordPomodoroSession(durationMinutes: 25);
 
@@ -127,7 +132,7 @@ void main() {
     );
     expect(
       startedAt.hour,
-      DateTime.now().subtract(const Duration(minutes: 25)).hour,
+      before.subtract(const Duration(minutes: 25)).hour,
       reason: 'the logged hour is the hour the session actually happened',
     );
   });
