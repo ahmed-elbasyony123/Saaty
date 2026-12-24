@@ -18,11 +18,13 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
-  # The Windows build is the one job with an explicit Flutter pin (#38).
-  # pubspec.yaml asks for `flutter: '>=3.35.0'` and `sdk: '>=3.9.0 <4.0.0'`;
-  # the 3.35 line ships Dart 3.9.x, so it satisfies both and does not drift on
-  # every stable release. Bump this together with the pubspec floor.
-  FLUTTER_WINDOWS_VERSION: '3.35.x'
+  # The Windows build deliberately carries no Flutter pin. A 3.35 pin was tried
+  # (#38) to satisfy pubspec's `flutter: '>=3.35.0'` floor without drifting, but
+  # on this runner it cannot drive the installed Visual Studio: the build stops
+  # at CMake with "No CMAKE_CXX_COMPILER could be found" before compiling
+  # anything, while the same tree builds fine on the stable line (see
+  # windows.yml, which never pinned). `channel: stable` satisfies the floor by
+  # construction, so the release build follows it too.
   # The app identity the installer stamps on its shortcut and the toast
   # registration the app performs must be the same two strings, so the
   # installer reads them from the Dart constants instead of repeating them.
@@ -306,7 +308,6 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-          flutter-version: ${{ env.FLUTTER_WINDOWS_VERSION }}
           cache: true
 
       - name: Print the toolchain
@@ -315,22 +316,24 @@ jobs:
           flutter --version
           dart --version
 
-      - name: Verify the Visual Studio ATL component
-        # flutter_secure_storage's Windows build needs the ATL headers; check
-        # for them before spending minutes on a build that would fail late.
+      - name: Verify the Visual Studio C++ toolchain and ATL component
+        # flutter_secure_storage's Windows build needs the ATL headers, and the
+        # build needs a C++ compiler at all. Check for both before spending
+        # minutes on a build that would fail late with a bare CMake error.
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           if (-not (Test-Path $vswhere)) {
-            throw "vswhere.exe not found; cannot verify the ATL component"
+            throw "vswhere.exe not found; cannot verify the Visual Studio components"
           }
           $install = & $vswhere -latest -products * `
             -requires Microsoft.VisualStudio.Component.VC.ATL `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
             -property installationPath
           if (-not $install) {
-            throw "Microsoft.VisualStudio.Component.VC.ATL is missing; the Windows plugins need it"
+            throw "Visual Studio with the C++ x64 tools and ATL is missing; the Windows build needs both"
           }
-          "ATL present in $install"
+          "C++ tools and ATL present in $install"
 
       - name: Verify required secrets
         shell: bash
