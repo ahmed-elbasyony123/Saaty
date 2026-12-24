@@ -5,6 +5,7 @@ import '../../platform/platform.dart';
 import '../../services/app_log.dart';
 import '../../services/streak_service.dart';
 import '../app_session_state.dart';
+import '../pomodoro_timer.dart';
 import '../session_hooks.dart';
 import 'busy_hours.dart';
 
@@ -16,6 +17,9 @@ class TimerSessionController {
     required this.state,
     required this.hooks,
   });
+
+  /// The live countdown shared by Full Mode, Mini Mode and the tray.
+  final PomodoroTimer timer = PomodoroTimer();
 
   final AppDependencies dependencies;
   final AppSessionState state;
@@ -36,7 +40,8 @@ class TimerSessionController {
   }) {
     final prevRunning = state.activeTimerRunning;
     final prevMinimized = state.timerMinimized;
-    final structuralChange = state.activeTimerRunning != running ||
+    final structuralChange =
+        state.activeTimerRunning != running ||
         state.activeTimerPhaseLabel != phaseLabel ||
         state.activeTimerTaskLabel != taskLabel;
     state.activeTimerRunning = running;
@@ -95,8 +100,10 @@ class TimerSessionController {
       await dependencies.settings.saveSettings(state.settings);
     }
     hooks.onChanged();
-    await dependencies.settings
-        .saveTodayStats(state.focusMinutesToday, state.pomodorosToday);
+    await dependencies.settings.saveTodayStats(
+      state.focusMinutesToday,
+      state.pomodorosToday,
+    );
     try {
       await hooks.refreshWidgets();
     } catch (e, st) {
@@ -118,8 +125,9 @@ class TimerSessionController {
     bool alreadyCountedMinutesInTodayStats = false,
   }) async {
     final safeMin = durationMinutes.clamp(1, 360);
-    final effectiveHardMode =
-        dependencies.capabilities.effectiveHardMode(hardMode);
+    final effectiveHardMode = dependencies.capabilities.effectiveHardMode(
+      hardMode,
+    );
     final todayKey = formatDateKey(DateTime.now());
     final sessionDate = dateKey ?? todayKey;
     final xpEarned = isManual
@@ -155,10 +163,12 @@ class TimerSessionController {
         final updatedMilestones = milestoneId == null
             ? g.milestones
             : g.milestones
-                .map((m) => m.id == milestoneId
-                    ? m.copyWith(spentMinutes: m.spentMinutes + safeMin)
-                    : m)
-                .toList();
+                  .map(
+                    (m) => m.id == milestoneId
+                        ? m.copyWith(spentMinutes: m.spentMinutes + safeMin)
+                        : m,
+                  )
+                  .toList();
         await dependencies.data.upsertGoal(
           g.copyWith(
             loggedMinutes: newMin,
@@ -175,8 +185,10 @@ class TimerSessionController {
         state.focusMinutesToday += safeMin;
       }
       state.pomodorosToday += 1;
-      await dependencies.settings
-          .saveTodayStats(state.focusMinutesToday, state.pomodorosToday);
+      await dependencies.settings.saveTodayStats(
+        state.focusMinutesToday,
+        state.pomodorosToday,
+      );
     }
 
     if (!isManual) {
@@ -207,18 +219,23 @@ class TimerSessionController {
       final idx = state.goals.indexWhere((g) => g.id == session.goalId);
       if (idx >= 0) {
         final g = state.goals[idx];
-        final newMin =
-            (g.totalLoggedMinutes - session.durationMinutes).clamp(0, 6000000);
+        final newMin = (g.totalLoggedMinutes - session.durationMinutes).clamp(
+          0,
+          6000000,
+        );
         final updatedMilestones = session.milestoneId == null
             ? g.milestones
             : g.milestones
-                .map((m) => m.id == session.milestoneId
-                    ? m.copyWith(
-                        spentMinutes: (m.spentMinutes - session.durationMinutes)
-                            .clamp(0, 6000000),
-                      )
-                    : m)
-                .toList();
+                  .map(
+                    (m) => m.id == session.milestoneId
+                        ? m.copyWith(
+                            spentMinutes:
+                                (m.spentMinutes - session.durationMinutes)
+                                    .clamp(0, 6000000),
+                          )
+                        : m,
+                  )
+                  .toList();
         await dependencies.data.upsertGoal(
           g.copyWith(
             loggedMinutes: newMin,
@@ -234,13 +251,14 @@ class TimerSessionController {
       state.focusMinutesToday =
           (state.focusMinutesToday - session.durationMinutes).clamp(0, 100000);
       state.pomodorosToday = (state.pomodorosToday - 1).clamp(0, 10000);
-      await dependencies.settings
-          .saveTodayStats(state.focusMinutesToday, state.pomodorosToday);
+      await dependencies.settings.saveTodayStats(
+        state.focusMinutesToday,
+        state.pomodorosToday,
+      );
     }
     if (!session.isManual && state.settings.totalPomodoros > 0) {
       state.settings = state.settings.copyWith(
-        totalPomodoros:
-            (state.settings.totalPomodoros - 1).clamp(0, 1000000),
+        totalPomodoros: (state.settings.totalPomodoros - 1).clamp(0, 1000000),
       );
       await dependencies.settings.saveSettings(state.settings);
     }

@@ -26,10 +26,7 @@ import '../widgets/app_tour_overlay.dart';
 /// navigation rail/bar, `WatchScreen` capability guard, floating timer pill,
 /// tour overlay, and PIN lock screen.
 class MainShell extends StatelessWidget {
-  const MainShell({
-    super.key,
-    required this.controller,
-  });
+  const MainShell({super.key, required this.controller});
 
   final AppController controller;
 
@@ -46,8 +43,8 @@ class MainShell extends StatelessWidget {
               onSettingsChanged: (s) async {
                 await c.updateSettings(s);
               },
-              onTestReminder: () => NotificationService.instance
-                  .showTestReminder(
+              onTestReminder: () =>
+                  NotificationService.instance.showTestReminder(
                     c.settings.reminderMode,
                     soundKey: c.settings.notificationSoundKey,
                   ),
@@ -80,16 +77,16 @@ class MainShell extends StatelessWidget {
                 );
               },
               onOpenPro: () {
-                Navigator.of(ctx).push(
-                  MaterialPageRoute(builder: (_) => const ProScreen()),
-                );
+                Navigator.of(
+                  ctx,
+                ).push(MaterialPageRoute(builder: (_) => const ProScreen()));
               },
               onRescheduleReminders: c.rescheduleRemindersNow,
               onClearLocalData: ({required bool onboardingDone}) =>
                   c.resetLocalData(
-                onboardingDone: onboardingDone,
-                keepSyncUserId: ClerkAuthService.instance.userId,
-              ),
+                    onboardingDone: onboardingDone,
+                    keepSyncUserId: ClerkAuthService.instance.userId,
+                  ),
               onResetCloudAccount: c.resetCloudAccount,
               onBackupRestored: c.reloadFromDatabase,
               onCheckForUpdate: () => c.checkForAppUpdate(force: true),
@@ -133,7 +130,9 @@ class MainShell extends StatelessWidget {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFF9600).withValues(alpha: 0.16),
+                            color: const Color(
+                              0xFFFF9600,
+                            ).withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Row(
@@ -195,6 +194,7 @@ class MainShell extends StatelessWidget {
                   index: c.tabIndex,
                   children: [
                     HomeScreen(
+                      timer: c.timer.timer,
                       settings: c.settings,
                       entries: c.entries,
                       goals: c.goals,
@@ -213,19 +213,15 @@ class MainShell extends StatelessWidget {
                       onRecordPomodoroSession: c.recordPomodoroSession,
                       onStatsUpdated: (addMin, completedPomo) =>
                           c.addFocusStats(addMin, completedPomo),
-                      onOpenCheckin: ({
-                        hour,
-                        prefillText,
-                        prefillGoalId,
-                      }) =>
+                      onOpenCheckin: ({hour, prefillText, prefillGoalId}) =>
                           c.openCheckinSheet(
-                        ctx,
-                        hour: hour,
-                        prefillText: prefillText,
-                        prefillGoalId: prefillGoalId,
-                      ),
-                      onTestReminder: () => NotificationService.instance
-                          .showTestReminder(
+                            ctx,
+                            hour: hour,
+                            prefillText: prefillText,
+                            prefillGoalId: prefillGoalId,
+                          ),
+                      onTestReminder: () =>
+                          NotificationService.instance.showTestReminder(
                             c.settings.reminderMode,
                             soundKey: c.settings.notificationSoundKey,
                           ),
@@ -296,9 +292,10 @@ class MainShell extends StatelessWidget {
                             builder: (_) => ListenableBuilder(
                               listenable: c,
                               builder: (_, __) => ShopScreen(
-                                availableXp: (c.streakSummary.totalXp -
-                                        c.settings.spentXp)
-                                    .clamp(0, 10000000),
+                                availableXp:
+                                    (c.streakSummary.totalXp -
+                                            c.settings.spentXp)
+                                        .clamp(0, 10000000),
                                 settings: c.settings,
                                 onUpdateSettings: c.updateSettings,
                               ),
@@ -340,19 +337,14 @@ class MainShell extends StatelessWidget {
                       entries: c.entries,
                       goals: c.goals,
                       todayCalendarEvents: c.todayCalendarEvents,
-                      onOpenCheckin: ({
-                        hour,
-                        existing,
-                        dateKey,
-                        prefillText,
-                      }) =>
+                      onOpenCheckin: ({hour, existing, dateKey, prefillText}) =>
                           c.openCheckinSheet(
-                        ctx,
-                        hour: hour,
-                        existing: existing,
-                        dateKey: dateKey,
-                        prefillText: prefillText,
-                      ),
+                            ctx,
+                            hour: hour,
+                            existing: existing,
+                            dateKey: dateKey,
+                            prefillText: prefillText,
+                          ),
                       onDeleteEntry: (id) async {
                         await c.deleteEntry(id);
                       },
@@ -377,9 +369,10 @@ class MainShell extends StatelessWidget {
                             builder: (_) => ListenableBuilder(
                               listenable: c,
                               builder: (_, __) => ShopScreen(
-                                availableXp: (c.streakSummary.totalXp -
-                                        c.settings.spentXp)
-                                    .clamp(0, 10000000),
+                                availableXp:
+                                    (c.streakSummary.totalXp -
+                                            c.settings.spentXp)
+                                        .clamp(0, 10000000),
                                 settings: c.settings,
                                 onUpdateSettings: c.updateSettings,
                               ),
@@ -494,7 +487,9 @@ class MainShell extends StatelessWidget {
                         ),
                         NavigationRailDestination(
                           icon: Icon(Icons.local_fire_department_outlined),
-                          selectedIcon: Icon(Icons.local_fire_department_rounded),
+                          selectedIcon: Icon(
+                            Icons.local_fire_department_rounded,
+                          ),
                           label: Text('السلسلة'),
                         ),
                         NavigationRailDestination(
@@ -524,42 +519,41 @@ class MainShell extends StatelessWidget {
             ),
             bottomNavigationBar:
                 (cinemaMode || MediaQuery.of(ctx).size.width >= 800)
-                    ? null
-                    : NavigationBar(
-                        selectedIndex: c.tabIndex,
-                        onDestinationSelected: (i) {
-                          HapticService.select();
-                          c.setTab(i);
-                        },
-                        destinations: const [
-                          NavigationDestination(
-                            icon: Icon(Icons.home_outlined),
-                            selectedIcon: Icon(Icons.home),
-                            label: 'الرئيسية',
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.menu_book_outlined),
-                            selectedIcon: Icon(Icons.menu_book),
-                            label: 'الجورنال',
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.local_fire_department_outlined),
-                            selectedIcon:
-                                Icon(Icons.local_fire_department_rounded),
-                            label: 'السلسلة',
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.bar_chart_outlined),
-                            selectedIcon: Icon(Icons.bar_chart_rounded),
-                            label: 'الإحصائيات',
-                          ),
-                          NavigationDestination(
-                            icon: Icon(Icons.flag_outlined),
-                            selectedIcon: Icon(Icons.flag),
-                            label: 'الأهداف',
-                          ),
-                        ],
+                ? null
+                : NavigationBar(
+                    selectedIndex: c.tabIndex,
+                    onDestinationSelected: (i) {
+                      HapticService.select();
+                      c.setTab(i);
+                    },
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(Icons.home_outlined),
+                        selectedIcon: Icon(Icons.home),
+                        label: 'الرئيسية',
                       ),
+                      NavigationDestination(
+                        icon: Icon(Icons.menu_book_outlined),
+                        selectedIcon: Icon(Icons.menu_book),
+                        label: 'الجورنال',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.local_fire_department_outlined),
+                        selectedIcon: Icon(Icons.local_fire_department_rounded),
+                        label: 'السلسلة',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.bar_chart_outlined),
+                        selectedIcon: Icon(Icons.bar_chart_rounded),
+                        label: 'الإحصائيات',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.flag_outlined),
+                        selectedIcon: Icon(Icons.flag),
+                        label: 'الأهداف',
+                      ),
+                    ],
+                  ),
           ),
           if (c.activeTimerRunning && c.timerMinimized && !cinemaMode)
             _FloatingTimerPill(controller: c),
@@ -568,9 +562,8 @@ class MainShell extends StatelessWidget {
               !(c.lockActive && !c.unlocked))
             AppTourOverlay(
               onSwitchTab: c.setTab,
-              onFinished: () => c.updateSettings(
-                c.settings.copyWith(tourDone: true),
-              ),
+              onFinished: () =>
+                  c.updateSettings(c.settings.copyWith(tourDone: true)),
             ),
           if (c.lockActive && !c.unlocked)
             Positioned.fill(
@@ -663,8 +656,10 @@ class _FloatingTimerPill extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF14B8A6),
                     borderRadius: BorderRadius.circular(12),
