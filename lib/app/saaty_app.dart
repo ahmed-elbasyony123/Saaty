@@ -138,7 +138,9 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
     _controller.addListener(_onControllerChanged);
 
     if (widget.autoInitController) {
-      _controller.init();
+      // Only the settings and the lock/onboarding destination block the first
+      // frame; the rows load behind the shell.
+      _controller.init(awaitContent: false);
     } else {
       _onControllerChanged();
     }

@@ -13,11 +13,54 @@ class AppSessionState {
   bool loading = true;
   bool unlocked = true;
 
-  List<JournalEntry> entries = [];
-  List<Goal> goals = [];
-  List<HealthLog> healthLogs = [];
-  List<PomodoroSession> pomodoroSessions = [];
-  List<CalendarEventItem> todayCalendarEvents = [];
+  /// True once the rows behind the shell are in the session.
+  ///
+  /// The first frame does not wait for them: [loading] clears as soon as the
+  /// settings and the lock/onboarding destination are known, and the shell
+  /// draws skeletons until this flips. It flips even when the load fails, so
+  /// the screens stop pretending to load.
+  bool contentLoaded = false;
+
+  /// Bumped every time one of the row lists below is published.
+  ///
+  /// A startup read that started earlier compares this before it publishes, so
+  /// a save that lands mid-read is not overwritten by the older snapshot.
+  int contentEpoch = 0;
+
+  List<JournalEntry> _entries = [];
+  List<JournalEntry> get entries => _entries;
+  set entries(List<JournalEntry> value) {
+    _entries = value;
+    contentEpoch++;
+  }
+
+  List<Goal> _goals = [];
+  List<Goal> get goals => _goals;
+  set goals(List<Goal> value) {
+    _goals = value;
+    contentEpoch++;
+  }
+
+  List<HealthLog> _healthLogs = [];
+  List<HealthLog> get healthLogs => _healthLogs;
+  set healthLogs(List<HealthLog> value) {
+    _healthLogs = value;
+    contentEpoch++;
+  }
+
+  List<PomodoroSession> _pomodoroSessions = [];
+  List<PomodoroSession> get pomodoroSessions => _pomodoroSessions;
+  set pomodoroSessions(List<PomodoroSession> value) {
+    _pomodoroSessions = value;
+    contentEpoch++;
+  }
+
+  List<CalendarEventItem> _todayCalendarEvents = [];
+  List<CalendarEventItem> get todayCalendarEvents => _todayCalendarEvents;
+  set todayCalendarEvents(List<CalendarEventItem> value) {
+    _todayCalendarEvents = value;
+    contentEpoch++;
+  }
 
   String currentTask = 'العمل على أهم مهمة اليوم';
   String? currentGoalId;
