@@ -156,6 +156,14 @@ class AppController extends ChangeNotifier {
     super.dispose();
   }
 
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  StreakSummary get streakSummary => state.streakSummary;
+
+  bool get lockActive => settings.appLockEnabled && settings.pinHash.isNotEmpty;
+
   // ---------- Background cloud sync ----------
 
   /// Schedules a silent cloud sync after 2 seconds.
@@ -163,15 +171,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> runAutoCloudSync() => sync.runAutoCloudSync();
 
-  void _notify() {
-    if (!_disposed) notifyListeners();
-  }
-
-  StreakSummary get streakSummary => state.streakSummary;
-
   // ---------- Journal, goals and streaks ----------
-
-  bool get lockActive => settings.appLockEnabled && settings.pinHash.isNotEmpty;
 
   bool get canRepairStreakThisMonth => journal.canRepairStreakThisMonth;
 
