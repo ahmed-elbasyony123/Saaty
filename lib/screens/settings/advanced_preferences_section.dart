@@ -295,6 +295,32 @@ class AdvancedPreferencesSection extends StatelessWidget {
                   await onSettingsChanged(s.copyWith(doubleTapToAmoled: v));
                 },
               ),
+              if (caps.isDesktop) ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('إغلاق النافذة يخفيها في شريط النظام'),
+                  subtitle: const Text(
+                    'المؤقت يكمل في الخلفية. أوقف هذا الخيار ليغلق زر الإغلاق التطبيق بالكامل',
+                  ),
+                  value: s.closeToTray,
+                  onChanged: (v) async {
+                    HapticService.select();
+                    await onSettingsChanged(s.copyWith(closeToTray: v));
+                  },
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('التشغيل عند بدء تشغيل ويندوز'),
+                  subtitle: const Text(
+                    'يبدأ ساعتي صامتاً في شريط النظام بدون فتح نافذة',
+                  ),
+                  value: s.launchAtStartup,
+                  onChanged: (v) async {
+                    HapticService.select();
+                    await onSettingsChanged(s.copyWith(launchAtStartup: v));
+                  },
+                ),
+              ],
               if (caps.supportsHardMode)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

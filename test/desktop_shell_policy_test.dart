@@ -1,11 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saaty_journal/platform/desktop/desktop_shell_policy.dart';
+import 'package:saaty_journal/models/app_models.dart';
 import 'package:saaty_journal/platform/desktop_shell.dart';
+import 'package:saaty_journal/services/settings_sync_codec.dart';
 
 const _primary = DisplayWorkArea(x: 0, y: 0, width: 1920, height: 1080);
 const _secondary = DisplayWorkArea(x: 1920, y: 0, width: 1280, height: 1024);
 
 void main() {
+  _settingsRoundTripTests();
+
   group('window bounds', () {
     test('a first launch opens the default size, centered', () {
       final bounds = DesktopShellPolicy.resolve(
@@ -192,6 +196,29 @@ void main() {
         ),
         contains('00:00'),
       );
+    });
+  });
+}
+
+void _settingsRoundTripTests() {
+  group('desktop settings', () {
+    test('close-to-tray defaults on, launch at startup defaults off', () {
+      final settings = AppSettings();
+      expect(settings.closeToTray, isTrue);
+      expect(settings.launchAtStartup, isFalse);
+    });
+
+    test('both survive a save and load', () {
+      final saved = AppSettings(closeToTray: false, launchAtStartup: true);
+      final back = AppSettings.fromJson(saved.toJson());
+      expect(back.closeToTray, isFalse);
+      expect(back.launchAtStartup, isTrue);
+    });
+
+    test('both stay on the device: they are not synced prefs', () {
+      for (final field in ['closeToTray', 'launchAtStartup']) {
+        expect(SettingsSyncCodec.bucketOf(field), SettingsSyncBucket.deviceLocal);
+      }
     });
   });
 }

@@ -593,6 +593,12 @@ class AppSettings {
   final bool soundsEnabled;
   final bool flipToFocusEnabled;
   final bool doubleTapToAmoled;
+
+  /// Desktop: closing the window hides it in the tray instead of quitting.
+  final bool closeToTray;
+
+  /// Desktop: launch at login, silently in the tray.
+  final bool launchAtStartup;
   final bool hardModeDefault;
   final bool foregroundTimerServiceEnabled;
   final bool tourDone;
@@ -655,6 +661,8 @@ class AppSettings {
     this.soundsEnabled = true,
     this.flipToFocusEnabled = false,
     this.doubleTapToAmoled = true,
+    this.closeToTray = true,
+    this.launchAtStartup = false,
     this.hardModeDefault = false,
     this.foregroundTimerServiceEnabled = false,
     this.tourDone = false,
@@ -733,6 +741,8 @@ class AppSettings {
     bool? soundsEnabled,
     bool? flipToFocusEnabled,
     bool? doubleTapToAmoled,
+    bool? closeToTray,
+    bool? launchAtStartup,
     bool? hardModeDefault,
     bool? foregroundTimerServiceEnabled,
     bool? tourDone,
@@ -790,6 +800,8 @@ class AppSettings {
       soundsEnabled: soundsEnabled ?? this.soundsEnabled,
       flipToFocusEnabled: flipToFocusEnabled ?? this.flipToFocusEnabled,
       doubleTapToAmoled: doubleTapToAmoled ?? this.doubleTapToAmoled,
+      closeToTray: closeToTray ?? this.closeToTray,
+      launchAtStartup: launchAtStartup ?? this.launchAtStartup,
       hardModeDefault: hardModeDefault ?? this.hardModeDefault,
       foregroundTimerServiceEnabled:
           foregroundTimerServiceEnabled ?? this.foregroundTimerServiceEnabled,
@@ -849,6 +861,8 @@ class AppSettings {
         'soundsEnabled': soundsEnabled,
         'flipToFocusEnabled': flipToFocusEnabled,
         'doubleTapToAmoled': doubleTapToAmoled,
+        'closeToTray': closeToTray,
+        'launchAtStartup': launchAtStartup,
         'hardModeDefault': hardModeDefault,
         'foregroundTimerServiceEnabled': foregroundTimerServiceEnabled,
         'tourDone': tourDone,
@@ -910,6 +924,8 @@ class AppSettings {
         soundsEnabled: json['soundsEnabled'] as bool? ?? true,
         flipToFocusEnabled: json['flipToFocusEnabled'] as bool? ?? false,
         doubleTapToAmoled: json['doubleTapToAmoled'] as bool? ?? true,
+        closeToTray: json['closeToTray'] as bool? ?? true,
+        launchAtStartup: json['launchAtStartup'] as bool? ?? false,
         hardModeDefault: json['hardModeDefault'] as bool? ?? false,
         foregroundTimerServiceEnabled:
             json['foregroundTimerServiceEnabled'] as bool? ?? false,

@@ -216,6 +216,7 @@ class AppController extends ChangeNotifier {
   /// the rows land behind it.
   Future<void> init({bool awaitContent = true}) async {
     await _bootstrapShell();
+    desktopShell.setCloseToTray(state.settings.closeToTray);
     await desktopShell.initialize();
     _scheduleStartupFollowUps();
     final content = _bootstrapContent();
@@ -578,6 +579,12 @@ class AppController extends ChangeNotifier {
     }
     await dependencies.haptics.setEnabled(updated.hapticsEnabled);
     await dependencies.sound.setEnabled(updated.soundsEnabled);
+    // The desktop shell reads both of these live: one decides what the close
+    // button does, the other whether the app registers itself at login.
+    desktopShell.setCloseToTray(updated.closeToTray);
+    if (capabilities.isDesktop) {
+      await dependencies.startup.setEnabled(updated.launchAtStartup);
+    }
     _notify();
     await dependencies.settings.saveSettings(updated);
     unawaited(_refreshWidgets());
