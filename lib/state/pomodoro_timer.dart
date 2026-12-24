@@ -1,11 +1,11 @@
-import 'dart:async';
-
 import '../services/pomodoro_service.dart';
 
 /// The live Pomodoro countdown: phase, remaining time, wall-clock end and the
-/// tick loop. Owned by [TimerSessionController] so Full Mode, Mini Mode and the
-/// tray read one set of numbers; the UI keeps the sounds, notifications and
-/// dialogs around it.
+/// focus minutes credited so far.
+///
+/// It holds no clock of its own. [TimerSessionController] owns the one ticker
+/// that drives it, so Full Mode, Mini Mode and the tray read one set of
+/// numbers and no surface can start a second loop.
 class PomodoroTimer {
   PomodoroTimer({int? remainingSec, this.phase = PomodoroPhase.focus})
     : remainingSec = remainingSec ?? 25 * 60,
@@ -18,24 +18,11 @@ class PomodoroTimer {
   int? endTimeEpochMs;
   bool running = false;
 
-  Timer? _ticker;
-
   bool get isPausedMidSession =>
       !running &&
       endTimeEpochMs == null &&
       remainingSec > 0 &&
       remainingSec < sessionTotalSec;
-
-  /// Runs [onTick] once a second until [stopTicker].
-  void startTicker(void Function() onTick) {
-    _ticker?.cancel();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => onTick());
-  }
-
-  void stopTicker() {
-    _ticker?.cancel();
-    _ticker = null;
-  }
 
   /// Starts (or resumes) the countdown from the current [remainingSec].
   void startAt(int nowMs) {
@@ -54,14 +41,12 @@ class PomodoroTimer {
     }
     running = false;
     endTimeEpochMs = null;
-    stopTicker();
   }
 
   /// Stops without touching the remaining time.
   void stopAt() {
     running = false;
     endTimeEpochMs = null;
-    stopTicker();
   }
 
   /// Recomputes [remainingSec] from the wall clock and returns it.

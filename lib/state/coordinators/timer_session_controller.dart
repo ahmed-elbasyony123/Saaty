@@ -1,9 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/app_models.dart';
 import '../../platform/platform.dart';
 import '../../services/app_log.dart';
+import '../../services/hard_mode_service.dart';
+import '../../services/haptic_service.dart';
+import '../../services/notification_service.dart';
 import '../../services/pomodoro_service.dart';
+import '../../services/sound_service.dart';
 import '../../services/streak_service.dart';
 import '../app_session_state.dart';
 import '../pomodoro_timer.dart';
@@ -21,14 +29,191 @@ import 'busy_hours.dart';
   return (startedAt: startedAt, dateKey: formatDateKey(startedAt));
 }
 
-/// Owns the live focus session: the floating timer, cinema/minimised mode,
-/// Pomodoro recording and today's focus counters.
-class TimerSessionController {
+/// The sound and haptic cues a session makes.
+///
+/// Behind a seam so the controller can run a whole session with no audio
+/// backend (tests, and any surface that has no widget tree).
+abstract class TimerFeedback {
+  void tap();
+  void focusStart();
+  void breakStart();
+  void pauseSound();
+  void tick();
+  void success();
+  void breakEnd();
+}
+
+/// Production cues: the same sounds and haptics the screen used to make.
+class SystemTimerFeedback implements TimerFeedback {
+  const SystemTimerFeedback();
+
+  @override
+  void tap() => HapticService.medium();
+
+  @override
+  void focusStart() => SoundService.focusStart();
+
+  @override
+  void breakStart() => SoundService.breakStart();
+
+  @override
+  void pauseSound() => SoundService.focusPause();
+
+  @override
+  void tick() => SoundService.pomodoroTick();
+
+  @override
+  void success() => HapticService.success();
+
+  @override
+  void breakEnd() => SoundService.breakEnd();
+}
+
+/// Silent cues for tests and headless surfaces.
+class NoopTimerFeedback implements TimerFeedback {
+  int taps = 0;
+  int starts = 0;
+  int pauses = 0;
+  int ticks = 0;
+  int successes = 0;
+
+  @override
+  void tap() => taps++;
+
+  @override
+  void focusStart() => starts++;
+
+  @override
+  void breakStart() => starts++;
+
+  @override
+  void pauseSound() => pauses++;
+
+  @override
+  void tick() => ticks++;
+
+  @override
+  void success() => successes++;
+
+  @override
+  void breakEnd() {}
+}
+
+/// The end-of-phase alarm that outlives the app (Android's notification).
+abstract class PomodoroAlarm {
+  Future<void> schedule({
+    required DateTime endTime,
+    required PomodoroPhase phase,
+    required String taskTitle,
+    required bool showOngoing,
+    required String soundKey,
+  });
+
+  Future<void> cancel();
+}
+
+/// Production alarm: the Android local notification.
+class SystemPomodoroAlarm implements PomodoroAlarm {
+  const SystemPomodoroAlarm();
+
+  @override
+  Future<void> schedule({
+    required DateTime endTime,
+    required PomodoroPhase phase,
+    required String taskTitle,
+    required bool showOngoing,
+    required String soundKey,
+  }) =>
+      NotificationService.instance.schedulePomodoroEnd(
+        endTime: endTime,
+        phase: phase,
+        taskTitle: taskTitle,
+        showOngoing: showOngoing,
+        soundKey: soundKey,
+      );
+
+  @override
+  Future<void> cancel() => NotificationService.instance.cancelPomodoroEnd();
+}
+
+/// No alarm: platforms without the notification plugin, and tests.
+class NoopPomodoroAlarm implements PomodoroAlarm {
+  int scheduled = 0;
+  int cancelled = 0;
+
+  @override
+  Future<void> schedule({
+    required DateTime endTime,
+    required PomodoroPhase phase,
+    required String taskTitle,
+    required bool showOngoing,
+    required String soundKey,
+  }) async {
+    scheduled++;
+  }
+
+  @override
+  Future<void> cancel() async {
+    cancelled++;
+  }
+}
+
+/// A phase that just finished, for whichever surface is drawing the session.
+///
+/// The session is already recorded when this is emitted: the event only says
+/// what to show. A surface with no widget tree simply has no listener.
+class PomodoroCompletion {
+  const PomodoroCompletion({
+    required this.finishedPhase,
+    required this.nextPhase,
+    required this.durationMinutes,
+    required this.xpEarned,
+    required this.cycleCompleted,
+    required this.roundIndex,
+    required this.nextRoundIndex,
+    required this.totalRounds,
+    required this.goalId,
+    required this.milestoneId,
+    required this.taskText,
+    required this.hardMode,
+  });
+
+  final PomodoroPhase finishedPhase;
+  final PomodoroPhase nextPhase;
+  final int durationMinutes;
+  final int xpEarned;
+  final bool cycleCompleted;
+  final int roundIndex;
+  final int nextRoundIndex;
+  final int totalRounds;
+  final String? goalId;
+  final String? milestoneId;
+  final String taskText;
+  final bool hardMode;
+
+  bool get finishedFocus => finishedPhase == PomodoroPhase.focus;
+}
+
+/// Owns the live focus session: the countdown and its tick, the phase
+/// completion, the session recording, and the floating timer.
+///
+/// Nothing outside this class drives the clock. Full Mode, Mini Mode and the
+/// tray call [start], [pause] and [resetCurrentPhase] and read the same
+/// numbers; the widget tree only renders what this holds, so hiding the
+/// window or dropping to the tray cannot stop the countdown.
+class TimerSessionController extends ChangeNotifier {
   TimerSessionController({
     required this.dependencies,
     required this.state,
     required this.hooks,
-  });
+    DateTime Function()? clock,
+    this.tickInterval = const Duration(seconds: 1),
+    TimerFeedback? feedback,
+    PomodoroAlarm? alarm,
+  }) : _clock = clock ?? DateTime.now,
+       feedback = feedback ?? const SystemTimerFeedback(),
+       alarm = alarm ?? const SystemPomodoroAlarm(),
+       _keepAwake = KeepAwakeLease(dependencies.keepAwake);
 
   /// The live countdown shared by Full Mode, Mini Mode and the tray.
   final PomodoroTimer timer = PomodoroTimer();
@@ -37,6 +222,711 @@ class TimerSessionController {
   final AppSessionState state;
   final SessionHooks hooks;
 
+  /// The sound and haptic cues of a session.
+  final TimerFeedback feedback;
+
+  /// The alarm that fires when the phase ends while the app is in the tray.
+  final PomodoroAlarm alarm;
+
+  /// Reads the wall clock. Injectable so a test can move time forward instead
+  /// of waiting a real Pomodoro out.
+  final DateTime Function() _clock;
+
+  /// How often the running session re-reads the wall clock.
+  final Duration tickInterval;
+
+  final KeepAwakeLease _keepAwake;
+  final StreamController<PomodoroCompletion> _completions =
+      StreamController<PomodoroCompletion>.broadcast();
+
+  static const String _activePomoKey = 'saaty_active_pomo_v1';
+  static const String _foregroundActionKey = 'saaty_fgs_timer_action';
+
+  Timer? _ticker;
+  bool _disposed = false;
+  bool _completing = false;
+
+  /// The user's hard-mode switch for this session, as the screen last set it.
+  bool _hardMode = false;
+  bool _hardModeBroken = false;
+  int? _leftAppAtMs;
+
+  /// Focus rounds finished in the current cycle.
+  int _focusDoneInCycle = 0;
+
+  /// The day the cycle counter belongs to; it resets when the day turns over.
+  late String _cycleDateKey = formatDateKey(_clock());
+
+  /// Whether the AMOLED always-on view is up. It holds the screen awake
+  /// alongside a running session.
+  bool _aodActive = false;
+
+  /// The stretches of the running session already left behind, oldest first.
+  /// The subtask on screen is not in here yet: its stretch is still running.
+  final List<PomodoroSegment> _closedSegments = [];
+
+  /// The timer's logged focus minutes when the subtask on screen took over.
+  int _segmentStartLoggedMinutes = 0;
+
+  // ---------- What every surface reads ----------
+
+  PomodoroPhase get phase => timer.phase;
+  int get remainingSec => timer.remainingSec;
+  int get sessionTotalSec => timer.sessionTotalSec;
+  int get loggedFocusMinutes => timer.loggedFocusMinutes;
+  int? get endTimeEpochMs => timer.endTimeEpochMs;
+  bool get running => timer.running;
+
+  bool get hardMode => _hardMode;
+  bool get hardModeBroken => _hardModeBroken;
+  bool get effectiveHardMode => dependencies.capabilities.effectiveHardMode(
+    _hardMode,
+  );
+
+  int get focusDoneInCycle => _focusDoneInCycle;
+
+  /// True while the ticker is scheduled. Never more than one.
+  bool get isTicking => _ticker != null;
+
+  /// True from the first tick of a focus phase until it is finished or reset.
+  bool get sessionInProgress =>
+      timer.phase == PomodoroPhase.focus &&
+      (timer.running || timer.remainingSec < timer.sessionTotalSec);
+
+  /// Minutes this session has logged on the subtask that is on screen now.
+  int get segmentMinutes {
+    final spent = timer.loggedFocusMinutes - _segmentStartLoggedMinutes;
+    return spent < 0 ? 0 : spent;
+  }
+
+  /// Completed phases, for whichever surface draws the result.
+  Stream<PomodoroCompletion> get completions => _completions.stream;
+
+  int phaseTotalSec() => PomodoroService.durationSeconds(
+    timer.phase,
+    focusMinutes: state.settings.focusMinutes,
+    shortBreakMinutes: state.settings.shortBreakMinutes,
+    longBreakMinutes: state.settings.longBreakMinutes,
+  );
+
+  void setHardMode(bool enabled) {
+    if (_hardMode == enabled) return;
+    _hardMode = enabled;
+    _notify();
+  }
+
+  /// Called by the screen when the AMOLED view opens or closes, so the same
+  /// keep-awake lease covers a running session and the always-on display.
+  void setAodActive(bool active) {
+    if (_aodActive == active) return;
+    _aodActive = active;
+    _syncKeepAwake();
+  }
+
+  // ---------- Starting, pausing, resetting ----------
+
+  /// Starts (or resumes) the countdown. Starting an already running session is
+  /// a no-op: one ticker, one end time.
+  void start() {
+    if (_disposed || timer.running) return;
+    final nowMs = _clock().millisecondsSinceEpoch;
+    feedback.tap();
+    if (timer.phase == PomodoroPhase.focus) {
+      feedback.focusStart();
+    } else {
+      feedback.breakStart();
+    }
+    _hardModeBroken = false;
+    _leftAppAtMs = null;
+    timer.prepare(phaseTotalSec());
+    timer.startAt(nowMs);
+    if (effectiveHardMode && timer.phase == PomodoroPhase.focus) {
+      unawaited(HardModeService.startScreenPinning());
+    }
+    _syncKeepAwake();
+    _notifyFloatingTimer();
+    setCinemaMode(true);
+    unawaited(_persist());
+    _startForegroundTimer();
+    _scheduleAlarm();
+    _startTicker();
+    _notify();
+  }
+
+  /// Pauses a running session where the wall clock says it is.
+  void pause() {
+    if (!timer.running) return;
+    feedback.tap();
+    feedback.pauseSound();
+    timer.pauseAt(_clock().millisecondsSinceEpoch);
+    _stopTicker();
+    _leftAppAtMs = null;
+    unawaited(HardModeService.stopScreenPinning());
+    unawaited(HardModeService.stopForegroundTimer());
+    unawaited(alarm.cancel());
+    _syncKeepAwake();
+    unawaited(_persist());
+    _notifyFloatingTimer();
+    _notify();
+  }
+
+  void toggleStartPause() {
+    if (timer.running) {
+      pause();
+    } else {
+      start();
+    }
+  }
+
+  /// Drops the current phase back to its full length and stops. The session is
+  /// not recorded: cancelling is not completing.
+  void resetCurrentPhase() {
+    timer.stopAt();
+    _stopTicker();
+    resetSegments();
+    _hardModeBroken = false;
+    _leftAppAtMs = null;
+    unawaited(HardModeService.stopScreenPinning());
+    unawaited(HardModeService.stopForegroundTimer());
+    unawaited(alarm.cancel());
+    unawaited(_clearPersisted());
+    setCinemaMode(false);
+    timer.resetTo(phaseTotalSec());
+    _syncKeepAwake();
+    _notifyFloatingTimer();
+    _notify();
+  }
+
+  /// The user chose to stop a hard-mode session, which forfeits its bonus.
+  void markHardModeBroken() {
+    if (_hardModeBroken) return;
+    _hardModeBroken = true;
+    _notify();
+  }
+
+  /// Keeps an idle focus phase in step with a changed Pomodoro length. A
+  /// running or paused session keeps its own total.
+  void syncPhaseLengthFromSettings() {
+    if (timer.running || timer.endTimeEpochMs != null) return;
+    if (timer.phase != PomodoroPhase.focus) return;
+    if (timer.remainingSec != timer.sessionTotalSec) return;
+    timer.resetTo(phaseTotalSec());
+  }
+
+  /// One-tap start: a fresh focus Pomodoro, from the beginning, running.
+  void startFocusSessionNow() {
+    resetSegments();
+    timer.advanceTo(
+      PomodoroPhase.focus,
+      state.settings.focusMinutes * 60,
+    );
+    start();
+  }
+
+  // ---------- The tick ----------
+
+  /// Runs [tickInterval] until the phase ends or the session stops. Calling it
+  /// again while one is already scheduled does nothing, so a surface that
+  /// starts the session twice cannot get two loops.
+  void _startTicker() {
+    if (_disposed || _ticker != null) return;
+    _ticker = Timer.periodic(tickInterval, (_) => _onTick());
+  }
+
+  void _stopTicker() {
+    _ticker?.cancel();
+    _ticker = null;
+  }
+
+  /// Re-reads the wall clock: credits focus minutes, repaints, and finishes the
+  /// phase when the clock reaches the end time.
+  void _onTick() {
+    if (_disposed) return;
+    final endMs = timer.endTimeEpochMs;
+    if (!timer.running || endMs == null) return;
+    final nowMs = _clock().millisecondsSinceEpoch;
+    final newRemaining = PomodoroService.computeRemainingSeconds(
+      endTimeEpochMs: endMs,
+      nowEpochMs: nowMs,
+    );
+
+    if (timer.phase == PomodoroPhase.focus) {
+      final deltaMin = timer.creditFocusMinutes(newRemaining);
+      if (deltaMin > 0) unawaited(addFocusStats(deltaMin, false));
+    }
+
+    if (newRemaining <= 0) {
+      unawaited(completeCurrentPhase());
+      return;
+    }
+    if (newRemaining == timer.remainingSec) return;
+    if (newRemaining >= 1 && newRemaining <= 3) feedback.tick();
+    timer.setRemaining(newRemaining);
+    _notifyFloatingTimer();
+    _notify();
+  }
+
+  /// Finishes the current phase: stops the clock, advances to the next phase,
+  /// records the focus session and tells the surfaces what happened.
+  ///
+  /// A second call while the first is still recording is ignored, so a late
+  /// tick and a surface's stop button cannot record one session twice.
+  Future<void> completeCurrentPhase() async {
+    if (_disposed || _completing) return;
+    _completing = true;
+    try {
+      // Read the split before the timer rolls over to the next phase: advancing
+      // resets the logged focus minutes it is measured against.
+      final splitSegments = sessionSegments();
+      resetSegments();
+      timer.stopAt();
+      _stopTicker();
+
+      final finished = timer.phase;
+      final effectiveHard = effectiveHardMode && !_hardModeBroken;
+      _hardModeBroken = false;
+      _leftAppAtMs = null;
+      unawaited(HardModeService.stopScreenPinning());
+      unawaited(HardModeService.stopForegroundTimer());
+      unawaited(alarm.cancel());
+      unawaited(_clearPersisted());
+
+      final completedMinutes = (timer.sessionTotalSec / 60).round().clamp(
+        1,
+        360,
+      );
+      final goalId = state.currentGoalId;
+      final milestoneId = state.currentMilestoneId;
+      final rawTask = state.currentTask.trim();
+      final goalTitle = _goalTitle(goalId);
+      final totalRounds = state.settings.pomodoroRounds;
+      final completedRoundIndex = _focusDoneInCycle + 1;
+      final next = PomodoroService.advance(
+        finished: finished,
+        focusDoneInCycle: _focusDoneInCycle,
+        roundsPerCycle: totalRounds,
+      );
+      _focusDoneInCycle = next.focusDoneInCycle;
+      timer.advanceTo(
+        next.phase,
+        PomodoroService.durationSeconds(
+          next.phase,
+          focusMinutes: state.settings.focusMinutes,
+          shortBreakMinutes: state.settings.shortBreakMinutes,
+          longBreakMinutes: state.settings.longBreakMinutes,
+        ),
+      );
+      _syncKeepAwake();
+      _notifyFloatingTimer();
+      setCinemaMode(false);
+
+      var xpEarned = 0;
+      if (finished == PomodoroPhase.focus) {
+        feedback.success();
+        xpEarned = await recordPomodoroSession(
+          durationMinutes: completedMinutes,
+          goalId: goalId,
+          milestoneId: milestoneId,
+          taskText: rawTask.isNotEmpty ? rawTask : (goalTitle ?? ''),
+          isManual: false,
+          hardMode: effectiveHard,
+          alreadyCountedMinutesInTodayStats: true,
+          segments: splitSegments,
+        );
+      } else {
+        feedback.success();
+        feedback.breakEnd();
+      }
+
+      _notify();
+      if (!_completions.isClosed) {
+        _completions.add(
+          PomodoroCompletion(
+            finishedPhase: finished,
+            nextPhase: next.phase,
+            durationMinutes: completedMinutes,
+            xpEarned: xpEarned,
+            cycleCompleted: next.cycleCompleted,
+            roundIndex: completedRoundIndex.clamp(1, totalRounds),
+            nextRoundIndex: (_focusDoneInCycle + 1).clamp(1, totalRounds),
+            totalRounds: totalRounds,
+            goalId: goalId,
+            milestoneId: milestoneId,
+            taskText: rawTask,
+            hardMode: effectiveHard,
+          ),
+        );
+      }
+    } finally {
+      _completing = false;
+    }
+  }
+
+  String? _goalTitle(String? goalId) {
+    if (goalId == null) return null;
+    for (final g in state.goals) {
+      if (g.id == goalId) return g.title;
+    }
+    return null;
+  }
+
+  // ---------- Subtask stretches ----------
+
+  /// Banks the minutes spent on the subtask on screen so the next stretch is
+  /// counted from now on, against whatever subtask comes next.
+  void closeActiveSegment() {
+    final minutes = segmentMinutes;
+    if (minutes > 0) {
+      _closedSegments.add(
+        PomodoroSegment(
+          goalId: state.currentGoalId,
+          milestoneId: state.currentMilestoneId,
+          minutes: minutes,
+        ),
+      );
+    }
+    _segmentStartLoggedMinutes = timer.loggedFocusMinutes;
+    _notify();
+  }
+
+  /// Every stretch of the running session, the one on screen included.
+  List<PomodoroSegment> sessionSegments() {
+    final segments = <PomodoroSegment>[..._closedSegments];
+    final minutes = segmentMinutes;
+    if (minutes > 0) {
+      segments.add(
+        PomodoroSegment(
+          goalId: state.currentGoalId,
+          milestoneId: state.currentMilestoneId,
+          minutes: minutes,
+        ),
+      );
+    }
+    return segments;
+  }
+
+  void resetSegments() {
+    _closedSegments.clear();
+    _segmentStartLoggedMinutes = 0;
+  }
+
+  // ---------- Lifecycle ----------
+
+  /// The window went away (tray, minimised, backgrounded). The countdown keeps
+  /// running; this only makes sure the pieces that outlive the widget tree are
+  /// in place.
+  Future<void> handleAppPaused() async {
+    if (timer.running) _startForegroundTimer();
+    await _persist();
+    await _noteLeftApp();
+  }
+
+  /// The window is back. Rolls the cycle counter on a new day, notices a hard
+  /// mode session that was left, and applies anything the notification asked
+  /// for while the app was away.
+  ///
+  /// Returns true when hard mode was broken, so the caller can say so.
+  Future<bool> handleAppResumed() async {
+    _rollCycleDate();
+    final broke = _checkHardModeAway();
+    final handled = await consumeForegroundTimerAction();
+    if (!handled) _onTick();
+    return broke;
+  }
+
+  void _rollCycleDate() {
+    final todayKey = formatDateKey(_clock());
+    if (todayKey == _cycleDateKey) return;
+    _cycleDateKey = todayKey;
+    _focusDoneInCycle = 0;
+    _notify();
+  }
+
+  Future<void> _noteLeftApp() async {
+    if (!(effectiveHardMode && sessionInProgress)) return;
+    final pausedAt = _clock().millisecondsSinceEpoch;
+    final screenOn = await HardModeService.isScreenInteractive();
+    if (screenOn && effectiveHardMode && sessionInProgress) {
+      _leftAppAtMs = pausedAt;
+    }
+  }
+
+  bool _checkHardModeAway() {
+    if (!(effectiveHardMode && sessionInProgress) || _leftAppAtMs == null) {
+      return false;
+    }
+    final awaySec = (_clock().millisecondsSinceEpoch - _leftAppAtMs!) ~/ 1000;
+    _leftAppAtMs = null;
+    if (awaySec <= 5 || _hardModeBroken) return false;
+    _hardModeBroken = true;
+    _notify();
+    return true;
+  }
+
+  // ---------- Persistence ----------
+
+  /// Keeps the session across a restart, including the subtask split.
+  Future<void> _persist() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final isPausedMidSession =
+          !timer.running &&
+          timer.remainingSec > 0 &&
+          timer.remainingSec < timer.sessionTotalSec;
+      if (!timer.running && timer.endTimeEpochMs == null && !isPausedMidSession) {
+        await prefs.remove(_activePomoKey);
+        return;
+      }
+      await prefs.setString(
+        _activePomoKey,
+        jsonEncode({
+          'running': timer.running,
+          'endTimeEpochMs': timer.endTimeEpochMs,
+          'remainingSec': timer.remainingSec,
+          'sessionTotalSec': timer.sessionTotalSec,
+          'loggedFocusMinutes': timer.loggedFocusMinutes,
+          'phaseIndex': timer.phase.index,
+          'focusDoneInCycle': _focusDoneInCycle,
+          'cycleDate': _cycleDateKey,
+          'hardMode': effectiveHardMode,
+          'hardModeBroken': _hardModeBroken,
+          'segments': _closedSegments.map((s) => s.toJson()).toList(),
+          'segmentStartLoggedMinutes': _segmentStartLoggedMinutes,
+        }),
+      );
+    } catch (_) {
+      // Ignore persistence errors; the in-memory session still works.
+    }
+  }
+
+  Future<void> _clearPersisted() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_activePomoKey);
+    } catch (_) {}
+  }
+
+  /// Restores a session that was running (or paused) when the app last closed,
+  /// and resumes ticking it if it was running.
+  Future<void> restorePersistedSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_activePomoKey);
+      if (raw == null) return;
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final wasRunning = map['running'] == true;
+      final savedEndMs = (map['endTimeEpochMs'] as num?)?.toInt();
+      final savedRemSec = (map['remainingSec'] as num?)?.toInt() ?? 0;
+      final restoredTotal =
+          (map['sessionTotalSec'] as num?)?.toInt() ?? phaseTotalSec();
+      final isPausedSaved =
+          !wasRunning && savedRemSec > 0 && savedRemSec < restoredTotal;
+      if ((!wasRunning || savedEndMs == null) && !isPausedSaved) return;
+
+      final phaseIdx = (map['phaseIndex'] as num?)?.toInt() ?? 0;
+      final restoredPhase = PomodoroPhase
+          .values[phaseIdx.clamp(0, PomodoroPhase.values.length - 1)];
+      final savedCycleDate = map['cycleDate'] as String?;
+      final restoredCycle = savedCycleDate == formatDateKey(_clock())
+          ? (map['focusDoneInCycle'] as num?)?.toInt() ?? 0
+          : 0;
+      final restoredLogged = (map['loggedFocusMinutes'] as num?)?.toInt() ?? 0;
+      final restoredHardMode = map['hardMode'] == true;
+      final restoredHardBroken = map['hardModeBroken'] == true;
+      final restoredSegments = decodePomodoroSegments(map['segments']);
+      final restoredSegmentStart =
+          (map['segmentStartLoggedMinutes'] as num?)?.toInt() ?? 0;
+
+      if (_disposed) return;
+      final resumed = wasRunning && savedEndMs != null;
+      _focusDoneInCycle = restoredCycle;
+      _hardMode = dependencies.capabilities.effectiveHardMode(restoredHardMode);
+      _hardModeBroken = restoredHardBroken;
+      _closedSegments
+        ..clear()
+        ..addAll(restoredSegments);
+      _segmentStartLoggedMinutes = restoredSegmentStart.clamp(
+        0,
+        restoredLogged,
+      );
+      timer.restore(
+        phase: restoredPhase,
+        sessionTotalSec: restoredTotal,
+        remainingSec: resumed ? savedRemSec : savedRemSec.clamp(1, restoredTotal),
+        loggedFocusMinutes: restoredLogged,
+        endTimeEpochMs: resumed ? savedEndMs : null,
+      );
+      if (resumed) {
+        setCinemaMode(true);
+        _syncKeepAwake();
+        _notifyFloatingTimer();
+        _startTicker();
+        _onTick();
+      } else {
+        _syncKeepAwake();
+        _notifyFloatingTimer();
+      }
+      _notify();
+    } catch (_) {
+      // Ignore malformed state.
+    }
+  }
+
+  /// Applies a start/pause/cancel the notification's actions asked for while
+  /// the app was away. Returns true when one was consumed.
+  Future<bool> consumeForegroundTimerAction() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final raw = prefs.getString(_foregroundActionKey);
+      if (raw == null || raw.trim().isEmpty) return false;
+      await prefs.remove(_foregroundActionKey);
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final action = (map['action'] as String?) ?? '';
+      final remSec = (map['remainingSec'] as num?)?.toInt() ?? timer.remainingSec;
+      final newEndMs = (map['endTimeMs'] as num?)?.toInt() ?? 0;
+
+      if (action == 'cancel') {
+        resetCurrentPhase();
+        return true;
+      }
+
+      if (action == 'pause') {
+        timer.stopAt();
+        _stopTicker();
+        _leftAppAtMs = null;
+        unawaited(HardModeService.stopScreenPinning());
+        unawaited(alarm.cancel());
+        timer.setRemaining(
+          remSec.clamp(1, timer.sessionTotalSec > 0 ? timer.sessionTotalSec : 7200),
+        );
+        _syncKeepAwake();
+        unawaited(_persist());
+        _notifyFloatingTimer();
+        _notify();
+        return true;
+      }
+
+      if (action == 'resume' &&
+          newEndMs > _clock().millisecondsSinceEpoch) {
+        final computedRem = PomodoroService.computeRemainingSeconds(
+          endTimeEpochMs: newEndMs,
+          nowEpochMs: _clock().millisecondsSinceEpoch,
+        );
+        timer.restore(
+          phase: timer.phase,
+          sessionTotalSec: timer.sessionTotalSec,
+          remainingSec: computedRem,
+          loggedFocusMinutes: timer.loggedFocusMinutes,
+          endTimeEpochMs: newEndMs,
+        );
+        _syncKeepAwake();
+        unawaited(_persist());
+        _scheduleAlarm();
+        _startTicker();
+        _notifyFloatingTimer();
+        _notify();
+        return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---------- Effects ----------
+
+  void _syncKeepAwake() {
+    unawaited(_keepAwake.sync(shouldKeepAwake: timer.running || _aodActive));
+  }
+
+  /// The end-of-phase notification, so a phase that ends in the tray still
+  /// tells the user.
+  void _scheduleAlarm() {
+    final endMs = timer.endTimeEpochMs;
+    if (endMs == null) return;
+    unawaited(
+      alarm.schedule(
+        endTime: DateTime.fromMillisecondsSinceEpoch(endMs),
+        phase: timer.phase,
+        taskTitle: state.currentTask,
+        showOngoing: !state.settings.foregroundTimerServiceEnabled,
+        soundKey: state.settings.notificationSoundKey,
+      ),
+    );
+  }
+
+  /// The Android foreground service that keeps the countdown alive under
+  /// battery optimisation. Inert everywhere else.
+  void _startForegroundTimer() {
+    final endMs = timer.endTimeEpochMs;
+    if (endMs == null) return;
+    if (!state.settings.foregroundTimerServiceEnabled) return;
+    final isFocus = timer.phase == PomodoroPhase.focus;
+    final cleanTask = state.currentTask.trim();
+    final title = isFocus
+        ? (cleanTask.isNotEmpty ? '🍅 تركيز: $cleanTask' : '🍅 جلسة تركيز جارية')
+        : '☕ استراحة جارية';
+    final body = isFocus
+        ? 'المؤقت يعمل في الخلفية — يمكنك الإيقاف أو الإلغاء من هنا'
+        : 'استعد للجلسة القادمة';
+    unawaited(
+      HardModeService.startForegroundTimer(
+        endTimeEpochMs: endMs,
+        title: title,
+        body: body,
+        totalSec: timer.sessionTotalSec,
+      ),
+    );
+  }
+
+  /// Repaints the floating timer pill from the current goal, subtask and task.
+  /// Surfaces call this after they change one of them mid-session.
+  void refreshFloatingTimer() => _notifyFloatingTimer();
+
+  /// Publishes the countdown to the floating timer pill and the tray.
+  void _notifyFloatingTimer() {
+    final goalTitle = _goalTitle(state.currentGoalId);
+    final milestoneText = _milestoneText(state.currentMilestoneId);
+    final task = state.currentTask.trim();
+    final taskLabel = milestoneText != null
+        ? '${goalTitle ?? ''} • $milestoneText'
+        : (goalTitle ?? (task.isNotEmpty ? task : 'جلسة تركيز'));
+    updateFloatingTimer(
+      running: timer.running,
+      remainingSec: timer.remainingSec,
+      phaseLabel: PomodoroService.phaseLabelArabic(timer.phase),
+      taskLabel: taskLabel,
+    );
+  }
+
+  String? _milestoneText(String? milestoneId) {
+    if (milestoneId == null) return null;
+    for (final g in state.goals) {
+      for (final m in g.milestones) {
+        if (m.id == milestoneId) return m.text;
+      }
+    }
+    return null;
+  }
+
+  void _notify() {
+    if (_disposed) return;
+    notifyListeners();
+  }
+
+  /// Stops the ticker once and drops every effect the session was holding.
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _stopTicker();
+    unawaited(_keepAwake.release());
+    unawaited(alarm.cancel());
+    if (timer.running) unawaited(HardModeService.stopForegroundTimer());
+    if (!_completions.isClosed) _completions.close();
+    super.dispose();
+  }
   void setCinemaMode(bool active) {
     if (state.cinemaMode == active) return;
     state.cinemaMode = active;
@@ -68,7 +958,7 @@ class TimerSessionController {
     if (!prevRunning && running && remainingSec > 0) {
       unawaited(
         suppressHourlyUntil(
-          DateTime.now().add(Duration(seconds: remainingSec + 60)),
+          _clock().add(Duration(seconds: remainingSec + 60)),
         ),
       );
     }
@@ -144,7 +1034,7 @@ class TimerSessionController {
     // The session really began [safeMin] minutes ago: stamp it with that
     // moment, not with the instant it finished, so a session that crosses
     // midnight is filed under the day and hour it actually happened.
-    final endedAt = DateTime.now();
+    final endedAt = _clock();
     final window = pomodoroSessionWindow(endedAt, safeMin);
     final startedAt = window.startedAt;
     final todayKey = formatDateKey(endedAt);
@@ -275,7 +1165,7 @@ class TimerSessionController {
       );
     }
 
-    final todayKey = formatDateKey(DateTime.now());
+    final todayKey = formatDateKey(_clock());
     if (session.date == todayKey) {
       state.focusMinutesToday =
           (state.focusMinutesToday - session.durationMinutes).clamp(0, 100000);

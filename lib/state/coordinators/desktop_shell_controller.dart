@@ -80,9 +80,9 @@ class DesktopShellController {
 
   /// Keeps the tooltip's countdown honest while a timer runs.
   ///
-  /// This reads the timer; it does not drive it. The session clock lives in the
-  /// screen until #71 moves it, and a second loop that only reads cannot fight
-  /// it for the clock.
+  /// This reads the timer; it does not drive it. The session clock lives in
+  /// the timer session controller (#71), and a loop that only reads cannot fight it
+  /// for the clock.
   void _startTooltipTicker() {
     _tooltipTicker?.cancel();
     _tooltipTicker = Timer.periodic(const Duration(seconds: 1), (_) {

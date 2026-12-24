@@ -1,17 +1,15 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
-import '../state/pomodoro_timer.dart';
+import '../state/coordinators/timer_session_controller.dart';
 import '../platform/platform.dart';
 import '../services/flip_focus_service.dart';
 import '../services/hard_mode_service.dart';
 import '../services/haptic_service.dart';
 import '../services/sound_service.dart';
-import '../services/notification_service.dart';
 import '../services/pomodoro_service.dart';
 import '../services/update_check_service.dart';
 import '../widgets/clock_pill.dart';
@@ -32,9 +30,14 @@ Future<void> _openUpdateUrl(String url) async {
   await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
+/// Home, and the only screen that draws the focus session.
+///
+/// It does not run the session: [controller] owns the countdown, the phase
+/// completion and the recording. This screen reads that state, asks the
+/// controller to start/pause/reset, and shows what happened when a phase ends.
 class HomeScreen extends StatefulWidget {
-  /// The live countdown owned by the app controller.
-  final PomodoroTimer timer;
+  /// The live focus session owned by the app controller.
+  final TimerSessionController controller;
   final AppSettings settings;
   final List<JournalEntry> entries;
   final List<Goal> goals;
@@ -51,19 +54,6 @@ class HomeScreen extends StatefulWidget {
   final ValueChanged<String?>? onMilestoneChanged;
   final void Function(String goalId, String milestoneId, bool done)?
   onToggleMilestone;
-  final Future<int> Function({
-    required int durationMinutes,
-    String? goalId,
-    String? milestoneId,
-    String taskText,
-    String? dateKey,
-    bool isManual,
-    bool hardMode,
-    bool alreadyCountedMinutesInTodayStats,
-    List<PomodoroSegment> segments,
-  })?
-  onRecordPomodoroSession;
-  final void Function(int addMinutes, bool completedPomodoro) onStatsUpdated;
   final void Function({int? hour, String? prefillText, String? prefillGoalId})
   onOpenCheckin;
   final VoidCallback onTestReminder;
@@ -73,22 +63,13 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onOpenSummary;
   final VoidCallback? onOpenShop;
   final VoidCallback? onOpenZen;
-  final ValueChanged<bool>? onCinemaModeChanged;
   final int autoStartPomodoroSignal;
-  final VoidCallback? onMinimizeTimer;
-  final void Function({
-    required bool running,
-    required int remainingSec,
-    required String phaseLabel,
-    required String taskLabel,
-  })?
-  onUpdateFloatingTimer;
   final UpdateInfo? availableUpdate;
   final VoidCallback? onDismissUpdate;
 
   const HomeScreen({
     super.key,
-    required this.timer,
+    required this.controller,
     required this.settings,
     required this.entries,
     required this.goals,
@@ -104,8 +85,6 @@ class HomeScreen extends StatefulWidget {
     required this.onGoalChanged,
     this.onMilestoneChanged,
     this.onToggleMilestone,
-    this.onRecordPomodoroSession,
-    required this.onStatsUpdated,
     required this.onOpenCheckin,
     required this.onTestReminder,
     this.onOpenFocusRooms,
@@ -114,10 +93,7 @@ class HomeScreen extends StatefulWidget {
     this.onOpenSummary,
     this.onOpenShop,
     this.onOpenZen,
-    this.onCinemaModeChanged,
     this.autoStartPomodoroSignal = 0,
-    this.onMinimizeTimer,
-    this.onUpdateFloatingTimer,
     this.availableUpdate,
     this.onDismissUpdate,
   });
@@ -127,20 +103,17 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
-  PomodoroTimer get _timer => widget.timer;
-  PomodoroPhase get _phase => _timer.phase;
-  int get _remainingSec => _timer.remainingSec;
-  int get _sessionTotalSec => _timer.sessionTotalSec;
-  int get _loggedFocusMinutes => _timer.loggedFocusMinutes;
-  int? get _endTimeEpochMs => _timer.endTimeEpochMs;
-  bool get _running => _timer.running;
+  TimerSessionController get _session => widget.controller;
 
-  static const String _activePomoKey = 'saaty_active_pomo_v1';
+  // The session's numbers, read straight off the controller.
+  PomodoroPhase get _phase => _session.phase;
+  int get _remainingSec => _session.remainingSec;
+  int get _sessionTotalSec => _session.sessionTotalSec;
+  int get _loggedFocusMinutes => _session.loggedFocusMinutes;
+  bool get _running => _session.running;
+  bool get _effectiveHardMode => _session.effectiveHardMode;
+  bool get _sessionInProgress => _session.sessionInProgress;
 
-  int _focusDoneInCycle = 0;
-  bool _hardMode = false;
-  bool _hardModeBroken = false;
-  int? _leftAppAtMs;
   bool _startedByFlip = false;
   int _lastHandledAutoStartSignal = 0;
   bool _oledAodMode = false;
@@ -148,32 +121,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int? _batteryLevel;
   bool _charging = false;
   int _lastBatteryPollMs = 0;
-  String _cycleDateKey = formatDateKey(DateTime.now());
   bool _orientationUnlocked = true;
   static const String _clockBatteryPrefKey = 'saaty_pomo_show_clock_battery';
   final FlipFocusService _flipService = FlipFocusService();
-  late final KeepAwakeLease _keepAwakeLease = KeepAwakeLease(
-    AppDependencies.current.keepAwake,
-  );
   PlatformCapabilities get _caps => AppDependencies.current.capabilities;
   bool get _supportsHardMode => _caps.supportsHardMode;
-  bool get _effectiveHardMode => _caps.effectiveHardMode(_hardMode);
-  /// A focus session that has started and not finished yet, paused or running.
-  bool get _sessionInProgress =>
-      _phase == PomodoroPhase.focus &&
-      (_running || _remainingSec < _sessionTotalSec);
   late TextEditingController _taskCtrl;
-
-  /// The stretches of the running session already left behind, oldest first.
-  /// The subtask on screen is not in here yet: its stretch is still running.
-  final List<PomodoroSegment> _closedSegments = [];
-
-  /// The timer's logged focus minutes when the subtask on screen took over.
-  int _segmentStartLoggedMinutes = 0;
-
-  void _syncKeepAwake() {
-    unawaited(_keepAwakeLease.sync(shouldKeepAwake: _running || _oledAodMode));
-  }
+  StreamSubscription<PomodoroCompletion>? _completions;
 
   @override
   void initState() {
@@ -184,11 +138,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _refreshBatteryLevel();
     }
     WidgetsBinding.instance.addObserver(this);
-    _timer.resetTo(widget.settings.focusMinutes * 60);
-    _hardMode = _caps.effectiveHardMode(widget.settings.hardModeDefault);
+    _session.addListener(_onSessionChanged);
+    _completions = _session.completions.listen(_onPhaseCompleted);
+    _session.setHardMode(_caps.effectiveHardMode(widget.settings.hardModeDefault));
     _taskCtrl = TextEditingController(text: widget.currentTask);
     _syncFlipListener();
-    unawaited(_restorePomodoroState());
+    _maybeHandleAutoStartSignal();
+  }
+
+  void _onSessionChanged() {
+    if (!mounted) return;
+    _maybePollBattery();
+    // A session that stopped by any route leaves the always-on view with it.
+    if (!_running && _oledAodMode) _setOledAodMode(false);
+    setState(() {});
   }
 
   void _syncFlipListener() {
@@ -214,7 +177,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _startedByFlip = true;
       SoundService.flipDetected();
       HapticService.medium();
-      _startPomodoroNow();
+      _session.startFocusSessionNow();
     }
   }
 
@@ -240,158 +203,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      final todayKey = formatDateKey(DateTime.now());
-      if (todayKey != _cycleDateKey) {
-        _cycleDateKey = todayKey;
-        setState(() => _focusDoneInCycle = 0);
-      }
-      if (_effectiveHardMode && _sessionInProgress && _leftAppAtMs != null) {
-        final awaySec =
-            (DateTime.now().millisecondsSinceEpoch - _leftAppAtMs!) ~/ 1000;
-        _leftAppAtMs = null;
-        if (awaySec > 5 && !_hardModeBroken) {
-          setState(() => _hardModeBroken = true);
-          SoundService.warning();
-          HapticService.error();
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  '⚠️ غادرت التطبيق أثناء الوضع الصارم — تم إلغاء بونص +25% XP لهذه الجلسة.',
-                ),
-                duration: Duration(seconds: 4),
-              ),
-            );
-          }
-        }
-      }
       _syncFlipListener();
       unawaited(
-        _consumeForegroundTimerAction().then((handled) {
-          if (!handled && mounted) {
-            _syncWithClock();
-          }
+        _session.handleAppResumed().then((brokeHardMode) {
+          if (!brokeHardMode || !mounted) return;
+          SoundService.warning();
+          HapticService.error();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                '⚠️ غادرت التطبيق أثناء الوضع الصارم — تم إلغاء بونص +25% XP لهذه الجلسة.',
+              ),
+              duration: Duration(seconds: 4),
+            ),
+          );
         }),
       );
     } else if (state == AppLifecycleState.paused) {
-      if (!_running) {
-        _flipService.stop();
-      }
-      if (_effectiveHardMode && _sessionInProgress) {
-        final pausedAt = DateTime.now().millisecondsSinceEpoch;
-        unawaited(
-          HardModeService.isScreenInteractive().then((screenOn) {
-            if (screenOn && _effectiveHardMode && _sessionInProgress) {
-              _leftAppAtMs = pausedAt;
-            }
-          }),
-        );
-      }
-      if (_running &&
-          _endTimeEpochMs != null &&
-          widget.settings.foregroundTimerServiceEnabled) {
-        final isFocus = _phase == PomodoroPhase.focus;
-        final cleanTask = _taskCtrl.text.trim();
-        final fgsTitle = isFocus
-            ? (cleanTask.isNotEmpty
-                  ? '🍅 تركيز: $cleanTask'
-                  : '🍅 جلسة تركيز جارية')
-            : '☕ استراحة جارية';
-        final fgsBody = isFocus
-            ? 'المؤقت يعمل في الخلفية — يمكنك الإيقاف أو الإلغاء من هنا'
-            : 'استعد للجلسة القادمة';
-        unawaited(
-          HardModeService.startForegroundTimer(
-            endTimeEpochMs: _endTimeEpochMs!,
-            title: fgsTitle,
-            body: fgsBody,
-            totalSec: _sessionTotalSec,
-          ),
-        );
-      }
-      unawaited(_persistPomodoroState());
-    }
-  }
-
-  Future<bool> _consumeForegroundTimerAction() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.reload();
-      final raw = prefs.getString('saaty_fgs_timer_action');
-      if (raw == null || raw.trim().isEmpty) return false;
-      await prefs.remove('saaty_fgs_timer_action');
-      final map = jsonDecode(raw) as Map<String, dynamic>;
-      final action = (map['action'] as String?) ?? '';
-      final remSec = (map['remainingSec'] as num?)?.toInt() ?? _remainingSec;
-      final newEndMs = (map['endTimeMs'] as num?)?.toInt() ?? 0;
-      if (!mounted) return true;
-
-      if (action == 'cancel') {
-        _timer.stopAt();
-        _hardModeBroken = false;
-        _leftAppAtMs = null;
-        _startedByFlip = false;
-        if (_oledAodMode) _setOledAodMode(false);
-        unawaited(HardModeService.stopScreenPinning());
-        unawaited(NotificationService.instance.cancelPomodoroEnd());
-        unawaited(_clearPersistedPomodoro());
-        widget.onCinemaModeChanged?.call(false);
-        setState(() => _timer.resetTo(_phaseTotalSec()));
-        _syncKeepAwake();
-        _notifyFloatingTimer();
-        return true;
-      }
-
-      if (action == 'pause') {
-        _timer.stopAt();
-        _leftAppAtMs = null;
-        if (_oledAodMode) _setOledAodMode(false);
-        unawaited(HardModeService.stopScreenPinning());
-        unawaited(NotificationService.instance.cancelPomodoroEnd());
-        setState(
-          () => _timer.setRemaining(
-            remSec.clamp(1, _sessionTotalSec > 0 ? _sessionTotalSec : 7200),
-          ),
-        );
-        _syncKeepAwake();
-        unawaited(_persistPomodoroState());
-        _notifyFloatingTimer();
-        return true;
-      }
-
-      if (action == 'resume' &&
-          newEndMs > DateTime.now().millisecondsSinceEpoch) {
-        final computedRem = PomodoroService.computeRemainingSeconds(
-          endTimeEpochMs: newEndMs,
-          nowEpochMs: DateTime.now().millisecondsSinceEpoch,
-        );
-        setState(
-          () => _timer.restore(
-            phase: _timer.phase,
-            sessionTotalSec: _timer.sessionTotalSec,
-            remainingSec: computedRem,
-            loggedFocusMinutes: _timer.loggedFocusMinutes,
-            endTimeEpochMs: newEndMs,
-          ),
-        );
-        _syncKeepAwake();
-        unawaited(_persistPomodoroState());
-        unawaited(
-          NotificationService.instance.schedulePomodoroEnd(
-            endTime: DateTime.fromMillisecondsSinceEpoch(newEndMs),
-            phase: _phase,
-            taskTitle: _taskCtrl.text,
-            showOngoing: !widget.settings.foregroundTimerServiceEnabled,
-            soundKey: widget.settings.notificationSoundKey,
-          ),
-        );
-        _startUiTicker();
-        _notifyFloatingTimer();
-        return true;
-      }
-      return false;
-    } catch (_) {
-      return false;
+      if (!_running) _flipService.stop();
+      unawaited(_session.handleAppPaused());
     }
   }
 
@@ -409,252 +239,99 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (!_running &&
         oldWidget.settings.hardModeDefault != widget.settings.hardModeDefault) {
-      _hardMode = _caps.effectiveHardMode(widget.settings.hardModeDefault);
+      _session.setHardMode(
+        _caps.effectiveHardMode(widget.settings.hardModeDefault),
+      );
     }
     if (!_running &&
-        _endTimeEpochMs == null &&
-        _remainingSec == _sessionTotalSec &&
-        oldWidget.settings.focusMinutes != widget.settings.focusMinutes &&
-        _phase == PomodoroPhase.focus) {
-      _timer.resetTo(widget.settings.focusMinutes * 60);
+        oldWidget.settings.focusMinutes != widget.settings.focusMinutes) {
+      _session.syncPhaseLengthFromSettings();
     }
-    if (widget.autoStartPomodoroSignal > _lastHandledAutoStartSignal &&
-        !_running) {
-      _lastHandledAutoStartSignal = widget.autoStartPomodoroSignal;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_running) {
-          _startPomodoroNow();
-        }
-      });
-    }
+    _maybeHandleAutoStartSignal();
   }
 
-  void _notifyFloatingTimer() {
-    final g = _selectedGoal;
-    final m = _selectedMilestone;
-    final task = _taskCtrl.text.trim();
-    final taskLabel = m != null
-        ? '${g?.title ?? ''} • ${m.text}'
-        : (g?.title ?? (task.isNotEmpty ? task : 'جلسة تركيز'));
-    widget.onUpdateFloatingTimer?.call(
-      running: _running,
-      remainingSec: _remainingSec,
-      phaseLabel: PomodoroService.phaseLabelArabic(_phase),
-      taskLabel: taskLabel,
-    );
+  /// The tray, the overlay alarm or a widget tap can ask for a session. The
+  /// controller starts it; this screen only consumes the signal.
+  void _maybeHandleAutoStartSignal() {
+    if (_running ||
+        widget.autoStartPomodoroSignal <= _lastHandledAutoStartSignal) {
+      return;
+    }
+    _lastHandledAutoStartSignal = widget.autoStartPomodoroSignal;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_running) _session.startFocusSessionNow();
+    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _flipService.stop();
-    if (_effectiveHardMode && _running) {
-      unawaited(HardModeService.stopScreenPinning());
-    }
-    unawaited(_keepAwakeLease.release());
-    if (_running) {
-      unawaited(HardModeService.stopForegroundTimer());
-    }
-    _timer.stopTicker();
+    unawaited(_completions?.cancel());
+    _session.removeListener(_onSessionChanged);
     _taskCtrl.dispose();
     super.dispose();
   }
 
-  int _phaseTotalSec() => PomodoroService.durationSeconds(
-    _phase,
-    focusMinutes: widget.settings.focusMinutes,
-    shortBreakMinutes: widget.settings.shortBreakMinutes,
-    longBreakMinutes: widget.settings.longBreakMinutes,
-  );
+  int _phaseTotalSec() => _session.phaseTotalSec();
 
-  Future<void> _persistPomodoroState() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final isPausedMidSession =
-          !_running && _remainingSec > 0 && _remainingSec < _sessionTotalSec;
-      if (!_running && _endTimeEpochMs == null && !isPausedMidSession) {
-        await prefs.remove(_activePomoKey);
-        return;
-      }
-      await prefs.setString(
-        _activePomoKey,
-        jsonEncode({
-          'running': _running,
-          'endTimeEpochMs': _endTimeEpochMs,
-          'remainingSec': _remainingSec,
-          'sessionTotalSec': _sessionTotalSec,
-          'loggedFocusMinutes': _loggedFocusMinutes,
-          'phaseIndex': _phase.index,
-          'focusDoneInCycle': _focusDoneInCycle,
-          'cycleDate': _cycleDateKey,
-          'hardMode': _effectiveHardMode,
-          'hardModeBroken': _hardModeBroken,
-          'segments': _closedSegments.map((s) => s.toJson()).toList(),
-          'segmentStartLoggedMinutes': _segmentStartLoggedMinutes,
-        }),
-      );
-    } catch (_) {
-      // Ignore persistence errors; in-memory timer still works.
-    }
-  }
-
-  Future<void> _clearPersistedPomodoro() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_activePomoKey);
-    } catch (_) {}
-  }
-
-  Future<void> _restorePomodoroState() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_activePomoKey);
-      if (raw == null) return;
-      final map = jsonDecode(raw) as Map<String, dynamic>;
-      final wasRunning = map['running'] == true;
-      final savedEndMs = (map['endTimeEpochMs'] as num?)?.toInt();
-      final savedRemSec = (map['remainingSec'] as num?)?.toInt() ?? 0;
-      final restoredTotal =
-          (map['sessionTotalSec'] as num?)?.toInt() ?? _phaseTotalSec();
-      final isPausedSaved =
-          !wasRunning && savedRemSec > 0 && savedRemSec < restoredTotal;
-      if ((!wasRunning || savedEndMs == null) && !isPausedSaved) return;
-
-      final phaseIdx = (map['phaseIndex'] as num?)?.toInt() ?? 0;
-      final restoredPhase = PomodoroPhase
-          .values[phaseIdx.clamp(0, PomodoroPhase.values.length - 1)];
-      final savedCycleDate = map['cycleDate'] as String?;
-      final restoredCycle = savedCycleDate == formatDateKey(DateTime.now())
-          ? (map['focusDoneInCycle'] as num?)?.toInt() ?? 0
-          : 0;
-      final restoredLogged = (map['loggedFocusMinutes'] as num?)?.toInt() ?? 0;
-      final restoredHardMode = map['hardMode'] == true;
-      final restoredHardBroken = map['hardModeBroken'] == true;
-      final restoredSegments = decodePomodoroSegments(map['segments']);
-      final restoredSegmentStart =
-          (map['segmentStartLoggedMinutes'] as num?)?.toInt() ?? 0;
-
-      if (!mounted) return;
-      final resumed = wasRunning && savedEndMs != null;
-      setState(() {
-        _focusDoneInCycle = restoredCycle;
-        _hardMode = _caps.effectiveHardMode(restoredHardMode);
-        _hardModeBroken = restoredHardBroken;
-        _closedSegments
-          ..clear()
-          ..addAll(restoredSegments);
-        _segmentStartLoggedMinutes = restoredSegmentStart.clamp(
-          0,
-          restoredLogged,
-        );
-        _timer.restore(
-          phase: restoredPhase,
-          sessionTotalSec: restoredTotal,
-          remainingSec:
-              resumed ? savedRemSec : savedRemSec.clamp(1, restoredTotal),
-          loggedFocusMinutes: restoredLogged,
-          endTimeEpochMs: resumed ? savedEndMs : null,
-        );
-      });
-      if (wasRunning && savedEndMs != null) {
-        widget.onCinemaModeChanged?.call(true);
-        _syncKeepAwake();
-        _notifyFloatingTimer();
-        _startUiTicker();
-        _syncWithClock();
-      } else {
-        _syncKeepAwake();
-        _notifyFloatingTimer();
-      }
-    } catch (_) {
-      // Ignore malformed state.
-    } finally {
-      if (mounted &&
-          !_running &&
-          widget.autoStartPomodoroSignal > _lastHandledAutoStartSignal) {
-        _lastHandledAutoStartSignal = widget.autoStartPomodoroSignal;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && !_running) {
-            _startPomodoroNow();
-          }
-        });
-      }
-    }
-  }
-
-  void _startUiTicker() {
-    _timer.startTicker(_syncWithClock);
-  }
-
-  void _syncWithClock() {
+  /// Draws a phase that just finished. The session is already recorded by the
+  /// controller; this only shows it.
+  Future<void> _onPhaseCompleted(PomodoroCompletion done) async {
     if (!mounted) return;
-    _maybePollBattery();
-    if (!_running || _endTimeEpochMs == null) return;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final newRemaining = PomodoroService.computeRemainingSeconds(
-      endTimeEpochMs: _endTimeEpochMs!,
-      nowEpochMs: nowMs,
+    if (_oledAodMode) _setOledAodMode(false);
+    final totalRounds = done.totalRounds;
+    if (!done.finishedFocus) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'انتهت الراحة — جاهز للجولة ${done.nextRoundIndex} من $totalRounds؟ 🔔',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final activeGoal = _goalById(done.goalId);
+    final activeMilestone = _milestoneById(done.goalId, done.milestoneId);
+    final updatedGoalMin = activeGoal != null
+        ? activeGoal.totalLoggedMinutes + done.durationMinutes
+        : null;
+    final res = await SaatyCutsceneOverlay.showPomodoroVictory(
+      context,
+      durationMinutes: done.durationMinutes,
+      xpEarned: done.xpEarned,
+      nextPhaseLabel: PomodoroService.phaseLabelArabic(done.nextPhase),
+      cycleCompleted: done.cycleCompleted,
+      roundIndex: done.roundIndex,
+      totalRounds: totalRounds,
+      goalTitle: activeGoal?.title,
+      goalTotalMinutes: updatedGoalMin,
+      milestoneText: activeMilestone?.text,
+      milestoneCanComplete: activeMilestone != null && !activeMilestone.done,
+      hardMode: done.hardMode,
+      accessoryKey: widget.settings.mascotAccessory,
     );
-
-    if (_phase == PomodoroPhase.focus) {
-      final deltaMin = _timer.creditFocusMinutes(newRemaining);
-      if (deltaMin > 0) {
-        widget.onStatsUpdated(deltaMin, false);
-      }
+    if (!mounted || res == null) return;
+    if (res.markMilestoneDone && activeGoal != null && activeMilestone != null) {
+      widget.onToggleMilestone?.call(activeGoal.id, activeMilestone.id, true);
     }
-
-    if (newRemaining <= 0) {
-      _completeCurrentPhase();
-    } else if (newRemaining != _remainingSec) {
-      if (newRemaining >= 1 && newRemaining <= 3) {
-        SoundService.pomodoroTick();
-      }
-      setState(() => _timer.setRemaining(newRemaining));
-      _notifyFloatingTimer();
-    }
-  }
-
-  /// Minutes this session has logged on the subtask that is on screen now.
-  int get _activeSegmentMinutes {
-    final spent = _loggedFocusMinutes - _segmentStartLoggedMinutes;
-    return spent < 0 ? 0 : spent;
-  }
-
-  /// Banks the minutes spent on the subtask on screen so the next stretch is
-  /// counted from now on, against whatever subtask comes next.
-  void _closeActiveSegment() {
-    final minutes = _activeSegmentMinutes;
-    if (minutes > 0) {
-      _closedSegments.add(
-        PomodoroSegment(
-          goalId: widget.currentGoalId,
-          milestoneId: widget.currentMilestoneId,
-          minutes: minutes,
+    if (res.action == 'start_break') {
+      _toggleStartPause();
+    } else if (res.action == 'journal') {
+      final summaryText = done.taskText.isNotEmpty
+          ? '${done.taskText} (${done.durationMinutes} دقيقة)'
+          : 'جلسة تركيز لمدة ${done.durationMinutes} دقيقة';
+      widget.onOpenCheckin(
+        hour: slotStartForHourOfTimestamp(
+          DateTime.now().subtract(Duration(minutes: done.durationMinutes)).hour,
+          widget.settings.startHour,
+          widget.settings.checkinIntervalHours,
         ),
+        prefillText: summaryText,
+        prefillGoalId: activeGoal?.id,
       );
     }
-    _segmentStartLoggedMinutes = _loggedFocusMinutes;
-  }
-
-  /// Every stretch of the running session, the one on screen included.
-  List<PomodoroSegment> _sessionSegments() {
-    final segments = <PomodoroSegment>[..._closedSegments];
-    final minutes = _activeSegmentMinutes;
-    if (minutes > 0) {
-      segments.add(
-        PomodoroSegment(
-          goalId: widget.currentGoalId,
-          milestoneId: widget.currentMilestoneId,
-          minutes: minutes,
-        ),
-      );
-    }
-    return segments;
-  }
-
-  void _resetSegments() {
-    _closedSegments.clear();
-    _segmentStartLoggedMinutes = 0;
   }
 
   /// Finishes the current subtask without stopping the timer and carries the
@@ -671,13 +348,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       SoundService.milestoneDone();
       widget.onToggleMilestone?.call(goalId, milestoneId, true);
     }
-    _closeActiveSegment();
+    _session.closeActiveSegment();
     if (mounted) setState(() {});
     await _openGoalMilestonePicker(context);
   }
 
-  Goal? get _selectedGoal {
-    final id = widget.currentGoalId;
+  Goal? get _selectedGoal => _goalById(widget.currentGoalId);
+
+  GoalMilestone? get _selectedMilestone =>
+      _milestoneById(widget.currentGoalId, widget.currentMilestoneId);
+
+  Goal? _goalById(String? id) {
     if (id == null) return null;
     for (final g in widget.goals) {
       if (g.id == id) return g;
@@ -685,141 +366,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return null;
   }
 
-  GoalMilestone? get _selectedMilestone {
-    final g = _selectedGoal;
-    final mid = widget.currentMilestoneId;
-    if (g == null || mid == null) return null;
+  GoalMilestone? _milestoneById(String? goalId, String? milestoneId) {
+    final g = _goalById(goalId);
+    if (g == null || milestoneId == null) return null;
     for (final m in g.milestones) {
-      if (m.id == mid) return m;
+      if (m.id == milestoneId) return m;
     }
     return null;
-  }
-
-  Future<void> _completeCurrentPhase() async {
-    // Read the split before the timer rolls over to the next phase: advancing
-    // resets the logged focus minutes it is measured against.
-    final splitSegments = _sessionSegments();
-    _resetSegments();
-    _timer.stopAt();
-    final effectiveHardMode = _effectiveHardMode && !_hardModeBroken;
-    _hardModeBroken = false;
-    _leftAppAtMs = null;
-    _startedByFlip = false;
-    if (_oledAodMode) _setOledAodMode(false);
-    unawaited(HardModeService.stopScreenPinning());
-    unawaited(HardModeService.stopForegroundTimer());
-    unawaited(_clearPersistedPomodoro());
-    unawaited(NotificationService.instance.cancelPomodoroEnd());
-
-    final finished = _phase;
-    final completedMinutes = (_sessionTotalSec / 60).round().clamp(1, 360);
-    final activeGoal = _selectedGoal;
-    final activeMilestone = _selectedMilestone;
-    final activeTaskText = _taskCtrl.text.trim();
-
-    final completedRoundIndex = _focusDoneInCycle + 1;
-    final totalRounds = widget.settings.pomodoroRounds;
-    final next = PomodoroService.advance(
-      finished: finished,
-      focusDoneInCycle: _focusDoneInCycle,
-      roundsPerCycle: totalRounds,
-    );
-    setState(() {
-      _focusDoneInCycle = next.focusDoneInCycle;
-      _timer.advanceTo(
-        next.phase,
-        PomodoroService.durationSeconds(
-          next.phase,
-          focusMinutes: widget.settings.focusMinutes,
-          shortBreakMinutes: widget.settings.shortBreakMinutes,
-          longBreakMinutes: widget.settings.longBreakMinutes,
-        ),
-      );
-    });
-    _syncKeepAwake();
-    _notifyFloatingTimer();
-    widget.onCinemaModeChanged?.call(false);
-
-    if (finished == PomodoroPhase.focus) {
-      HapticService.success();
-      int xpEarned = 25;
-      if (widget.onRecordPomodoroSession != null) {
-        xpEarned = await widget.onRecordPomodoroSession!(
-          durationMinutes: completedMinutes,
-          goalId: activeGoal?.id,
-          milestoneId: activeMilestone?.id,
-          taskText: activeTaskText.isNotEmpty
-              ? activeTaskText
-              : (activeGoal?.title ?? ''),
-          isManual: false,
-          hardMode: effectiveHardMode,
-          alreadyCountedMinutesInTodayStats: true,
-          segments: splitSegments,
-        );
-      } else {
-        widget.onStatsUpdated(0, true);
-      }
-      if (!mounted) return;
-      final nextLabel = PomodoroService.phaseLabelArabic(next.phase);
-      final updatedGoalMin = activeGoal != null
-          ? activeGoal.totalLoggedMinutes + completedMinutes
-          : null;
-      final updatedMsMin = activeMilestone != null
-          ? activeMilestone.spentMinutes + completedMinutes
-          : null;
-
-      final res = await SaatyCutsceneOverlay.showPomodoroVictory(
-        context,
-        durationMinutes: completedMinutes,
-        xpEarned: xpEarned,
-        nextPhaseLabel: nextLabel,
-        cycleCompleted: next.cycleCompleted,
-        roundIndex: completedRoundIndex.clamp(1, totalRounds),
-        totalRounds: totalRounds,
-        goalTitle: activeGoal?.title,
-        goalTotalMinutes: updatedGoalMin,
-        milestoneText: activeMilestone?.text,
-        milestoneCanComplete: activeMilestone != null && !activeMilestone.done,
-        hardMode: effectiveHardMode,
-        accessoryKey: widget.settings.mascotAccessory,
-      );
-      if (!mounted || res == null) return;
-      if (res.markMilestoneDone &&
-          activeGoal != null &&
-          activeMilestone != null) {
-        widget.onToggleMilestone?.call(activeGoal.id, activeMilestone.id, true);
-      }
-      if (res.action == 'start_break') {
-        _toggleStartPause();
-      } else if (res.action == 'journal') {
-        final summaryText = activeTaskText.isNotEmpty
-            ? '$activeTaskText ($completedMinutes دقيقة)'
-            : 'جلسة تركيز لمدة $completedMinutes دقيقة';
-        widget.onOpenCheckin(
-          hour: slotStartForHourOfTimestamp(
-            DateTime.now()
-                .subtract(Duration(minutes: completedMinutes))
-                .hour,
-            widget.settings.startHour,
-            widget.settings.checkinIntervalHours,
-          ),
-          prefillText: summaryText,
-          prefillGoalId: activeGoal?.id,
-        );
-      }
-    } else {
-      HapticService.success();
-      SoundService.breakEnd();
-      if (!mounted) return;
-      final nextRound = (_focusDoneInCycle + 1).clamp(1, totalRounds);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'انتهت الراحة — جاهز للجولة $nextRound من $totalRounds؟ 🔔',
-          ),
-        ),
-      );
-    }
   }
 
   Future<void> _openGoalMilestonePicker(BuildContext context) {
@@ -843,8 +396,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       currentGoalId: widget.currentGoalId,
       currentMilestoneId: widget.currentMilestoneId,
       taskController: _taskCtrl,
-      onRecordPomodoroSession: widget.onRecordPomodoroSession,
-      onStatsUpdated: widget.onStatsUpdated,
+      onRecordPomodoroSession: _session.recordPomodoroSession,
+      onStatsUpdated: _session.addFocusStats,
     );
   }
 
@@ -875,78 +428,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       );
       if (confirm != true) return;
-      _hardModeBroken = true;
+      _session.markHardModeBroken();
     }
     _toggleStartPause();
   }
 
   void _toggleStartPause() {
-    HapticService.medium();
-    if (_running) {
-      SoundService.focusPause();
-      _timer.pauseAt(DateTime.now().millisecondsSinceEpoch);
-      _leftAppAtMs = null;
-      if (_oledAodMode) _setOledAodMode(false);
-      unawaited(HardModeService.stopScreenPinning());
-      unawaited(HardModeService.stopForegroundTimer());
-      unawaited(NotificationService.instance.cancelPomodoroEnd());
-      setState(() {});
-      _syncKeepAwake();
-      unawaited(_persistPomodoroState());
-      _notifyFloatingTimer();
-      return;
-    }
-
-    if (_phase == PomodoroPhase.focus) {
-      SoundService.focusStart();
-    } else {
-      SoundService.breakStart();
-    }
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    setState(() {
-      _hardModeBroken = false;
-      _leftAppAtMs = null;
-      _timer.prepare(_phaseTotalSec());
-      _timer.startAt(nowMs);
-    });
-    final endMs = _endTimeEpochMs!;
-    _syncKeepAwake();
-    _notifyFloatingTimer();
-    widget.onCinemaModeChanged?.call(true);
-    if (_effectiveHardMode && _phase == PomodoroPhase.focus) {
-      unawaited(HardModeService.startScreenPinning());
-    }
-    unawaited(_persistPomodoroState());
-    final useFgs = widget.settings.foregroundTimerServiceEnabled;
-    if (useFgs) {
-      final isFocus = _phase == PomodoroPhase.focus;
-      final cleanTask = _taskCtrl.text.trim();
-      final fgsTitle = isFocus
-          ? (cleanTask.isNotEmpty
-                ? '🍅 تركيز: $cleanTask'
-                : '🍅 جلسة تركيز جارية')
-          : '☕ استراحة جارية';
-      final fgsBody = isFocus
-          ? 'المؤقت يعمل في الخلفية — افتح ساعتي للمتابعة'
-          : 'استعد للجلسة القادمة';
-      unawaited(
-        HardModeService.startForegroundTimer(
-          endTimeEpochMs: endMs,
-          title: fgsTitle,
-          body: fgsBody,
-          totalSec: _sessionTotalSec,
-        ),
-      );
-    }
-    unawaited(
-      NotificationService.instance.schedulePomodoroEnd(
-        endTime: DateTime.fromMillisecondsSinceEpoch(endMs),
-        phase: _phase,
-        taskTitle: _taskCtrl.text,
-        showOngoing: !useFgs,
-      ),
-    );
-    _startUiTicker();
+    if (_running && _oledAodMode) _setOledAodMode(false);
+    _session.toggleStartPause();
   }
 
   Future<void> _resetTimer() async {
@@ -988,34 +477,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       HapticService.tap();
     }
     SoundService.focusPause();
-    _timer.stopAt();
-    _resetSegments();
-    _hardModeBroken = false;
-    _leftAppAtMs = null;
-    _startedByFlip = false;
     if (_oledAodMode) _setOledAodMode(false);
-    unawaited(HardModeService.stopScreenPinning());
-    unawaited(HardModeService.stopForegroundTimer());
-    unawaited(NotificationService.instance.cancelPomodoroEnd());
-    unawaited(_clearPersistedPomodoro());
-    widget.onCinemaModeChanged?.call(false);
-    setState(() => _timer.resetTo(_phaseTotalSec()));
-    _syncKeepAwake();
-    _notifyFloatingTimer();
+    _session.resetCurrentPhase();
   }
 
   /// One-tap start: begins a focus Pomodoro session right away.
   void _startPomodoroNow() {
-    _resetSegments();
-    setState(() {
-      _timer.advanceTo(
-        PomodoroPhase.focus,
-        widget.settings.focusMinutes * 60,
-      );
-    });
-    _toggleStartPause();
+    _session.startFocusSessionNow();
   }
-
   Future<void> _loadClockBatteryPref() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1079,7 +548,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         enabled ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
       ),
     );
-    _syncKeepAwake();
+    _session.setAodActive(enabled);
   }
 
   /// Portrait everywhere except the full-screen focus views, where the layout
@@ -1128,9 +597,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       phase: _phase,
       running: _running,
       effectiveHardMode: _effectiveHardMode,
-      hardModeBroken: _hardModeBroken,
+      hardModeBroken: _session.hardModeBroken,
       oledAodMode: _oledAodMode,
-      focusDoneInCycle: _focusDoneInCycle,
+      focusDoneInCycle: _session.focusDoneInCycle,
       phaseTotalSec: _phaseTotalSec(),
       taskText: _taskCtrl.text.trim(),
       selectedGoal: _selectedGoal,
@@ -1143,18 +612,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       aodView: _buildOledAodView(context),
       onToggleClockAndBattery: _toggleClockAndBattery,
       onSetOledAodMode: _setOledAodMode,
-      onNotifyFloatingTimer: _notifyFloatingTimer,
+      onNotifyFloatingTimer: _session.refreshFloatingTimer,
       onRequestStopOrPause: _requestStopOrPause,
       onOpenGoalMilestonePicker: () => _openGoalMilestonePicker(context),
       canSplitSession: _sessionInProgress && _phase == PomodoroPhase.focus,
-      segmentMinutes: _activeSegmentMinutes,
+      segmentMinutes: _session.segmentMinutes,
       onSwitchSubtask: () => _switchSubtask(context),
       onCompleteSubtaskAndSwitch: () =>
           _switchSubtask(context, markDone: true),
       onReset: _resetTimer,
       onCancelSession: _resetTimer,
       onSaveSession: _saveSessionToJournal,
-      onMinimizeTimer: widget.onMinimizeTimer,
+      onMinimizeTimer: _session.minimizeTimer,
     );
   }
 
@@ -1357,7 +826,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         HomeCurrentPeriodCard(
           settings: widget.settings,
           caps: _caps,
-          hardMode: _hardMode,
+          hardMode: _session.hardMode,
           supportsHardMode: _supportsHardMode,
           selectedGoal: _selectedGoal,
           selectedMilestone: _selectedMilestone,
@@ -1367,7 +836,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onOpenGoalMilestonePicker: () => _openGoalMilestonePicker(context),
           onOpenManualPomodoroSheet: () => _openManualPomodoroSheet(context),
           onStartPomodoro: _startPomodoroNow,
-          onHardModeChanged: (v) => setState(() => _hardMode = v),
+          onHardModeChanged: _session.setHardMode,
           currentSlot: currentSlot,
           currentSpan: currentSpan,
           minutesLeftInSlot: slotMinutesLeft,
