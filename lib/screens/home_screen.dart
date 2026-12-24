@@ -24,6 +24,14 @@ import 'home/manual_pomodoro_modal.dart';
 import 'home/home_oled_aod_view.dart';
 import '../widgets/saaty_cutscene_overlay.dart';
 
+/// Opens an update link in the system browser. On Windows the installer asset
+/// downloads there, which is also where SmartScreen asks for confirmation.
+Future<void> _openUpdateUrl(String url) async {
+  final uri = Uri.tryParse(url);
+  if (uri == null) return;
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
+}
+
 class HomeScreen extends StatefulWidget {
   /// The live countdown owned by the app controller.
   final PomodoroTimer timer;
@@ -1280,12 +1288,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                       ),
                       Text(
-                        'اضغط للتحميل من GitHub Releases',
+                        'اضغط للتحميل من GitHub',
                         style: TextStyle(
                           fontSize: 11,
                           color: cs.onPrimaryContainer.withOpacity(0.8),
                         ),
                       ),
+                      if (update.hasDirectInstaller)
+                        GestureDetector(
+                          onTap: () async {
+                            HapticService.tap();
+                            await _openUpdateUrl(update.releaseUrl);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              'بتستخدم النسخة المحمولة؟ نزّل الـ ZIP من صفحة الإصدار',
+                              style: TextStyle(
+                                fontSize: 11,
+                                height: 1.3,
+                                decoration: TextDecoration.underline,
+                                color: cs.onPrimaryContainer.withOpacity(0.9),
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -1296,13 +1323,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   onPressed: () async {
                     HapticService.tap();
-                    final uri = Uri.tryParse(update.releaseUrl);
-                    if (uri != null) {
-                      await launchUrl(
-                        uri,
-                        mode: LaunchMode.externalApplication,
-                      );
-                    }
+                    await _openUpdateUrl(update.downloadUrl);
                   },
                   child: const Text('تحميل'),
                 ),

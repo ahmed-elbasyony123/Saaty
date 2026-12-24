@@ -17,6 +17,17 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
+env:
+  # The Windows build is the one job with an explicit Flutter pin (#38).
+  # pubspec.yaml asks for `flutter: '>=3.35.0'` and `sdk: '>=3.9.0 <4.0.0'`;
+  # the 3.35 line ships Dart 3.9.x, so it satisfies both and does not drift on
+  # every stable release. Bump this together with the pubspec floor.
+  FLUTTER_WINDOWS_VERSION: '3.35.x'
+  # The app identity the installer stamps on its shortcut and the toast
+  # registration the app performs must be the same two strings, so the
+  # installer reads them from the Dart constants instead of repeating them.
+  WINDOWS_IDENTITY_SOURCE: 'lib/platform/desktop/flutter_windows_toast_presenter.dart'
+
 jobs:
   pull_request_check:
     if: github.event_name == 'pull_request'
@@ -55,6 +66,51 @@ jobs:
         run: flutter test
       - name: Verification build (debug, unsigned)
         run: flutter build apk --debug
+
+  windows_paths:
+    name: Detect Windows-relevant changes
+    # A push to main only earns a Windows build when something Windows can
+    # break changed. Tags and manual runs skip this job and always build.
+    if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      relevant: ${{ steps.diff.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Diff the pushed range
+        id: diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          before='${{ github.event.before }}'
+          after='${{ github.sha }}'
+          zero='0000000000000000000000000000000000000000'
+          if [ -z "$before" ] || [ "$before" = "$zero" ]; then
+            echo "No usable before-commit on this push; treating it as Windows-relevant."
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! changed=$(git diff --name-only "$before" "$after"); then
+            echo "Could not diff $before..$after; treating the push as Windows-relevant."
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          relevant=false
+          while IFS= read -r path; do
+            [ -z "$path" ] && continue
+            case "$path" in
+              windows/*|lib/*|.github/workflows/*|pubspec.yaml|pubspec.lock)
+                relevant=true
+                break
+                ;;
+            esac
+          done <<< "$changed"
+          echo "Windows-relevant paths changed: $relevant"
+          echo "relevant=$relevant" >> "$GITHUB_OUTPUT"
 
   build_android:
     if: github.event_name != 'pull_request'
@@ -223,13 +279,269 @@ jobs:
         with:
           name: saaty-run-${{ github.run_number }}-android-apks
           path: build/app/outputs/flutter-apk/Saaty-Android-*.apk
+
+  build_windows:
+    name: Build Windows release
+    # Tags and manual runs always build. A push to main builds only when a path
+    # Windows depends on changed, so a docs-only push costs no Windows minutes.
+    needs: [windows_paths]
+    if: |
+      !cancelled() && (
+        startsWith(github.ref, 'refs/tags/v') ||
+        github.event_name == 'workflow_dispatch' ||
+        needs.windows_paths.outputs.relevant == 'true'
+      )
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_WINDOWS_VERSION }}
+          cache: true
+
+      - name: Print the toolchain
+        shell: bash
+        run: |
+          flutter --version
+          dart --version
+
+      - name: Verify the Visual Studio ATL component
+        # flutter_secure_storage's Windows build needs the ATL headers; check
+        # for them before spending minutes on a build that would fail late.
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) {
+            throw "vswhere.exe not found; cannot verify the ATL component"
+          }
+          $install = & $vswhere -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.ATL `
+            -property installationPath
+          if (-not $install) {
+            throw "Microsoft.VisualStudio.Component.VC.ATL is missing; the Windows plugins need it"
+          }
+          "ATL present in $install"
+
+      - name: Verify required secrets
+        shell: bash
+        env:
+          CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: |
+          missing=0
+          if [ -z "$CLERK_PUBLISHABLE_KEY" ]; then
+            echo "::error::Missing GitHub secret: CLERK_PUBLISHABLE_KEY"
+            missing=1
+          fi
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::warning::SUPABASE_URL / SUPABASE_ANON_KEY secrets are not set; the app will use its built-in defaults."
+          fi
+          # A release tag ships the desktop Google client, so the two desktop
+          # secrets are required there and only warn on a verification build.
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            for name in GOOGLE_DESKTOP_CLIENT_ID GOOGLE_DESKTOP_CLIENT_SECRET; do
+              if [ -z "${!name}" ]; then
+                echo "::error::Missing GitHub secret on a release tag: $name"
+                missing=1
+              fi
+            done
+          else
+            if [ -z "$GOOGLE_DESKTOP_CLIENT_ID" ]; then
+              echo "::warning::GOOGLE_DESKTOP_CLIENT_ID is not set; desktop Google Calendar sign-in will be unavailable in this build."
+            fi
+            if [ -z "$GOOGLE_DESKTOP_CLIENT_SECRET" ]; then
+              echo "::warning::GOOGLE_DESKTOP_CLIENT_SECRET is not set; the desktop token exchange will send no client secret."
+            fi
+          fi
+          if [ "$missing" -ne 0 ]; then exit 1; fi
+          echo "Windows build secrets are in place."
+
+      - name: Read app version from pubspec.yaml
+        id: app_meta
+        shell: bash
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          raw_version=$(grep -E '^version:' pubspec.yaml | head -n1 | sed -E 's/^version:[[:space:]]*//; s/[[:space:]]*$//')
+          app_version="${raw_version%%+*}"
+          app_build="${raw_version#*+}"
+          if [ -z "$app_version" ] || [ -z "$app_build" ] || [ "$app_version" = "$raw_version" ]; then
+            echo "::error::Could not parse version: X.Y.Z+B from pubspec.yaml (got: '$raw_version')"
+            exit 1
+          fi
+          echo "version=$app_version" >> "$GITHUB_OUTPUT"
+          echo "build=$app_build" >> "$GITHUB_OUTPUT"
+          if [ -n "$SENTRY_AUTH_TOKEN" ]; then
+            echo "has_sentry_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_sentry_token=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::SENTRY_AUTH_TOKEN secret is not set; Windows debug files will not be uploaded."
+          fi
+          echo "Parsed app version: ${app_version}+${app_build}"
+
+      - name: Build Windows release
+        shell: bash
+        env:
+          # audioplayers_windows and local_auth_windows still use the
+          # deprecated <experimental/coroutine> and /await, which recent MSVC
+          # rejects with STL1011. Silence that one diagnostic for every C++
+          # compile here.
+          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
+          # Optional: if sentry's crashpad backend misbehaves on the runner,
+          # setting this secret switches it (getsentry/sentry-dart#3103).
+          SENTRY_NATIVE_BACKEND: ${{ secrets.SENTRY_NATIVE_BACKEND }}
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+          CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          APP_VERSION: ${{ steps.app_meta.outputs.version }}
+          APP_BUILD: ${{ steps.app_meta.outputs.build }}
+        run: >-
+          flutter build windows --release
+          --dart-define="GOOGLE_DESKTOP_CLIENT_ID=$GOOGLE_DESKTOP_CLIENT_ID"
+          --dart-define="GOOGLE_DESKTOP_CLIENT_SECRET=$GOOGLE_DESKTOP_CLIENT_SECRET"
+          --dart-define="CLERK_PUBLISHABLE_KEY=$CLERK_PUBLISHABLE_KEY"
+          --dart-define="SUPABASE_URL=${SUPABASE_URL:-https://pwmbpzgxhdyupkntfzue.supabase.co}"
+          --dart-define="SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-sb_publishable_mny6Sx7puhqBI9PoO-nt4g_z1SWuSug}"
+          --dart-define="GITHUB_REPO=${{ github.repository }}"
+          --dart-define="SENTRY_DSN=$SENTRY_DSN"
+          --dart-define="APP_VERSION=$APP_VERSION"
+          --dart-define="APP_BUILD=$APP_BUILD"
+
+      - name: Package the release (app-local MSVC runtime, portable zip)
+        id: package
+        shell: pwsh
+        run: ./scripts/package_windows.ps1 -OutputDir dist -IdentitySource $env:WINDOWS_IDENTITY_SOURCE
+
+      - name: Ensure Inno Setup 6.1 or newer
+        # AppUserModelToastActivatorCLSID on an [Icons] entry was added in Inno
+        # Setup 6.1; older compilers reject the script instead of silently
+        # dropping the toast activation.
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "ISCC.exe not found, even after installing Inno Setup" }
+          $raw = (Get-Item $iscc).VersionInfo.ProductVersion
+          $match = [regex]::Match($raw, '^\d+(\.\d+){1,3}')
+          if (-not $match.Success) { throw "Could not read the Inno Setup version from '$raw'" }
+          $version = [version]$match.Value
+          if ($version -lt [version]'6.1') {
+            throw "Inno Setup $version is too old; 6.1 or newer is required"
+          }
+          "ISCC $version at $iscc"
+          "ISCC_PATH=$iscc" >> $env:GITHUB_ENV
+
+      - name: Build the per-user installer
+        shell: pwsh
+        run: |
+          & $env:ISCC_PATH `
+            "/DAppVersion=${{ steps.app_meta.outputs.version }}" `
+            "/DSourceDir=${{ steps.package.outputs.release_dir }}" `
+            "/DOutputDir=${{ github.workspace }}\dist" `
+            "/DAppUserModelId=${{ steps.package.outputs.app_user_model_id }}" `
+            "/DToastActivatorClsid=${{ steps.package.outputs.toast_activator_clsid }}" `
+            "installer\saaty.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+
+      - name: Verify the installer and the portable archive
+        shell: pwsh
+        run: |
+          $setup = Join-Path 'dist' 'Saaty-Windows-Setup.exe'
+          $zip = Join-Path 'dist' 'Saaty-Windows-Portable.zip'
+          foreach ($file in @($setup, $zip)) {
+            if (-not (Test-Path $file)) { throw "Missing release asset: $file" }
+            "packaged: $file ($([math]::Round((Get-Item $file).Length / 1MB, 1)) MB)"
+          }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
+          try {
+            $entries = $archive.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
+          } finally {
+            $archive.Dispose()
+          }
+          $required = @(
+            'saaty.exe',
+            'sqlite3.dll',
+            'vcruntime140.dll',
+            'msvcp140.dll',
+            'data/flutter_assets/assets/sounds/',
+            'data/flutter_assets/assets/fonts/OFL.txt'
+          )
+          foreach ($name in $required) {
+            $found = $entries | Where-Object { $_ -eq $name -or $_.StartsWith($name) }
+            if (-not $found) { throw "The portable archive is missing $name" }
+          }
+          "portable archive entries: $($entries.Count)"
+
+      - name: Upload Windows debug files to Sentry
+        if: startsWith(github.ref, 'refs/tags/v') && steps.app_meta.outputs.has_sentry_token == 'true'
+        shell: bash
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          npm install -g @sentry/cli
+          sentry-cli --version
+          sentry-cli debug-files upload --org owly-software --project saaty "${{ steps.package.outputs.release_dir }}"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: saaty-run-${{ github.run_number }}-windows
+          path: |
+            dist/Saaty-Windows-Setup.exe
+            dist/Saaty-Windows-Portable.zip
+          if-no-files-found: error
+
+  publish_release:
+    name: Publish the GitHub release
+    # One release, all four assets, only for a v* tag. Android and Windows both
+    # have to succeed first, so a release can never ship half a product.
+    needs: [build_android, build_windows]
+    if: startsWith(github.ref, 'refs/tags/v') && !cancelled()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: saaty-run-${{ github.run_number }}-*
+          merge-multiple: true
+      - name: List the release assets
+        run: ls -l dist
       - name: Create Official GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           name: "ساعتي ${{ github.ref_name }} 🚀"
           body: |
             ## ⏱️ تطبيق ساعتي (Saaty) — الإصدار ${{ github.ref_name }}
+
+            ### 🖥️ نسخة ويندوز (أول إصدار)
+            - **`Saaty-Windows-Setup.exe`** ← المثبّت العادي. بيتثبّت لكل مستخدم من غير صلاحيات أدمن، بيعمل اختصار في قائمة ابدأ، وبيسجّل رابط `saaty://`، وبيحافظ على بياناتك عند التحديث.
+            - **`Saaty-Windows-Portable.zip`** ← النسخة المحمولة: فك الضغط وشغّل `saaty.exe` من غير تثبيت.
+
+            > ⚠️ **تنبيه SmartScreen:** نسخة ويندوز مش موقّعة رقمياً في v1. أول ما تشغّل المثبّت، ويندوز هيظهر رسالة "Windows protected your PC". دوس **More info** وبعدها **Run anyway**. ده متوقع في نسخة غير موقّعة، ومش معناه إن الملف فيه مشكلة. لو حابب تتأكد بنفسك، البناء كله بيتم على GitHub Actions من كود الريبو نفسه.
 
             ### أبرز المزايا الجديدة في v1.5.0:
             - 🔄 **فحص التحديثات داخل التطبيق:** ينبّهك تلقائياً عند صدور إصدار جديد على GitHub مع زر فحص يدوي في الإعدادات.
@@ -242,16 +554,7 @@ jobs:
             ### 📥 أي ملف تختار؟
             - **`Saaty-Android-arm64.apk`** ← لمعظم موبايلات أندرويد الحديثة (الأخف والأسرع).
             - **`Saaty-Android-armv7.apk`** ← للموبايلات القديمة (32-bit).
-          files: |
-            build/app/outputs/flutter-apk/Saaty-Android-arm64.apk
-            build/app/outputs/flutter-apk/Saaty-Android-armv7.apk
-
-# Note (Saaty Desktop / Windows v1 — see issue #13):
-# Once `windows/` is committed to this repo:
-# 1. Add a `build_windows` job on `windows-latest` installing `Microsoft.VisualStudio.Component.VC.ATL`,
-#    passing `APP_VERSION`, `APP_BUILD`, `GOOGLE_DESKTOP_CLIENT_ID`, `GOOGLE_DESKTOP_CLIENT_SECRET`,
-#    `CLERK_PUBLISHABLE_KEY`, `SUPABASE_*`, and `SENTRY_DSN`, uploading Windows PDBs via
-#    `sentry-cli debug-files upload` when `SENTRY_AUTH_TOKEN` is set, and producing
-#    `Saaty-Windows-Setup.exe` + `Saaty-Windows-Portable.zip`.
-# 2. Move `softprops/action-gh-release@v2` into a `publish_release` job with
-#    `needs: [build_android, build_windows]` so all assets publish together on `refs/tags/v*`.
+            - **`Saaty-Windows-Setup.exe`** ← ويندوز 10/11.
+            - **`Saaty-Windows-Portable.zip`** ← لو مش عايز تثبيت.
+          files: dist/*
+          fail_on_unmatched_files: true
