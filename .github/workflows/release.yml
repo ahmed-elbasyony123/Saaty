@@ -449,16 +449,45 @@ jobs:
             "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
             "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
           )
+          # ISCC.exe carries no usable version resource on this image: its
+          # ProductVersion reads 0.0.0.0, which is not a version and used to
+          # fail the job as "0.0.0.0 is too old". Read the file version, and
+          # when that is empty too, ask the compiler itself, which prints its
+          # own version in its help banner.
+          function Get-IsccVersion([string] $path) {
+            $info = (Get-Item $path).VersionInfo
+            foreach ($raw in @($info.FileVersion, $info.ProductVersion)) {
+              if (-not $raw) { continue }
+              $m = [regex]::Match($raw, '^\d+(\.\d+){1,3}')
+              if ($m.Success -and [version]$m.Value -gt [version]'0.0') {
+                return [version]$m.Value
+              }
+            }
+            $previous = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+              $banner = (& $path /? 2>&1 | Out-String)
+            } finally {
+              $ErrorActionPreference = $previous
+            }
+            $m = [regex]::Match($banner, 'Inno Setup[^\d]*(\d+(\.\d+){1,3})')
+            if ($m.Success) { return [version]$m.Groups[1].Value }
+            return $null
+          }
+
           $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if (-not $iscc) {
+          $version = if ($iscc) { Get-IsccVersion $iscc } else { $null }
+          if (-not $version) {
+            # Either there is no ISCC, or the one on the image cannot say what
+            # it is. Install a real one and look again.
             choco install innosetup --no-progress -y
             $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $iscc) { throw "ISCC.exe not found, even after installing Inno Setup" }
+            $version = Get-IsccVersion $iscc
           }
-          if (-not $iscc) { throw "ISCC.exe not found, even after installing Inno Setup" }
-          $raw = (Get-Item $iscc).VersionInfo.ProductVersion
-          $match = [regex]::Match($raw, '^\d+(\.\d+){1,3}')
-          if (-not $match.Success) { throw "Could not read the Inno Setup version from '$raw'" }
-          $version = [version]$match.Value
+          if (-not $version) {
+            throw "Could not read the Inno Setup version from $iscc"
+          }
           if ($version -lt [version]'6.1') {
             throw "Inno Setup $version is too old; 6.1 or newer is required"
           }
