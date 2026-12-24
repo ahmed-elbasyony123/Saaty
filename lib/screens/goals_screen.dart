@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
-import '../widgets/saaty_lottie.dart';
 import '../services/google_calendar_sync_service.dart';
 import '../services/haptic_service.dart';
 import '../services/sound_service.dart';
