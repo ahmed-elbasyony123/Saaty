@@ -177,6 +177,7 @@ class AppController extends ChangeNotifier {
   @override
   void dispose() {
     desktopShell.dispose();
+    timer.dispose();
     _disposed = true;
     sync.dispose();
     reminders.dispose();
@@ -219,6 +220,10 @@ class AppController extends ChangeNotifier {
     await _bootstrapShell();
     desktopShell.setCloseToTray(state.settings.closeToTray);
     await desktopShell.initialize();
+    // The session belongs to the app, not to a screen: a Pomodoro that was
+    // running when the app closed resumes its tick here, before any surface
+    // mounts.
+    await timer.restorePersistedSession();
     _scheduleStartupFollowUps();
     final content = _bootstrapContent();
     if (awaitContent) {
@@ -370,6 +375,9 @@ class AppController extends ChangeNotifier {
     // streak-risk reminder.
     await contentSettled;
     if (_disposed) return;
+    // A session restored before the rows were loaded has no goal title in its
+    // floating label yet; now that they are here, republish it.
+    timer.refreshFloatingTimer();
     await reminders.startBackgroundReminders();
     unawaited(checkForAppUpdate(force: false));
     unawaited(calendar.restoreSession());

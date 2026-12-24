@@ -213,7 +213,7 @@ class MainShell extends StatelessWidget {
                   index: activeTab.index,
                   children: [
                     HomeScreen(
-                      timer: c.timer.timer,
+                      controller: c.timer,
                       settings: c.settings,
                       entries: c.entries,
                       goals: c.goals,
@@ -229,9 +229,6 @@ class MainShell extends StatelessWidget {
                       onGoalChanged: c.setGoal,
                       onMilestoneChanged: c.setMilestone,
                       onToggleMilestone: c.toggleMilestone,
-                      onRecordPomodoroSession: c.recordPomodoroSession,
-                      onStatsUpdated: (addMin, completedPomo) =>
-                          c.addFocusStats(addMin, completedPomo),
                       onOpenCheckin: ({hour, prefillText, prefillGoalId}) =>
                           c.openCheckinSheet(
                             ctx,
@@ -322,10 +319,7 @@ class MainShell extends StatelessWidget {
                           ),
                         );
                       },
-                      onCinemaModeChanged: c.setCinemaMode,
                       autoStartPomodoroSignal: c.autoStartPomodoroSignal,
-                      onMinimizeTimer: c.minimizeTimer,
-                      onUpdateFloatingTimer: c.updateFloatingTimer,
                       availableUpdate: c.availableUpdate,
                       onDismissUpdate: c.dismissUpdateBanner,
                       onOpenZen: () {
