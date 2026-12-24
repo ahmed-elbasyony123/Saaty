@@ -94,6 +94,8 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
           CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -108,6 +110,14 @@ jobs:
           if [ "$missing" -ne 0 ]; then exit 1; fi
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
             echo "::warning::SUPABASE_URL / SUPABASE_ANON_KEY secrets are not set; the app will use its built-in defaults."
+          fi
+          # The desktop Google client is not fatal: without it the desktop build
+          # still compiles and Google Calendar stays unconfigured by design.
+          if [ -z "$GOOGLE_DESKTOP_CLIENT_ID" ]; then
+            echo "::warning::GOOGLE_DESKTOP_CLIENT_ID is not set; desktop Google Calendar sign-in will be unavailable in this build."
+          fi
+          if [ -z "$GOOGLE_DESKTOP_CLIENT_SECRET" ]; then
+            echo "::warning::GOOGLE_DESKTOP_CLIENT_SECRET is not set; the desktop token exchange will send no client secret."
           fi
           echo "All required release secrets are set."
       - name: Prepare Android project files
@@ -160,6 +170,8 @@ jobs:
       - name: Build Lightweight Split-ABI Release APKs
         env:
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
           CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -169,6 +181,8 @@ jobs:
         run: >-
           flutter build apk --release --split-per-abi
           --dart-define="GOOGLE_SERVER_CLIENT_ID=$GOOGLE_SERVER_CLIENT_ID"
+          --dart-define="GOOGLE_DESKTOP_CLIENT_ID=$GOOGLE_DESKTOP_CLIENT_ID"
+          --dart-define="GOOGLE_DESKTOP_CLIENT_SECRET=$GOOGLE_DESKTOP_CLIENT_SECRET"
           --dart-define="CLERK_PUBLISHABLE_KEY=$CLERK_PUBLISHABLE_KEY"
           --dart-define="SUPABASE_URL=${SUPABASE_URL:-https://pwmbpzgxhdyupkntfzue.supabase.co}"
           --dart-define="SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-sb_publishable_mny6Sx7puhqBI9PoO-nt4g_z1SWuSug}"

@@ -1,9 +1,12 @@
 import '../services/database_service.dart';
+import '../services/google_calendar_sync_service.dart';
 import '../services/settings_service.dart';
 import 'android/android_file_transfer_adapter.dart';
 import 'android/android_google_calendar_auth_adapter.dart';
 import 'android/android_keep_awake_adapter.dart';
 import 'android/android_notification_transport.dart';
+import 'calendar_gateway.dart';
+import 'clerk_session_gateway.dart';
 import 'desktop/desktop_file_transfer_adapter.dart';
 import 'desktop/desktop_google_calendar_auth_adapter.dart';
 import 'desktop/desktop_keep_awake_adapter.dart';
@@ -45,6 +48,8 @@ class AppDependencies {
   final ReminderGateway reminders;
   final HapticsGateway haptics;
   final SoundGateway sound;
+  final CalendarGateway calendar;
+  final ClerkSessionGateway clerk;
 
   const AppDependencies({
     required this.capabilities,
@@ -63,6 +68,8 @@ class AppDependencies {
     required this.reminders,
     required this.haptics,
     required this.sound,
+    required this.calendar,
+    required this.clerk,
   });
 
   factory AppDependencies.forCapabilities(
@@ -82,6 +89,8 @@ class AppDependencies {
     ReminderGateway? reminders,
     HapticsGateway? haptics,
     SoundGateway? sound,
+    CalendarGateway? calendar,
+    ClerkSessionGateway? clerk,
   }) {
     final dataStore = data ?? DatabaseService.instance;
     final settingsStore = settings ?? SettingsService();
@@ -89,6 +98,8 @@ class AppDependencies {
     final reminderGateway = reminders ?? const SystemReminderGateway();
     final hapticsGateway = haptics ?? const SystemHapticsGateway();
     final soundGateway = sound ?? const SystemSoundGateway();
+    final calendarGateway = calendar ?? GoogleCalendarSyncService.instance;
+    final clerkGateway = clerk ?? const SystemClerkSessionGateway();
     if (capabilities.isAndroid) {
       return AppDependencies(
         capabilities: capabilities,
@@ -107,6 +118,8 @@ class AppDependencies {
         reminders: reminderGateway,
         haptics: hapticsGateway,
         sound: soundGateway,
+        calendar: calendarGateway,
+        clerk: clerkGateway,
       );
     }
 
@@ -128,6 +141,8 @@ class AppDependencies {
         reminders: reminderGateway,
         haptics: hapticsGateway,
         sound: soundGateway,
+        calendar: calendarGateway,
+        clerk: clerkGateway,
       );
     }
 
@@ -148,6 +163,8 @@ class AppDependencies {
       reminders: reminders,
       haptics: haptics,
       sound: sound,
+      calendar: calendar,
+      clerk: clerk,
     );
   }
 
@@ -169,6 +186,8 @@ class AppDependencies {
     ReminderGateway? reminders,
     HapticsGateway? haptics,
     SoundGateway? sound,
+    CalendarGateway? calendar,
+    ClerkSessionGateway? clerk,
   }) {
     return AppDependencies(
       capabilities: capabilities,
@@ -187,6 +206,8 @@ class AppDependencies {
       reminders: reminders ?? RecordingReminderGateway(),
       haptics: haptics ?? NoopHapticsGateway(),
       sound: sound ?? NoopSoundGateway(),
+      calendar: calendar ?? FakeCalendarGateway(),
+      clerk: clerk ?? const FakeClerkSessionGateway(),
     );
   }
 

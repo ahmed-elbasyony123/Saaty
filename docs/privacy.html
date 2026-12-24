@@ -31,12 +31,12 @@
 <body>
   <header>
     <h1>سياسة الخصوصية — ساعتي (Saaty)</h1>
-    <p>آخر تحديث: 17 ديسمبر 2026</p>
+    <p>آخر تحديث: 24 ديسمبر 2026</p>
   </header>
 
   <main class="wrap">
     <section class="card">
-      <p>تُشرح في سياسة الخصوصية هذه البيانات التي يجمعها تطبيق «ساعتي» (Saaty) على أندرويد، وكيف نستخدمها ونحميها. باستخدامك التطبيق فإنك توافق على هذه السياسة. للتواصل بخصوص الخصوصية: <a href="mailto:ahmctivity@gmail.com">ahmctivity@gmail.com</a>.</p>
+      <p>تُشرح في سياسة الخصوصية هذه البيانات التي يجمعها تطبيق «ساعتي» (Saaty) على أندرويد وويندوز (Windows)، وكيف نستخدمها ونحميها. باستخدامك التطبيق فإنك توافق على هذه السياسة. للتواصل بخصوص الخصوصية: <a href="mailto:ahmctivity@gmail.com">ahmctivity@gmail.com</a>.</p>
     </section>
 
     <section class="card">
@@ -92,7 +92,8 @@
         </ul>
       </div>
       <p><strong>لا نبيع بيانات Google ولا نشاركها ولا ننقلها إلى أي طرف ثالث</strong> لأي غرض إعلاني أو تحليلي، ولا نستخدمها لتدريب أي نموذج ذكاء اصطناعي، ولا نطّلع عليها نحن إلا بالقدر اللازم لتشغيل الميزة على جهازك.</p>
-      <p>صلاحية Google تُخزَّن على جهازك، وتقدر تفصل حساب Google من الإعدادات في أي وقت، وقتها يتوقف الوصول لبيانات التقويم فوراً.</p>
+      <p>صلاحية Google تُخزَّن على جهازك، وتقدر تفصل حساب Google من الإعدادات في أي وقت، وقتها يتوقف الوصول لبيانات التقويم فوراً ويُلغى رمز الوصول لدى Google.</p>
+      <p><strong>على ويندوز:</strong> تسجيل الدخول بيتم في المتصفح الافتراضي على جهازك (مش داخل التطبيق)، والتطبيق لا يرى كلمة سر حسابك ولا يطلبها أبداً. جوجل بترجّع رمز تفويض لعنوان محلي مؤقت على جهازك (<code>127.0.0.1</code>)، والتطبيق بيحتفظ برموز الوصول والتحديث في مخزن بيانات الاعتماد الآمن الخاص بنظام ويندوز (Windows Credential Manager)، مش في ملف نصي.</p>
       <p>استخدام التطبيق وبياناته المستلمة من Google APIs يلتزم بسياسة <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>، بما في ذلك متطلبات <strong>الاستخدام المحدود (Limited Use)</strong>.</p>
     </section>
 
@@ -103,6 +104,7 @@
         <li>المزامنة السحابية اختيارية. إذا سجّلت الدخول وفعّلتها، تُرفع سجلاتك إلى قاعدة بياناتنا السحابية (Supabase) وترتبط بمعرّف حسابك، مع حماية على مستوى الصفوف (RLS) تمنع أي مستخدم آخر من قراءة سجلاتك.</li>
         <li>يمكنك تفعيل تشفير AES-256 لنصوص يومياتك قبل الرفع بكلمة مرور خاصة بك لا نعرفها، فلا يمكن لأحد غيرك قراءة النصوص.</li>
         <li>يمكنك قفل التطبيق برمز PIN (لا يُخزن كنص واضح) أو بالبصمة.</li>
+        <li>على ويندوز، رموز الدخول لـ Google و Notion وباقي الأسرار تُخزَّن في مخزن بيانات الاعتماد الآمن الخاص بالنظام، ولا تُرفع للسحابة ولا تُكتب في أي نسخة احتياطية نصية.</li>
         <li>لا نشارك بياناتك مع أي طرف ثالث غير مزوّدي البنية اللازمين لتشغيل الخدمة (Clerk لتسجيل الدخول، Supabase للسحابة)، ولا نستخدمها للإعلان.</li>
       </ul>
     </section>
@@ -131,9 +133,10 @@
       <p>This Privacy Policy explains how Saaty ("we", "the app") handles your data. Contact: <a href="mailto:ahmctivity@gmail.com">ahmctivity@gmail.com</a>.</p>
       <p><strong>Data we collect:</strong> journal entries you write (text, category, tags, mood, time, linked goal), goals and milestones, health logs you enter manually (sleep, steps, activity minutes), app settings (reminders, quiet hours, lock), account identifier and email only if you choose to sign in (Clerk), Google Calendar event data (title, start and end time) only if you connect Google Calendar, and your display name, avatar, XP and streak for the optional weekly league. We do not collect GPS location, contacts, photos, or browsing history.</p>
       <p><strong>Google Calendar data:</strong> Saaty uses the Google Calendar API only to display your events inside the app and to sync your logged time with your calendar. We do not sell, share, or transfer Google user data to third parties for advertising or analytics, we do not use it to train AI models, and we do not use it for any purpose other than providing the calendar features you enabled. You can disconnect Google at any time in Settings. Saaty's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>, including the <strong>Limited Use</strong> requirements.</p>
+      <p><strong>Windows:</strong> signing in to Google happens in your default browser, never inside the app, and the app never sees your Google password. Google redirects back to a temporary local address on your machine (127.0.0.1), and the access and refresh tokens are kept in the Windows Credential Manager through the OS credential store, not in a plain file. Signing out revokes the token with Google.</p>
       <p><strong>Storage and security:</strong> journal data is stored locally first. Optional cloud sync (Supabase) uses row-level security tied to your account. You may enable AES-256 encryption with your own passphrase before upload, and protect the app with a PIN or biometrics. We do not sell your data or use it for advertising.</p>
       <p><strong>Your rights:</strong> you can erase all device data or fully reset your account (device and cloud) from Settings → Privacy, or email us to request full deletion (completed within 30 days). The app is not directed to children under 13.</p>
-      <p>Last updated: December 17, 2026.</p>
+      <p>Last updated: December 24, 2026.</p>
     </section>
 
     <p style="text-align:center"><a href="index.html">← رجوع للصفحة الرئيسية / Back to home</a></p>

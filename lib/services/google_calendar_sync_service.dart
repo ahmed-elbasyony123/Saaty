@@ -7,13 +7,7 @@ import 'app_log.dart';
 
 enum CalendarUpsertAction { create, update }
 
-class CalendarSyncResult {
-  final bool ok;
-  final String? eventId;
-  const CalendarSyncResult(this.ok, this.eventId);
-}
-
-class GoogleCalendarSyncService {
+class GoogleCalendarSyncService implements CalendarGateway {
   GoogleCalendarSyncService._();
   static final GoogleCalendarSyncService instance =
       GoogleCalendarSyncService._();
@@ -30,15 +24,25 @@ class GoogleCalendarSyncService {
   static bool shouldRecreateEvent(int statusCode) =>
       statusCode == 404 || statusCode == 410;
 
+  @override
   CalendarAuthSession? get currentUser => _auth.currentSession;
+
+  @override
   bool get isSignedIn => _auth.isSignedIn;
 
+  @override
+  bool get needsReconnect => _auth.needsReconnect;
+
+  @override
   Future<CalendarAuthSession?> trySilentSignIn() => _auth.trySilentSignIn();
 
+  @override
   Future<CalendarAuthSession?> signIn() => _auth.signIn();
 
+  @override
   Future<void> signOut() => _auth.signOut();
 
+  @override
   Future<List<CalendarEventItem>> fetchEventsForDate(DateTime date) async {
     final headers = await _auth.getAuthHeaders();
     if (headers == null) return [];
@@ -100,11 +104,11 @@ class GoogleCalendarSyncService {
   /// When [entry.calendarEventId] exists, the same event is updated and no
   /// duplicate is created. If the event was deleted in Google, a new one is
   /// created and its id is returned.
+  @override
   Future<CalendarSyncResult> syncEntryToCalendar(JournalEntry entry) async {
     final headers = await _auth.getAuthHeaders();
     if (headers == null) {
-      final opened = await openEntryInGoogleCalendar(entry);
-      return CalendarSyncResult(opened, entry.calendarEventId);
+      return _templateFallback(entry);
     }
     try {
       final parts = entry.date.split('-').map(int.parse).toList();
@@ -150,7 +154,10 @@ class GoogleCalendarSyncService {
       }
 
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        return CalendarSyncResult(false, entry.calendarEventId);
+        return CalendarSyncResult(
+          CalendarPushOutcome.failed,
+          entry.calendarEventId,
+        );
       }
       String? eventId = entry.calendarEventId;
       try {
@@ -159,17 +166,27 @@ class GoogleCalendarSyncService {
       } catch (_) {
         // Keep the old id when the response has no JSON body.
       }
-      return CalendarSyncResult(true, eventId);
+      return CalendarSyncResult(CalendarPushOutcome.synced, eventId);
     } catch (e, st) {
       logError('syncEntryToCalendar', e, st);
-      final opened = await openEntryInGoogleCalendar(entry);
-      return CalendarSyncResult(opened, entry.calendarEventId);
+      return _templateFallback(entry);
     }
+  }
+
+  /// No Google session (or the call blew up): hand the entry to the browser as
+  /// a prefilled template. Nothing is written to Google Calendar, so the
+  /// result is never [CalendarPushOutcome.synced].
+  Future<CalendarSyncResult> _templateFallback(JournalEntry entry) async {
+    final opened = await openEntryInGoogleCalendar(entry);
+    return CalendarSyncResult(
+      opened ? CalendarPushOutcome.templateOpened : CalendarPushOutcome.failed,
+      entry.calendarEventId,
+    );
   }
 
   Future<bool> pushEntryToCalendar(JournalEntry entry) async {
     final res = await syncEntryToCalendar(entry);
-    return res.ok;
+    return res.synced;
   }
 
   static Future<bool> openEntryInGoogleCalendar(JournalEntry entry) async {

@@ -3,7 +3,6 @@ import 'dart:async';
 import '../../models/app_models.dart';
 import '../../platform/platform.dart';
 import '../../services/app_log.dart';
-import '../../services/clerk_auth_service.dart';
 import '../../services/settings_service.dart';
 import '../../services/widget_service.dart';
 import '../app_session_state.dart';
@@ -37,8 +36,8 @@ class SyncCoordinator {
   }
 
   bool get canAutoSync {
-    if (ClerkAuthService.isConfigured) {
-      return ClerkAuthService.instance.isSignedIn;
+    if (dependencies.clerk.isConfigured) {
+      return dependencies.clerk.isSignedIn;
     }
     return true;
   }

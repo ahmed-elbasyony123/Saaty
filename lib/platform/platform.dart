@@ -1,5 +1,7 @@
 export 'app_data_store.dart';
 export 'app_dependencies.dart';
+export 'calendar_gateway.dart';
+export 'clerk_session_gateway.dart';
 export 'cloud_sync_gateway.dart';
 export 'feedback_gateway.dart';
 export 'reminder_gateway.dart';
