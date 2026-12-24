@@ -5,17 +5,17 @@ import 'package:flutter/material.dart';
 class SettingsSectionCard extends StatelessWidget {
   final String title;
   final IconData icon;
-  final Widget child;
+  final List<Widget> children;
   final EdgeInsetsGeometry padding;
-  final EdgeInsetsGeometry margin;
+  final double spacing;
 
   const SettingsSectionCard({
     super.key,
     required this.title,
     required this.icon,
-    required this.child,
+    required this.children,
     this.padding = EdgeInsets.zero,
-    this.margin = EdgeInsets.zero,
+    this.spacing = 14,
   });
 
   @override
@@ -41,18 +41,18 @@ class SettingsSectionCard extends StatelessWidget {
             ],
           ),
         ),
-        Padding(
-          padding: margin,
-          child: Material(
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) SizedBox(height: spacing),
+          Material(
             color: cs.surface,
             clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
               side: BorderSide(color: cs.outlineVariant),
             ),
-            child: Padding(padding: padding, child: child),
+            child: Padding(padding: padding, child: children[i]),
           ),
-        ),
+        ],
       ],
     );
   }

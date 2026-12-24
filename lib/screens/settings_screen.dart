@@ -1,4 +1,3 @@
-import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../platform/platform.dart';
@@ -13,7 +12,7 @@ import '../services/google_calendar_sync_service.dart';
 import '../services/quiet_window_service.dart';
 import '../services/security_service.dart';
 import '../services/update_check_service.dart';
-import '../widgets/clerk_account_card.dart';
+import 'settings/account_sync_section.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppSettings settings;
@@ -58,7 +57,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  static final ChangeNotifier _settingsFallback = ChangeNotifier();
   late TextEditingController _pinCtrl;
   late TextEditingController _e2eeCtrl;
   late TextEditingController _notionTokenCtrl;
@@ -314,18 +312,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  String _formatLastSync(int ms) {
-    if (ms <= 0) return 'لم تتم مزامنة بعد';
-    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
-    final two = (int v) => v.toString().padLeft(2, '0');
-    return '${dt.year}-${two(dt.month)}-${two(dt.day)} ${two(dt.hour)}:${two(dt.minute)}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final caps = AppDependencies.current.capabilities;
-    final gUser = GoogleCalendarSyncService.instance.currentUser;
     final s = widget.settings;
     final clerkAuth =
         ClerkAuthService.isConfigured ? ClerkAuthService.maybeOf(context) : null;
@@ -333,158 +323,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // ================= 1) الحساب والمزامنة =================
-        _sectionTitle(context, 'الحساب والمزامنة', Icons.cloud_outlined),
-
-        // Cloud Sync card (simple, no technical details)
-        ListenableBuilder(
-          listenable: clerkAuth ?? _settingsFallback,
-          builder: (context, _) {
-            final syncEnabled = !ClerkAuthService.isConfigured ||
-                (clerkAuth?.user != null);
-            return Container(
-              decoration: _cardDeco(context),
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    syncEnabled
-                        ? Icons.cloud_done_rounded
-                        : Icons.cloud_off_rounded,
-                    color: syncEnabled ? const Color(0xFF16A34A) : cs.outline,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'المزامنة السحابية',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          syncEnabled
-                              ? 'مفعّلة'
-                              : 'سجّل الدخول لتفعيل المزامنة',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: syncEnabled
-                                ? const Color(0xFF16A34A)
-                                : cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: (syncEnabled
-                              ? const Color(0xFF16A34A)
-                              : cs.outline)
-                          .withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      syncEnabled ? 'مفعّلة' : 'غير مفعّلة',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: syncEnabled
-                            ? const Color(0xFF16A34A)
-                            : cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'آخر مزامنة: ${_formatLastSync(s.lastCloudSyncAt)}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: widget.onCloudSyncNow,
-                  icon: const Icon(Icons.sync_rounded),
-                  label: const Text('مزامنة الآن'),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-      ),
-        const SizedBox(height: 14),
-
-        if (ClerkAuthService.isConfigured) ...[
-          const ClerkAccountCard(),
-          const SizedBox(height: 14),
-        ],
-
-        // Google Calendar Two-Way Sync Card
-        Container(
-          decoration: _cardDeco(context),
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'مزامنة Google Calendar الثنائية',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                gUser != null
-                    ? 'متصل بحساب: ${gUser.email}'
-                    : 'سجّل الدخول بحساب جوجل لسحب اجتماعاتك ورفع ساعاتك تلقائياً.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 10),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('رفع كل ساعة مسجّلة تلقائياً للتقويم'),
-                value: s.autoPushToCalendar,
-                onChanged: (v) => widget.onSettingsChanged(
-                  s.copyWith(autoPushToCalendar: v),
-                ),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: widget.onGoogleSignInToggle,
-                      icon: Icon(gUser != null ? Icons.logout : Icons.login),
-                      label: Text(
-                        gUser != null ? 'فصل الحساب' : 'ربط حساب Google',
-                      ),
-                    ),
-                  ),
-                  if (gUser != null) ...[
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed: widget.onSyncCalendarNow,
-                      icon: const Icon(Icons.sync),
-                      label: const Text('مزامنة'),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ),
+        AccountSyncSection(
+          settings: widget.settings,
+          onSettingsChanged: widget.onSettingsChanged,
+          onCloudSyncNow: widget.onCloudSyncNow,
+          onGoogleSignInToggle: widget.onGoogleSignInToggle,
+          onSyncCalendarNow: widget.onSyncCalendarNow,
         ),
         const SizedBox(height: 20),
 

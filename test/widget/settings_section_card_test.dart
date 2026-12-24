@@ -10,12 +10,10 @@ void main() {
           body: SettingsSectionCard(
             title: title,
             icon: Icons.lock_outline_rounded,
-            child: Column(
-              children: const [
-                Text('section-child-a'),
-                Text('section-child-b'),
-              ],
-            ),
+            children: const [
+              Text('section-child-a'),
+              Text('section-child-b'),
+            ],
           ),
         ),
       ),
@@ -32,7 +30,7 @@ void main() {
     expect(find.text('section-child-b'), findsOneWidget);
   });
 
-  testWidgets('renders the card surface with the theme outline',
+  testWidgets('renders one card per child with the theme surface',
       (tester) async {
     await pumpCard(tester);
 
