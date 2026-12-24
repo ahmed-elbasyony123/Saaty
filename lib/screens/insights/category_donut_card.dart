@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
 import '../../models/signal_coverage.dart';
+import '../../services/taxonomy_service.dart';
 import 'package:fl_chart/fl_chart.dart';
 
 class CategoryDonutCard extends StatelessWidget {
@@ -15,6 +16,7 @@ class CategoryDonutCard extends StatelessWidget {
     'صحة': Color(0xFF16A34A),
     'راحة': Color(0xFF78716C),
     'تشتت': Color(0xFFEF4444),
+    TaxonomyService.uncategorized: Color(0xFF6B7280),
   };
 
   /// Palette for custom categories. The pick is stable for the same name.

@@ -21,11 +21,9 @@ class JournalEntry {
   /// is complete and simply contributes nothing to the focus figures.
   final String? mood;
 
-  /// How this entry was written: [sourceUser], [sourceAi] or [sourceLegacy].
-  ///
-  /// Rows written before schema v10 cannot be told apart from a real user
-  /// choice (a genuine 😊 and a defaulted one are the same bytes), so they are
-  /// marked legacy instead of being trusted.
+  /// How this entry was written: [sourceUser] or [sourceAi]. The app writes
+  /// its own notes (a streak repair, for instance) as [sourceAi] so nothing
+  /// later mistakes them for something the user logged.
   final String source;
 
   /// When the work actually happened, when the app knew it. The slot start is
@@ -40,7 +38,6 @@ class JournalEntry {
 
   static const String sourceUser = 'user';
   static const String sourceAi = 'ai';
-  static const String sourceLegacy = 'legacy';
 
   JournalEntry({
     required this.id,
@@ -135,7 +132,7 @@ class JournalEntry {
         text: map['text'] as String,
         category: map['category'] as String? ?? 'عمل',
         mood: map['mood'] as String?,
-        source: map['source'] as String? ?? JournalEntry.sourceLegacy,
+        source: map['source'] as String? ?? JournalEntry.sourceUser,
         observedAt: (map['observed_at'] as num?)?.toInt(),
         goalId: map['goal_id'] as String?,
         syncedToCalendar: (map['synced_to_calendar'] as num? ?? 0) == 1,

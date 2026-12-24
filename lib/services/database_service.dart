@@ -278,8 +278,6 @@ class DatabaseService implements AppDataStore {
         if (oldVersion < 10) {
           // A mood is optional now, and so is sleep. Both columns were NOT
           // NULL, so SQLite needs the table rebuilt to drop the constraint.
-          // Existing rows are marked legacy: a defaulted 😊 cannot be told
-          // apart from a real one, so it must not be trusted as a measurement.
           try {
             await db.execute('''
               CREATE TABLE journal_entries_v10 (
@@ -300,12 +298,12 @@ class DatabaseService implements AppDataStore {
             ''');
             await db.execute('''
               INSERT INTO journal_entries_v10 (
-                id, date, hour, text, category, mood, source, observed_at,
+                id, date, hour, text, category, mood, observed_at,
                 goal_id, synced_to_calendar, calendar_event_id, updated_at,
                 deleted_at
               )
               SELECT
-                id, date, hour, text, category, mood, 'legacy', NULL,
+                id, date, hour, text, category, mood, NULL,
                 goal_id, synced_to_calendar, calendar_event_id, updated_at,
                 deleted_at
               FROM journal_entries

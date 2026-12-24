@@ -42,6 +42,19 @@ class TagDef {
 
 /// User-editable categories and quick tags, stored in SharedPreferences.
 class TaxonomyService {
+  /// The category an entry gets when nothing matched.
+  ///
+  /// It is a real category the user can see, pick and change; the app just
+  /// does not claim to know which one applies. A defaulted work category
+  /// inflated every work-hour figure the way an invented statistic would.
+  static const String uncategorized = 'غير مصنف';
+
+  static const CategoryDef uncategorizedDef = CategoryDef(
+    name: uncategorized,
+    emoji: '🏷️',
+    colorValue: 0xFF6B7280,
+  );
+
   static const _categoriesKey = 'saaty_categories_v1';
   static const _tagsKey = 'saaty_tags_v1';
 
@@ -52,7 +65,17 @@ class TaxonomyService {
     CategoryDef(name: 'صحة', emoji: '💪', colorValue: 0xFFEA580C),
     CategoryDef(name: 'راحة', emoji: '☕', colorValue: 0xFF9333EA),
     CategoryDef(name: 'تشتت', emoji: '⚠️', colorValue: 0xFFDC2626),
+    uncategorizedDef,
   ];
+
+  /// Adds a built-in the saved list predates. Only [uncategorizedDef] is
+  /// added: a category the user deleted must stay deleted, but the app now
+  /// writes this one, so it has to exist in the picker.
+  static List<CategoryDef> withBuiltIns(List<CategoryDef> categories) {
+    final names = categories.map((c) => c.name).toSet();
+    if (names.contains(uncategorized)) return List.of(categories);
+    return [...categories, uncategorizedDef];
+  }
 
   static const List<TagDef> defaultTags = [
     TagDef(label: 'برمجة 💻', category: 'عمل'),
@@ -83,7 +106,8 @@ class TaxonomyService {
           .map(CategoryDef.fromJson)
           .where((c) => c.name.trim().isNotEmpty)
           .toList();
-      return list.isEmpty ? List.of(defaultCategories) : list;
+      if (list.isEmpty) return List.of(defaultCategories);
+      return withBuiltIns(list);
     } catch (e, st) {
       logError('loadCategories', e, st);
       return List.of(defaultCategories);

@@ -105,7 +105,7 @@ class CloudSyncService {
       text: text,
       category: row['category'] as String? ?? 'عمل',
       mood: row['mood'] as String?,
-      source: row['source'] as String? ?? JournalEntry.sourceLegacy,
+      source: row['source'] as String? ?? JournalEntry.sourceUser,
       observedAt: (row['observed_at'] as num?)?.toInt(),
       goalId: row['goal_id'] as String?,
       updatedAt: (row['updated_at'] as num?)?.toInt() ?? 0,

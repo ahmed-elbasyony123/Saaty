@@ -1,5 +1,6 @@
 import '../models/app_models.dart';
 import '../models/signal_coverage.dart';
+import 'taxonomy_service.dart';
 
 class AutoClassification {
   final String category;
@@ -101,7 +102,8 @@ class AiAutoPilotService {
 
   static AutoClassification classifyText(String text, List<Goal> goals) {
     final lower = text.toLowerCase();
-    String bestCat = 'عمل';
+    // Nothing matched means the app does not know, and says so.
+    var bestCat = TaxonomyService.uncategorized;
     int bestHits = 0;
     _categoryKeywords.forEach((cat, words) {
       int hits = 0;

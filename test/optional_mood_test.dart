@@ -49,7 +49,7 @@ void main() {
       expect(back.focusScore, isNull);
     });
 
-    test('a row written before v10 is marked legacy, not trusted', () {
+    test('a row with no source column reads as a user entry', () {
       final back = JournalEntry.fromDbMap({
         'id': 'e_old',
         'date': '2025-12-01',
@@ -59,8 +59,7 @@ void main() {
         'mood': '😊',
         'updated_at': 5,
       });
-      expect(back.source, JournalEntry.sourceLegacy);
-      // The emoji is still shown, but nothing claims it was chosen.
+      expect(back.source, JournalEntry.sourceUser);
       expect(back.mood, '😊');
     });
   });

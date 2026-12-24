@@ -544,7 +544,10 @@ class _CheckinSheetState extends State<CheckinSheet> {
                 if (widget.existingEntry != null || val.trim().length < 5) return;
                 final auto = AiAutoPilotService.classifyText(val, widget.goals);
                 setState(() {
-                  if (_categories.any((c) => c.name == auto.category)) {
+                  // Never replace the user's own choice with "not classified":
+                  // that value is for entries nobody categorised at all.
+                  if (auto.category != TaxonomyService.uncategorized &&
+                      _categories.any((c) => c.name == auto.category)) {
                     _category = auto.category;
                   }
                   if (auto.mood != null) _mood = auto.mood;
