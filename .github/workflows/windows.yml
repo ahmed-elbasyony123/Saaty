@@ -131,6 +131,11 @@ jobs:
           cache: true
 
       - name: Build Windows release
+        # audioplayers_windows and local_auth_windows still use the deprecated
+        # <experimental/coroutine> and /await, which recent MSVC rejects with
+        # STL1011. Silence that one diagnostic for every C++ compile here.
+        env:
+          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: flutter build windows --release
 
       - name: Upload Windows build
