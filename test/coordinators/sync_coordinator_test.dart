@@ -1,0 +1,164 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saaty_journal/models/app_models.dart';
+import 'package:saaty_journal/platform/platform.dart';
+import 'package:saaty_journal/state/app_session_state.dart';
+import 'package:saaty_journal/state/coordinators/sync_coordinator.dart';
+import 'package:saaty_journal/state/session_hooks.dart';
+
+/// Seam B: the sync coordinator's own public API.
+void main() {
+  late InMemoryAppDataStore data;
+  late InMemorySettingsStore settingsStore;
+  late RecordingReminderGateway reminders;
+  late AppSessionState state;
+  late List<String> snacks;
+  late int changed;
+  late NoopCloudSyncGateway cloudSync;
+
+  setUp(() {
+    data = InMemoryAppDataStore();
+    settingsStore = InMemorySettingsStore();
+    reminders = RecordingReminderGateway();
+    state = AppSessionState();
+    snacks = [];
+    changed = 0;
+    cloudSync = const NoopCloudSyncGateway();
+  });
+
+  SyncCoordinator build({CloudSyncGateway? gateway}) {
+    final hooks = SessionHooks(
+      onChanged: () => changed++,
+      refreshWidgets: () async {},
+      showSnack: snacks.add,
+      showSnackBar: (_) {},
+      scheduleCloudSync: () {},
+      syncStreakRiskReminder: () async {},
+      navigatorContext: () => null,
+      updateSettings: (updated) async {
+        state.settings = updated;
+        await settingsStore.saveSettings(updated);
+      },
+      rescheduleReminders: () async {},
+    );
+    return SyncCoordinator(
+      dependencies: AppDependencies.fake(
+        capabilities: const PlatformCapabilities.windows(),
+        data: data,
+        settings: settingsStore,
+        reminders: reminders,
+        cloudSync: gateway ?? cloudSync,
+      ),
+      state: state,
+      hooks: hooks,
+    );
+  }
+
+  test('a successful sync pulls remote rows and stamps the sync time',
+      () async {
+    await data.upsertEntry(
+      JournalEntry(
+        id: 'remote',
+        date: '2020-01-01',
+        hour: 9,
+        text: 'from cloud',
+        category: 'work',
+        mood: '😊',
+      ),
+    );
+    final sync = build();
+
+    await sync.runAutoCloudSync();
+
+    expect(state.entries.single.id, 'remote');
+    expect(state.settings.lastCloudSyncAt, isNotNull);
+    expect(settingsStore.saved.lastCloudSyncAt, isNotNull);
+    expect(changed, greaterThan(0));
+  });
+
+  test('a failed sync leaves local rows and the sync time untouched',
+      () async {
+    final sync = build(
+      gateway: const NoopCloudSyncGateway(ok: false, message: "offline"),
+    );
+    final before = state.settings.lastCloudSyncAt;
+
+    await sync.runAutoCloudSync();
+
+    expect(state.entries, isEmpty);
+    expect(state.settings.lastCloudSyncAt, before);
+  });
+
+  test('the manual sync reports the gateway message', () async {
+    final sync = build(
+      gateway: const NoopCloudSyncGateway(ok: false, message: 'no network'),
+    );
+
+    await sync.handleCloudSyncNow();
+
+    expect(snacks, ['no network']);
+  });
+
+  test('resetting local data clears rows and keeps the given sync id',
+      () async {
+    state.settings = AppSettings(syncUserId: 'keep-me', displayName: 'Ahmed');
+    await data.upsertEntry(
+      JournalEntry(
+        id: 'e1',
+        date: '2020-01-01',
+        hour: 9,
+        text: 'old',
+        category: 'work',
+        mood: '😊',
+      ),
+    );
+    final sync = build();
+
+    await sync.resetLocalData(onboardingDone: true, keepSyncUserId: 'keep-me');
+
+    expect(state.entries, isEmpty);
+    expect(state.settings.syncUserId, 'keep-me');
+    expect(state.settings.onboardingDone, isTrue);
+    expect(await data.getAllEntries(), isEmpty);
+  });
+
+  test('a fresh sync id is generated when none is kept', () async {
+    final sync = build();
+
+    await sync.resetLocalData(onboardingDone: false);
+
+    expect(state.settings.syncUserId, isNotEmpty);
+    expect(state.settings.onboardingDone, isFalse);
+  });
+
+  test('deleting the cloud account keeps the current sync id', () async {
+    state.settings = AppSettings(syncUserId: 'user-1');
+    final sync = build();
+
+    await sync.resetCloudAccount();
+
+    expect(state.settings.syncUserId, 'user-1');
+    expect(snacks.last, contains('إعادة ضبط'));
+  });
+
+  test('a failed cloud delete keeps local data', () async {
+    state.settings = AppSettings(syncUserId: 'user-1');
+    await data.upsertEntry(
+      JournalEntry(
+        id: 'e1',
+        date: '2020-01-01',
+        hour: 9,
+        text: 'keep me',
+        category: 'work',
+        mood: '😊',
+      ),
+    );
+    final sync = build(
+      gateway: const NoopCloudSyncGateway(ok: false, message: 'denied'),
+    );
+
+    await sync.resetCloudAccount();
+
+    expect(await data.getAllEntries(), hasLength(1));
+    expect(snacks, ['denied']);
+  });
+}

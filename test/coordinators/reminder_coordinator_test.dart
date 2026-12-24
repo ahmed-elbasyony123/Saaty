@@ -1,0 +1,134 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saaty_journal/models/app_models.dart';
+import 'package:saaty_journal/platform/platform.dart';
+import 'package:saaty_journal/state/app_session_state.dart';
+import 'package:saaty_journal/state/coordinators/journal_goals_controller.dart';
+import 'package:saaty_journal/state/coordinators/reminder_coordinator.dart';
+import 'package:saaty_journal/state/session_hooks.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Seam B: the reminder coordinator's own public API.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late InMemoryAppDataStore data;
+  late InMemorySettingsStore settingsStore;
+  late RecordingReminderGateway reminders;
+  late AppSessionState state;
+  late int changed;
+  late List<int> openedCheckins;
+  late int recapRequests;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    data = InMemoryAppDataStore();
+    settingsStore = InMemorySettingsStore();
+    reminders = RecordingReminderGateway();
+    state = AppSessionState();
+    changed = 0;
+    openedCheckins = [];
+    recapRequests = 0;
+  });
+
+  ReminderCoordinator build() {
+    final hooks = SessionHooks(
+      onChanged: () => changed++,
+      refreshWidgets: () async {},
+      showSnack: (_) {},
+      showSnackBar: (_) {},
+      scheduleCloudSync: () {},
+      syncStreakRiskReminder: () async {},
+      navigatorContext: () => null,
+      updateSettings: (updated) async {
+        state.settings = updated;
+      },
+      rescheduleReminders: () async {},
+    );
+    final journal = JournalGoalsController(
+      dependencies: AppDependencies.fake(
+        capabilities: const PlatformCapabilities.windows(),
+        data: data,
+        settings: settingsStore,
+      ),
+      state: state,
+      hooks: hooks,
+    );
+    return ReminderCoordinator(
+      dependencies: AppDependencies.fake(
+        capabilities: const PlatformCapabilities.windows(),
+        data: data,
+        settings: settingsStore,
+        reminders: reminders,
+      ),
+      state: state,
+      hooks: hooks,
+      journal: journal,
+      openCheckinSheet: (context, {hour}) => openedCheckins.add(hour ?? -1),
+      onOpenRecap: () => recapRequests++,
+    );
+  }
+
+  test('starting background reminders wires the callbacks once', () async {
+    final coordinator = build();
+
+    await coordinator.startBackgroundReminders();
+
+    expect(reminders.initializeCount, 1);
+    expect(reminders.scheduleCount, 1);
+    expect(reminders.streakRiskCount, 1);
+  });
+
+  test('the first reminder round mutes the next 65 minutes', () async {
+    final coordinator = build();
+    final before = DateTime.now().add(const Duration(minutes: 64));
+
+    await coordinator.startBackgroundReminders();
+
+    expect(reminders.lastMuteUntil!.isAfter(before), isTrue);
+  });
+
+  test('the streak reminder sees today activity from entries', () async {
+    await data.upsertEntry(
+      JournalEntry(
+        id: 'e1',
+        date: formatDateKey(DateTime.now()),
+        hour: 9,
+        text: 'worked',
+        category: 'work',
+        mood: '😊',
+      ),
+    );
+    state.entries = await data.getAllEntries();
+    final coordinator = build();
+
+    await coordinator.syncStreakRiskReminder();
+
+    expect(reminders.lastHasActivityToday, isTrue);
+  });
+
+  test('a focus deep link opens the timer and can start it', () async {
+    final coordinator = build();
+
+    coordinator.handleWidgetUri(Uri.parse('saaty://focus/start'));
+
+    expect(state.tabIndex, 0);
+    expect(state.timerMinimized, isFalse);
+    expect(state.autoStartPomodoroSignal, 1);
+    expect(changed, greaterThan(0));
+  });
+
+  test('overlay import is a no-op where overlays are unsupported', () async {
+    final coordinator = build();
+
+    expect(await coordinator.importPendingOverlayEntries(), 0);
+  });
+
+  test('rescheduling re-runs the hourly and streak reminders', () async {
+    final coordinator = build();
+
+    await coordinator.rescheduleRemindersNow();
+
+    expect(reminders.scheduleCount, 1);
+    expect(reminders.streakRiskCount, 1);
+  });
+}
