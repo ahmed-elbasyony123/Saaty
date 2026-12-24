@@ -14,7 +14,7 @@ class GoalsScreen extends StatelessWidget {
   final void Function(Goal goal) onSaveGoal;
   final ValueChanged<String> onDeleteGoal;
   final void Function(String goalId, String milestoneId, bool done)
-      onToggleMilestone;
+  onToggleMilestone;
   final ValueChanged<String> onAddHour;
   final ValueChanged<Goal> onFocusGoal;
   final void Function(String goalId, int oldIndex, int newIndex)
@@ -40,11 +40,13 @@ class GoalsScreen extends StatelessWidget {
       text: (existing?.targetHours ?? 10).toString(),
     );
     final newSubtaskCtrl = TextEditingController();
+    // Enter adds the subtask and hands the same field straight back, so a list
+    // of five steps is five typed lines rather than five clicks.
+    final newSubtaskFocus = FocusNode();
+    final milestoneKeys = <GlobalKey>[];
     String category = existing?.category ?? 'عمل';
     String? deadline = existing?.deadline;
-    final editableMilestones = <GoalMilestone>[
-      ...(existing?.milestones ?? []),
-    ];
+    final editableMilestones = <GoalMilestone>[...(existing?.milestones ?? [])];
 
     showDialog(
       context: context,
@@ -52,7 +54,12 @@ class GoalsScreen extends StatelessWidget {
         builder: (ctx, setDlgState) {
           void addSubtask() {
             final text = newSubtaskCtrl.text.trim();
-            if (text.isEmpty) return;
+            if (text.isEmpty) {
+              // A rejected add must not steal the keyboard: the user is still
+              // typing, they just have not typed anything yet.
+              newSubtaskFocus.requestFocus();
+              return;
+            }
             HapticService.tap();
             setDlgState(() {
               editableMilestones.add(
@@ -62,7 +69,18 @@ class GoalsScreen extends StatelessWidget {
                   text: text,
                 ),
               );
+              milestoneKeys.add(GlobalKey());
               newSubtaskCtrl.clear();
+            });
+            newSubtaskFocus.requestFocus();
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              final key = milestoneKeys.lastOrNull;
+              if (key?.currentContext == null) return;
+              Scrollable.ensureVisible(
+                key!.currentContext!,
+                duration: const Duration(milliseconds: 180),
+                alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+              );
             });
           }
 
@@ -127,7 +145,9 @@ class GoalsScreen extends StatelessWidget {
                         border: OutlineInputBorder(),
                       ),
                       items: const ['عمل', 'دراسة', 'شخصي', 'صحة']
-                          .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                          .map(
+                            (c) => DropdownMenuItem(value: c, child: Text(c)),
+                          )
                           .toList(),
                       onChanged: (v) {
                         if (v != null) setDlgState(() => category = v);
@@ -147,7 +167,8 @@ class GoalsScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                       onTap: () async {
                         HapticService.tap();
-                        final initial = (deadline != null
+                        final initial =
+                            (deadline != null
                                 ? DateTime.tryParse(deadline!)
                                 : null) ??
                             DateTime.now().add(const Duration(days: 7));
@@ -193,8 +214,11 @@ class GoalsScreen extends StatelessWidget {
                     const SizedBox(height: 14),
                     Row(
                       children: [
-                        Icon(Icons.checklist_rounded,
-                            size: 18, color: cs.primary),
+                        Icon(
+                          Icons.checklist_rounded,
+                          size: 18,
+                          color: cs.primary,
+                        ),
                         const SizedBox(width: 6),
                         const Text(
                           'الخطوات الفرعية (Subtasks)',
@@ -221,6 +245,7 @@ class GoalsScreen extends StatelessWidget {
                         Expanded(
                           child: TextField(
                             controller: newSubtaskCtrl,
+                            focusNode: newSubtaskFocus,
                             textInputAction: TextInputAction.done,
                             onSubmitted: (_) => addSubtask(),
                             decoration: const InputDecoration(
@@ -287,14 +312,14 @@ class GoalsScreen extends StatelessWidget {
                                   ),
                                   subtitle:
                                       editableMilestones[i].spentMinutes > 0
-                                          ? Text(
-                                              '⏱ ${formatDurationMinutesArabic(editableMilestones[i].spentMinutes)}',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                color: cs.primary,
-                                              ),
-                                            )
-                                          : null,
+                                      ? Text(
+                                          '⏱ ${formatDurationMinutesArabic(editableMilestones[i].spentMinutes)}',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: cs.primary,
+                                          ),
+                                        )
+                                      : null,
                                   onTap: () => editSubtask(i),
                                   trailing: IconButton(
                                     tooltip: 'حذف الخطوة',
@@ -418,7 +443,8 @@ class GoalsScreen extends StatelessWidget {
     } else if (pace <= 0) {
       // Only claim the goal is stale when the goal itself has no work either.
       if (_workedWithin(g, 14)) {
-        forecastText = 'سجّلت تقدّماً على هذا الهدف مؤخراً — أضف ساعات جديدة لتحديث التوقع.';
+        forecastText =
+            'سجّلت تقدّماً على هذا الهدف مؤخراً — أضف ساعات جديدة لتحديث التوقع.';
       } else {
         forecastText = 'لم تسجّل ساعات لهذا الهدف في آخر أسبوعين.';
         color = const Color(0xFFB45309);
@@ -426,7 +452,8 @@ class GoalsScreen extends StatelessWidget {
     } else {
       final days = (remaining / (pace / 7.0)).ceil();
       final forecastDate = now.add(Duration(days: days));
-      forecastText = 'بالمعدل الحالي (${pace.toStringAsFixed(1)} س/أسبوع) '
+      forecastText =
+          'بالمعدل الحالي (${pace.toStringAsFixed(1)} س/أسبوع) '
           'ستكمله في ${_dateLabel(forecastDate)}';
       if (deadline != null && forecastDate.isAfter(deadline)) {
         color = cs.error;
@@ -494,10 +521,14 @@ class GoalsScreen extends StatelessWidget {
                             ),
                             IconButton(
                               tooltip: 'إضافة لجوجل كالندر',
-                              onPressed: () => GoogleCalendarSyncService
-                                  .openGoalInGoogleCalendar(g),
-                              icon: const Icon(Icons.calendar_month_outlined,
-                                  size: 20),
+                              onPressed: () =>
+                                  GoogleCalendarSyncService.openGoalInGoogleCalendar(
+                                    g,
+                                  ),
+                              icon: const Icon(
+                                Icons.calendar_month_outlined,
+                                size: 20,
+                              ),
                             ),
                             IconButton(
                               onPressed: () =>
@@ -578,8 +609,9 @@ class GoalsScreen extends StatelessWidget {
                                           decoration: BoxDecoration(
                                             color: cs.primaryContainer
                                                 .withOpacity(0.6),
-                                            borderRadius:
-                                                BorderRadius.circular(10),
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
                                           ),
                                           child: Text(
                                             '⏱ ${formatDurationMinutesArabic(m.spentMinutes)}',
