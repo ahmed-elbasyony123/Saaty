@@ -43,6 +43,29 @@ void main() {
       final legacy = 'ENC::${enc.Encrypter(enc.AES(key)).encrypt('قديم', iv: enc.IV.allZerosOfLength(16)).base64}';
       expect(SecurityService.decryptText(legacy, 'secret'), 'قديم');
     });
+
+    test('v2 texts still decrypt', () {
+      // Written by the pre-#57 code: PBKDF2-HMAC-SHA256('secret', fixed salt,
+      // 8000 iterations) as a 32-byte AES key, AES-256-CBC with PKCS7 and a
+      // fixed IV. A stored fixture rather than a live encrypt, so a change to
+      // the v2 KDF or its format fails here instead of passing silently.
+      const v2 = 'ENC2::ABEiM0RVZneImaq7zN3u/w==:/+7dzLuqmYh3ZlVEMyIRAA==:'
+          'cXA+O0WcTvqle+LNvc3A4jRsKGJ5A4GzHA8ap6gtElWTlQfYnZsyLzuUBGErrNf6';
+      expect(SecurityService.decryptText(v2, 'secret'), 'سجل قديم بالصيغة الثانية');
+    });
+
+    test('a v2 text that cannot be UTF-8 is rejected', () {
+      // The plaintext behind this one is the raw bytes ff fe 80 81 42 c3 28,
+      // which encryptText could never have written. v2 has no MAC, so this is
+      // the only integrity check it has: a wrong passphrase that happens to
+      // pass the padding check must not reach the UI as text.
+      const v2 = 'ENC2::ABEiM0RVZneImaq7zN3u/w==:/+7dzLuqmYh3ZlVEMyIRAA==:'
+          '7yGy0j3KVXlTgemAq7eAcw==';
+      expect(
+        SecurityService.decryptText(v2, 'secret'),
+        '🔒 [نص مشفّر — تأكد من كلمة مرور التشفير]',
+      );
+    });
   });
 
   group('PIN hashing', () {
@@ -95,6 +118,12 @@ void v3Tests() {
       expect(a, isNot(b));
       expect(SecurityService.decryptText(a, 'secret'), 'hello');
       expect(SecurityService.decryptText(b, 'secret'), 'hello');
+    });
+
+    test('an encrypted text is not encrypted again', () {
+      final cipher = SecurityService.encryptText('hello', 'secret');
+      expect(SecurityService.encryptText(cipher, 'secret'), cipher);
+      expect(SecurityService.decryptText(cipher, 'secret'), 'hello');
     });
 
     test('a wrong passphrase never returns garbage', () {

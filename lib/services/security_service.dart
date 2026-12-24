@@ -92,7 +92,11 @@ class SecurityService {
 
   static String encryptText(String plainText, String passphrase) {
     final pass = passphrase.trim();
+    // A text that already carries a format prefix is ciphertext. Encrypting it
+    // again would store something that needs two passes to read, so every
+    // prefix the app has written is passed through, v3 included.
     if (pass.isEmpty ||
+        plainText.startsWith(_v3Prefix) ||
         plainText.startsWith(_v2Prefix) ||
         plainText.startsWith(_legacyPrefix)) {
       return plainText;
@@ -168,9 +172,22 @@ class SecurityService {
           iterations: _encryptIterations,
         );
         final encrypter = enc.Encrypter(
-          enc.AES(enc.Key(keyBytes), mode: enc.AESMode.cbc, padding: 'PKCS7'),
+          enc.AES(enc.Key(keyBytes), mode: enc.AESMode.cbc, padding: null),
         );
-        return encrypter.decrypt64(parts[2], iv: enc.IV(iv));
+        final bytes = encrypter.decryptBytes(
+          enc.Encrypted(base64.decode(parts[2])),
+          iv: enc.IV(iv),
+        );
+        final unpadded = _stripPkcs7(bytes);
+        if (unpadded == null) return _failedDecryptMessage;
+        try {
+          return utf8.decode(unpadded);
+        } on FormatException {
+          // v2 carries no MAC, so a wrong passphrase can still pass the padding
+          // check. A text that is not valid UTF-8 was never written by
+          // encryptText, so it is a rejection rather than a guess.
+          return _failedDecryptMessage;
+        }
       } catch (e, st) {
         logError('decrypt', e, st);
         return _failedDecryptMessage;
