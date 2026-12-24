@@ -17,6 +17,11 @@ abstract class GoogleCalendarAuthAdapter {
   CalendarAuthSession? get currentSession;
   bool get isSignedIn => currentSession != null;
 
+  /// True when a stored connection died and the user has to connect again
+  /// (Google answered `invalid_grant`, so the refresh token is gone).
+  /// Adapters that cannot detect that state stay false.
+  bool get needsReconnect => false;
+
   Future<CalendarAuthSession?> trySilentSignIn();
   Future<CalendarAuthSession?> signIn();
   Future<void> signOut();

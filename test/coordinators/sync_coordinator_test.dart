@@ -25,7 +25,10 @@ void main() {
     cloudSync = const NoopCloudSyncGateway();
   });
 
-  SyncCoordinator build({CloudSyncGateway? gateway}) {
+  SyncCoordinator build({
+    CloudSyncGateway? gateway,
+    ClerkSessionGateway? clerk,
+  }) {
     final hooks = SessionHooks(
       onChanged: () => changed++,
       refreshWidgets: () async {},
@@ -47,6 +50,7 @@ void main() {
         settings: settingsStore,
         reminders: reminders,
         cloudSync: gateway ?? cloudSync,
+        clerk: clerk,
       ),
       state: state,
       hooks: hooks,
@@ -161,4 +165,66 @@ void main() {
     expect(await data.getAllEntries(), hasLength(1));
     expect(snacks, ['denied']);
   });
+
+  group('the Clerk gate on auto-sync', () {
+    test('stays closed while Clerk is configured and signed out', () async {
+      final counting = _CountingCloudSyncGateway();
+      final sync = build(
+        gateway: counting,
+        clerk: const FakeClerkSessionGateway(
+          isConfigured: true,
+          isSignedIn: false,
+        ),
+      );
+
+      expect(sync.canAutoSync, isFalse);
+      await sync.runAutoCloudSync();
+      sync.scheduleAutoCloudSync();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(counting.calls, 0);
+    });
+
+    test('opens once Clerk reports a signed-in user', () async {
+      final counting = _CountingCloudSyncGateway();
+      final sync = build(
+        gateway: counting,
+        clerk: const FakeClerkSessionGateway(
+          isConfigured: true,
+          isSignedIn: true,
+        ),
+      );
+
+      expect(sync.canAutoSync, isTrue);
+      await sync.runAutoCloudSync();
+
+      expect(counting.calls, 1);
+    });
+
+    test('opens when Clerk is not configured at all', () async {
+      final counting = _CountingCloudSyncGateway();
+      final sync = build(gateway: counting);
+
+      expect(sync.canAutoSync, isTrue);
+      await sync.runAutoCloudSync();
+
+      expect(counting.calls, 1);
+    });
+  });
+}
+
+class _CountingCloudSyncGateway implements CloudSyncGateway {
+  int calls = 0;
+
+  @override
+  Future<CloudSyncOutcome> sync(AppSettings settings) async {
+    calls++;
+    return const CloudSyncOutcome(ok: true, message: 'sync_ok');
+  }
+
+  @override
+  Future<CloudSyncOutcome> deleteAllForUser(AppSettings settings) async {
+    calls++;
+    return const CloudSyncOutcome(ok: true, message: 'deleted');
+  }
 }

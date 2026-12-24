@@ -54,6 +54,65 @@ void main() {
 
   String today() => formatDateKey(DateTime.now());
 
+  JournalGoalsController buildWithCalendar(FakeCalendarGateway calendar) {
+    final hooks = SessionHooks(
+      onChanged: () => changed++,
+      refreshWidgets: () async {},
+      showSnack: snacks.add,
+      showSnackBar: (_) {},
+      scheduleCloudSync: () {},
+      syncStreakRiskReminder: () async {},
+      navigatorContext: () => null,
+      updateSettings: (updated) async {
+        state.settings = updated;
+        await settingsStore.saveSettings(updated);
+      },
+      rescheduleReminders: () async {},
+    );
+    return JournalGoalsController(
+      dependencies: AppDependencies.fake(
+        capabilities: const PlatformCapabilities.windows(),
+        data: data,
+        settings: settingsStore,
+        calendar: calendar,
+      ),
+      state: state,
+      hooks: hooks,
+    );
+  }
+
+  test('auto-push only marks the entry synced when Google really has it',
+      () async {
+    state.settings = state.settings.copyWith(autoPushToCalendar: true);
+    final gateway = FakeCalendarGateway(
+      isSignedIn: true,
+      pushOutcome: CalendarPushOutcome.templateOpened,
+    );
+    final journal = buildWithCalendar(gateway);
+
+    await journal.saveEntry(_entry(hour: 9));
+
+    final stored = (await data.getAllEntries()).single;
+    expect(stored.syncedToCalendar, isFalse);
+    expect(gateway.pushed, hasLength(1));
+  });
+
+  test('auto-push records the event id when the push succeeded', () async {
+    state.settings = state.settings.copyWith(autoPushToCalendar: true);
+    final gateway = FakeCalendarGateway(
+      isSignedIn: true,
+      pushOutcome: CalendarPushOutcome.synced,
+      pushEventId: 'evt-7',
+    );
+    final journal = buildWithCalendar(gateway);
+
+    await journal.saveEntry(_entry(hour: 9));
+
+    final stored = (await data.getAllEntries()).single;
+    expect(stored.syncedToCalendar, isTrue);
+    expect(stored.calendarEventId, 'evt-7');
+  });
+
   test('saving an entry keeps one row per date and hour', () async {
     final journal = build();
 

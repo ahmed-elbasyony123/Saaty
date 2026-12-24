@@ -7,7 +7,6 @@ import '../../models/app_models.dart';
 import '../../platform/platform.dart';
 import '../../services/app_log.dart';
 import '../../services/daily_quest_service.dart';
-import '../../services/google_calendar_sync_service.dart';
 import '../../services/streak_service.dart';
 import '../../widgets/checkin_sheet.dart';
 import '../../widgets/saaty_cutscene_overlay.dart';
@@ -86,12 +85,13 @@ class JournalGoalsController {
 
     var entryToStore = saved;
     if (state.settings.autoPushToCalendar &&
-        GoogleCalendarSyncService.instance.isSignedIn &&
+        dependencies.calendar.isSignedIn &&
         !saved.syncedToCalendar) {
       try {
-        final pushed = await GoogleCalendarSyncService.instance
-            .syncEntryToCalendar(saved);
-        if (pushed.ok) {
+        final pushed = await dependencies.calendar.syncEntryToCalendar(saved);
+        // Only a real write to Google Calendar marks the entry synced; the
+        // browser template fallback leaves it untouched.
+        if (pushed.synced) {
           entryToStore = saved.copyWith(
             syncedToCalendar: true,
             calendarEventId: pushed.eventId,
