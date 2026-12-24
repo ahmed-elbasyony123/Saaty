@@ -17,6 +17,7 @@ import '../services/update_check_service.dart';
 import '../widgets/clock_pill.dart';
 import 'home/home_cinema_view.dart';
 import 'home/home_current_period_card.dart';
+import 'home/home_summary_banner.dart';
 import 'home/home_oled_aod_view.dart';
 import '../widgets/pomodoro_complete_dialog.dart';
 import '../widgets/saaty_cutscene_overlay.dart';
@@ -1538,65 +1539,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(height: 12),
         ],
         // 1) Compact top summary: progress + streak + Saaty state
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: cs.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: cs.outlineVariant),
-          ),
-          child: Row(
-            children: [
-              SaatyLottie(
-                assetName: mascotAsset == 'mascot_welcome.json'
-                    ? (DateTime.now().hour >= 23 || DateTime.now().hour < 5
-                          ? 'mascot_sleeping.json'
-                          : (DateTime.now().hour >= 5 &&
-                                    DateTime.now().hour < 10
-                                ? 'mascot_coffee.json'
-                                : (loggedSlots == 0 && DateTime.now().hour >= 16
-                                      ? 'mascot_bored.json'
-                                      : mascotAsset)))
-                    : mascotAsset,
-                size: 60,
-                animate: true,
-                interactive: true,
-                accessoryEmoji: widget.settings.mascotAccessory,
-                fallbackIcon: Icons.mood_rounded,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      moodText,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                        color: moodColor,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 8,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'تقدّم اليوم: $loggedSlots من $totalSlots فترة',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+        HomeSummaryBanner(
+          settings: widget.settings,
+          update: update,
+          onDismissUpdate: () => widget.onDismissUpdate?.call(),
+          mascotAsset: mascotAsset,
+          loggedSlots: loggedSlots,
+          moodText: moodText,
+          moodColor: moodColor,
+          progress: progress,
+          totalSlots: totalSlots,
         ),
-        const SizedBox(height: 12),
 
         // 2) Hero card for the current period
         HomeCurrentPeriodCard(
