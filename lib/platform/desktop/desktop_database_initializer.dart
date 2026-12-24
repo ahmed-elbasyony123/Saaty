@@ -4,6 +4,8 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../app_support_directory.dart';
+
 /// Desktop SQLite bootstrap for `sqflite`.
 ///
 /// The Android build keeps using the `sqflite` plugin. On desktop the very same
@@ -32,38 +34,15 @@ class DesktopDatabaseInitializer {
 
   /// Resolves `%APPDATA%\Saaty\Saaty\` for [environment], which defaults to the
   /// process environment.
-  static Directory resolveDataDirectory({Map<String, String>? environment}) {
-    final env = environment ?? Platform.environment;
-
-    final appData = (env['APPDATA'] ?? '').trim();
-    if (appData.isNotEmpty) {
-      return Directory(p.join(appData, vendorFolderName, productFolderName));
-    }
-
-    final userProfile = (env['USERPROFILE'] ?? '').trim();
-    if (userProfile.isNotEmpty) {
-      return Directory(
-        p.join(
-          userProfile,
-          'AppData',
-          'Roaming',
-          vendorFolderName,
-          productFolderName,
-        ),
+  ///
+  /// The resolution itself lives in [AppSupportDirectory] so the procedural SFX
+  /// cache (`<appSupport>/sfx_cache`, #28) shares the exact same folder.
+  static Directory resolveDataDirectory({Map<String, String>? environment}) =>
+      AppSupportDirectory.resolve(
+        environment: environment,
+        vendor: vendorFolderName,
+        product: productFolderName,
       );
-    }
-
-    final home = (env['HOME'] ?? '').trim();
-    if (home.isNotEmpty) {
-      return Directory(
-        p.join(home, '.local', 'share', vendorFolderName, productFolderName),
-      );
-    }
-
-    return Directory(
-      p.join(Directory.systemTemp.path, vendorFolderName, productFolderName),
-    );
-  }
 
   /// Full path of the local database file inside [directory].
   static String databaseFilePath(Directory directory) =>

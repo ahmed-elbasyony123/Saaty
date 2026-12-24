@@ -1,11 +1,23 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../platform/app_dependencies.dart';
+import '../platform/app_support_directory.dart';
+import '../platform/platform_capabilities.dart';
+import 'sfx_cache.dart';
+import 'sfx_player_pool.dart';
 
 /// Studio-quality procedural polyphonic sound-effects engine (pure-Dart 16-bit
-/// PCM WAV synthesis played via [AudioPlayer] `BytesSource`).
+/// PCM WAV synthesis).
+///
+/// Android and iOS play the synthesised bytes from memory (`BytesSource`).
+/// Windows cannot play those bytes reliably (#28), so there every versioned SFX
+/// key is written once to `<appSupport>/sfx_cache/<key>.wav` and played through
+/// `DeviceFileSource`. Both paths share one small pool of players, so rapid
+/// effects (`tap`, `select`, `pomodoroTick`) neither stack native players nor
+/// cut each other off.
 ///
 /// Supports multi-layered chords, harmonic bell overtones, warm Rhodes/FM
 /// tones, mechanical clock ticks, wooden percussive clicks, filtered noise
@@ -21,12 +33,24 @@ class SoundService {
   bool _enabled = true;
   bool get enabled => _enabled;
 
-  AudioPlayer? _player;
-  AudioPlayer? _tickPlayer;
+  /// Capability profile driving source selection and the AudioContext gate.
+  ///
+  /// Read from the composition root when one is installed, so a test that sets
+  /// `AppDependencies.fake(capabilities: ...)` steers the audio path, and never
+  /// builds the graph from an audio call.
+  static PlatformCapabilities get _capabilities =>
+      AppDependencies.currentOrNull?.capabilities ??
+      PlatformCapabilities.current();
+
+  final Map<String, Uint8List> _bytesCache = {};
+  final Map<AudioPlayer, Future<void>> _preparing = {};
+  SfxPlayerPool<AudioPlayer>? _sfxPool;
+  SfxCache? _sfxCache;
+
   AudioPlayer? _bigYahuPlayer;
+  StreamSubscription<void>? _bigYahuCompleteSub;
   bool _bigYahuPlaying = false;
   bool get isBigYahuPlaying => _bigYahuPlaying;
-  final Map<String, Uint8List> _cache = {};
 
   Future<void> load() async {
     try {
@@ -45,40 +69,107 @@ class SoundService {
     } catch (_) {}
   }
 
+  /// How a procedural SFX reaches the player on [capabilities].
+  static SfxSourceKind sourceKindFor(PlatformCapabilities capabilities) =>
+      capabilities.usesFileBasedSfx
+          ? SfxSourceKind.cachedFile
+          : SfxSourceKind.bytes;
+
+  /// Test hook: encodes [seconds] of silence with the same 16-bit PCM WAV
+  /// encoder every effect goes through.
+  @visibleForTesting
+  static Uint8List debugEncodeWav(double seconds) => _Mixer(seconds).toWav();
+
+  SfxPlayerPool<AudioPlayer> get _pool =>
+      _sfxPool ??= SfxPlayerPool<AudioPlayer>(
+        create: _createPlayer,
+        release: _disposePlayer,
+      );
+
+  SfxCache get _cache => _sfxCache ??= SfxCache(
+        resolveDirectory: () async => AppSupportDirectory.resolve(),
+      );
+
   AudioPlayer _createPlayer() {
-    final p = AudioPlayer();
-    p.setReleaseMode(ReleaseMode.stop);
-    p.setAudioContext(
-      AudioContext(
-        android: const AudioContextAndroid(
-          isSpeakerphoneOn: false,
-          stayAwake: false,
-          contentType: AndroidContentType.sonification,
-          usageType: AndroidUsageType.assistanceSonification,
-          audioFocus: AndroidAudioFocus.none,
-        ),
-      ),
-    );
-    return p;
+    final player = AudioPlayer();
+    _preparing[player] = _prepare(player);
+    return player;
   }
 
-  AudioPlayer _getPlayer() => _player ??= _createPlayer();
-  AudioPlayer _getTickPlayer() => _tickPlayer ??= _createPlayer();
+  /// Applies the release mode, and on Android only the audio context.
+  ///
+  /// `setAudioContext` has no meaning off Android (#28), so it stays behind
+  /// [PlatformCapabilities.supportsAudioContext] instead of being pushed at
+  /// every desktop player.
+  Future<void> _prepare(AudioPlayer player) async {
+    try {
+      await player.setReleaseMode(ReleaseMode.stop);
+    } catch (_) {
+      // A player without a backend still fails per sound, silently.
+    }
+    if (!_capabilities.supportsAudioContext) return;
+    try {
+      await player.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: false,
+            stayAwake: false,
+            contentType: AndroidContentType.sonification,
+            usageType: AndroidUsageType.assistanceSonification,
+            audioFocus: AndroidAudioFocus.none,
+          ),
+        ),
+      );
+    } catch (_) {
+      // Windows N, no audio device, or a backend that rejects the context.
+    }
+  }
+
+  Future<void> _whenPrepared(AudioPlayer player) async {
+    final pending = _preparing[player];
+    if (pending == null) return;
+    try {
+      await pending;
+    } catch (_) {
+      // Preparation is best effort; playback below reports the real failure.
+    }
+  }
+
+  Future<void> _disposePlayer(AudioPlayer player) async {
+    _preparing.remove(player);
+    try {
+      await player.dispose();
+    } catch (_) {}
+  }
+
+  /// Resolves the source for [key]: the cached WAV file on Windows, the
+  /// synthesised bytes everywhere else.
+  Future<Source> _sourceFor(String key, Uint8List Function() builder) async {
+    if (sourceKindFor(_capabilities) == SfxSourceKind.bytes) {
+      return BytesSource(
+        _bytesCache.putIfAbsent(key, builder),
+        mimeType: 'audio/wav',
+      );
+    }
+    final path = await _cache.ensureFile(key, builder);
+    return DeviceFileSource(path);
+  }
 
   Future<void> _play(
     String key,
     Uint8List Function() builder, {
     double volume = 0.82,
-    bool useTickChannel = false,
   }) async {
     if (!_enabled) return;
     try {
-      final bytes = _cache.putIfAbsent(key, builder);
-      final player = useTickChannel ? _getTickPlayer() : _getPlayer();
+      final player = _pool.checkout();
+      await _whenPrepared(player);
+      final source = await _sourceFor(key, builder);
       await player.stop();
-      await player.play(BytesSource(bytes), volume: volume);
+      await player.play(source, volume: volume);
     } catch (_) {
-      // Never crash UI if audio device is unavailable (e.g. unit tests).
+      // Never crash the UI: no audio device (Windows N), a read-only support
+      // folder, or a test host without the audio plugin.
     }
   }
 
@@ -91,10 +182,13 @@ class SoundService {
     if (!instance._enabled) return;
     try {
       await stopBigYahuThemeImmediate();
-      final p = instance._bigYahuPlayer ??= AudioPlayer()
-        ..setReleaseMode(ReleaseMode.stop);
+      final p = instance._bigYahuPlayer ??= AudioPlayer();
+      await p.setReleaseMode(ReleaseMode.stop);
       instance._bigYahuPlaying = true;
-      p.onPlayerComplete.listen((_) {
+      // Exactly one completion subscription per play: re-listening on every
+      // call stacked a listener per playback and never released them (#28).
+      await instance._cancelBigYahuComplete();
+      instance._bigYahuCompleteSub = p.onPlayerComplete.listen((_) {
         instance._bigYahuPlaying = false;
       });
       await p.setVolume(1.0);
@@ -106,8 +200,18 @@ class SoundService {
 
   static Future<void> stopBigYahuThemeImmediate() async {
     instance._bigYahuPlaying = false;
+    await instance._cancelBigYahuComplete();
     try {
       await instance._bigYahuPlayer?.stop();
+    } catch (_) {}
+  }
+
+  Future<void> _cancelBigYahuComplete() async {
+    final subscription = _bigYahuCompleteSub;
+    _bigYahuCompleteSub = null;
+    if (subscription == null) return;
+    try {
+      await subscription.cancel();
     } catch (_) {}
   }
 
@@ -142,7 +246,6 @@ class SoundService {
           return m.toWav();
         },
         volume: 0.55,
-        useTickChannel: true,
       ),
     );
   }
@@ -159,7 +262,6 @@ class SoundService {
           return m.toWav();
         },
         volume: 0.60,
-        useTickChannel: true,
       ),
     );
   }
@@ -236,7 +338,6 @@ class SoundService {
           return m.toWav();
         },
         volume: 0.55,
-        useTickChannel: true,
       ),
     );
   }
@@ -524,6 +625,16 @@ class SoundService {
   }
 }
 
+/// How a procedural effect reaches the audio backend.
+enum SfxSourceKind {
+  /// Synthesised bytes played from memory (`BytesSource`), used on Android/iOS.
+  bytes,
+
+  /// A WAV written once under `<appSupport>/sfx_cache` (`DeviceFileSource`),
+  /// used on Windows.
+  cachedFile,
+}
+
 enum _Wave { sine, triangle, sawSoft }
 
 /// Polyphonic floating-point PCM mixer with soft saturation limiter.
@@ -532,7 +643,7 @@ class _Mixer {
   final int _sr;
   final Random _rng = Random(42);
 
-  _Mixer(double durationSec, {int sampleRate = 22050})
+  _Mixer(double durationSec, {int sampleRate = SoundService._sampleRate})
       : _sr = sampleRate,
         _buf = Float64List((durationSec * sampleRate).ceil());
 

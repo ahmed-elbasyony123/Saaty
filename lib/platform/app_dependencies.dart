@@ -216,6 +216,11 @@ class AppDependencies {
   static AppDependencies get current =>
       _current ??= AppDependencies.forCapabilities(PlatformCapabilities.current());
 
+  /// The graph already built by the app or a test, or null when nothing asked
+  /// for one yet. Lets a service read capabilities without constructing the
+  /// whole composition root as a side effect of, say, playing a sound.
+  static AppDependencies? get currentOrNull => _current;
+
   static set current(AppDependencies deps) => _current = deps;
 
   static void resetForTest() => _current = null;

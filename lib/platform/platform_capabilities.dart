@@ -57,6 +57,22 @@ class PlatformCapabilities {
   bool get supportsBatteryLevel => isAndroid;
   bool get supportsKeepAwake => !isWeb && (isAndroid || isDesktop);
 
+  // --- Audio capabilities ---
+
+  /// Whether `AudioPlayer.setAudioContext` maps onto a real audio session.
+  ///
+  /// Only Android reads the context into `AudioManager`; desktop and iOS
+  /// ignore it, so #28 gates every `setAudioContext` call behind this flag.
+  bool get supportsAudioContext => isAndroid;
+
+  /// Whether procedural UI SFX are written once to
+  /// `<appSupport>/sfx_cache/<key>.wav` and played through `DeviceFileSource`.
+  ///
+  /// Windows Media Foundation plays a file source reliably while in-memory
+  /// `BytesSource` stutters or fails (#28); Android and iOS keep
+  /// `BytesSource`, which needs no filesystem write on the audio path.
+  bool get usesFileBasedSfx => isWindows;
+
   // --- Desktop capabilities ---
   bool get supportsSystemTray => isDesktop;
   bool get supportsMiniMode => isDesktop;
