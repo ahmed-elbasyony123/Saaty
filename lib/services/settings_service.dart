@@ -2,10 +2,11 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
+import '../platform/settings_store.dart';
 import 'app_log.dart';
 import 'security_service.dart';
 
-class SettingsService {
+class SettingsService implements SettingsStore {
   static const _settingsKey = 'saaty_settings_v2';
   static const _statsKey = 'saaty_stats_v2';
 

@@ -1,4 +1,9 @@
+export 'app_data_store.dart';
 export 'app_dependencies.dart';
+export 'cloud_sync_gateway.dart';
+export 'feedback_gateway.dart';
+export 'reminder_gateway.dart';
+export 'settings_store.dart';
 export 'desktop_shell.dart';
 export 'file_transfer_adapter.dart';
 export 'google_calendar_auth_adapter.dart';

@@ -8,15 +8,10 @@ import '../platform/platform.dart';
 import '../services/ai_autopilot_service.dart';
 import '../services/app_log.dart';
 import '../services/clerk_auth_service.dart';
-import '../services/cloud_sync_service.dart';
 import '../services/daily_quest_service.dart';
-import '../services/database_service.dart';
 import '../services/google_calendar_sync_service.dart';
-import '../services/haptic_service.dart';
 import '../services/hard_mode_service.dart';
-import '../services/notification_service.dart';
 import '../services/settings_service.dart';
-import '../services/sound_service.dart';
 import '../services/streak_service.dart';
 import '../services/update_check_service.dart';
 import '../services/widget_service.dart';
@@ -31,7 +26,6 @@ class AppController extends ChangeNotifier {
 
   final AppDependencies dependencies;
   PlatformCapabilities get capabilities => dependencies.capabilities;
-  final SettingsService _settingsService = SettingsService();
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> messengerKey =
       GlobalKey<ScaffoldMessengerState>();
@@ -99,15 +93,15 @@ class AppController extends ChangeNotifier {
     }
     _autoSyncing = true;
     try {
-      final res = await CloudSyncService.syncWithSupabase(settings);
+      final res = await dependencies.cloudSync.sync(settings);
       if (res.ok && !_disposed) {
-        entries = await DatabaseService.instance.getAllEntries();
-        goals = await DatabaseService.instance.getAllGoals();
-        healthLogs = await DatabaseService.instance.getAllHealthLogs();
+        entries = await dependencies.data.getAllEntries();
+        goals = await dependencies.data.getAllGoals();
+        healthLogs = await dependencies.data.getAllHealthLogs();
         settings = settings.copyWith(
           lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
         );
-        await _settingsService.saveSettings(settings);
+        await dependencies.settings.saveSettings(settings);
         _notify();
       }
     } catch (e, st) {
@@ -141,7 +135,7 @@ class AppController extends ChangeNotifier {
     if (used <= 0) return;
     final left = (settings.streakFreezes - used).clamp(0, 9999);
     settings = settings.copyWith(streakFreezes: left);
-    await _settingsService.saveSettings(settings);
+    await dependencies.settings.saveSettings(settings);
   }
 
   bool get lockActive => settings.appLockEnabled && settings.pinHash.isNotEmpty;
@@ -177,14 +171,14 @@ class AppController extends ChangeNotifier {
 
   Future<void> init() async {
     try {
-      var loadedSettings = await _settingsService.loadSettings();
+      var loadedSettings = await dependencies.settings.loadSettings();
       // Remove old deleted rows (tombstones) so the database stays small.
       try {
-        await DatabaseService.instance.purgeOldTombstones();
+        await dependencies.data.purgeOldTombstones();
       } catch (e, st) {
         logError('purgeOldTombstones', e, st);
       }
-      final stats = await _settingsService.loadTodayStats();
+      final stats = await dependencies.settings.loadTodayStats();
       // One-time move of old pomodoros into the lifetime counter.
       final migration = SettingsService.migrateTotalPomodoros(
         totalPomodoros: loadedSettings.totalPomodoros,
@@ -197,18 +191,18 @@ class AppController extends ChangeNotifier {
           totalPomodoros: migration.total,
           pomodoroMigrated: migration.migrated,
         );
-        await _settingsService.saveSettings(loadedSettings);
+        await dependencies.settings.saveSettings(loadedSettings);
       }
 
-      final loadedEntries = await DatabaseService.instance.getAllEntries();
-      final loadedGoals = await DatabaseService.instance.getAllGoals();
+      final loadedEntries = await dependencies.data.getAllEntries();
+      final loadedGoals = await dependencies.data.getAllGoals();
       final todayKey = formatDateKey(DateTime.now());
       final calEvents =
-          await DatabaseService.instance.getCalendarEventsForDate(todayKey);
+          await dependencies.data.getCalendarEventsForDate(todayKey);
       final loadedHealthLogs =
-          await DatabaseService.instance.getAllHealthLogs();
+          await dependencies.data.getAllHealthLogs();
       final loadedPomodoroSessions =
-          await DatabaseService.instance.getAllPomodoroSessions();
+          await dependencies.data.getAllPomodoroSessions();
       claimedDailyQuestIds = await DailyQuestService.loadClaimedToday();
       try {
         final prefs = await SharedPreferences.getInstance();
@@ -217,10 +211,10 @@ class AppController extends ChangeNotifier {
       } catch (_) {}
 
       settings = loadedSettings;
-      await HapticService.instance.load();
-      await HapticService.instance.setEnabled(loadedSettings.hapticsEnabled);
-      await SoundService.instance.load();
-      await SoundService.instance.setEnabled(loadedSettings.soundsEnabled);
+      await dependencies.haptics.load();
+      await dependencies.haptics.setEnabled(loadedSettings.hapticsEnabled);
+      await dependencies.sound.load();
+      await dependencies.sound.setEnabled(loadedSettings.soundsEnabled);
       entries = loadedEntries;
       goals = loadedGoals;
       todayCalendarEvents = calEvents;
@@ -251,7 +245,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> initBackgroundServices() async {
     try {
-      await NotificationService.instance.initialize(
+      await dependencies.reminders.initialize(
         onOpenCheckin: (hour) {
           final ctx = navigatorKey.currentContext;
           if (ctx != null) openCheckinSheet(ctx, hour: hour);
@@ -271,7 +265,7 @@ class AppController extends ChangeNotifier {
         },
       );
       await importPendingOverlayEntries();
-      await NotificationService.instance.scheduleHourlyReminders(
+      await dependencies.reminders.scheduleHourlyReminders(
         settings,
         busyHours: computeBusyHours(todayCalendarEvents),
         muteUntil: DateTime.now().add(const Duration(minutes: 65)),
@@ -443,7 +437,7 @@ class AppController extends ChangeNotifier {
   /// Suppresses hourly check-up notifications until [muteUntil] (e.g. while
   /// the user is actively inside the app or running a Pomodoro session).
   Future<void> suppressHourlyUntil(DateTime muteUntil) async {
-    await NotificationService.instance.scheduleHourlyReminders(
+    await dependencies.reminders.scheduleHourlyReminders(
       settings,
       busyHours: computeBusyHours(todayCalendarEvents),
       muteUntil: muteUntil,
@@ -470,8 +464,8 @@ class AppController extends ChangeNotifier {
     claimedDailyQuestIds = {...claimedDailyQuestIds, quest.id};
     await DailyQuestService.markClaimedToday(quest.id);
     await claimBonusXp(quest.xpReward);
-    HapticService.success();
-    SoundService.celebrate();
+    dependencies.haptics.success();
+    dependencies.sound.celebrate();
     showSnack('تم استلام +${quest.xpReward} XP من مهمة "${quest.title}" 🎉');
   }
 
@@ -494,10 +488,10 @@ class AppController extends ChangeNotifier {
       settings = settings.copyWith(
         totalPomodoros: settings.totalPomodoros + 1,
       );
-      await _settingsService.saveSettings(settings);
+      await dependencies.settings.saveSettings(settings);
     }
     _notify();
-    await _settingsService.saveTodayStats(focusMinutesToday, pomodorosToday);
+    await dependencies.settings.saveTodayStats(focusMinutesToday, pomodorosToday);
     try {
       await _refreshWidgets();
     } catch (e, st) {
@@ -542,7 +536,7 @@ class AppController extends ChangeNotifier {
       xpEarned: xpEarned,
       hardMode: effectiveHardMode,
     );
-    await DatabaseService.instance.insertPomodoroSession(session);
+    await dependencies.data.insertPomodoroSession(session);
 
     // Credit time to linked goal & milestone
     if (goalId != null) {
@@ -559,7 +553,7 @@ class AppController extends ChangeNotifier {
                     ? m.copyWith(spentMinutes: m.spentMinutes + safeMin)
                     : m)
                 .toList();
-        await DatabaseService.instance.upsertGoal(
+        await dependencies.data.upsertGoal(
           g.copyWith(
             loggedMinutes: newMin,
             loggedHours: newHours,
@@ -575,18 +569,18 @@ class AppController extends ChangeNotifier {
         focusMinutesToday += safeMin;
       }
       pomodorosToday += 1;
-      await _settingsService.saveTodayStats(focusMinutesToday, pomodorosToday);
+      await dependencies.settings.saveTodayStats(focusMinutesToday, pomodorosToday);
     }
 
     if (!isManual) {
       settings = settings.copyWith(
         totalPomodoros: settings.totalPomodoros + 1,
       );
-      await _settingsService.saveSettings(settings);
+      await dependencies.settings.saveSettings(settings);
     }
 
-    goals = await DatabaseService.instance.getAllGoals();
-    pomodoroSessions = await DatabaseService.instance.getAllPomodoroSessions();
+    goals = await dependencies.data.getAllGoals();
+    pomodoroSessions = await dependencies.data.getAllPomodoroSessions();
     _notify();
     scheduleAutoCloudSync();
     unawaited(_syncStreakRiskReminder());
@@ -600,7 +594,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> deletePomodoroSession(PomodoroSession session) async {
-    await DatabaseService.instance.deletePomodoroSession(session.id);
+    await dependencies.data.deletePomodoroSession(session.id);
 
     if (session.goalId != null) {
       final idx = goals.indexWhere((g) => g.id == session.goalId);
@@ -618,7 +612,7 @@ class AppController extends ChangeNotifier {
                       )
                     : m)
                 .toList();
-        await DatabaseService.instance.upsertGoal(
+        await dependencies.data.upsertGoal(
           g.copyWith(
             loggedMinutes: newMin,
             loggedHours: newMin ~/ 60,
@@ -633,27 +627,27 @@ class AppController extends ChangeNotifier {
       focusMinutesToday =
           (focusMinutesToday - session.durationMinutes).clamp(0, 100000);
       pomodorosToday = (pomodorosToday - 1).clamp(0, 10000);
-      await _settingsService.saveTodayStats(focusMinutesToday, pomodorosToday);
+      await dependencies.settings.saveTodayStats(focusMinutesToday, pomodorosToday);
     }
     if (!session.isManual && settings.totalPomodoros > 0) {
       settings = settings.copyWith(
         totalPomodoros: (settings.totalPomodoros - 1).clamp(0, 1000000),
       );
-      await _settingsService.saveSettings(settings);
+      await dependencies.settings.saveSettings(settings);
     }
 
-    goals = await DatabaseService.instance.getAllGoals();
-    pomodoroSessions = await DatabaseService.instance.getAllPomodoroSessions();
+    goals = await dependencies.data.getAllGoals();
+    pomodoroSessions = await dependencies.data.getAllPomodoroSessions();
     _notify();
     unawaited(_refreshWidgets());
     showSnack('تم حذف الجلسة من السجل');
   }
 
   Future<void> reloadFromDatabase() async {
-    entries = await DatabaseService.instance.getAllEntries();
-    goals = await DatabaseService.instance.getAllGoals();
-    healthLogs = await DatabaseService.instance.getAllHealthLogs();
-    pomodoroSessions = await DatabaseService.instance.getAllPomodoroSessions();
+    entries = await dependencies.data.getAllEntries();
+    goals = await dependencies.data.getAllGoals();
+    healthLogs = await dependencies.data.getAllHealthLogs();
+    pomodoroSessions = await dependencies.data.getAllPomodoroSessions();
     claimedDailyQuestIds = await DailyQuestService.loadClaimedToday();
     _notify();
     unawaited(_refreshWidgets());
@@ -687,7 +681,7 @@ class AppController extends ChangeNotifier {
       }
     }
 
-    await DatabaseService.instance.upsertEntry(entryToStore);
+    await dependencies.data.upsertEntry(entryToStore);
 
     // Only apply the change in goal hours: a new link adds one hour, a
     // removed link takes one hour, and editing the text adds nothing.
@@ -707,8 +701,8 @@ class AppController extends ChangeNotifier {
       }
     }
 
-    entries = await DatabaseService.instance.getAllEntries();
-    goals = await DatabaseService.instance.getAllGoals();
+    entries = await dependencies.data.getAllEntries();
+    goals = await dependencies.data.getAllGoals();
     await _consumeStreakFreezes();
     try {
       await _refreshWidgets();
@@ -758,14 +752,14 @@ class AppController extends ChangeNotifier {
     final justCompleted = target > 0 &&
         oldMin < target * 60 &&
         newMin >= target * 60;
-    await DatabaseService.instance.upsertGoal(
+    await dependencies.data.upsertGoal(
       goals[idx].copyWith(
         loggedMinutes: newMin,
         loggedHours: newHours,
         lastWorkedDate: touchDate ?? goals[idx].lastWorkedDate,
       ),
     );
-    if (justCompleted) HapticService.success();
+    if (justCompleted) dependencies.haptics.success();
   }
 
   Future<void> deleteEntry(String id) async {
@@ -776,12 +770,12 @@ class AppController extends ChangeNotifier {
         break;
       }
     }
-    await DatabaseService.instance.deleteEntry(id);
+    await dependencies.data.deleteEntry(id);
     if (removed?.goalId != null) {
       await _adjustGoalHours(removed!.goalId!, -1);
     }
-    entries = await DatabaseService.instance.getAllEntries();
-    goals = await DatabaseService.instance.getAllGoals();
+    entries = await dependencies.data.getAllEntries();
+    goals = await dependencies.data.getAllGoals();
     try {
       await _refreshWidgets();
     } catch (e, st) {
@@ -822,13 +816,13 @@ class AppController extends ChangeNotifier {
     final res =
         await GoogleCalendarSyncService.instance.syncEntryToCalendar(entry);
     if (res.ok) {
-      await DatabaseService.instance.upsertEntry(
+      await dependencies.data.upsertEntry(
         entry.copyWith(
           syncedToCalendar: true,
           calendarEventId: res.eventId,
         ),
       );
-      entries = await DatabaseService.instance.getAllEntries();
+      entries = await dependencies.data.getAllEntries();
       _notify();
       showSnack('تمت الإضافة إلى Google Calendar ✓');
     }
@@ -870,10 +864,10 @@ class AppController extends ChangeNotifier {
 
   Future<void> updateSettings(AppSettings updated) async {
     settings = updated;
-    await HapticService.instance.setEnabled(updated.hapticsEnabled);
-    await SoundService.instance.setEnabled(updated.soundsEnabled);
+    await dependencies.haptics.setEnabled(updated.hapticsEnabled);
+    await dependencies.sound.setEnabled(updated.soundsEnabled);
     _notify();
-    await _settingsService.saveSettings(updated);
+    await dependencies.settings.saveSettings(updated);
     unawaited(_refreshWidgets());
     await rescheduleRemindersNow();
   }
@@ -918,9 +912,8 @@ class AppController extends ChangeNotifier {
       final todayKey = formatDateKey(DateTime.now());
       final events = await GoogleCalendarSyncService.instance
           .fetchEventsForDate(DateTime.now());
-      await DatabaseService.instance
-          .replaceCalendarEventsForDate(todayKey, events);
-      await NotificationService.instance.scheduleHourlyReminders(
+      await dependencies.data.replaceCalendarEventsForDate(todayKey, events);
+      await dependencies.reminders.scheduleHourlyReminders(
         settings,
         busyHours: computeBusyHours(events),
       );
@@ -938,7 +931,7 @@ class AppController extends ChangeNotifier {
       final todayKey = formatDateKey(DateTime.now());
       final hasActivityToday = entries.any((e) => e.date == todayKey) ||
           pomodoroSessions.any((p) => p.date == todayKey);
-      await NotificationService.instance.syncStreakRiskReminder(
+      await dependencies.reminders.syncStreakRiskReminder(
         hasActivityToday: hasActivityToday,
         currentStreak: streakSummary.currentStreak,
         soundKey: settings.notificationSoundKey,
@@ -951,20 +944,20 @@ class AppController extends ChangeNotifier {
   Future<bool> repairStreakForCurrentMonth() async {
     if (!canRepairStreakThisMonth) return false;
     final repairEntry = StreakService.buildRepairEntry();
-    await DatabaseService.instance.upsertEntry(repairEntry);
+    await dependencies.data.upsertEntry(repairEntry);
     final monthKey = StreakService.monthKeyFor(DateTime.now());
     lastStreakRepairMonth = monthKey;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(StreakService.lastRepairMonthPrefsKey, monthKey);
     } catch (_) {}
-    entries = await DatabaseService.instance.getAllEntries();
+    entries = await dependencies.data.getAllEntries();
     _notify();
     scheduleAutoCloudSync();
     unawaited(_refreshWidgets());
     unawaited(_syncStreakRiskReminder());
-    HapticService.success();
-    SoundService.celebrate();
+    dependencies.haptics.success();
+    dependencies.sound.celebrate();
     showSnack('تم إصلاح سلسلتك بنجاح! 🔥 (إصلاح مجاني واحد شهرياً)');
     return true;
   }
@@ -1048,12 +1041,12 @@ class AppController extends ChangeNotifier {
           category: catRaw.isNotEmpty ? catRaw : auto.category,
           mood: auto.mood,
         );
-        await DatabaseService.instance.upsertEntry(entry);
+        await dependencies.data.upsertEntry(entry);
         imported++;
       }
       await prefs.remove('saaty_pending_overlay_entries');
       if (imported > 0) {
-        entries = await DatabaseService.instance.getAllEntries();
+        entries = await dependencies.data.getAllEntries();
         _notify();
         unawaited(_refreshWidgets());
         unawaited(_syncStreakRiskReminder());
@@ -1067,7 +1060,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> rescheduleRemindersNow() async {
     try {
-      await NotificationService.instance.scheduleHourlyReminders(
+      await dependencies.reminders.scheduleHourlyReminders(
         settings,
         busyHours: computeBusyHours(todayCalendarEvents),
       );
@@ -1085,8 +1078,8 @@ class AppController extends ChangeNotifier {
     String? keepSyncUserId,
   }) async {
     try {
-      await DatabaseService.instance.clearAllData();
-      await _settingsService.resetLocalPrefs();
+      await dependencies.data.clearAllData();
+      await dependencies.settings.resetLocalPrefs();
     } catch (e, st) {
       logError('resetLocalData', e, st);
     }
@@ -1096,7 +1089,7 @@ class AppController extends ChangeNotifier {
       onboardingDone: onboardingDone,
     );
     settings = fresh;
-    await _settingsService.saveSettings(fresh);
+    await dependencies.settings.saveSettings(fresh);
     entries = [];
     goals = [];
     healthLogs = [];
@@ -1130,7 +1123,7 @@ class AppController extends ChangeNotifier {
 
   /// Deletes the signed-in user's cloud rows, then wipes local data.
   Future<void> resetCloudAccount() async {
-    final res = await CloudSyncService.deleteAllForUser(settings);
+    final res = await dependencies.cloudSync.deleteAllForUser(settings);
     if (!res.ok) {
       showSnack(res.message);
       return;
@@ -1143,15 +1136,15 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> handleCloudSyncNow() async {
-    final res = await CloudSyncService.syncWithSupabase(settings);
+    final res = await dependencies.cloudSync.sync(settings);
           if (res.ok) {
-        entries = await DatabaseService.instance.getAllEntries();
-        goals = await DatabaseService.instance.getAllGoals();
-        healthLogs = await DatabaseService.instance.getAllHealthLogs();
+        entries = await dependencies.data.getAllEntries();
+        goals = await dependencies.data.getAllGoals();
+        healthLogs = await dependencies.data.getAllHealthLogs();
         settings = settings.copyWith(
         lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
       );
-      await _settingsService.saveSettings(settings);
+      await dependencies.settings.saveSettings(settings);
       _notify();
     }
     showSnack(res.message);
@@ -1190,15 +1183,15 @@ class AppController extends ChangeNotifier {
   // ---------- Goals ----------
 
   Future<void> saveGoal(Goal goal) async {
-    await DatabaseService.instance.upsertGoal(goal);
-    goals = await DatabaseService.instance.getAllGoals();
+    await dependencies.data.upsertGoal(goal);
+    goals = await dependencies.data.getAllGoals();
     _notify();
     scheduleAutoCloudSync();
   }
 
   Future<void> deleteGoal(String id) async {
-    await DatabaseService.instance.deleteGoal(id);
-    goals = await DatabaseService.instance.getAllGoals();
+    await dependencies.data.deleteGoal(id);
+    goals = await dependencies.data.getAllGoals();
     if (currentGoalId == id) {
       currentGoalId = null;
       currentMilestoneId = null;
@@ -1214,13 +1207,13 @@ class AppController extends ChangeNotifier {
         .milestones
         .map((m) => m.id == milestoneId ? m.copyWith(done: done) : m)
         .toList();
-    await DatabaseService.instance.upsertGoal(
+    await dependencies.data.upsertGoal(
       goals[idx].copyWith(
         milestones: updatedMs,
         lastWorkedDate: formatDateKey(DateTime.now()),
       ),
     );
-    goals = await DatabaseService.instance.getAllGoals();
+    goals = await dependencies.data.getAllGoals();
     _notify();
     scheduleAutoCloudSync();
   }
@@ -1232,7 +1225,7 @@ class AppController extends ChangeNotifier {
     final newMin = oldMin + 60;
     final newHours = newMin ~/ 60;
     final target = goals[idx].targetHours;
-    await DatabaseService.instance.upsertGoal(
+    await dependencies.data.upsertGoal(
       goals[idx].copyWith(
         loggedMinutes: newMin,
         loggedHours: newHours,
@@ -1240,9 +1233,9 @@ class AppController extends ChangeNotifier {
       ),
     );
     if (target > 0 && oldMin < target * 60 && newMin >= target * 60) {
-      HapticService.success();
+      dependencies.haptics.success();
     }
-    goals = await DatabaseService.instance.getAllGoals();
+    goals = await dependencies.data.getAllGoals();
     _notify();
     scheduleAutoCloudSync();
   }
@@ -1258,8 +1251,8 @@ class AppController extends ChangeNotifier {
   // ---------- Health logs ----------
 
   Future<void> saveHealthLog(HealthLog log) async {
-    await DatabaseService.instance.upsertHealthLog(log);
-    healthLogs = await DatabaseService.instance.getAllHealthLogs();
+    await dependencies.data.upsertHealthLog(log);
+    healthLogs = await dependencies.data.getAllHealthLogs();
     _notify();
     scheduleAutoCloudSync();
   }
