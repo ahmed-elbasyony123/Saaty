@@ -31,7 +31,7 @@ class DatabaseService implements AppDataStore {
     final fullPath = p.join(dbPath, 'saaty_v2.db');
     _db = await openDatabase(
       fullPath,
-      version: 8,
+      version: 9,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE journal_entries (
@@ -247,6 +247,32 @@ class DatabaseService implements AppDataStore {
             logError('dbUpgrade<8-segments', e, st);
           }
         }
+        if (oldVersion < 9) {
+          // Cloud sync needs a last-write-wins stamp and a soft delete on
+          // Pomodoro sessions, the same pair journal_entries already carries.
+          try {
+            await db.execute(
+              'ALTER TABLE pomodoro_sessions ADD COLUMN updated_at INTEGER',
+            );
+          } catch (e, st) {
+            logError('dbUpgrade<9-updated-at', e, st);
+          }
+          try {
+            await db.execute(
+              'UPDATE pomodoro_sessions SET updated_at = started_at '
+              'WHERE updated_at IS NULL',
+            );
+          } catch (e, st) {
+            logError('dbUpgrade<9-backfill', e, st);
+          }
+          try {
+            await db.execute(
+              'ALTER TABLE pomodoro_sessions ADD COLUMN deleted_at INTEGER',
+            );
+          } catch (e, st) {
+            logError('dbUpgrade<9-deleted-at', e, st);
+          }
+        }
       },
     );
     return _db!;
@@ -382,6 +408,11 @@ class DatabaseService implements AppDataStore {
         where: 'deleted_at IS NOT NULL AND deleted_at < ?',
         whereArgs: [cutoff],
       );
+      removed += await txn.delete(
+        'pomodoro_sessions',
+        where: 'deleted_at IS NOT NULL AND deleted_at < ?',
+        whereArgs: [cutoff],
+      );
       final oldGoalIds = await txn.query(
         'goals',
         columns: ['id'],
@@ -462,8 +493,16 @@ class DatabaseService implements AppDataStore {
     final db = await database;
     final rows = await db.query(
       'pomodoro_sessions',
+      where: 'deleted_at IS NULL',
       orderBy: 'started_at DESC',
     );
+    return rows.map(PomodoroSession.fromDbMap).toList();
+  }
+
+  /// All sessions, including tombstones. Used by cloud sync.
+  Future<List<PomodoroSession>> getAllPomodoroSessionsForSync() async {
+    final db = await database;
+    final rows = await db.query('pomodoro_sessions');
     return rows.map(PomodoroSession.fromDbMap).toList();
   }
 
@@ -476,10 +515,14 @@ class DatabaseService implements AppDataStore {
     );
   }
 
+  /// Soft-deletes a session: the row stays as a tombstone so the deletion can
+  /// travel to other devices before [purgeOldTombstones] removes it.
   Future<void> deletePomodoroSession(String id) async {
     final db = await database;
-    await db.delete(
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.update(
       'pomodoro_sessions',
+      {'deleted_at': now, 'updated_at': now},
       where: 'id = ?',
       whereArgs: [id],
     );
