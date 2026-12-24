@@ -41,6 +41,7 @@ class HomeCinemaView extends StatelessWidget {
   final VoidCallback onRequestStopOrPause;
   final VoidCallback onOpenGoalMilestonePicker;
   final VoidCallback onReset;
+  final VoidCallback onCancelSession;
   final VoidCallback onSaveSession;
   final VoidCallback? onMinimizeTimer;
 
@@ -68,6 +69,7 @@ class HomeCinemaView extends StatelessWidget {
     required this.onRequestStopOrPause,
     required this.onOpenGoalMilestonePicker,
     required this.onReset,
+    required this.onCancelSession,
     required this.onSaveSession,
     required this.onMinimizeTimer,
   });
@@ -275,7 +277,7 @@ class HomeCinemaView extends StatelessWidget {
                             ),
                           ),
                         TextButton.icon(
-                          onPressed: onRequestStopOrPause,
+                          onPressed: onCancelSession,
                           icon: const Icon(
                             Icons.close_rounded,
                             color: Colors.white70,

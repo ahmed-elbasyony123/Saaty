@@ -144,6 +144,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   PlatformCapabilities get _caps => AppDependencies.current.capabilities;
   bool get _supportsHardMode => _caps.supportsHardMode;
   bool get _effectiveHardMode => _caps.effectiveHardMode(_hardMode);
+  /// A focus session that has started and not finished yet, paused or running.
+  bool get _sessionInProgress =>
+      _phase == PomodoroPhase.focus &&
+      (_running || _remainingSec < _sessionTotalSec);
   late TextEditingController _taskCtrl;
 
   void _syncKeepAwake() {
@@ -214,10 +218,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (_running &&
-          _effectiveHardMode &&
-          _phase == PomodoroPhase.focus &&
-          _leftAppAtMs != null) {
+      if (_effectiveHardMode && _sessionInProgress && _leftAppAtMs != null) {
         final awaySec =
             (DateTime.now().millisecondsSinceEpoch - _leftAppAtMs!) ~/ 1000;
         _leftAppAtMs = null;
@@ -249,14 +250,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!_running) {
         _flipService.stop();
       }
-      if (_running && _effectiveHardMode && _phase == PomodoroPhase.focus) {
+      if (_effectiveHardMode && _sessionInProgress) {
         final pausedAt = DateTime.now().millisecondsSinceEpoch;
         unawaited(
           HardModeService.isScreenInteractive().then((screenOn) {
-            if (screenOn &&
-                _running &&
-                _effectiveHardMode &&
-                _phase == PomodoroPhase.focus) {
+            if (screenOn && _effectiveHardMode && _sessionInProgress) {
               _leftAppAtMs = pausedAt;
             }
           }),
@@ -990,6 +988,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onRequestStopOrPause: _requestStopOrPause,
       onOpenGoalMilestonePicker: () => _openGoalMilestonePicker(context),
       onReset: _resetTimer,
+      onCancelSession: _resetTimer,
       onSaveSession: _saveSessionToJournal,
       onMinimizeTimer: widget.onMinimizeTimer,
     );
