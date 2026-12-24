@@ -65,7 +65,9 @@ class SyncCoordinator {
         state.entries = await dependencies.data.getAllEntries();
         state.goals = await dependencies.data.getAllGoals();
         state.healthLogs = await dependencies.data.getAllHealthLogs();
-        state.settings = state.settings.copyWith(
+        // A pulled prefs/wallet row arrives merged; the settings that were
+        // sent up are the ones it was merged into.
+        state.settings = (res.settings ?? state.settings).copyWith(
           lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
         );
         await dependencies.settings.saveSettings(state.settings);
@@ -88,7 +90,7 @@ class SyncCoordinator {
       state.entries = await dependencies.data.getAllEntries();
       state.goals = await dependencies.data.getAllGoals();
       state.healthLogs = await dependencies.data.getAllHealthLogs();
-      state.settings = state.settings.copyWith(
+      state.settings = (res.settings ?? state.settings).copyWith(
         lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
       );
       await dependencies.settings.saveSettings(state.settings);

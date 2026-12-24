@@ -57,6 +57,18 @@ void main() {
     );
   }
 
+  test('settings merged from the cloud replace the local copy', () async {
+    final sync = build(gateway: _SettingsMergingCloudSyncGateway());
+
+    await sync.runAutoCloudSync();
+
+    // The merged row came down with the sync; the sync time is stamped on top
+    // of it rather than on the settings it replaced.
+    expect(state.settings.displayName, 'من السحابة');
+    expect(state.settings.lastCloudSyncAt, isNotNull);
+    expect(settingsStore.saved.displayName, 'من السحابة');
+  });
+
   test('a successful sync pulls remote rows and stamps the sync time',
       () async {
     await data.upsertEntry(
@@ -227,4 +239,17 @@ class _CountingCloudSyncGateway implements CloudSyncGateway {
     calls++;
     return const CloudSyncOutcome(ok: true, message: 'deleted');
   }
+}
+
+class _SettingsMergingCloudSyncGateway implements CloudSyncGateway {
+  @override
+  Future<CloudSyncOutcome> sync(AppSettings settings) async => CloudSyncOutcome(
+        ok: true,
+        message: 'sync_ok',
+        settings: settings.copyWith(displayName: 'من السحابة'),
+      );
+
+  @override
+  Future<CloudSyncOutcome> deleteAllForUser(AppSettings settings) async =>
+      const CloudSyncOutcome(ok: true, message: 'deleted');
 }

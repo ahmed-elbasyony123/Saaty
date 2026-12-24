@@ -3,13 +3,33 @@ import 'package:http/http.dart' as http;
 import '../models/app_models.dart';
 import 'app_log.dart';
 import 'clerk_auth_service.dart';
+import '../platform/app_data_store.dart';
+import '../platform/sync_stamp_store.dart';
 import 'database_service.dart';
 import 'security_service.dart';
+import 'settings_sync_plan.dart';
+import 'sync_stamp_service.dart';
 
 class CloudSyncResult {
   final bool ok;
   final String message;
-  CloudSyncResult(this.ok, this.message);
+
+  /// Settings merged from the server, when the pull changed anything locally.
+  /// The caller owns `AppSettings`, so the merge is handed back instead of
+  /// being written from here.
+  final AppSettings? settings;
+
+  /// True when the server holds rows this device cannot open. Uploads of the
+  /// encrypted tables are paused until the passphrase is entered, so a device
+  /// that cannot read the ciphertext never overwrites it with plaintext.
+  final bool needsPassphrase;
+
+  CloudSyncResult(
+    this.ok,
+    this.message, {
+    this.settings,
+    this.needsPassphrase = false,
+  });
 }
 
 class CloudSyncService {
@@ -34,6 +54,34 @@ class CloudSyncService {
   /// A missing local row always means "download".
   static bool remoteIsNewer(int remoteUpdatedAt, int? localUpdatedAt) =>
       localUpdatedAt == null || remoteUpdatedAt > localUpdatedAt;
+
+  /// Which copy wins when both sides carry the same stamp.
+  ///
+  /// Two devices can stamp the same millisecond. Letting the pull order decide
+  /// would leave them disagreeing forever, so the row with the lexicographically
+  /// greater id wins: every device computes the same answer from the same rows.
+  static bool remoteWinsTie(String localId, String remoteId) =>
+      remoteId.compareTo(localId) > 0;
+
+  /// Whether a pulled row replaces the local one.
+  ///
+  /// A missing local row always applies. Equal stamps are settled by
+  /// [remoteWinsTie] rather than by arrival order.
+  static bool shouldApplyRemote({
+    required int remoteUpdatedAt,
+    required int? localUpdatedAt,
+    required String localId,
+    required String remoteId,
+  }) {
+    if (localUpdatedAt == null) return true;
+    if (remoteUpdatedAt != localUpdatedAt) {
+      return remoteUpdatedAt > localUpdatedAt;
+    }
+    return remoteWinsTie(localId, remoteId);
+  }
+
+  /// Key for the (date, hour) slot a journal entry occupies.
+  static String entrySlotKey(String date, int hour) => '$date|$hour';
 
   /// Converts one server row into a local entry (decrypts text when E2EE is on).
   static JournalEntry entryFromRemote(
@@ -61,6 +109,61 @@ class CloudSyncService {
       updatedAt: (row['updated_at'] as num?)?.toInt() ?? 0,
       deletedAt: deletedAt,
     );
+  }
+
+  /// Prefixes the app has ever written for an encrypted text, oldest first.
+  static const List<String> encryptedPrefixes = ['ENC::', 'ENC2::', 'ENC3::'];
+
+  /// Whether a stored text is ciphertext rather than the user's words.
+  ///
+  /// ENC3 is the authenticated format added for #57; ENC and ENC2 are still
+  /// readable, so the guard has to know all three.
+  static bool looksEncrypted(String text) {
+    for (final prefix in encryptedPrefixes) {
+      if (text.startsWith(prefix)) return true;
+    }
+    return false;
+  }
+
+  /// Decides what a pulled text may become locally.
+  ///
+  /// Ciphertext is only written once it has been decrypted successfully. With
+  /// no passphrase, or with a passphrase that does not open it, the row is
+  /// refused outright: storing raw ciphertext would show the user garbage, and
+  /// storing an error placeholder would overwrite their real text.
+  static ({String? text, bool needsPassphrase}) guardPulledText(
+    String raw,
+    AppSettings settings,
+  ) {
+    if (!looksEncrypted(raw)) return (text: raw, needsPassphrase: false);
+    final passphrase = settings.e2eePassphrase.trim();
+    if (!settings.e2eeEnabled || passphrase.isEmpty) {
+      return (text: null, needsPassphrase: true);
+    }
+    final opened = SecurityService.decryptText(raw, passphrase);
+    if (opened == SecurityService.failedDecryptMessage) {
+      return (text: null, needsPassphrase: true);
+    }
+    return (text: opened, needsPassphrase: false);
+  }
+
+  /// [entryFromRemote] with the E2EE guard applied: a row whose text cannot be
+  /// opened is refused instead of being stored as ciphertext.
+  static ({JournalEntry? entry, bool needsPassphrase}) entryFromRemoteGuarded(
+    Map<String, dynamic> row,
+    AppSettings settings,
+  ) {
+    final deletedAt = (row['deleted_at'] as num?)?.toInt();
+    if (deletedAt != null) {
+      return (entry: entryFromRemote(row, settings), needsPassphrase: false);
+    }
+    final raw = (row['text'] as String?) ?? '';
+    final guarded = guardPulledText(raw, settings);
+    if (guarded.text == null) {
+      return (entry: null, needsPassphrase: guarded.needsPassphrase);
+    }
+    final copy = Map<String, dynamic>.from(row)..['text'] = guarded.text;
+    return (entry: entryFromRemote(copy, settings), needsPassphrase: false);
   }
 
   /// Converts one local entry into a server row (encrypts text when E2EE is on).
@@ -123,6 +226,151 @@ class CloudSyncService {
         updatedAt: (row['updated_at'] as num?)?.toInt() ?? 0,
       );
 
+  /// Resolves a pulled entry that would land on an occupied (date, hour) slot.
+  ///
+  /// `upsertEntry` clears the slot by hard-deleting whatever holds it, which
+  /// loses the deletion: the other device would upload its row again on the
+  /// next sync and the entry would come back. The loser becomes an empty
+  /// tombstone instead, so the removal travels like any other change.
+  static ({JournalEntry? winner, JournalEntry? tombstone})
+      resolveJournalCollision({
+    required JournalEntry incoming,
+    required JournalEntry existing,
+    required int now,
+  }) {
+    if (incoming.id == existing.id || existing.isDeleted) {
+      return (winner: incoming, tombstone: null);
+    }
+    final incomingWins = shouldApplyRemote(
+      remoteUpdatedAt: incoming.updatedAt,
+      localUpdatedAt: existing.updatedAt,
+      localId: existing.id,
+      remoteId: incoming.id,
+    );
+    if (!incomingWins) return (winner: null, tombstone: null);
+    return (
+      winner: incoming,
+      tombstone: existing.copyWith(text: '', deletedAt: now, updatedAt: now),
+    );
+  }
+
+  /// Converts one local session into a server row (encrypts `task_text`).
+  static Map<String, dynamic> pomodoroToRemote(
+    PomodoroSession session,
+    AppSettings settings,
+  ) {
+    final row = session.toDbMap();
+    row['user_id'] = settings.syncUserId;
+    // The column is jsonb, so it takes the list itself rather than the string
+    // SQLite stores.
+    row['segments_json'] = session.segments.isEmpty
+        ? null
+        : session.segments.map((s) => s.toJson()).toList();
+    row['is_manual'] = session.isManual;
+    row['hard_mode'] = session.hardMode;
+    if (session.isDeleted) {
+      // Tombstone: never keep the task text on the server.
+      row['task_text'] = '';
+    } else if (settings.e2eeEnabled &&
+        settings.e2eePassphrase.trim().isNotEmpty) {
+      row['task_text'] = SecurityService.encryptText(
+        session.taskText,
+        settings.e2eePassphrase,
+      );
+    }
+    return row;
+  }
+
+  /// Converts one server session row into a local [PomodoroSession], with the
+  /// E2EE guard applied to `task_text`.
+  static ({PomodoroSession? session, bool needsPassphrase}) pomodoroFromRemote(
+    Map<String, dynamic> row,
+    AppSettings settings,
+  ) {
+    final deletedAt = (row['deleted_at'] as num?)?.toInt();
+    var taskText = (row['task_text'] as String?) ?? '';
+    if (deletedAt == null) {
+      final guarded = guardPulledText(taskText, settings);
+      if (guarded.text == null) return (session: null, needsPassphrase: true);
+      taskText = guarded.text!;
+    } else {
+      taskText = '';
+    }
+    return (
+      session: PomodoroSession(
+        id: row['id'] as String,
+        date: row['date'] as String,
+        startedAt: (row['started_at'] as num?)?.toInt() ?? 0,
+        durationMinutes: (row['duration_minutes'] as num?)?.toInt() ?? 25,
+        goalId: row['goal_id'] as String?,
+        milestoneId: row['milestone_id'] as String?,
+        taskText: taskText,
+        isManual: _asBool(row['is_manual']),
+        xpEarned: (row['xp_earned'] as num?)?.toInt() ?? 0,
+        hardMode: _asBool(row['hard_mode']),
+        segments: decodePomodoroSegments(row['segments_json']),
+        updatedAt: (row['updated_at'] as num?)?.toInt() ??
+            (row['started_at'] as num?)?.toInt(),
+        deletedAt: deletedAt,
+      ),
+      needsPassphrase: false,
+    );
+  }
+
+  /// The sessions a pull should write, given what this device already holds.
+  ///
+  /// Pulling a session writes the session row and nothing else. The minutes a
+  /// session earned travel on the goal row, so crediting them here as well
+  /// would count the same focus twice on every device that pulls.
+  static ({List<PomodoroSession> toWrite, bool needsPassphrase})
+      planPomodoroPull({
+    required List<Map<String, dynamic>> remoteRows,
+    required List<PomodoroSession> localSessions,
+    required AppSettings settings,
+  }) {
+    final localById = <String, PomodoroSession>{
+      for (final session in localSessions) session.id: session,
+    };
+    final toWrite = <PomodoroSession>[];
+    var needsPassphrase = false;
+    for (final row in remoteRows) {
+      final id = row['id'] as String?;
+      if (id == null) continue;
+      final remoteUpdatedAt = (row['updated_at'] as num?)?.toInt() ?? 0;
+      if (!shouldApplyRemote(
+        remoteUpdatedAt: remoteUpdatedAt,
+        localUpdatedAt: localById[id]?.updatedAt,
+        localId: id,
+        remoteId: id,
+      )) {
+        continue;
+      }
+      final parsed = pomodoroFromRemote(row, settings);
+      if (parsed.needsPassphrase) {
+        needsPassphrase = true;
+        continue;
+      }
+      toWrite.add(parsed.session!);
+    }
+    return (toWrite: toWrite, needsPassphrase: needsPassphrase);
+  }
+
+  /// Writes the sessions a pull decided on. Deliberately touches no goal.
+  static Future<void> applyPomodoroPull(
+    AppDataStore data,
+    List<PomodoroSession> sessions,
+  ) async {
+    for (final session in sessions) {
+      await data.insertPomodoroSession(session);
+    }
+  }
+
+  static bool _asBool(Object? value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    return false;
+  }
+
   /// Reads every row of [pathAndQuery] in pages of [pageSize] using Range.
   /// Returns null when the table is missing or the request fails.
   static Future<List<Map<String, dynamic>>?> _fetchAllRows(
@@ -154,7 +402,10 @@ class CloudSyncService {
     return rows;
   }
 
-  static Future<CloudSyncResult> syncWithSupabase(AppSettings settings) async {
+  static Future<CloudSyncResult> syncWithSupabase(
+    AppSettings settings, {
+    SyncStampStore stampStore = const SharedPreferencesSyncStampStore(),
+  }) async {
     final baseUrl = settings.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
     final anonKey = settings.supabaseAnonKey.trim();
     if (baseUrl.isEmpty || anonKey.isEmpty) {
@@ -180,6 +431,7 @@ class CloudSyncService {
       final userId = Uri.encodeComponent(settings.syncUserId);
       final skipped = <String>[];
       final pushErrors = <String>[];
+      var needsPassphrase = false;
 
       // ---------- 1. Journal entries (paged) ----------
       final remoteRows = await _fetchAllRows(
@@ -197,31 +449,77 @@ class CloudSyncService {
         for (final row in remoteRows) row['id'] as String: row,
       };
 
-      // Merge by updated_at. The newest copy of each entry wins.
+      // Merge by updated_at. The newest copy of each entry wins; an equal stamp
+      // is settled by id, so both devices settle on the same row.
       final localAll = await DatabaseService.instance.getAllEntriesForSync();
       final localById = <String, JournalEntry>{
         for (final entry in localAll) entry.id: entry,
       };
-
-      final toPush = <Map<String, dynamic>>[];
-      for (final local in localAll) {
-        final remoteUpdatedAt =
-            (remoteById[local.id]?['updated_at'] as num?)?.toInt();
-        if (localIsNewer(local.updatedAt, remoteUpdatedAt)) {
-          toPush.add(entryToRemote(local, settings));
-        }
-      }
+      final localBySlot = <String, JournalEntry>{
+        for (final entry in localAll)
+          if (!entry.isDeleted)
+            entrySlotKey(entry.date, entry.hour): entry,
+      };
+      final now = DateTime.now().millisecondsSinceEpoch;
 
       var pulled = 0;
       for (final row in remoteRows) {
         final id = row['id'] as String;
         final local = localById[id];
         final remoteUpdatedAt = (row['updated_at'] as num?)?.toInt() ?? 0;
-        if (remoteIsNewer(remoteUpdatedAt, local?.updatedAt)) {
-          await DatabaseService.instance.upsertEntry(
-            entryFromRemote(row, settings),
-          );
+        if (!shouldApplyRemote(
+          remoteUpdatedAt: remoteUpdatedAt,
+          localUpdatedAt: local?.updatedAt,
+          localId: id,
+          remoteId: id,
+        )) {
+          continue;
+        }
+        // A row this device cannot open is refused, not stored as ciphertext.
+        final guarded = entryFromRemoteGuarded(row, settings);
+        if (guarded.entry == null) {
+          needsPassphrase = true;
+          continue;
+        }
+        final incoming = guarded.entry!;
+        final occupying = incoming.isDeleted
+            ? null
+            : localBySlot[entrySlotKey(incoming.date, incoming.hour)];
+        if (occupying == null || occupying.id == incoming.id) {
+          await DatabaseService.instance.upsertEntry(incoming);
+          if (!incoming.isDeleted) {
+            localBySlot[entrySlotKey(incoming.date, incoming.hour)] = incoming;
+          }
           pulled++;
+          continue;
+        }
+        final resolved = resolveJournalCollision(
+          incoming: incoming,
+          existing: occupying,
+          now: now,
+        );
+        if (resolved.tombstone != null) {
+          await DatabaseService.instance.upsertEntry(resolved.tombstone!);
+        }
+        if (resolved.winner != null) {
+          await DatabaseService.instance.upsertEntry(resolved.winner!);
+          localBySlot[entrySlotKey(incoming.date, incoming.hour)] =
+              resolved.winner!;
+        }
+        if (resolved.winner != null || resolved.tombstone != null) pulled++;
+      }
+
+      // Uploads of the encrypted tables wait for the passphrase: a device that
+      // cannot read the server's ciphertext must not overwrite it with
+      // plaintext. Goals, health and prefs keep syncing.
+      final toPush = <Map<String, dynamic>>[];
+      if (!needsPassphrase) {
+        for (final local in localAll) {
+          final remoteUpdatedAt =
+              (remoteById[local.id]?['updated_at'] as num?)?.toInt();
+          if (localIsNewer(local.updatedAt, remoteUpdatedAt)) {
+            toPush.add(entryToRemote(local, settings));
+          }
         }
       }
 
@@ -270,7 +568,12 @@ class CloudSyncService {
           final id = row['id'] as String;
           final local = localGoalsById[id];
           final remoteUpdatedAt = (row['updated_at'] as num?)?.toInt() ?? 0;
-          if (remoteIsNewer(remoteUpdatedAt, local?.updatedAt)) {
+          if (shouldApplyRemote(
+            remoteUpdatedAt: remoteUpdatedAt,
+            localUpdatedAt: local?.updatedAt,
+            localId: id,
+            remoteId: id,
+          )) {
             await DatabaseService.instance.upsertGoal(goalFromRemote(row));
             goalChanges++;
           }
@@ -343,23 +646,152 @@ class CloudSyncService {
         }
       }
 
+      // ---------- 4. Preferences and wallet ----------
+      // One row per user with two independent stamps. Only the syncedPrefs and
+      // wallet buckets travel: device-local settings and secrets stay here.
+      var prefsChanges = 0;
+      AppSettings? mergedSettings;
+      final remotePrefsRows = await _fetchAllRows(
+        baseUrl,
+        'saaty_user_prefs?user_id=eq.$userId&select=*',
+        headers,
+      );
+      if (remotePrefsRows == null) {
+        skipped.add('الإعدادات');
+      } else {
+        final stamps = await stampStore.load();
+        final plan = SettingsSyncPlan.plan(
+          local: settings,
+          remoteRow: remotePrefsRows.isEmpty ? null : remotePrefsRows.first,
+          localPrefsUpdatedAt: stamps.prefsUpdatedAt,
+          lastPrefsDigest: stamps.prefsDigest,
+          localWalletUpdatedAt: stamps.walletUpdatedAt,
+          lastWalletDigest: stamps.walletDigest,
+          now: DateTime.now().millisecondsSinceEpoch,
+        );
+        if (plan.push) {
+          final res = await http.post(
+            Uri.parse('$baseUrl/rest/v1/saaty_user_prefs?on_conflict=user_id'),
+            headers: headers,
+            body: jsonEncode([
+              {
+                'user_id': settings.syncUserId,
+                'prefs': plan.prefs,
+                'wallet': plan.wallet,
+                'prefs_updated_at': plan.prefsUpdatedAt,
+                'wallet_updated_at': plan.walletUpdatedAt,
+              }
+            ]),
+          ).timeout(const Duration(seconds: 15));
+          if (res.statusCode >= 300) {
+            logError('cloudSyncPrefsPush', '${res.statusCode}', null);
+            pushErrors.add('الإعدادات (${res.statusCode})');
+          } else {
+            prefsChanges++;
+          }
+        }
+        if (plan.appliedRemote) {
+          mergedSettings = plan.settings;
+          prefsChanges++;
+        }
+        await stampStore.save(
+          SyncStamps(
+            prefsUpdatedAt: plan.prefsUpdatedAt,
+            prefsDigest: plan.prefsDigest,
+            walletUpdatedAt: plan.walletUpdatedAt,
+            walletDigest: plan.walletDigest,
+          ),
+        );
+      }
+
+      // ---------- 5. Pomodoro sessions ----------
+      // Sessions carry the tombstone and the LWW stamp; their minutes reach
+      // the goals through the goal rows, never through the session pull.
+      var pomodoroChanges = 0;
+      final remotePomodoroRows = await _fetchAllRows(
+        baseUrl,
+        'saaty_pomodoro_sessions?user_id=eq.$userId&select=*',
+        headers,
+      );
+      if (remotePomodoroRows == null) {
+        skipped.add('جلسات التركيز');
+      } else {
+        final localSessions = await DatabaseService.instance
+            .getAllPomodoroSessionsForSync();
+        final pulledSessions = planPomodoroPull(
+          remoteRows: remotePomodoroRows,
+          localSessions: localSessions,
+          settings: settings,
+        );
+        if (pulledSessions.needsPassphrase) needsPassphrase = true;
+        await applyPomodoroPull(
+          DatabaseService.instance,
+          pulledSessions.toWrite,
+        );
+        pomodoroChanges += pulledSessions.toWrite.length;
+
+        final remotePomodoroById = <String, Map<String, dynamic>>{
+          for (final row in remotePomodoroRows) row['id'] as String: row,
+        };
+        final sessionsToPush = <Map<String, dynamic>>[];
+        if (!needsPassphrase) {
+          for (final local in localSessions) {
+            final remoteUpdatedAt =
+                (remotePomodoroById[local.id]?['updated_at'] as num?)?.toInt();
+            if (localIsNewer(local.updatedAt, remoteUpdatedAt)) {
+              sessionsToPush.add(pomodoroToRemote(local, settings));
+            }
+          }
+        }
+        if (sessionsToPush.isNotEmpty) {
+          final res = await http.post(
+            Uri.parse('$baseUrl/rest/v1/saaty_pomodoro_sessions'),
+            headers: headers,
+            body: jsonEncode(sessionsToPush),
+          ).timeout(const Duration(seconds: 15));
+          if (res.statusCode >= 300) {
+            logError('cloudSyncPomodoroPush', '${res.statusCode}', null);
+            pushErrors.add('جلسات التركيز (${res.statusCode})');
+          } else {
+            pomodoroChanges += sessionsToPush.length;
+          }
+        }
+      }
+
       if (pushErrors.isNotEmpty) {
         return CloudSyncResult(
           false,
           'فشل رفع ${pushErrors.join(' و')} — تأكد من تنفيذ سطور SQL الجديدة في Supabase.',
+          settings: mergedSettings,
+          needsPassphrase: needsPassphrase,
         );
       }
 
-      final changes = pulled + toPush.length + goalChanges + healthChanges;
+      final changes = pulled +
+          toPush.length +
+          goalChanges +
+          healthChanges +
+          prefsChanges +
+          pomodoroChanges;
+      final pauseNote = needsPassphrase
+          ? ' • رُفع الإيقاف عن السجلات وجلسات التركيز: أدخل كلمة مرور التشفير لقراءة ما في السحابة.'
+          : '';
       final skippedNote = skipped.isEmpty
           ? ''
           : ' • لم تتم مزامنة ${skipped.join(' و')} — نفّذ سطور SQL الجديدة في Supabase.';
       if (changes == 0) {
-        return CloudSyncResult(true, 'كل شيء متزامن بالفعل ✓$skippedNote');
+        return CloudSyncResult(
+          true,
+          'كل شيء متزامن بالفعل ✓$skippedNote$pauseNote',
+          settings: mergedSettings,
+          needsPassphrase: needsPassphrase,
+        );
       }
       return CloudSyncResult(
         true,
-        'تمت المزامنة السحابية بنجاح (رفع ${toPush.length}، تنزيل $pulled سجل)$skippedNote',
+        'تمت المزامنة السحابية بنجاح (رفع ${toPush.length}، تنزيل $pulled سجل)$skippedNote$pauseNote',
+        settings: mergedSettings,
+        needsPassphrase: needsPassphrase,
       );
     } catch (e, st) {
       logError('cloudSync', e, st);
@@ -395,8 +827,14 @@ class CloudSyncService {
           'فشل حذف سجلات السحابة (${entriesRes.statusCode}).',
         );
       }
-      // Goals and health tables may not exist on older projects yet.
-      for (final table in const ['saaty_goals', 'saaty_health_logs']) {
+      // Goals, health, pomodoro and prefs tables may not exist on older
+      // projects yet, so a missing one must not stop the reset.
+      for (final table in const [
+        'saaty_goals',
+        'saaty_health_logs',
+        'saaty_pomodoro_sessions',
+        'saaty_user_prefs',
+      ]) {
         await http.delete(
           Uri.parse('$baseUrl/rest/v1/$table?user_id=eq.$userId'),
           headers: headers,
@@ -412,6 +850,9 @@ class CloudSyncService {
           'فشل حذف بيانات الدوري (${leagueRes.statusCode}).',
         );
       }
+      // The cloud rows are gone, so the fingerprints that describe them are
+      // stale: a later sync must not believe it is already in step.
+      await const SharedPreferencesSyncStampStore().clear();
       return CloudSyncResult(true, 'تم حذف بيانات السحابة بنجاح.');
     } catch (e, st) {
       logError('cloudDeleteAccount', e, st);

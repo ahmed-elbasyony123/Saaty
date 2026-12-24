@@ -1,8 +1,8 @@
 -- Sync tables for multi-device use (#34, PR 1).
 --
 -- Everything here follows the conventions already in supabase_schema.sql:
--- a public table, `user_id` defaulting to the caller, RLS scoped to
--- `auth.jwt() ->> 'sub'`, and `if not exists` so the migration is re-runnable.
+-- a public table, `user_id` as text, RLS scoped to `auth.jwt() ->> 'sub'`,
+-- the same grants, and `if not exists` so the migration is re-runnable.
 --
 -- The client treats a missing table as `skipped` rather than an error, so this
 -- can be applied after the app ships without breaking older clients.
@@ -21,7 +21,7 @@ update public.saaty_goals
 -- client, so it stays ciphertext here.
 create table if not exists public.saaty_pomodoro_sessions (
   id text primary key,
-  user_id uuid not null default auth.uid(),
+  user_id text not null default (auth.jwt() ->> 'sub'),
   date text not null,
   started_at bigint not null,
   duration_minutes integer not null,
@@ -36,30 +36,56 @@ create table if not exists public.saaty_pomodoro_sessions (
   deleted_at bigint
 );
 
-create index if not exists saaty_pomodoro_sessions_user_idx
-  on public.saaty_pomodoro_sessions (user_id, started_at desc);
-
-alter table public.saaty_pomodoro_sessions enable row level security;
-
-drop policy if exists saaty_pomodoro_sessions_owner on public.saaty_pomodoro_sessions;
-create policy saaty_pomodoro_sessions_owner on public.saaty_pomodoro_sessions
-  using (user_id = (select auth.jwt() ->> 'sub'))
-  with check (user_id = (select auth.jwt() ->> 'sub'));
-
 -- Preferences and wallet live in one row per user but keep independent stamps:
 -- a wallet change on the phone must not make an older prefs blob win on the
 -- desktop, and the other way round.
 create table if not exists public.saaty_user_prefs (
-  user_id uuid primary key default auth.uid(),
+  user_id text primary key default (auth.jwt() ->> 'sub'),
   prefs jsonb not null default '{}'::jsonb,
   wallet jsonb not null default '{}'::jsonb,
   prefs_updated_at bigint not null default 0,
   wallet_updated_at bigint not null default 0
 );
 
+-- user_id is text everywhere else in this schema. A Clerk subject looks like
+-- `user_2abc…` and an offline install uses `u_<hex>`; neither is a uuid, so a
+-- uuid column would reject every insert. Projects that already ran an earlier
+-- copy of this file with `uuid` are converted in place.
+alter table public.saaty_pomodoro_sessions alter column user_id drop default;
+alter table public.saaty_pomodoro_sessions
+  alter column user_id type text using user_id::text;
+alter table public.saaty_pomodoro_sessions
+  alter column user_id set default (auth.jwt() ->> 'sub');
+
+alter table public.saaty_user_prefs alter column user_id drop default;
+alter table public.saaty_user_prefs
+  alter column user_id type text using user_id::text;
+alter table public.saaty_user_prefs
+  alter column user_id set default (auth.jwt() ->> 'sub');
+
+create index if not exists saaty_pomodoro_sessions_user_idx
+  on public.saaty_pomodoro_sessions (user_id, started_at desc);
+
+-- Projects created in 2026 do not expose new tables to the Data API by
+-- default, so the new tables need the same grants the older ones carry.
+grant select, insert, update, delete
+  on table public.saaty_pomodoro_sessions, public.saaty_user_prefs
+  to anon, authenticated;
+
+alter table public.saaty_pomodoro_sessions enable row level security;
 alter table public.saaty_user_prefs enable row level security;
+
+drop policy if exists saaty_pomodoro_sessions_owner
+  on public.saaty_pomodoro_sessions;
+create policy saaty_pomodoro_sessions_owner on public.saaty_pomodoro_sessions
+  for all
+  to authenticated
+  using (user_id = (select auth.jwt() ->> 'sub'))
+  with check (user_id = (select auth.jwt() ->> 'sub'));
 
 drop policy if exists saaty_user_prefs_owner on public.saaty_user_prefs;
 create policy saaty_user_prefs_owner on public.saaty_user_prefs
+  for all
+  to authenticated
   using (user_id = (select auth.jwt() ->> 'sub'))
   with check (user_id = (select auth.jwt() ->> 'sub'));
