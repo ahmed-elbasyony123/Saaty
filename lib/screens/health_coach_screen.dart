@@ -22,9 +22,10 @@ class HealthCoachScreen extends StatefulWidget {
 }
 
 class _HealthCoachScreenState extends State<HealthCoachScreen> {
-  double _sleepHours = 7.5;
-  int _activityMin = 30;
-  final _stepsCtrl = TextEditingController(text: '6000');
+  // Empty until the user enters a value: nothing here is a default reading.
+  final _sleepCtrl = TextEditingController();
+  final _activityCtrl = TextEditingController();
+  final _stepsCtrl = TextEditingController();
   final _chatCtrl = TextEditingController();
   final List<Map<String, String>> _messages = [
     {
@@ -40,14 +41,17 @@ class _HealthCoachScreenState extends State<HealthCoachScreen> {
     final today = formatDateKey(DateTime.now());
     final match = widget.healthLogs.where((h) => h.date == today).toList();
     if (match.isNotEmpty) {
-      _sleepHours = match.first.sleepHours;
-      _activityMin = match.first.activityMinutes;
+      // Only real, previously saved values are ever shown back.
+      _sleepCtrl.text = match.first.sleepHours.toStringAsFixed(1);
+      _activityCtrl.text = match.first.activityMinutes.toString();
       _stepsCtrl.text = match.first.steps.toString();
     }
   }
 
   @override
   void dispose() {
+    _sleepCtrl.dispose();
+    _activityCtrl.dispose();
     _stepsCtrl.dispose();
     _chatCtrl.dispose();
     super.dispose();
@@ -72,7 +76,7 @@ class _HealthCoachScreenState extends State<HealthCoachScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final sleepReport = HealthCoachService.correlateSleepWithFocus(
+    final sleepAnalysis = HealthCoachService.analyzeSleepFocus(
       healthLogs: widget.healthLogs,
       entries: widget.entries,
     );
@@ -114,24 +118,29 @@ class _HealthCoachScreenState extends State<HealthCoachScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  Text('ساعات النوم الليلة الماضية: ${_sleepHours.toStringAsFixed(1)} ساعة'),
-                  Slider(
-                    value: _sleepHours,
-                    min: 3.0,
-                    max: 12.0,
-                    divisions: 18,
-                    label: '${_sleepHours.toStringAsFixed(1)} س',
-                    onChanged: (v) => setState(() => _sleepHours = v),
+                  TextField(
+                    controller: _sleepCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'ساعات النوم الليلة الماضية',
+                      hintText: 'مثال: 7.5',
+                      helperText: 'مفيش بيانات نوم النهاردة. اكتب ساعاتك عشان نحسبها.',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
                   ),
-                  Text('دقائق النشاط / المشي اليوم: $_activityMin دقيقة'),
-                  Slider(
-                    value: _activityMin.toDouble(),
-                    min: 0,
-                    max: 120,
-                    divisions: 24,
-                    label: '$_activityMin د',
-                    onChanged: (v) => setState(() => _activityMin = v.round()),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _activityCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'دقائق النشاط / المشي اليوم',
+                      hintText: 'مثال: 30',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
                   ),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
@@ -140,6 +149,7 @@ class _HealthCoachScreenState extends State<HealthCoachScreen> {
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
                             labelText: 'الخطوات',
+                            hintText: 'مثال: 6000',
                             border: OutlineInputBorder(),
                             isDense: true,
                           ),
@@ -148,12 +158,28 @@ class _HealthCoachScreenState extends State<HealthCoachScreen> {
                       const SizedBox(width: 10),
                       FilledButton.icon(
                         onPressed: () async {
+                          final sleep = double.tryParse(
+                            _sleepCtrl.text.trim().replaceAll(',', '.'),
+                          );
+                          if (sleep == null || sleep <= 0) {
+                            // Nothing was entered, so nothing is saved: a tap
+                            // must not write a sleep figure the user never gave.
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'اكتب ساعات نومك الأول عشان نحفظ. مفيش أرقام بتتسجل من غير ما تكتبها.',
+                                ),
+                              ),
+                            );
+                            return;
+                          }
                           await widget.onSaveHealthLog(
                             HealthLog(
                               date: formatDateKey(DateTime.now()),
-                              sleepHours: _sleepHours,
+                              sleepHours: sleep,
                               steps: int.tryParse(_stepsCtrl.text.trim()) ?? 0,
-                              activityMinutes: _activityMin,
+                              activityMinutes:
+                                  int.tryParse(_activityCtrl.text.trim()) ?? 0,
                             ),
                           );
                           if (mounted) {
@@ -171,7 +197,9 @@ class _HealthCoachScreenState extends State<HealthCoachScreen> {
                   ),
                   const Divider(height: 22),
                   Text(
-                    '📊 ${sleepReport.insight}',
+                    sleepAnalysis.isCollecting
+                        ? '📊 ${sleepAnalysis.collectingMessage}'
+                        : '📊 ${sleepAnalysis.report!.insight}',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
+import '../models/signal_coverage.dart';
 import '../platform/platform.dart';
 import '../widgets/saaty_lottie.dart';
 import '../widgets/tactile_button.dart';
@@ -46,24 +47,29 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
       return dt != null && !dt.isBefore(weekCutoff);
     }).toList();
 
-    final totalHours = scoped.length;
+    // Hours are distinct (date, hour) slots: two entries inside one slot are
+    // one hour of the day, not two.
+    final slots = <String>{};
+    for (final e in scoped) {
+      slots.add('${e.date}#${e.hour}');
+    }
+    final totalHours = slots.length;
     final distractionHours = scoped.where((e) => e.category == 'تشتت').length;
     final productiveHours = (totalHours - distractionHours).clamp(0, 999);
-    final avgFocus = scoped.isEmpty
-        ? 0.0
+    // No 0.0 average for an empty day: the number is absent, not zero.
+    final double? avgFocus = scoped.isEmpty
+        ? null
         : scoped.fold<int>(0, (s, e) => s + e.focusScore) / scoped.length;
 
-    // Peak hour
-    final hourScores = <int, int>{};
-    for (final e in scoped) {
-      hourScores[e.hour] = (hourScores[e.hour] ?? 0) + e.focusScore;
-    }
-    int? peakHour;
-    if (hourScores.isNotEmpty) {
-      final sorted = hourScores.entries.toList()
-        ..sort((a, b) => b.value.compareTo(a.value));
-      peakHour = sorted.first.key;
-    }
+    // Peak hour needs the same minimum as everywhere else: work/study hours
+    // only, several of them, on more than one day.
+    final coverage = SignalCoverage.from(
+      entries: scoped,
+      healthLogs: const [],
+      now: now,
+      windowDays: _isWeekly ? 7 : 1,
+    );
+    final int? peakHour = coverage.peakHourReady ? coverage.busiestHour : null;
 
     // Category breakdown
     final catCounts = <String, int>{};
@@ -152,7 +158,7 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
                           if (!_isWeekly) ...[
                             const SizedBox(height: 4),
                             Text(
-                              'نسبة الإنجاز اليومي: $dailyCompletionPct% ($totalHours من $expectedToday فترة)',
+                              'فترات مسجّلة: $totalHours من $expectedToday ($dailyCompletionPct%)',
                               style: TextStyle(
                                 color: Colors.white.withOpacity(0.85),
                                 fontSize: 12,
@@ -169,7 +175,7 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
                   children: [
                     _miniMetric('الساعات', '$totalHours س'),
                     const SizedBox(width: 8),
-                    _miniMetric('متوسط التركيز', '${avgFocus.toStringAsFixed(1)}/4'),
+                    _miniMetric('متوسط التركيز', avgFocus == null ? '—' : '${avgFocus.toStringAsFixed(1)}/4'),
                     const SizedBox(width: 8),
                     _miniMetric('السلسلة', '${widget.streakDays} يوم 🔥'),
                   ],
@@ -254,8 +260,9 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
                 '✅ ساعات منتجة: $productiveHours س (إجمالي: $totalHours س)',
                 '🔥 السلسلة الحالية: ${widget.streakDays} أيام',
                 if (peakHour != null) '⚡ أعلى ساعة تركيز: ${formatHourArabic(peakHour)}',
+                if (peakHour == null) '⚡ ساعة الذروة: محتاج 3 ساعات عمل/مذاكرة في نفس الساعة في يومين مختلفين',
                 if (distractionHours > 0) '⚠️ ساعات التشتت: $distractionHours س',
-                '📊 متوسط التركيز: ${avgFocus.toStringAsFixed(1)} / 4',
+                if (avgFocus != null) '📊 متوسط التركيز: ${avgFocus.toStringAsFixed(1)} / 4',
               ].join('\n');
               AppDependencies.current.files.shareText(shareText);
             },

@@ -1,15 +1,34 @@
 import '../models/app_models.dart';
+import '../models/signal_coverage.dart';
 
+/// What one week of journal data actually contains.
+///
+/// [hours] counts distinct (date, hour) slots, not entries: two entries inside
+/// one slot are one hour of the day, and the old code reported them as two.
+/// [avgFocus] is null when the week has no entries, so an empty week can never
+/// become a 0.0 baseline for a delta.
 class WeekStats {
   final int hours;
-  final double avgFocus;
+  final int loggedDays;
+  final int entries;
+  final double? avgFocus;
   final String? topCategory;
 
   const WeekStats({
     required this.hours,
-    required this.avgFocus,
+    required this.loggedDays,
+    required this.entries,
+    this.avgFocus,
     this.topCategory,
   });
+
+  static const WeekStats empty = WeekStats(
+    hours: 0,
+    loggedDays: 0,
+    entries: 0,
+  );
+
+  bool get hasData => entries > 0;
 }
 
 class WeekCompare {
@@ -18,8 +37,26 @@ class WeekCompare {
 
   const WeekCompare({required this.thisWeek, required this.lastWeek});
 
-  int get hoursDelta => thisWeek.hours - lastWeek.hours;
-  double get focusDelta => thisWeek.avgFocus - lastWeek.avgFocus;
+  /// Both weeks need [SignalThresholds.weekCompareDaysPerWeek] logged days
+  /// before a delta means anything.
+  bool get isComparable =>
+      thisWeek.loggedDays >= SignalThresholds.weekCompareDaysPerWeek &&
+      lastWeek.loggedDays >= SignalThresholds.weekCompareDaysPerWeek;
+
+  int? get hoursDelta => isComparable ? thisWeek.hours - lastWeek.hours : null;
+
+  double? get focusDelta {
+    if (!isComparable) return null;
+    final a = thisWeek.avgFocus;
+    final b = lastWeek.avgFocus;
+    if (a == null || b == null) return null;
+    return a - b;
+  }
+
+  /// The honest "collecting data" state (audit section 7).
+  String get collectingMessage =>
+      'مفيش بيانات كفاية للمقارنة. محتاجين ${SignalThresholds.weekCompareDaysPerWeek} أيام مسجّلة في الأسبوع ده و${SignalThresholds.weekCompareDaysPerWeek} في اللي فات.\n'
+      'عندك: ${thisWeek.loggedDays} و${lastWeek.loggedDays}.';
 }
 
 /// Compares the last 7 days with the 7 days before them.
@@ -30,29 +67,42 @@ class WeeklyStatsService {
     required DateTime endExclusive,
   }) {
     final inRange = entries.where((e) {
+      if (e.isDeleted) return false;
       final dt = DateTime.tryParse(e.date);
       if (dt == null) return false;
       return !dt.isBefore(start) && dt.isBefore(endExclusive);
     }).toList();
     if (inRange.isEmpty) {
-      return const WeekStats(hours: 0, avgFocus: 0);
+      return WeekStats.empty;
     }
-    final totalFocus =
-        inRange.fold<int>(0, (sum, e) => sum + e.focusScore);
+
+    final slots = <String>{};
+    final days = <String>{};
     final counts = <String, int>{};
+    final totalFocus = inRange.fold<int>(0, (sum, e) => sum + e.focusScore);
     for (final e in inRange) {
+      slots.add('${e.date}#${e.hour}');
+      days.add(e.date);
       counts[e.category] = (counts[e.category] ?? 0) + 1;
     }
+
+    // Deterministic: alphabetical on a tie, and no winner at all when the top
+    // two categories are equal (map insertion order is not a tie-break).
+    final sorted = counts.entries.toList()
+      ..sort((a, b) {
+        final byCount = b.value.compareTo(a.value);
+        return byCount != 0 ? byCount : a.key.compareTo(b.key);
+      });
     String? top;
-    int topCount = 0;
-    counts.forEach((cat, count) {
-      if (count > topCount) {
-        topCount = count;
-        top = cat;
-      }
-    });
+    if (sorted.isNotEmpty) {
+      final tied = sorted.length > 1 && sorted[1].value == sorted[0].value;
+      top = tied ? null : sorted.first.key;
+    }
+
     return WeekStats(
-      hours: inRange.length,
+      hours: slots.length,
+      loggedDays: days.length,
+      entries: inRange.length,
       avgFocus: totalFocus / inRange.length,
       topCategory: top,
     );
