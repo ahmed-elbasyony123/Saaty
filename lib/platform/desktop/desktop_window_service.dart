@@ -1,0 +1,267 @@
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:screen_retriever/screen_retriever.dart';
+import 'package:window_manager/window_manager.dart';
+
+import '../../services/app_log.dart';
+import '../desktop_shell.dart';
+import 'desktop_shell_policy.dart';
+import 'window_bounds_store.dart';
+
+/// The window-manager calls the service needs, behind a seam so the rules can
+/// be tested without a real window.
+abstract class WindowDriver {
+  Future<void> ensureInitialized();
+  Future<void> setMinimumSize(Size size);
+  Future<Rect?> currentBounds();
+  Future<List<DisplayWorkArea>> workAreas();
+  Future<void> setBounds(Rect bounds);
+  Future<void> show();
+  Future<void> hide();
+  Future<void> focus();
+  Future<void> minimize();
+  Future<void> toggleMaximize();
+  Future<void> close();
+  Future<bool> isVisible();
+  Future<bool> isMaximized();
+  Future<void> setAlwaysOnTop(bool alwaysOnTop);
+}
+
+/// [WindowDriver] backed by `window_manager` and `screen_retriever`.
+class WindowManagerDriver implements WindowDriver {
+  @override
+  Future<void> ensureInitialized() => windowManager.ensureInitialized();
+
+  @override
+  Future<void> setMinimumSize(Size size) => windowManager.setMinimumSize(size);
+
+  @override
+  Future<Rect?> currentBounds() async {
+    final bounds = await windowManager.getBounds();
+    return bounds;
+  }
+
+  @override
+  Future<List<DisplayWorkArea>> workAreas() async {
+    final displays = await screenRetriever.getAllDisplays();
+    return [
+      for (final display in displays)
+        DisplayWorkArea(
+          x: display.visiblePosition?.dx ?? 0,
+          y: display.visiblePosition?.dy ?? 0,
+          width: display.visibleSize?.width ?? display.size.width,
+          height: display.visibleSize?.height ?? display.size.height,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> setBounds(Rect bounds) => windowManager.setBounds(bounds);
+
+  @override
+  Future<void> show() => windowManager.show();
+
+  @override
+  Future<void> hide() => windowManager.hide();
+
+  @override
+  Future<void> focus() => windowManager.focus();
+
+  @override
+  Future<void> minimize() => windowManager.minimize();
+
+  @override
+  Future<void> toggleMaximize() async {
+    if (await windowManager.isMaximized()) {
+      await windowManager.unmaximize();
+    } else {
+      await windowManager.maximize();
+    }
+  }
+
+  @override
+  Future<void> close() => windowManager.close();
+
+  @override
+  Future<bool> isVisible() => windowManager.isVisible();
+
+  @override
+  Future<bool> isMaximized() => windowManager.isMaximized();
+
+  @override
+  Future<void> setAlwaysOnTop(bool alwaysOnTop) =>
+      windowManager.setAlwaysOnTop(alwaysOnTop);
+}
+
+/// The desktop window, with the geometry rules from [DesktopShellPolicy].
+class DesktopWindowService implements WindowService {
+  DesktopWindowService({
+    WindowDriver? driver,
+    WindowBoundsStore? store,
+    bool startHidden = false,
+    bool? isSupported,
+  })  : _driver = driver ?? WindowManagerDriver(),
+        _store = store ?? const SharedPreferencesWindowBoundsStore(),
+        _startHidden = startHidden,
+        _isSupported = isSupported;
+
+  final WindowDriver _driver;
+  final WindowBoundsStore _store;
+  final bool _startHidden;
+
+  /// Tests drive the rules on a host that is not Windows by forcing this on.
+  final bool? _isSupported;
+
+  bool _initialized = false;
+
+  /// The tray and the window are Windows-only for now (#29); other desktops
+  /// keep the no-op behaviour until their own ticket.
+  @override
+  bool get isSupported => _isSupported ?? Platform.isWindows;
+
+  @override
+  Future<void> initialize() async {
+    if (!isSupported || _initialized) return;
+    try {
+      await _driver.ensureInitialized();
+      await _driver.setMinimumSize(
+        const Size(DesktopShellPolicy.minWidth, DesktopShellPolicy.minHeight),
+      );
+      final resolved = DesktopShellPolicy.resolve(
+        saved: await _store.load(),
+        workAreas: await _driver.workAreas(),
+      );
+      await _driver.setBounds(
+        Rect.fromLTWH(resolved.x, resolved.y, resolved.width, resolved.height),
+      );
+      _initialized = true;
+      if (_startHidden) {
+        await _driver.hide();
+      } else {
+        await _driver.show();
+        await _driver.focus();
+      }
+    } catch (e, st) {
+      logError('windowInitialize', e, st);
+    }
+  }
+
+  @override
+  Future<void> show() => _guard(_driver.show);
+
+  @override
+  Future<void> hide() => _guard(_driver.hide);
+
+  @override
+  Future<void> focus() => _guard(_driver.focus);
+
+  @override
+  Future<void> minimize() => _guard(_driver.minimize);
+
+  @override
+  Future<void> toggleMaximize() => _guard(_driver.toggleMaximize);
+
+  @override
+  Future<void> close() async {
+    // Closing is a window operation, not a process one: the process stays alive
+    // in the tray, which is the whole point of close-to-tray.
+    await _guard(_driver.hide);
+  }
+
+  @override
+  Future<void> setAlwaysOnTop(bool alwaysOnTop) =>
+      _guard(() => _driver.setAlwaysOnTop(alwaysOnTop));
+
+  @override
+  Future<void> setSize({required double width, required double height}) async {
+    if (!isSupported) return;
+    try {
+      final current = await _driver.currentBounds();
+      final area = await _driver.workAreas();
+      final resolved = DesktopShellPolicy.resolve(
+        saved: WindowBounds(
+          x: current?.left ?? 0,
+          y: current?.top ?? 0,
+          width: width,
+          height: height,
+        ),
+        workAreas: area,
+      );
+      await _driver.setBounds(
+        Rect.fromLTWH(resolved.x, resolved.y, resolved.width, resolved.height),
+      );
+    } catch (e, st) {
+      logError('windowSetSize', e, st);
+    }
+  }
+
+  @override
+  Future<bool> isVisible() async {
+    if (!isSupported) return false;
+    try {
+      return await _driver.isVisible();
+    } catch (e, st) {
+      logError('windowIsVisible', e, st);
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> isMaximized() async {
+    if (!isSupported) return false;
+    try {
+      return await _driver.isMaximized();
+    } catch (e, st) {
+      logError('windowIsMaximized', e, st);
+      return false;
+    }
+  }
+
+  @override
+  Future<WindowBounds?> getBounds() async {
+    if (!isSupported) return null;
+    try {
+      final rect = await _driver.currentBounds();
+      if (rect == null) return null;
+      return WindowBounds(
+        x: rect.left,
+        y: rect.top,
+        width: rect.width,
+        height: rect.height,
+      );
+    } catch (e, st) {
+      logError('windowGetBounds', e, st);
+      return null;
+    }
+  }
+
+  @override
+  Future<void> restoreBounds(WindowBounds bounds) async {
+    if (!isSupported) return;
+    try {
+      await _driver.setBounds(
+        Rect.fromLTWH(bounds.x, bounds.y, bounds.width, bounds.height),
+      );
+    } catch (e, st) {
+      logError('windowRestoreBounds', e, st);
+    }
+  }
+
+  /// Saves the geometry the user left the window at, so the next launch opens
+  /// where they expect.
+  Future<void> persistBounds() async {
+    final bounds = await getBounds();
+    if (bounds == null) return;
+    await _store.save(bounds);
+  }
+
+  Future<void> _guard(Future<void> Function() action) async {
+    if (!isSupported) return;
+    try {
+      await action();
+    } catch (e, st) {
+      logError('windowAction', e, st);
+    }
+  }
+}
