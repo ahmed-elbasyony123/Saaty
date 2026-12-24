@@ -51,10 +51,30 @@ void _configureErrorUi() {
   };
 }
 
+/// Initializes the desktop SQLite factory before the first `DatabaseService`
+/// read. A failure is logged and the app still starts, so the storage error
+/// surfaces through the normal error UI instead of a blank window.
+Future<void> _prepareDesktopStorage(
+  PlatformCapabilities capabilities,
+) async {
+  if (!capabilities.isDesktop) return;
+  try {
+    await DesktopDatabaseInitializer.initialize();
+  } catch (error, stack) {
+    logError('desktopDatabaseInit', error, stack);
+  }
+}
+
 Future<void> main() async {
-  AppDependencies.current = AppDependencies.forCapabilities(
-    PlatformCapabilities.current(),
-  );
+  final capabilities = PlatformCapabilities.current();
+  AppDependencies.current = AppDependencies.forCapabilities(capabilities);
+
+  Future<void> startApp() async {
+    _configureErrorUi();
+    await _prepareDesktopStorage(capabilities);
+    runApp(const SaatyApp());
+  }
+
   if (_kSentryDsn.trim().isNotEmpty) {
     await SentryFlutter.init(
       (options) {
@@ -65,21 +85,21 @@ Future<void> main() async {
       },
       appRunner: () {
         sentryEnabled = true;
-        _configureErrorUi();
-        runApp(const SaatyApp());
+        return startApp();
       },
     );
     return;
   }
 
-  runZonedGuarded(
-    () {
-      WidgetsFlutterBinding.ensureInitialized();
-      _configureErrorUi();
-      runApp(const SaatyApp());
-    },
-    (error, stack) {
-      logError('uncaughtAsync', error, stack);
-    },
+  unawaited(
+    runZonedGuarded(
+      () async {
+        WidgetsFlutterBinding.ensureInitialized();
+        await startApp();
+      },
+      (error, stack) {
+        logError('uncaughtAsync', error, stack);
+      },
+    ),
   );
 }

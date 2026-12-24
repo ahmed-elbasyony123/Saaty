@@ -7,6 +7,7 @@ export 'feedback_gateway.dart';
 export 'reminder_gateway.dart';
 export 'settings_store.dart';
 export 'desktop_shell.dart';
+export 'desktop/desktop_database_initializer.dart';
 export 'file_transfer_adapter.dart';
 export 'google_calendar_auth_adapter.dart';
 export 'keep_awake_adapter.dart';
