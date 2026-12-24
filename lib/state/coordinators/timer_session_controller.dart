@@ -65,7 +65,7 @@ class TimerSessionController {
   Future<void> suppressHourlyUntil(DateTime muteUntil) async {
     await dependencies.reminders.scheduleHourlyReminders(
       state.settings,
-      busyHours: computeBusyHours(state.todayCalendarEvents),
+      busyHours: busyHoursFor(state.todayCalendarEvents),
       muteUntil: muteUntil,
     );
   }

@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
 import '../platform/platform.dart';
 import 'app_session_state.dart';
+import 'coordinators/busy_hours.dart';
+import 'coordinators/calendar_controller.dart';
 import 'coordinators/journal_goals_controller.dart';
 import 'coordinators/sync_coordinator.dart';
 import 'coordinators/timer_session_controller.dart';
@@ -54,6 +56,11 @@ class AppController extends ChangeNotifier {
       state: this.state,
       hooks: _hooks,
     );
+    calendar = CalendarController(
+      dependencies: this.dependencies,
+      state: this.state,
+      hooks: _hooks,
+    );
   }
 
   final AppDependencies dependencies;
@@ -71,6 +78,9 @@ class AppController extends ChangeNotifier {
 
   /// Journal entries, goals, streaks and the current selection.
   late final JournalGoalsController journal;
+
+  /// Google Calendar connection and today's events cache.
+  late final CalendarController calendar;
 
   PlatformCapabilities get capabilities => dependencies.capabilities;
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -356,15 +366,8 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Set<int> computeBusyHours(List<CalendarEventItem> events) {
-    final set = <int>{};
-    for (final ev in events) {
-      for (int h = ev.startHour; h < ev.endHour; h++) {
-        set.add(h);
-      }
-    }
-    return set;
-  }
+  Set<int> computeBusyHours(List<CalendarEventItem> events) =>
+      busyHoursFor(events);
 
   // ---------- Simple state setters ----------
 
@@ -480,21 +483,12 @@ class AppController extends ChangeNotifier {
 
   Future<void> deleteEntry(String id) => journal.deleteEntry(id);
 
-  Future<void> syncEntryToCalendar(JournalEntry entry) async {
-    final res =
-        await GoogleCalendarSyncService.instance.syncEntryToCalendar(entry);
-    if (res.ok) {
-      await dependencies.data.upsertEntry(
-        entry.copyWith(
-          syncedToCalendar: true,
-          calendarEventId: res.eventId,
-        ),
-      );
-      entries = await dependencies.data.getAllEntries();
-      _notify();
-      showSnack('تمت الإضافة إلى Google Calendar ✓');
-    }
-  }
+  Future<void> syncEntryToCalendar(JournalEntry entry) =>
+      calendar.syncEntryToCalendar(entry);
+
+  Future<void> handleGoogleSignInToggle() => calendar.handleGoogleSignInToggle();
+
+  Future<void> syncCalendarNow() => calendar.syncCalendarNow();
 
   void openCheckinSheet(
     BuildContext context, {
@@ -552,46 +546,6 @@ class AppController extends ChangeNotifier {
       ),
     );
     showSnack('تم تعديل البومودورو تلقائياً: $focusMin د تركيز / $breakMin د راحة ✓');
-  }
-
-  Future<void> handleGoogleSignInToggle() async {
-    if (GoogleCalendarSyncService.instance.isSignedIn) {
-      await GoogleCalendarSyncService.instance.signOut();
-      _notify();
-      showSnack('تم فصل حساب Google Calendar');
-      return;
-    }
-    final user = await GoogleCalendarSyncService.instance.signIn();
-    if (user != null) {
-      await syncCalendarNow();
-      showSnack('تم الربط بحساب ${user.email}');
-    } else {
-      showSnack(
-        capabilities.isAndroid
-            ? 'تعذر تسجيل الدخول — تأكد من إعداد OAuth SHA-1 في Google Cloud'
-            : 'مزامنة Google Calendar غير متاحة بعد على هذا النظام',
-      );
-    }
-    _notify();
-  }
-
-  Future<void> syncCalendarNow() async {
-    try {
-      final todayKey = formatDateKey(DateTime.now());
-      final events = await GoogleCalendarSyncService.instance
-          .fetchEventsForDate(DateTime.now());
-      await dependencies.data.replaceCalendarEventsForDate(todayKey, events);
-      await dependencies.reminders.scheduleHourlyReminders(
-        settings,
-        busyHours: computeBusyHours(events),
-      );
-      todayCalendarEvents = events;
-      _notify();
-      showSnack('تمت مزامنة ${events.length} موعد من Google Calendar');
-    } catch (e, st) {
-      logError('syncCalendar', e, st);
-      showSnack('تعذرت مزامنة Google Calendar');
-    }
   }
 
   Future<void> _syncStreakRiskReminder() async {
