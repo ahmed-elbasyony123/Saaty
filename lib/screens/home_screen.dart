@@ -1194,6 +1194,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           progress: progress,
           totalSlots: totalSlots,
         ),
+        const SizedBox(height: 12),
 
         // 2) Hero card for the current period
         HomeCurrentPeriodCard(
@@ -1214,6 +1215,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           currentSpan: currentSpan,
           currentEntry: currentEntry,
         ),
+        const SizedBox(height: 16),
 
         HomePeriodSlotsList(
           settings: widget.settings,

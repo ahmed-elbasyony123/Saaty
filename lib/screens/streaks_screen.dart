@@ -320,7 +320,10 @@ class _StreaksScreenState extends State<StreaksScreen>
             settings: widget.settings,
             totalLoggedHours: widget.totalLoggedHours,
             friendQuestClaimed: _questClaimed,
-            onClaimFriendQuest: _persistFriendQuestClaimed,
+            onClaimFriendQuest: () async {
+              setState(() => _questClaimed = true);
+              await _persistFriendQuestClaimed();
+            },
             onClaimChestXp: widget.onClaimChestXp,
           ),
           const Padding(
