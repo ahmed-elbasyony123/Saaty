@@ -52,15 +52,26 @@ class AuthBootstrapController extends ChangeNotifier {
     Duration(seconds: 60),
   ];
 
+  /// Strategies that leave the app to finish: OAuth of every flavour, an
+  /// emailed sign-in link, and enterprise SSO.
+  ///
+  /// A null redirect for any of these is what makes Clerk fall back to a
+  /// WebView on desktop, so the invariant this guards is "no WebView, ever".
+  static bool isRedirectStrategy(clerk.Strategy strategy) =>
+      strategy.isOauth || strategy.isEmailLink || strategy.isEnterpriseSSO;
+
+  /// The redirect Clerk should send the browser back to, or null when the
+  /// strategy finishes inside the app.
+  static Uri? redirectFor(clerk.Strategy strategy) =>
+      isRedirectStrategy(strategy)
+          ? Uri.parse(AppDeepLinkRouter.oauthRedirectUri)
+          : null;
+
   static Uri? defaultOAuthRedirect(
     BuildContext context,
     clerk.Strategy strategy,
-  ) {
-    if (strategy.isOauth) {
-      return Uri.parse(AppDeepLinkRouter.oauthRedirectUri);
-    }
-    return null;
-  }
+  ) =>
+      redirectFor(strategy);
 
   static Future<bool> defaultReachabilityProbe() async {
     final res = await InternetAddress.lookup('clerk.com')
