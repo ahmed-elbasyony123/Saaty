@@ -9,6 +9,17 @@ import '../pomodoro_timer.dart';
 import '../session_hooks.dart';
 import 'busy_hours.dart';
 
+/// The window a finished Pomodoro covered: it began [minutes] before
+/// [endedAt]. The date key comes from the start, so a session that crosses
+/// midnight is recorded under the day it began.
+({DateTime startedAt, String dateKey}) pomodoroSessionWindow(
+  DateTime endedAt,
+  int minutes,
+) {
+  final startedAt = endedAt.subtract(Duration(minutes: minutes));
+  return (startedAt: startedAt, dateKey: formatDateKey(startedAt));
+}
+
 /// Owns the live focus session: the floating timer, cinema/minimised mode,
 /// Pomodoro recording and today's focus counters.
 class TimerSessionController {
@@ -128,8 +139,16 @@ class TimerSessionController {
     final effectiveHardMode = dependencies.capabilities.effectiveHardMode(
       hardMode,
     );
-    final todayKey = formatDateKey(DateTime.now());
-    final sessionDate = dateKey ?? todayKey;
+    // The session really began [safeMin] minutes ago: stamp it with that
+    // moment, not with the instant it finished, so a session that crosses
+    // midnight is filed under the day and hour it actually happened.
+    final endedAt = DateTime.now();
+    final window = pomodoroSessionWindow(endedAt, safeMin);
+    final startedAt = window.startedAt;
+    final todayKey = formatDateKey(endedAt);
+    // A session belongs to the day and hour it started in, so one that runs
+    // past midnight is still filed under the day the user actually studied.
+    final sessionDate = dateKey ?? window.dateKey;
     final xpEarned = isManual
         ? 0
         : StreakService.calculatePomodoroXp(
@@ -141,7 +160,7 @@ class TimerSessionController {
     final session = PomodoroSession(
       id: 'p_${DateTime.now().millisecondsSinceEpoch}',
       date: sessionDate,
-      startedAt: DateTime.now().millisecondsSinceEpoch,
+      startedAt: startedAt.millisecondsSinceEpoch,
       durationMinutes: safeMin,
       goalId: goalId,
       milestoneId: milestoneId,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
@@ -136,6 +137,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _oledAodMode = false;
   bool _showClockAndBattery = true;
   int? _batteryLevel;
+  bool _charging = false;
+  int _lastBatteryPollMs = 0;
+  String _cycleDateKey = formatDateKey(DateTime.now());
+  bool _orientationUnlocked = true;
   static const String _clockBatteryPrefKey = 'saaty_pomo_show_clock_battery';
   final FlipFocusService _flipService = FlipFocusService();
   late final KeepAwakeLease _keepAwakeLease = KeepAwakeLease(
@@ -144,6 +149,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   PlatformCapabilities get _caps => AppDependencies.current.capabilities;
   bool get _supportsHardMode => _caps.supportsHardMode;
   bool get _effectiveHardMode => _caps.effectiveHardMode(_hardMode);
+  /// A focus session that has started and not finished yet, paused or running.
+  bool get _sessionInProgress =>
+      _phase == PomodoroPhase.focus &&
+      (_running || _remainingSec < _sessionTotalSec);
   late TextEditingController _taskCtrl;
 
   void _syncKeepAwake() {
@@ -152,6 +161,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void initState() {
+    _applyOrientation();
     super.initState();
     _loadClockBatteryPref();
     if (_caps.supportsBatteryLevel) {
@@ -214,10 +224,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (_running &&
-          _effectiveHardMode &&
-          _phase == PomodoroPhase.focus &&
-          _leftAppAtMs != null) {
+      final todayKey = formatDateKey(DateTime.now());
+      if (todayKey != _cycleDateKey) {
+        _cycleDateKey = todayKey;
+        setState(() => _focusDoneInCycle = 0);
+      }
+      if (_effectiveHardMode && _sessionInProgress && _leftAppAtMs != null) {
         final awaySec =
             (DateTime.now().millisecondsSinceEpoch - _leftAppAtMs!) ~/ 1000;
         _leftAppAtMs = null;
@@ -249,14 +261,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!_running) {
         _flipService.stop();
       }
-      if (_running && _effectiveHardMode && _phase == PomodoroPhase.focus) {
+      if (_effectiveHardMode && _sessionInProgress) {
         final pausedAt = DateTime.now().millisecondsSinceEpoch;
         unawaited(
           HardModeService.isScreenInteractive().then((screenOn) {
-            if (screenOn &&
-                _running &&
-                _effectiveHardMode &&
-                _phase == PomodoroPhase.focus) {
+            if (screenOn && _effectiveHardMode && _sessionInProgress) {
               _leftAppAtMs = pausedAt;
             }
           }),
@@ -373,6 +382,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.cinemaMode != widget.cinemaMode) _applyOrientation();
     if (oldWidget.currentTask != widget.currentTask &&
         _taskCtrl.text != widget.currentTask) {
       _taskCtrl.text = widget.currentTask;
@@ -460,6 +470,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           'loggedFocusMinutes': _loggedFocusMinutes,
           'phaseIndex': _phase.index,
           'focusDoneInCycle': _focusDoneInCycle,
+          'cycleDate': _cycleDateKey,
           'hardMode': _effectiveHardMode,
           'hardModeBroken': _hardModeBroken,
         }),
@@ -494,7 +505,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final phaseIdx = (map['phaseIndex'] as num?)?.toInt() ?? 0;
       final restoredPhase = PomodoroPhase
           .values[phaseIdx.clamp(0, PomodoroPhase.values.length - 1)];
-      final restoredCycle = (map['focusDoneInCycle'] as num?)?.toInt() ?? 0;
+      final savedCycleDate = map['cycleDate'] as String?;
+      final restoredCycle = savedCycleDate == formatDateKey(DateTime.now())
+          ? (map['focusDoneInCycle'] as num?)?.toInt() ?? 0
+          : 0;
       final restoredLogged = (map['loggedFocusMinutes'] as num?)?.toInt() ?? 0;
       final restoredHardMode = map['hardMode'] == true;
       final restoredHardBroken = map['hardModeBroken'] == true;
@@ -545,7 +559,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _syncWithClock() {
-    if (!mounted || !_running || _endTimeEpochMs == null) return;
+    if (!mounted) return;
+    _maybePollBattery();
+    if (!_running || _endTimeEpochMs == null) return;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final newRemaining = PomodoroService.computeRemainingSeconds(
       endTimeEpochMs: _endTimeEpochMs!,
@@ -685,8 +701,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ? '$activeTaskText ($completedMinutes دقيقة)'
             : 'جلسة تركيز لمدة $completedMinutes دقيقة';
         widget.onOpenCheckin(
-          hour: slotStartForHour(
-            DateTime.now().hour,
+          hour: slotStartForHourOfTimestamp(
+            DateTime.now()
+                .subtract(Duration(minutes: completedMinutes))
+                .hour,
             widget.settings.startHour,
             widget.settings.checkinIntervalHours,
           ),
@@ -923,10 +941,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _refreshBatteryLevel() async {
     if (!_caps.supportsBatteryLevel) return;
+    _lastBatteryPollMs = DateTime.now().millisecondsSinceEpoch;
     final pct = await HardModeService.getBatteryLevel();
-    if (mounted && pct != null) {
-      setState(() => _batteryLevel = pct);
+    final charging = await HardModeService.isCharging();
+    if (!mounted) return;
+    if (pct != null || charging != _charging) {
+      setState(() {
+        if (pct != null) _batteryLevel = pct;
+        _charging = charging;
+      });
     }
+  }
+
+  /// Keeps the pill honest during a session instead of freezing at the value
+  /// it had when the session started.
+  void _maybePollBattery() {
+    if (!_showClockAndBattery || !_caps.supportsBatteryLevel) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (nowMs - _lastBatteryPollMs < 30000) return;
+    _lastBatteryPollMs = nowMs;
+    unawaited(_refreshBatteryLevel());
   }
 
   Widget _buildClockBatteryPill() {
@@ -934,13 +968,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return ClockPill(
       time: DateTime.now(),
       batteryPercent: _caps.supportsBatteryLevel ? _batteryLevel : null,
+      charging: _charging,
     );
   }
 
   void _setOledAodMode(bool enabled) {
     if (_oledAodMode == enabled) return;
     setState(() => _oledAodMode = enabled);
+    _applyOrientation();
+    // AMOLED mode hides the Android navigation bar as well as the status bar.
+    unawaited(
+      SystemChrome.setEnabledSystemUIMode(
+        enabled ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+      ),
+    );
     _syncKeepAwake();
+  }
+
+  /// Portrait everywhere except the full-screen focus views, where the layout
+  /// is designed to fill whatever orientation the phone is in.
+  void _applyOrientation() {
+    final unlocked = _oledAodMode || widget.cinemaMode;
+    if (unlocked == _orientationUnlocked) return;
+    _orientationUnlocked = unlocked;
+    unawaited(
+      SystemChrome.setPreferredOrientations(
+        unlocked
+            ? const [
+                DeviceOrientation.portraitUp,
+                DeviceOrientation.landscapeLeft,
+                DeviceOrientation.landscapeRight,
+              ]
+            : const [DeviceOrientation.portraitUp],
+      ),
+    );
   }
 
   /// Pure-black AMOLED Always-On Focus Mode with slow minute-based pixel shift
@@ -979,6 +1040,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       selectedMilestone: _selectedMilestone,
       settings: widget.settings,
       showClockAndBattery: _showClockAndBattery,
+      doubleTapToAmoled: widget.settings.doubleTapToAmoled,
       caps: _caps,
       clockPill: _buildClockBatteryPill(),
       aodView: _buildOledAodView(context),
@@ -988,6 +1050,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onRequestStopOrPause: _requestStopOrPause,
       onOpenGoalMilestonePicker: () => _openGoalMilestonePicker(context),
       onReset: _resetTimer,
+      onCancelSession: _resetTimer,
       onSaveSession: _saveSessionToJournal,
       onMinimizeTimer: widget.onMinimizeTimer,
     );
@@ -1004,8 +1067,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ? '$task ($workedMin دقيقة)'
         : 'جلسة تركيز لمدة $workedMin دقيقة';
     widget.onOpenCheckin(
-      hour: slotStartForHour(
-        DateTime.now().hour,
+      hour: slotStartForHourOfTimestamp(
+        DateTime.now().subtract(Duration(minutes: workedMin)).hour,
         widget.settings.startHour,
         widget.settings.checkinIntervalHours,
       ),
@@ -1040,6 +1103,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final currentSlot = outsideDayRange
         ? now.hour
         : slotStartForHour(now.hour, widget.settings.startHour, interval);
+    final slotMinutesLeft = minutesLeftInSlot(
+      currentSlot,
+      currentSpan,
+      now.hour * 60 + now.minute,
+    );
     final loggedSlots = slotStarts
         .where(
           (slot) =>
@@ -1187,6 +1255,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onHardModeChanged: (v) => setState(() => _hardMode = v),
           currentSlot: currentSlot,
           currentSpan: currentSpan,
+          minutesLeftInSlot: slotMinutesLeft,
           currentEntry: currentEntry,
         ),
         const SizedBox(height: 16),

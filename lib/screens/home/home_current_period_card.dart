@@ -22,6 +22,7 @@ class HomeCurrentPeriodCard extends StatelessWidget {
   final ValueChanged<bool> onHardModeChanged;
   final int currentSlot;
   final int currentSpan;
+  final int minutesLeftInSlot;
   final List<JournalEntry> currentEntry;
 
   const HomeCurrentPeriodCard({
@@ -41,8 +42,23 @@ class HomeCurrentPeriodCard extends StatelessWidget {
     required this.onHardModeChanged,
     required this.currentSlot,
     required this.currentSpan,
+    required this.minutesLeftInSlot,
     required this.currentEntry,
   });
+
+  static String _pendingLabel(int minutesLeft) {
+    if (minutesLeft <= 1) return 'لسه متسجّلتش — فاضلة دقيقة واحدة';
+    if (minutesLeft == 2) return 'لسه متسجّلتش — فاضل دقيقتين';
+    if (minutesLeft > 60) {
+      final hours = minutesLeft ~/ 60;
+      final rest = minutesLeft % 60;
+      final hoursText = hours == 1 ? 'ساعة' : (hours == 2 ? 'ساعتين' : '$hours ساعات');
+      return rest == 0
+          ? 'لسه متسجّلتش — فاضل $hoursText'
+          : 'لسه متسجّلتش — فاضل $hoursText و$rest دقيقة';
+    }
+    return 'لسه متسجّلتش — فاضل $minutesLeft دقيقة';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +110,7 @@ class HomeCurrentPeriodCard extends StatelessWidget {
           Text(
             currentEntry.isNotEmpty
                 ? 'مسجّلة ✓ ${currentEntry.first.text}'
-                : 'لسه متسجّلتش — دقيقة واحدة وتخلص',
+                : _pendingLabel(minutesLeftInSlot),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

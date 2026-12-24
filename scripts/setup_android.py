@@ -80,6 +80,7 @@ if kt_files:
         or "startForegroundTimer" not in kt_txt
         or "showOverlayCheckin" not in kt_txt
         or "getBatteryLevel" not in kt_txt
+        or "isCharging" not in kt_txt
     ):
         kt_clean = f"""package {pkg}
 
@@ -133,6 +134,14 @@ class MainActivity : FlutterFragmentActivity() {{
                             result.success(if (pct in 0..100) pct else null)
                         }} catch (_: Exception) {{
                             result.success(null)
+                        }}
+                    }}
+                    "isCharging" -> {{
+                        try {{
+                            val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+                            result.success(bm.isCharging)
+                        }} catch (_: Exception) {{
+                            result.success(false)
                         }}
                     }}
                     "setKeepScreenOn" -> {{

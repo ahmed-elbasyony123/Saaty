@@ -449,6 +449,7 @@ class AppSettings {
   final bool hapticsEnabled;
   final bool soundsEnabled;
   final bool flipToFocusEnabled;
+  final bool doubleTapToAmoled;
   final bool hardModeDefault;
   final bool foregroundTimerServiceEnabled;
   final bool tourDone;
@@ -498,6 +499,7 @@ class AppSettings {
     this.hapticsEnabled = true,
     this.soundsEnabled = true,
     this.flipToFocusEnabled = false,
+    this.doubleTapToAmoled = true,
     this.hardModeDefault = false,
     this.foregroundTimerServiceEnabled = false,
     this.tourDone = false,
@@ -569,6 +571,7 @@ class AppSettings {
     bool? hapticsEnabled,
     bool? soundsEnabled,
     bool? flipToFocusEnabled,
+    bool? doubleTapToAmoled,
     bool? hardModeDefault,
     bool? foregroundTimerServiceEnabled,
     bool? tourDone,
@@ -619,6 +622,7 @@ class AppSettings {
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       soundsEnabled: soundsEnabled ?? this.soundsEnabled,
       flipToFocusEnabled: flipToFocusEnabled ?? this.flipToFocusEnabled,
+      doubleTapToAmoled: doubleTapToAmoled ?? this.doubleTapToAmoled,
       hardModeDefault: hardModeDefault ?? this.hardModeDefault,
       foregroundTimerServiceEnabled:
           foregroundTimerServiceEnabled ?? this.foregroundTimerServiceEnabled,
@@ -671,6 +675,7 @@ class AppSettings {
         'hapticsEnabled': hapticsEnabled,
         'soundsEnabled': soundsEnabled,
         'flipToFocusEnabled': flipToFocusEnabled,
+        'doubleTapToAmoled': doubleTapToAmoled,
         'hardModeDefault': hardModeDefault,
         'foregroundTimerServiceEnabled': foregroundTimerServiceEnabled,
         'tourDone': tourDone,
@@ -725,6 +730,7 @@ class AppSettings {
         hapticsEnabled: json['hapticsEnabled'] as bool? ?? true,
         soundsEnabled: json['soundsEnabled'] as bool? ?? true,
         flipToFocusEnabled: json['flipToFocusEnabled'] as bool? ?? false,
+        doubleTapToAmoled: json['doubleTapToAmoled'] as bool? ?? true,
         hardModeDefault: json['hardModeDefault'] as bool? ?? false,
         foregroundTimerServiceEnabled:
             json['foregroundTimerServiceEnabled'] as bool? ?? false,
@@ -798,6 +804,24 @@ int slotStartForHour(int hour, int startHour, int interval) {
   final diff = hour - startHour;
   if (diff <= 0) return startHour;
   return startHour + (diff ~/ step) * step;
+}
+
+/// Start hour of the slot that contains [hour], for a real timestamp.
+///
+/// Unlike [slotStartForHour] this never folds an hour that falls outside the
+/// configured day window up to [startHour]: a session that really ended at
+/// 12:30 AM belongs to hour 0, not to the 8 AM slot.
+int slotStartForHourOfTimestamp(int hour, int startHour, int interval) {
+  if (hour < startHour) return hour;
+  return slotStartForHour(hour, startHour, interval);
+}
+
+/// Minutes left in the slot that starts at [slotStart] and spans [interval]
+/// hours, measured from [minuteOfDay] (0-1439). Never returns less than one.
+int minutesLeftInSlot(int slotStart, int interval, int minuteOfDay) {
+  final step = normalizeCheckinInterval(interval);
+  final left = (slotStart + step) * 60 - minuteOfDay;
+  return left < 1 ? 1 : left;
 }
 
 int expectedSlotsPerDay(int startHour, int endHour, int interval) =>

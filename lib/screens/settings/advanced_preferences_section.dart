@@ -299,6 +299,18 @@ class AdvancedPreferencesSection extends StatelessWidget {
                     await onSettingsChanged(s.copyWith(flipToFocusEnabled: v));
                   },
                 ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('الدخول لوضع AMOLED بنقرتين'),
+                subtitle: const Text(
+                  'انقر نقرتين على شاشة التركيز لدخول الشاشة السوداء الموفرة (النقرتين للخروج تعمل دائماً)',
+                ),
+                value: s.doubleTapToAmoled,
+                onChanged: (v) async {
+                  HapticService.select();
+                  await onSettingsChanged(s.copyWith(doubleTapToAmoled: v));
+                },
+              ),
               if (caps.supportsHardMode)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
