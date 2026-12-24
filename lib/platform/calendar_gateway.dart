@@ -41,6 +41,10 @@ abstract class CalendarGateway {
   bool get needsReconnect;
 
   Future<CalendarAuthSession?> signIn();
+
+  /// Reuses a connection stored on the device, without any UI.
+  Future<CalendarAuthSession?> trySilentSignIn();
+
   Future<void> signOut();
   Future<List<CalendarEventItem>> fetchEventsForDate(DateTime date);
   Future<CalendarSyncResult> syncEntryToCalendar(JournalEntry entry);
@@ -75,6 +79,7 @@ class FakeCalendarGateway implements CalendarGateway {
   final List<JournalEntry> pushed = [];
   int signInCalls = 0;
   int signOutCalls = 0;
+  int silentSignInCalls = 0;
 
   @override
   bool get isSignedIn => _isSignedIn;
@@ -90,6 +95,14 @@ class FakeCalendarGateway implements CalendarGateway {
   @override
   Future<CalendarAuthSession?> signIn() async {
     signInCalls++;
+    final session = _session;
+    if (session != null) _isSignedIn = true;
+    return session;
+  }
+
+  @override
+  Future<CalendarAuthSession?> trySilentSignIn() async {
+    silentSignInCalls++;
     final session = _session;
     if (session != null) _isSignedIn = true;
     return session;

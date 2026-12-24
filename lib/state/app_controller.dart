@@ -258,6 +258,7 @@ class AppController extends ChangeNotifier {
   Future<void> initBackgroundServices() async {
     await reminders.startBackgroundReminders();
     unawaited(checkForAppUpdate(force: false));
+    unawaited(calendar.restoreSession());
 
     if (!capabilities.supportsHomeWidgets) return;
     try {

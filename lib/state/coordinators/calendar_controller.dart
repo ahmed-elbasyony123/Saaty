@@ -44,6 +44,21 @@ class CalendarController {
     }
   }
 
+  /// Brings back a Google connection stored on the device at startup. Android
+  /// restores through GoogleSignIn itself; desktop reads its refresh token from
+  /// secure storage, so without this a Windows user would have to sign in
+  /// again on every launch.
+  Future<void> restoreSession() async {
+    if (dependencies.calendar.isSignedIn) return;
+    try {
+      final session = await dependencies.calendar.trySilentSignIn();
+      if (session == null) return;
+      await syncCalendarNow();
+    } catch (e, st) {
+      logError('restoreCalendarSession', e, st);
+    }
+  }
+
   Future<void> handleGoogleSignInToggle() async {
     if (dependencies.calendar.isSignedIn) {
       await dependencies.calendar.signOut();

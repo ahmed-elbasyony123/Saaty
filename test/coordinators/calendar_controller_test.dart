@@ -218,4 +218,40 @@ void main() {
     expect(gateway.signOutCalls, 1);
     expect(snacks.single, contains('تم فصل'));
   });
+
+  test('a stored connection is restored at startup without a browser', () async {
+    final gateway = FakeCalendarGateway(
+      session: const CalendarAuthSession(
+        email: 'ahmed@example.com',
+        authHeaders: {},
+      ),
+      events: [
+        CalendarEventItem(
+          id: 'evt-1',
+          title: 'Standup',
+          date: formatDateKey(DateTime.now()),
+          startHour: 9,
+          endHour: 10,
+        ),
+      ],
+    );
+    final calendar = build(calendar: gateway);
+
+    await calendar.restoreSession();
+
+    expect(gateway.silentSignInCalls, 1);
+    expect(gateway.signInCalls, 0);
+    expect(state.todayCalendarEvents, hasLength(1));
+  });
+
+  test('restoring with nothing stored does nothing', () async {
+    final gateway = FakeCalendarGateway();
+    final calendar = build(calendar: gateway);
+
+    await calendar.restoreSession();
+
+    expect(gateway.silentSignInCalls, 1);
+    expect(state.todayCalendarEvents, isEmpty);
+    expect(snacks, isEmpty);
+  });
 }

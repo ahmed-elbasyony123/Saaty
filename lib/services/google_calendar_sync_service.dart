@@ -33,6 +33,7 @@ class GoogleCalendarSyncService implements CalendarGateway {
   @override
   bool get needsReconnect => _auth.needsReconnect;
 
+  @override
   Future<CalendarAuthSession?> trySilentSignIn() => _auth.trySilentSignIn();
 
   @override
