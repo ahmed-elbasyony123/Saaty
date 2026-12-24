@@ -165,7 +165,7 @@ jobs:
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: saaty-${{ github.ref_name }}-android-apks
+          name: saaty-run-${{ github.run_number }}-android-apks
           path: build/app/outputs/flutter-apk/Saaty-Android-*.apk
       - name: Create Official GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
