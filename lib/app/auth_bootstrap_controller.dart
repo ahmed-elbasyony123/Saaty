@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/widgets.dart';
+import '../platform/app_support_directory.dart';
 import '../services/clerk_auth_service.dart';
 import 'app_deep_link_router.dart';
 
@@ -34,6 +35,13 @@ class AuthBootstrapController extends ChangeNotifier {
             publishableKey: ClerkAuthService.publishableKey,
             redirectionGenerator: defaultOAuthRedirect,
             deepLinkStream: deepLinkStream,
+            // The session is written where the app's other data lives -
+            // %APPDATA%\Saaty\Saaty on Windows - instead of the shared
+            // Documents folder Clerk's default persistor picks, so an installer
+            // and a portable zip keep the same session across restarts.
+            persistor: clerk.DefaultPersistor(
+              getCacheDirectory: () => AppSupportDirectory.resolve(),
+            ),
           )
         : null;
     return AuthBootstrapController(
@@ -52,15 +60,26 @@ class AuthBootstrapController extends ChangeNotifier {
     Duration(seconds: 60),
   ];
 
+  /// Strategies that leave the app to finish: OAuth of every flavour, an
+  /// emailed sign-in link, and enterprise SSO.
+  ///
+  /// A null redirect for any of these is what makes Clerk fall back to a
+  /// WebView on desktop, so the invariant this guards is "no WebView, ever".
+  static bool isRedirectStrategy(clerk.Strategy strategy) =>
+      strategy.isOauth || strategy.isEmailLink || strategy.isEnterpriseSSO;
+
+  /// The redirect Clerk should send the browser back to, or null when the
+  /// strategy finishes inside the app.
+  static Uri? redirectFor(clerk.Strategy strategy) =>
+      isRedirectStrategy(strategy)
+          ? Uri.parse(AppDeepLinkRouter.oauthRedirectUri)
+          : null;
+
   static Uri? defaultOAuthRedirect(
     BuildContext context,
     clerk.Strategy strategy,
-  ) {
-    if (strategy.isOauth) {
-      return Uri.parse(AppDeepLinkRouter.oauthRedirectUri);
-    }
-    return null;
-  }
+  ) =>
+      redirectFor(strategy);
 
   static Future<bool> defaultReachabilityProbe() async {
     final res = await InternetAddress.lookup('clerk.com')

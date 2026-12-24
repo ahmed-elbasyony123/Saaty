@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
+import '../app/external_browser_flow.dart';
 import '../services/clerk_auth_service.dart';
 
 /// Login card shown in Settings/Onboarding when sign-in is configured.
@@ -175,13 +176,16 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   ClerkAuthState? _auth;
   bool _confirming = false;
   bool _finished = false;
-  int _retryTicks = 0;
+  final ExternalBrowserFlow _flow = ExternalBrowserFlow();
   Timer? _retryTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // The dialog only exists while a sign-in is in flight, so that is the
+    // window in which a refocus may refresh the session.
+    _flow.begin();
   }
 
   @override
@@ -211,22 +215,25 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      Future.delayed(const Duration(milliseconds: 400), () {
-        if (mounted && !_finished) _confirmLogin();
-      });
-    }
+    if (state != AppLifecycleState.resumed) return;
+    // Only a refocus that follows a browser hand-off may touch the session: an
+    // unconditional refresh on resume races the rotating token into a silent
+    // sign-out.
+    if (!_flow.shouldRefreshOnResume) return;
+    Future.delayed(const Duration(milliseconds: 400), () {
+      if (mounted && !_finished) _confirmLogin();
+    });
   }
 
   Future<void> _confirmLogin() async {
     final auth = _auth;
     if (auth == null || _finished || _confirming) return;
     if (auth.user != null) {
+      _flow.succeed();
       _completeLogin();
       return;
     }
     setState(() => _confirming = true);
-    _retryTicks = 0;
     await _tryRefresh();
   }
 
@@ -238,12 +245,14 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     } catch (_) {}
     if (!mounted || _finished) return;
     if (auth.user != null) {
+      _flow.succeed();
       _completeLogin();
       return;
     }
-    if (_retryTicks++ < 6) {
+    if (_flow.registerAttempt()) {
       _retryTimer = Timer(const Duration(seconds: 1), _tryRefresh);
     } else if (mounted) {
+      // Out of attempts: stop spinning and hand control back to the user.
       setState(() => _confirming = false);
     }
   }
@@ -264,6 +273,32 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
         child: Stack(
           children: [
             ClerkErrorListener(child: ClerkAuthentication()),
+            if (_flow.isCancelled)
+              Positioned(
+                left: 16,
+                right: 16,
+                top: 8,
+                child: Card(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'تم إلغاء انتظار تسجيل الدخول من المتصفح.',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => setState(_flow.retry),
+                          child: const Text('إعادة المحاولة'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             if (_confirming)
               Positioned.fill(
                 child: ColoredBox(
@@ -277,12 +312,25 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
-                          children: const [
-                            CircularProgressIndicator(),
-                            SizedBox(height: 12),
-                            Text(
+                          children: [
+                            const CircularProgressIndicator(),
+                            const SizedBox(height: 12),
+                            const Text(
                               'جاري تأكيد تسجيل الدخول...',
                               style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 8),
+                            // A dismissed browser prompt must never leave the
+                            // user stuck behind a spinner.
+                            TextButton(
+                              onPressed: () {
+                                _retryTimer?.cancel();
+                                setState(() {
+                                  _flow.cancel();
+                                  _confirming = false;
+                                });
+                              },
+                              child: const Text('إلغاء'),
                             ),
                           ],
                         ),
