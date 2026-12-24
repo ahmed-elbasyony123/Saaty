@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
 import '../platform/platform.dart';
 import 'app_session_state.dart';
+import 'coordinators/sync_coordinator.dart';
+import 'session_hooks.dart';
 import '../services/ai_autopilot_service.dart';
 import '../services/app_log.dart';
 import '../services/clerk_auth_service.dart';
@@ -24,12 +26,32 @@ import '../widgets/streak_celebration_dialog.dart';
 class AppController extends ChangeNotifier {
   AppController({AppDependencies? dependencies, AppSessionState? state})
       : dependencies = dependencies ?? AppDependencies.current,
-        state = state ?? AppSessionState();
+        state = state ?? AppSessionState() {
+    _hooks = SessionHooks(
+      onChanged: _notify,
+      refreshWidgets: _refreshWidgets,
+      showSnack: showSnack,
+      scheduleCloudSync: () => sync.scheduleAutoCloudSync(),
+      syncStreakRiskReminder: _syncStreakRiskReminder,
+      navigatorContext: () => navigatorKey.currentContext,
+      updateSettings: updateSettings,
+    );
+    sync = SyncCoordinator(
+      dependencies: this.dependencies,
+      state: this.state,
+      hooks: _hooks,
+    );
+  }
 
   final AppDependencies dependencies;
 
   /// Root session state. The facade owns it; coordinators mutate it.
   final AppSessionState state;
+
+  late final SessionHooks _hooks;
+
+  /// Cloud sync: debounced background sync, manual sync and Clerk bridging.
+  late final SyncCoordinator sync;
 
   PlatformCapabilities get capabilities => dependencies.capabilities;
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -116,63 +138,23 @@ class AppController extends ChangeNotifier {
       state.lastStreakRepairMonth = value;
 
   bool _disposed = false;
-  Timer? _autoSyncDebounce;
-  bool _autoSyncing = false;
-  bool _autoSyncAgain = false;
 
   @override
   void dispose() {
     state.dispose();
     _disposed = true;
-    _autoSyncDebounce?.cancel();
+    sync.dispose();
     super.dispose();
   }
 
   // ---------- Background cloud sync ----------
 
-  bool get _canAutoSync {
-    if (ClerkAuthService.isConfigured) return ClerkAuthService.instance.isSignedIn;
-    return true;
-  }
+  bool get _canAutoSync => sync.canAutoSync;
 
   /// Schedules a silent cloud sync after 2 seconds.
-  void scheduleAutoCloudSync() {
-    if (_disposed || !_canAutoSync) return;
-    _autoSyncDebounce?.cancel();
-    _autoSyncDebounce = Timer(const Duration(seconds: 2), () {
-      _runAutoCloudSync();
-    });
-  }
+  void scheduleAutoCloudSync() => sync.scheduleAutoCloudSync();
 
-  Future<void> _runAutoCloudSync() async {
-    if (_disposed || !_canAutoSync) return;
-    if (_autoSyncing) {
-      _autoSyncAgain = true;
-      return;
-    }
-    _autoSyncing = true;
-    try {
-      final res = await dependencies.cloudSync.sync(settings);
-      if (res.ok && !_disposed) {
-        entries = await dependencies.data.getAllEntries();
-        goals = await dependencies.data.getAllGoals();
-        healthLogs = await dependencies.data.getAllHealthLogs();
-        settings = settings.copyWith(
-          lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
-        );
-        await dependencies.settings.saveSettings(settings);
-        _notify();
-      }
-    } catch (e, st) {
-      logError('autoCloudSync', e, st);
-    } finally {
-      _autoSyncing = false;
-      if (_autoSyncAgain && !_disposed) {
-        _autoSyncAgain = false;
-        unawaited(_runAutoCloudSync());
-      }
-    }
-  }
+  Future<void> runAutoCloudSync() => sync.runAutoCloudSync();
 
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -297,7 +279,7 @@ class AppController extends ChangeNotifier {
         if (!_disposed) initBackgroundServices();
       });
       Future.delayed(const Duration(seconds: 2), () {
-        if (!_disposed) _runAutoCloudSync();
+        if (!_disposed) runAutoCloudSync();
       });
     });
   }
@@ -1194,46 +1176,11 @@ class AppController extends ChangeNotifier {
     showSnack('تم إعادة ضبط الحساب بالكامل (الجهاز + السحابة)');
   }
 
-  Future<void> handleCloudSyncNow() async {
-    final res = await dependencies.cloudSync.sync(settings);
-          if (res.ok) {
-        entries = await dependencies.data.getAllEntries();
-        goals = await dependencies.data.getAllGoals();
-        healthLogs = await dependencies.data.getAllHealthLogs();
-        settings = settings.copyWith(
-        lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
-      );
-      await dependencies.settings.saveSettings(settings);
-      _notify();
-    }
-    showSnack(res.message);
-  }
-
-  bool _clerkWasSignedIn = false;
+  Future<void> handleCloudSyncNow() => sync.handleCloudSyncNow();
 
   /// Called when the Clerk signed-in user changes.
-  /// Signed in: the Clerk user id becomes the cloud sync id, so RLS can match
-  /// it to the token "sub" claim. Signed out: go back to a private local id.
-  Future<void> handleClerkUserChanged(String? clerkUserId) async {
-    final uid = clerkUserId?.trim() ?? '';
-    if (uid.isNotEmpty) {
-      _clerkWasSignedIn = true;
-      if (settings.syncUserId != uid) {
-        await updateSettings(settings.copyWith(syncUserId: uid));
-      }
-      // Signed in: pull the latest cloud data right away.
-      await _runAutoCloudSync();
-      return;
-    }
-    _autoSyncDebounce?.cancel();
-    // Only replace the id when a Clerk user was signed in before.
-    if (_clerkWasSignedIn) {
-      _clerkWasSignedIn = false;
-      await updateSettings(
-        settings.copyWith(syncUserId: SettingsService.newSyncId()),
-      );
-    }
-  }
+  Future<void> handleClerkUserChanged(String? clerkUserId) =>
+      sync.handleClerkUserChanged(clerkUserId);
 
   void showSnack(String msg) {
     messengerKey.currentState?.showSnackBar(SnackBar(content: Text(msg)));

@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import '../models/app_models.dart';
 
 /// Effects a coordinator needs from the session it lives in.
 ///
@@ -14,6 +15,7 @@ class SessionHooks {
     required this.scheduleCloudSync,
     required this.syncStreakRiskReminder,
     required this.navigatorContext,
+    required this.updateSettings,
   });
 
   /// Repaints listeners when session state changed.
@@ -33,4 +35,8 @@ class SessionHooks {
 
   /// Current navigator context, when a widget tree is mounted.
   final BuildContext? Function() navigatorContext;
+
+  /// Persists new settings and applies their side effects (feedback flags,
+  /// home widget, reminder reschedule).
+  final Future<void> Function(AppSettings settings) updateSettings;
 }
