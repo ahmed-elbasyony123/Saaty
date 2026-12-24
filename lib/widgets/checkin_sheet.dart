@@ -388,7 +388,16 @@ class _CheckinSheetState extends State<CheckinSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    // An entry is filed under the day it happened, which is not always today:
+    // a session that started at 23:40 and a 23:00 reminder both land on
+    // yesterday when they are saved just after midnight. Say so, instead of
+    // filing it silently under another day.
+    final entryDayKey = widget.existingEntry?.date ?? widget.dateKey;
+    final dayLabel = entryDayKey == formatDateKey(DateTime.now())
+        ? null
+        : formatDayKeyArabic(entryDayKey);
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 16, 20, bottomInset + 20),
       child: SingleChildScrollView(
@@ -414,6 +423,35 @@ class _CheckinSheetState extends State<CheckinSheet> {
               ],
             ),
             const SizedBox(height: 12),
+            if (dayLabel != null) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: cs.primary.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.event_outlined, size: 16, color: cs.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'التسجيل على $dayLabel',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: cs.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             DropdownButtonFormField<int>(
               value: _hour,
               decoration: const InputDecoration(

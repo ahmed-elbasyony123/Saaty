@@ -986,6 +986,49 @@ String formatHourArabic(int hour24) {
   return '$h12:00 $suffix';
 }
 
+const List<String> kArabicWeekdayNames = [
+  'الاثنين',
+  'الثلاثاء',
+  'الأربعاء',
+  'الخميس',
+  'الجمعة',
+  'السبت',
+  'الأحد',
+];
+
+const List<String> kArabicMonthNames = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+/// A day key the way the check-in sheet names a day: "اليوم", "أمس", or
+/// "الخميس 24 ديسمبر" for anything older.
+///
+/// An entry is filed under the day it happened, which can be the day before the
+/// moment it is saved, so the sheet has to say which day that is.
+String formatDayKeyArabic(String dateKey, {DateTime? at}) {
+  final now = at ?? DateTime.now();
+  if (dateKey == formatDateKey(now)) return 'اليوم';
+  if (dateKey == formatDateKey(now.subtract(const Duration(days: 1)))) {
+    return 'أمس';
+  }
+  final parsed = DateTime.tryParse(dateKey);
+  if (parsed == null) return dateKey;
+  final weekday = kArabicWeekdayNames[(parsed.weekday - 1).clamp(0, 6)];
+  final month = kArabicMonthNames[(parsed.month - 1).clamp(0, 11)];
+  return '$weekday ${parsed.day} $month';
+}
+
 /// Allowed reminder/journal interval hours.
 const List<int> kCheckinIntervalOptions = [1, 2, 3, 4, 6];
 

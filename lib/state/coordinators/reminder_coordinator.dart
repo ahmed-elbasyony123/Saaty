@@ -38,7 +38,8 @@ class ReminderCoordinator {
   final AppSessionState state;
   final SessionHooks hooks;
   final JournalGoalsController journal;
-  final void Function(BuildContext context, {int? hour}) openCheckinSheet;
+  final void Function(BuildContext context, {int? hour, String? dateKey})
+  openCheckinSheet;
   final VoidCallback onOpenRecap;
 
   /// Injected runner, for tests that drive the tick by hand. Production builds
@@ -62,17 +63,19 @@ class ReminderCoordinator {
   Future<void> startBackgroundReminders() async {
     try {
       await dependencies.reminders.initialize(
-        onOpenCheckin: (hour) {
+        onOpenCheckin: (target) {
           final ctx = hooks.navigatorContext();
-          if (ctx != null) openCheckinSheet(ctx, hour: hour);
+          if (ctx != null) {
+            openCheckinSheet(ctx, hour: target.hour, dateKey: target.dateKey);
+          }
         },
         onOpenRecap: onOpenRecap,
-        onInlineReply: (hour, text) async {
+        onInlineReply: (target, text) async {
           final auto = AiAutoPilotService.classifyText(text, <Goal>[]);
           final entry = JournalEntry(
             id: 'e_${DateTime.now().millisecondsSinceEpoch}',
-            date: formatDateKey(DateTime.now()),
-            hour: hour,
+            date: target.dateKey,
+            hour: target.hour,
             text: text,
             category: auto.category,
             mood: auto.mood,

@@ -76,8 +76,8 @@ class AppController extends ChangeNotifier {
       state: this.state,
       hooks: _hooks,
       journal: journal,
-      openCheckinSheet: (context, {hour}) =>
-          openCheckinSheet(context, hour: hour),
+      openCheckinSheet: (context, {hour, dateKey}) =>
+          openCheckinSheet(context, hour: hour, dateKey: dateKey),
       onOpenRecap: () => setTab(3),
     );
   }

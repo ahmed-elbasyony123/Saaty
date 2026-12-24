@@ -29,13 +29,13 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
     WidgetsFlutterBinding.ensureInitialized();
     if (response.actionId == kQuickReplyActionId &&
         (response.input?.trim().isNotEmpty ?? false)) {
-      final hour = _parseHourFromPayload(response.payload);
+      final target = _checkinTargetFor(response.payload);
       final replyText = response.input!.trim();
       final auto = AiAutoPilotService.classifyText(replyText, <Goal>[]);
       final entry = JournalEntry(
         id: 'e_${DateTime.now().millisecondsSinceEpoch}',
-        date: formatDateKey(DateTime.now()),
-        hour: hour,
+        date: target.dateKey,
+        hour: target.hour,
         text: replyText,
         category: auto.category,
         mood: auto.mood,
@@ -49,12 +49,11 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
   }
 }
 
-int _parseHourFromPayload(String? payload) {
-  final parsed = tryParseCheckinHour(payload);
-  if (parsed != null) return parsed;
-  final h = DateTime.now().hour;
-  return h == 0 ? 23 : h - 1;
-}
+/// The day and hour a notification's payload names. A notification that
+/// carries no check-in payload falls back to the hour that just ended, on the
+/// day it ended.
+CheckinTarget _checkinTargetFor(String? payload) =>
+    parseCheckinTarget(payload) ?? previousHourCheckinTarget();
 
 class NotificationService {
   NotificationService._();
@@ -64,14 +63,15 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;
 
-  void Function(int hour)? onOpenCheckinRequested;
+  void Function(CheckinTarget target)? onOpenCheckinRequested;
   void Function()? onOpenRecapRequested;
-  Future<void> Function(int hour, String replyText)? onInlineReplySaved;
+  Future<void> Function(CheckinTarget target, String replyText)?
+  onInlineReplySaved;
 
   Future<void> initialize({
-    void Function(int hour)? onOpenCheckin,
+    void Function(CheckinTarget target)? onOpenCheckin,
     void Function()? onOpenRecap,
-    Future<void> Function(int hour, String replyText)? onInlineReply,
+    Future<void> Function(CheckinTarget target, String replyText)? onInlineReply,
   }) async {
     onOpenCheckinRequested = onOpenCheckin;
     onOpenRecapRequested = onOpenRecap;
@@ -101,12 +101,12 @@ class NotificationService {
           if (response.payload == kPomodoroDonePayload) {
             return;
           }
-          final hour = _parseHourFromPayload(response.payload);
+          final target = _checkinTargetFor(response.payload);
           if (response.actionId == kQuickReplyActionId &&
               (response.input?.trim().isNotEmpty ?? false)) {
-            await onInlineReplySaved?.call(hour, response.input!.trim());
+            await onInlineReplySaved?.call(target, response.input!.trim());
           } else {
-            onOpenCheckinRequested?.call(hour);
+            onOpenCheckinRequested?.call(target);
           }
         },
         onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
@@ -252,7 +252,7 @@ class NotificationService {
                 details,
                 androidScheduleMode: scheduleMode,
                 matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-                payload: hourlyCheckinPayload(slotStart),
+                payload: weeklyHourlyCheckinPayload(slotStart, wd),
               );
             } catch (e, st) {
               logError('scheduleHourlyReminders', e, st);
@@ -337,7 +337,7 @@ class NotificationService {
   }) async {
     if (!AppDependencies.current.capabilities.isAndroid) {
       final now = DateTime.now();
-      final prevHour = now.hour == 0 ? 23 : now.hour - 1;
+      final previousHour = now.subtract(const Duration(hours: 1));
       final msg = pickReminderMessage(
         hour: now.hour,
         weekday: (now.second % 7) + 1,
@@ -348,7 +348,10 @@ class NotificationService {
         id: 999,
         title: msg.title,
         body: msg.body,
-        payload: hourlyCheckinPayload(prevHour),
+        payload: hourlyCheckinPayload(
+          previousHour.hour,
+          formatDateKey(previousHour),
+        ),
         soundKey: soundKey,
         highPriority: mode == ReminderMode.alarm,
       );
@@ -359,7 +362,7 @@ class NotificationService {
     }
     try {
       final now = DateTime.now();
-      final prevHour = (now.hour - 1) < 0 ? 23 : now.hour - 1;
+      final previousHour = now.subtract(const Duration(hours: 1));
       final msg = pickReminderMessage(
         hour: now.hour,
         weekday: (now.second % 7) + 1,
@@ -371,7 +374,10 @@ class NotificationService {
         msg.title,
         msg.body,
         _buildDetails(mode, soundKey: soundKey),
-        payload: hourlyCheckinPayload(prevHour),
+        payload: hourlyCheckinPayload(
+          previousHour.hour,
+          formatDateKey(previousHour),
+        ),
       );
     } catch (e, st) {
       logError('showTestReminder', e, st);

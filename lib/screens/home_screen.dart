@@ -59,7 +59,12 @@ class HomeScreen extends StatefulWidget {
   final ValueChanged<String?>? onMilestoneChanged;
   final void Function(String goalId, String milestoneId, bool done)?
   onToggleMilestone;
-  final void Function({int? hour, String? prefillText, String? prefillGoalId})
+  final void Function({
+    int? hour,
+    String? dateKey,
+    String? prefillText,
+    String? prefillGoalId,
+  })
   onOpenCheckin;
   final VoidCallback onTestReminder;
   final VoidCallback? onOpenFocusRooms;
@@ -331,12 +336,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final summaryText = done.taskText.isNotEmpty
           ? '${done.taskText} (${done.durationMinutes} دقيقة)'
           : 'جلسة تركيز لمدة ${done.durationMinutes} دقيقة';
+      final target = sessionCheckinTarget(
+        endedAt: DateTime.now(),
+        minutes: done.durationMinutes,
+        startHour: widget.settings.startHour,
+        interval: widget.settings.checkinIntervalHours,
+      );
       widget.onOpenCheckin(
-        hour: slotStartForHourOfTimestamp(
-          DateTime.now().subtract(Duration(minutes: done.durationMinutes)).hour,
-          widget.settings.startHour,
-          widget.settings.checkinIntervalHours,
-        ),
+        hour: target.hour,
+        dateKey: target.dateKey,
         prefillText: summaryText,
         prefillGoalId: activeGoal?.id,
       );
@@ -803,12 +811,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final text = task.isNotEmpty
         ? '$task ($workedMin دقيقة)'
         : 'جلسة تركيز لمدة $workedMin دقيقة';
+    final target = sessionCheckinTarget(
+      endedAt: DateTime.now(),
+      minutes: workedMin,
+      startHour: widget.settings.startHour,
+      interval: widget.settings.checkinIntervalHours,
+    );
     widget.onOpenCheckin(
-      hour: slotStartForHourOfTimestamp(
-        DateTime.now().subtract(Duration(minutes: workedMin)).hour,
-        widget.settings.startHour,
-        widget.settings.checkinIntervalHours,
-      ),
+      hour: target.hour,
+      dateKey: target.dateKey,
       prefillText: text,
       prefillGoalId: widget.currentGoalId,
     );

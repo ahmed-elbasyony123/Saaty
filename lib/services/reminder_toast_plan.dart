@@ -10,18 +10,98 @@ const String kPomodoroDonePayload = 'pomodoro_done';
 const String kStreakRiskPayload = 'streak_risk';
 const String kHourlyCheckinPayloadPrefix = 'hourly_checkin:';
 
-/// Payload that carries the hour a check-in belongs to.
-String hourlyCheckinPayload(int hour) => '$kHourlyCheckinPayloadPrefix$hour';
+const String kWeekdayPayloadMarker = 'wd';
 
-/// Hour carried by an `hourly_checkin:<hour>` payload, or `null` when the
-/// payload is something else or out of range.
-int? tryParseCheckinHour(String? payload) {
+/// The day and hour a check-in reminder names.
+///
+/// A reminder names a time, and that time belongs to the day it names, not to
+/// the day the user got round to tapping the notification. The day is resolved
+/// once, where the payload is decoded, and travels on as a concrete date key,
+/// so no later layer has to fall back to "today".
+typedef CheckinTarget = ({String dateKey, int hour});
+
+/// Payload for a reminder that is shown once, where the day it belongs to is
+/// already known: `hourly_checkin:<yyyy-mm-dd>:<hour>`.
+String hourlyCheckinPayload(int hour, String dateKey) =>
+    '$kHourlyCheckinPayloadPrefix$dateKey:${hour.clamp(0, 23)}';
+
+/// Payload for Android's weekly-repeating alarm: `hourly_checkin:wd<1-7>:<hour>`.
+///
+/// One payload is reused for every occurrence of that weekday and hour, so an
+/// absolute date baked in at schedule time would be a week stale by the second
+/// fire. The slot's weekday is its own day identity; [parseCheckinTarget]
+/// resolves it to the most recent occurrence at or before the tap.
+String weeklyHourlyCheckinPayload(int hour, int weekday) {
+  final wd = weekday.clamp(1, 7);
+  final h = hour.clamp(0, 23);
+  return '$kHourlyCheckinPayloadPrefix$kWeekdayPayloadMarker$wd:$h';
+}
+
+/// The day and hour a payload names, or `null` when it is not a check-in
+/// payload at all.
+///
+/// Three shapes are understood: an absolute day and hour, a weekday and hour
+/// for a repeating alarm, and the hour-only payload that earlier builds
+/// scheduled. An hour-only payload resolves to the most recent hour it could
+/// have named, which is yesterday for an hour that has not come round yet.
+CheckinTarget? parseCheckinTarget(String? payload, {DateTime? now}) {
   if (payload == null || !payload.startsWith(kHourlyCheckinPayloadPrefix)) {
     return null;
   }
-  final parsed = int.tryParse(payload.split(':').last);
-  if (parsed == null || parsed < 0 || parsed > 23) return null;
-  return parsed;
+  final at = now ?? DateTime.now();
+  final parts = payload.substring(kHourlyCheckinPayloadPrefix.length).split(':');
+  if (parts.length == 1) {
+    final hour = _hourOrNull(parts[0]);
+    if (hour == null) return null;
+    return (dateKey: _mostRecentHourDateKey(hour, at), hour: hour);
+  }
+  final hour = _hourOrNull(parts[1]);
+  if (hour == null) return null;
+  final head = parts[0];
+  if (head.startsWith(kWeekdayPayloadMarker)) {
+    final weekday = int.tryParse(head.substring(kWeekdayPayloadMarker.length));
+    if (weekday == null || weekday < 1 || weekday > 7) return null;
+    return (dateKey: _mostRecentWeekdayDateKey(weekday, hour, at), hour: hour);
+  }
+  if (DateTime.tryParse(head) == null) return null;
+  return (dateKey: head, hour: hour);
+}
+
+/// Hour carried by an `hourly_checkin:` payload, or `null` when the payload is
+/// something else or out of range.
+int? tryParseCheckinHour(String? payload) => parseCheckinTarget(payload)?.hour;
+
+/// The check-in a notification with no usable payload opens: the hour that just
+/// ended, on the day it ended.
+CheckinTarget previousHourCheckinTarget({DateTime? now}) {
+  final at = now ?? DateTime.now();
+  final hour = at.hour == 0 ? 23 : at.hour - 1;
+  return (dateKey: _mostRecentHourDateKey(hour, at), hour: hour);
+}
+
+int? _hourOrNull(String raw) {
+  final hour = int.tryParse(raw);
+  if (hour == null || hour < 0 || hour > 23) return null;
+  return hour;
+}
+
+/// The day an hour-only slot belongs to: today when that hour has already come
+/// round, otherwise the day before.
+String _mostRecentHourDateKey(int hour, DateTime at) {
+  final today = DateTime(at.year, at.month, at.day, hour);
+  final day = today.isAfter(at)
+      ? today.subtract(const Duration(days: 1))
+      : today;
+  return formatDateKey(day);
+}
+
+/// The day a weekday-and-hour slot belongs to: the most recent time that
+/// weekday and hour came round at or before [at].
+String _mostRecentWeekdayDateKey(int weekday, int hour, DateTime at) {
+  var day = DateTime(at.year, at.month, at.day, hour);
+  day = day.subtract(Duration(days: (at.weekday - weekday + 7) % 7));
+  if (day.isAfter(at)) day = day.subtract(const Duration(days: 7));
+  return formatDateKey(day);
 }
 
 /// How a reminder surfaces: a standard toast, or a persistent alarm toast.
@@ -167,7 +247,10 @@ ReminderToastPlan buildReminderToastPlan({
 }
 
 String _payloadFor(ReminderFire fire) => switch (fire.kind) {
-      ReminderKind.hourlyCheckin => hourlyCheckinPayload(fire.hour),
+      // The fire carries the wall-clock slot it belongs to, so the payload
+      // names that day rather than the day the plan happens to be built on.
+      ReminderKind.hourlyCheckin =>
+        hourlyCheckinPayload(fire.hour, formatDateKey(fire.slotStart)),
       ReminderKind.streakRisk => kStreakRiskPayload,
       ReminderKind.eveningRecap => kDailyRecapPayload,
     };

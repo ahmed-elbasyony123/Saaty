@@ -32,6 +32,7 @@ import java.util.Locale
 class SaatyOverlayCheckinService : Service() {
     companion object {
         const val EXTRA_HOUR = "extra_hour"
+        const val EXTRA_DATE = "extra_date"
         const val EXTRA_PROMPT = "extra_prompt"
         const val PREFS_NAME = "FlutterSharedPreferences"
         const val PENDING_KEY = "flutter.saaty_pending_overlay_entries"
@@ -53,17 +54,24 @@ class SaatyOverlayCheckinService : Service() {
         val cal = Calendar.getInstance()
         val defaultHour = if (cal.get(Calendar.HOUR_OF_DAY) == 0) 23 else cal.get(Calendar.HOUR_OF_DAY) - 1
         val targetHour = intent?.getIntExtra(EXTRA_HOUR, defaultHour) ?: defaultHour
+        // The day the reminder names, resolved when the alarm fired. A reply
+        // typed after midnight still belongs to the hour it names, so the day
+        // must not be read from the clock at submit time.
+        val targetDate = intent?.getStringExtra(EXTRA_DATE) ?: todayDateKey()
         val promptTitle = intent?.getStringExtra(EXTRA_PROMPT)
             ?: "مرّت ساعة! قولي عملت إيه دلوقتي ⏱"
 
-        showOverlayCard(targetHour, promptTitle)
+        showOverlayCard(targetHour, targetDate, promptTitle)
         return START_NOT_STICKY
     }
+
+    private fun todayDateKey(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
-    private fun showOverlayCard(targetHour: Int, promptTitle: String) {
+    private fun showOverlayCard(targetHour: Int, targetDate: String, promptTitle: String) {
         try {
             val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
             windowManager = wm
@@ -288,7 +296,7 @@ class SaatyOverlayCheckinService : Service() {
                         ).show()
                         return@setOnClickListener
                     }
-                    savePendingEntry(targetHour, txt, selectedCategory)
+                    savePendingEntry(targetHour, targetDate, txt, selectedCategory)
                     Toast.makeText(
                         this@SaatyOverlayCheckinService,
                         "تم حفظ إنجازك في ساعتي ✓",
@@ -324,7 +332,12 @@ class SaatyOverlayCheckinService : Service() {
         }
     }
 
-    private fun savePendingEntry(hour: Int, text: String, category: String) {
+    private fun savePendingEntry(
+        hour: Int,
+        dateKey: String,
+        text: String,
+        category: String
+    ) {
         try {
             val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val existingRaw = prefs.getString(PENDING_KEY, "[]") ?: "[]"
@@ -334,7 +347,6 @@ class SaatyOverlayCheckinService : Service() {
                 JSONArray()
             }
             val nowMs = System.currentTimeMillis()
-            val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMs))
             val obj = JSONObject().apply {
                 put("id", "ov_$nowMs")
                 put("date", dateKey)

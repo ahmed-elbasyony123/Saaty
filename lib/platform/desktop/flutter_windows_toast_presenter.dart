@@ -25,15 +25,16 @@ class FlutterLocalNotificationsToastPresenter implements WindowsToastPresenter {
 
   final FlutterLocalNotificationsPlugin _plugin;
 
-  void Function(int hour)? _onOpenCheckin;
+  void Function(CheckinTarget target)? _onOpenCheckin;
   void Function()? _onOpenRecap;
-  Future<void> Function(int hour, String replyText)? _onInlineReply;
+  Future<void> Function(CheckinTarget target, String replyText)? _onInlineReply;
 
   @override
   Future<bool> initialize({
-    required void Function(int hour) onOpenCheckin,
+    required void Function(CheckinTarget target) onOpenCheckin,
     required void Function() onOpenRecap,
-    required Future<void> Function(int hour, String replyText) onInlineReply,
+    required Future<void> Function(CheckinTarget target, String replyText)
+    onInlineReply,
   }) async {
     _onOpenCheckin = onOpenCheckin;
     _onOpenRecap = onOpenRecap;
@@ -108,19 +109,14 @@ class FlutterLocalNotificationsToastPresenter implements WindowsToastPresenter {
       return;
     }
     if (payload == kPomodoroDonePayload) return;
-    final hour = tryParseCheckinHour(payload) ?? _previousHour();
+    final target = parseCheckinTarget(payload) ?? previousHourCheckinTarget();
     final input = response.input?.trim() ?? '';
     final onInlineReply = _onInlineReply;
     if (input.isNotEmpty && onInlineReply != null) {
-      await onInlineReply(hour, input);
+      await onInlineReply(target, input);
       return;
     }
-    _onOpenCheckin?.call(hour);
-  }
-
-  int _previousHour() {
-    final hour = DateTime.now().hour;
-    return hour == 0 ? 23 : hour - 1;
+    _onOpenCheckin?.call(target);
   }
 
   WindowsNotificationDetails _details(ReminderToastPlan plan) {

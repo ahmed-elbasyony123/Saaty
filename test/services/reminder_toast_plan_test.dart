@@ -95,7 +95,7 @@ void main() {
 
     expect(plan.hasQuickReply, isTrue);
     expect(plan.quickReplyHour, 14);
-    expect(plan.payload, 'hourly_checkin:14');
+    expect(plan.payload, 'hourly_checkin:2026-12-25:14');
     expect(plan.quickReplyInputId, kQuickReplyActionId);
   });
 
@@ -142,6 +142,68 @@ void main() {
     expect(tryParseCheckinHour('hourly_checkin:24'), isNull);
     expect(tryParseCheckinHour('daily_recap'), isNull);
     expect(tryParseCheckinHour(null), isNull);
+  });
+
+  test('a one-off reminder carries the day it belongs to', () {
+    final target = parseCheckinTarget(
+      'hourly_checkin:2026-12-24:23',
+      now: DateTime(2026, 12, 25, 0, 10),
+    );
+
+    expect(target, (dateKey: '2026-12-24', hour: 23));
+  });
+
+  test('a weekly reminder resolves to the day it names, not the tap day', () {
+    // 2026-12-23 is a Wednesday. The reminder fires at 23:00 that day and is
+    // tapped at 00:10 on Thursday the 24th.
+    final target = parseCheckinTarget(
+      weeklyHourlyCheckinPayload(23, 3),
+      now: DateTime(2026, 12, 24, 0, 10),
+    );
+
+    expect(target, (dateKey: '2026-12-23', hour: 23));
+  });
+
+  test('an hour-only payload from an older build names yesterday after '
+      'midnight', () {
+    final target = parseCheckinTarget(
+      'hourly_checkin:23',
+      now: DateTime(2026, 12, 25, 0, 10),
+    );
+
+    expect(target, (dateKey: '2026-12-24', hour: 23));
+  });
+
+  test('a notification with no payload falls back to the hour that just '
+      'ended', () {
+    expect(
+      previousHourCheckinTarget(now: DateTime(2026, 12, 25, 0, 10)),
+      (dateKey: '2026-12-24', hour: 23),
+    );
+    expect(
+      previousHourCheckinTarget(now: DateTime(2026, 12, 25, 9, 5)),
+      (dateKey: '2026-12-25', hour: 8),
+    );
+  });
+
+  test('the hourly plan carries the slot date, not the day it was built', () {
+    final plan = buildReminderToastPlan(
+      fire: ReminderFire(
+        kind: ReminderKind.hourlyCheckin,
+        slotStart: DateTime(2026, 12, 24, 23),
+        slotKey: 'hourly:2026-12-24T23',
+        hour: 23,
+      ),
+      settings: AppSettings(),
+      title: 't',
+      body: 'b',
+    );
+
+    expect(plan.payload, 'hourly_checkin:2026-12-24:23');
+    expect(
+      parseCheckinTarget(plan.payload, now: DateTime(2026, 12, 25, 0, 10)),
+      (dateKey: '2026-12-24', hour: 23),
+    );
   });
 
   test('a one-off toast reuses the same plan shape', () {
