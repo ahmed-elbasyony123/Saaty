@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/desktop_theme.dart';
 import '../theme/desktop_tokens.dart';
+import '../widgets/desktop/desktop_shortcuts.dart';
 import '../widgets/desktop/desktop_sidebar.dart';
 import '../widgets/desktop/desktop_title_bar.dart';
 import '../models/app_models.dart';
@@ -148,7 +149,7 @@ class MainShell extends StatelessWidget {
     return Builder(
       builder: (ctx) {
         final isDesktopWindow = MediaQuery.sizeOf(ctx).width >= 800;
-        return Stack(
+        final shell = Stack(
           children: [
             Scaffold(
               backgroundColor: cinemaMode ? const Color(0xFF0B1120) : null,
@@ -658,6 +659,33 @@ class MainShell extends StatelessWidget {
                 ),
               ),
           ],
+        );
+        if (!c.capabilities.isDesktop) return shell;
+        // In-window shortcuts (#32). They are bound here, at the shell, so
+        // they work from any tab and never from behind the PIN screen.
+        return DesktopShortcutHost(
+          enabled: !(c.lockActive && !c.unlocked),
+          onStartPause: c.timer.toggleStartPause,
+          onQuickCheckin: c.settings.journalEnabled
+              ? () => c.openCheckinSheet(
+                    ctx,
+                    hour: slotStartForHour(
+                      DateTime.now().hour,
+                      c.settings.startHour,
+                      c.settings.checkinIntervalHours,
+                    ),
+                  )
+              : null,
+          onToggleMiniMode: () => c.toggleMiniMode(),
+          onLockNow: c.lockActive ? c.lockNow : null,
+          onOpenSettings: () => _openSettingsPage(ctx),
+          onSelectTab: (index) {
+            if (index < 0 || index >= bar.length) return;
+            HapticService.select();
+            c.selectDestination(bar[index].index);
+          },
+          onEscape: c.cinemaMode ? () => c.setCinemaMode(false) : null,
+          child: shell,
         );
       },
     );

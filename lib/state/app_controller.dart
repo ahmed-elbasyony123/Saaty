@@ -510,6 +510,19 @@ class AppController extends ChangeNotifier {
 
   void setCinemaMode(bool active) => timer.setCinemaMode(active);
 
+  /// Ctrl+M and the tray row (#32): hand the toggle to the platform's
+  /// mini-mode controller. Mini Mode itself is #33; this only wires the switch
+  /// so the shortcut and the tray agree the day it lands.
+  Future<void> toggleMiniMode() async {
+    final mini = dependencies.miniMode;
+    if (mini.isMiniMode) {
+      await mini.exitMiniMode();
+    } else {
+      await mini.enterMiniMode();
+    }
+    _notify();
+  }
+
   void updateFloatingTimer({
     required bool running,
     required int remainingSec,
