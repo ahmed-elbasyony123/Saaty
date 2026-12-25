@@ -1,5 +1,6 @@
 # Android signing secrets — never commit these
 android/key.properties
+android/local.properties
 android/app/upload-keystore.jks
 *.jks
 *.keystore
