@@ -663,4 +663,95 @@ void main() {
     expect(phone.controller.activeSessionId, isNull);
     expect(await phone.data.getAllPomodoroSessions(), isEmpty);
   });
+
+  test('yielding awaits clearing saaty_active_pomo_v1 before returning',
+      () async {
+    phone.controller.start();
+    await _pump();
+    final prefs = await SharedPreferences.getInstance();
+    final phoneSnapshot = prefs.getString('saaty_active_pomo_v1')!;
+
+    // Take phone offline so laptop's takeover doesn't collide with phone's
+    // shared in-memory SharedPreferences until phone reconciles directly.
+    phone.realtime.offline = true;
+    nowMs += ActivePomodoroRecord.staleLeaseMs + 5000;
+    expect(await laptop.controller.takeOverStaleLease(), isTrue);
+    await _pump();
+
+    // Restore phone's pre-yield snapshot, then bring phone back online so
+    // phone's _yieldToRemote() runs and awaits clearing saaty_active_pomo_v1.
+    await prefs.setString('saaty_active_pomo_v1', phoneSnapshot);
+    expect(phone.controller.crossDeviceRole, CrossDeviceSessionRole.owner);
+    phone.realtime.reconnect();
+    await _pump();
+
+    expect(phone.controller.crossDeviceRole, CrossDeviceSessionRole.yielded);
+    expect(prefs.getString('saaty_active_pomo_v1'), isNull);
+  });
+
+  test(
+      'restorePersistedSession checks server first when cross-device is live',
+      () async {
+    // 1. Live session handed off to laptop, but phone still has stale snapshot.
+    phone.controller.start();
+    await _pump();
+    final sessionId = phone.controller.activeSessionId!;
+    final staleSnapshot = (await SharedPreferences.getInstance())
+        .getString('saaty_active_pomo_v1')!;
+
+    await phone.controller.requestHandoff();
+    await laptop.controller.acceptHandoff();
+    await _pump();
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('saaty_active_pomo_v1', staleSnapshot);
+
+    final restartedPhone = _TestDevice(
+      hub: hub,
+      deviceId: 'd_phone',
+      capabilities: const PlatformCapabilities.android(),
+      clock: () => DateTime.fromMillisecondsSinceEpoch(nowMs),
+      settings: baseSettings(),
+    );
+    await restartedPhone.controller.restorePersistedSession();
+
+    expect(
+      restartedPhone.controller.crossDeviceRole,
+      CrossDeviceSessionRole.yielded,
+    );
+    expect(restartedPhone.controller.isTicking, isFalse);
+    expect(restartedPhone.controller.activeSessionId, sessionId);
+    expect(prefs.getString('saaty_active_pomo_v1'), isNull);
+    restartedPhone.controller.dispose();
+
+    // 2. Same session already finished & tombstoned on server, and local
+    // snapshot is past endTimeEpochMs: must NOT close/write a colliding row.
+    final expiredMap = Map<String, dynamic>.from(
+      jsonDecode(staleSnapshot) as Map,
+    );
+    expiredMap['endTimeEpochMs'] = nowMs - 60 * 1000;
+    await prefs.setString('saaty_active_pomo_v1', jsonEncode(expiredMap));
+
+    nowMs = laptop.controller.endTimeEpochMs!;
+    await laptop.controller.completeCurrentPhase();
+    await _pump();
+
+    final secondRestart = _TestDevice(
+      hub: hub,
+      deviceId: 'd_phone',
+      capabilities: const PlatformCapabilities.android(),
+      clock: () => DateTime.fromMillisecondsSinceEpoch(nowMs),
+      settings: baseSettings(),
+    );
+    await secondRestart.controller.restorePersistedSession();
+
+    expect(
+      secondRestart.controller.crossDeviceRole,
+      CrossDeviceSessionRole.local,
+    );
+    expect(secondRestart.controller.isTicking, isFalse);
+    expect(prefs.getString('saaty_active_pomo_v1'), isNull);
+    expect(await secondRestart.data.getAllPomodoroSessions(), isEmpty);
+    secondRestart.controller.dispose();
+  });
 }

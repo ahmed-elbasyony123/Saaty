@@ -373,7 +373,6 @@ class AppController extends ChangeNotifier {
     _shellBootstrapFuture = _bootstrapShell();
     await _shellBootstrapFuture;
     await _flushPendingClerkUser();
-    unawaited(timer.syncCrossDeviceConnection());
     desktopShell.setCloseToTray(state.settings.closeToTray);
     await desktopShell.initialize();
     dependencies.miniMode.onStateChanged(_onMiniModeChanged);
@@ -382,8 +381,9 @@ class AppController extends ChangeNotifier {
     );
     // The session belongs to the app, not to a screen: a Pomodoro that was
     // running when the app closed resumes its tick here, before any surface
-    // mounts.
+    // mounts (checking the server first when cross-device sync is enabled).
     await timer.restorePersistedSession();
+    unawaited(timer.syncCrossDeviceConnection());
     // The tray-idle poll keeps a machine that is left running in step with the
     // other devices (#35).
     sync.startIdlePolling();

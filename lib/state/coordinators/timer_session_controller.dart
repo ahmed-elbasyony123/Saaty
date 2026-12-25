@@ -1221,8 +1221,52 @@ class TimerSessionController extends ChangeNotifier {
       final restoredSegmentStart =
           (map['segmentStartLoggedMinutes'] as num?)?.toInt() ?? 0;
       final restoredStartMs = (map['sessionStartedAtMs'] as num?)?.toInt();
+      final localSessionId = map['sessionId'] as String?;
 
       if (_disposed) return;
+
+      // When cross-device sync is available, check the server BEFORE resuming
+      // or closing an expired local snapshot. A device killed right after a
+      // hand-off/takeover must never tick locally or write a colliding row.
+      ActivePomodoroRecord? matchedOwnedRemote;
+      if (_canUseCrossDevice && _activeSession != null) {
+        try {
+          _deviceId ??= await _activeSession.identity.getOrCreateDeviceId();
+          if (_disposed) return;
+          final remote = await _activeSession.store
+              .fetchActive(settings: state.settings)
+              .timeout(const Duration(seconds: 4));
+          if (_disposed) return;
+          if (remote != null) {
+            if (remote.isDeleted &&
+                localSessionId != null &&
+                remote.sessionId == localSessionId) {
+              await _clearPersisted();
+              hooks.scheduleCloudSync();
+              _notify();
+              return;
+            } else if (!remote.isDeleted && remote.ownerDevice != _deviceId) {
+              if (localSessionId != null &&
+                  remote.sessionId == localSessionId) {
+                await _yieldToRemote(remote);
+              } else {
+                await _followRemote(remote);
+              }
+              return;
+            } else if (!remote.isDeleted && remote.ownerDevice == _deviceId) {
+              matchedOwnedRemote = remote;
+            }
+          }
+        } catch (e, st) {
+          logError('restorePersistedServerCheck', e, st);
+        }
+      }
+
+      if (matchedOwnedRemote != null) {
+        _remoteRecord = matchedOwnedRemote;
+        _crossDeviceRole = CrossDeviceSessionRole.owner;
+      }
+
       final resumed = wasRunning && savedEndMs != null;
       final nowMs = _clock().millisecondsSinceEpoch;
       // Overtime in flight is not an interrupted session. The end time went by
@@ -1249,11 +1293,14 @@ class TimerSessionController extends ChangeNotifier {
           taskText: (map['taskText'] as String?) ?? '',
           segments: restoredSegments,
         );
+        if (matchedOwnedRemote != null) {
+          await _tombstoneOwnedRemote(nowMs);
+        }
         return;
       }
       _focusDoneInCycle = restoredCycle;
       _sessionStartedAtMs = restoredStartMs;
-      _sessionId = map['sessionId'] as String?;
+      _sessionId = localSessionId;
       _handoffCount = (map['handoffCount'] as num?)?.toInt() ?? 0;
       _sessionsTodayBefore = (map['sessionsTodayBefore'] as num?)?.toInt();
       _focusMinutesTodayBefore =
@@ -1289,6 +1336,7 @@ class TimerSessionController extends ChangeNotifier {
         _syncKeepAwake();
         _notifyFloatingTimer();
         _startTicker();
+        if (matchedOwnedRemote != null) _startHeartbeatTimer();
         _onTick();
       } else {
         _syncKeepAwake();
@@ -1577,7 +1625,9 @@ class TimerSessionController extends ChangeNotifier {
     _connectedUserKey = key;
     _crossDeviceConnected = true;
 
-    _remoteUpdateSub = service.realtime.updates.listen(_handleRemoteRecord);
+    _remoteUpdateSub = service.realtime.updates.listen(
+      (record) => unawaited(_handleRemoteRecord(record)),
+    );
     _remoteStateSub = service.realtime.connectionStates.listen((_) => _notify());
     _remoteReconnectSub = service.realtime.reconnected.listen(
       (_) => unawaited(_reconcileFromServer()),
@@ -1821,13 +1871,13 @@ class TimerSessionController extends ChangeNotifier {
     try {
       final remote = await service.store.fetchActive(settings: state.settings);
       if (_disposed) return;
-      _handleRemoteRecord(remote);
+      await _handleRemoteRecord(remote);
     } catch (e, st) {
       logError('activeSessionReconcile', e, st);
     }
   }
 
-  void _handleRemoteRecord(ActivePomodoroRecord? remote) {
+  Future<void> _handleRemoteRecord(ActivePomodoroRecord? remote) async {
     if (_disposed) return;
     final deviceId = _deviceId;
     if (remote == null || remote.isDeleted) {
@@ -1839,7 +1889,7 @@ class TimerSessionController extends ChangeNotifier {
       if (_crossDeviceRole == CrossDeviceSessionRole.owner && endedSameSession) {
         // Another device took over after a partition and already finished this
         // session. Stop locally and NEVER write a colliding history row.
-        _stopForRemoteTakeoverEnd();
+        await _stopForRemoteTakeoverEnd();
         hooks.scheduleCloudSync();
       } else if (isRemoteControlled) {
         _stopMirrorTimer();
@@ -1894,13 +1944,13 @@ class TimerSessionController extends ChangeNotifier {
         _crossDeviceRole == CrossDeviceSessionRole.owner ||
         (_sessionId != null && _sessionId == remote.sessionId && isTicking);
     if (shouldYield) {
-      _yieldToRemote(remote);
+      await _yieldToRemote(remote);
     } else {
-      _followRemote(remote);
+      await _followRemote(remote);
     }
   }
 
-  void _stopForRemoteTakeoverEnd() {
+  Future<void> _stopForRemoteTakeoverEnd() async {
     _stopTicker();
     _stopHeartbeatTimer();
     _cancelHandoffTimeoutTimer();
@@ -1917,12 +1967,12 @@ class TimerSessionController extends ChangeNotifier {
     unawaited(HardModeService.stopScreenPinning());
     unawaited(HardModeService.stopForegroundTimer());
     unawaited(alarm.cancel());
-    unawaited(_clearPersisted());
     setCinemaMode(false);
     timer.resetTo(phaseTotalSec());
     _syncKeepAwake();
     _notifyFloatingTimer();
     _notify();
+    await _clearPersisted();
   }
 
   void _applyMirrorSnapshot(ActivePomodoroRecord record) {
@@ -1962,14 +2012,13 @@ class TimerSessionController extends ChangeNotifier {
     );
   }
 
-  void _yieldToRemote(ActivePomodoroRecord record) {
+  Future<void> _yieldToRemote(ActivePomodoroRecord record) async {
     _stopTicker();
     _stopHeartbeatTimer();
     _cancelHandoffTimeoutTimer();
     unawaited(HardModeService.stopScreenPinning());
     unawaited(HardModeService.stopForegroundTimer());
     unawaited(alarm.cancel());
-    unawaited(_clearPersisted());
     _clearTelemetry();
     _hardModeBroken = false;
     _leftAppAtMs = null;
@@ -1984,20 +2033,21 @@ class TimerSessionController extends ChangeNotifier {
     _syncKeepAwake();
     _notifyFloatingTimer();
     _notify();
+    await _clearPersisted();
   }
 
-  void _followRemote(ActivePomodoroRecord record) {
+  Future<void> _followRemote(ActivePomodoroRecord record) async {
     final stayYielded =
         _crossDeviceRole == CrossDeviceSessionRole.yielded &&
         _remoteRecord?.sessionId == record.sessionId;
-    if (_ticker != null) {
+    final hadTicker = _ticker != null;
+    if (hadTicker) {
       _stopTicker();
       _stopHeartbeatTimer();
       _cancelHandoffTimeoutTimer();
       unawaited(alarm.cancel());
       unawaited(HardModeService.stopForegroundTimer());
       unawaited(HardModeService.stopScreenPinning());
-      unawaited(_clearPersisted());
     }
     _remoteRecord = record;
     _crossDeviceRole = stayYielded
@@ -2012,6 +2062,9 @@ class TimerSessionController extends ChangeNotifier {
     _syncKeepAwake();
     _notifyFloatingTimer();
     _notify();
+    if (hadTicker) {
+      await _clearPersisted();
+    }
   }
 
   void _adoptOwnedRecord(ActivePomodoroRecord record, int nowMs) {
