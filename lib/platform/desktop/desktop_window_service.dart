@@ -160,6 +160,21 @@ class DesktopWindowService implements WindowService {
   @override
   bool get isSupported => _isSupported ?? Platform.isWindows;
 
+  /// Puts the window in the middle of the primary display (#32).
+  ///
+  /// It runs the same policy that decides where a saved window opens, so
+  /// "reset the position" and "first launch" cannot disagree.
+  Future<void> recenter() async {
+    if (!isSupported) return;
+    final bounds = DesktopShellPolicy.resolve(
+      saved: null,
+      workAreas: await _driver.workAreas(),
+    );
+    await _driver.setBounds(
+      Rect.fromLTWH(bounds.x, bounds.y, bounds.width, bounds.height),
+    );
+  }
+
   @override
   Future<void> initialize() async {
     if (!isSupported || _initialized) return;

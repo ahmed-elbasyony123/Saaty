@@ -5,6 +5,7 @@ import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
 import '../models/app_tabs.dart';
+import '../platform/desktop/desktop_window_service.dart';
 import '../platform/platform.dart';
 import 'app_session_state.dart';
 import 'coordinators/busy_hours.dart';
@@ -67,6 +68,7 @@ class AppController extends ChangeNotifier {
       onTogglePomodoro: () {},
       onToggleMiniMode: () {},
       onLockNow: lockNow,
+      isCountdownEnabled: () => state?.settings.trayCountdown ?? true,
       onQuit: _quitFromDesktop,
       isLockEnabled: () => lockActive,
       isTimerRunning: () => timer.timer.running,
@@ -513,6 +515,20 @@ class AppController extends ChangeNotifier {
   /// Ctrl+M and the tray row (#32): hand the toggle to the platform's
   /// mini-mode controller. Mini Mode itself is #33; this only wires the switch
   /// so the shortcut and the tray agree the day it lands.
+  /// Puts the window back in the middle of the primary display (#32).
+  ///
+  /// It reuses the same policy that decides where a saved window opens, so
+  /// resetting the position and a first launch cannot disagree.
+  Future<void> resetWindowPosition() async {
+    final window = dependencies.window;
+    if (window is! DesktopWindowService) return;
+    try {
+      await window.recenter();
+    } catch (e, st) {
+      logError('resetWindowPosition', e, st);
+    }
+  }
+
   Future<void> toggleMiniMode() async {
     final mini = dependencies.miniMode;
     if (mini.isMiniMode) {

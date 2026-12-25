@@ -8,6 +8,7 @@ import '../services/sync_status.dart';
 import 'settings/account_sync_section.dart';
 import 'settings/advanced_preferences_section.dart';
 import 'settings/data_management_section.dart';
+import 'settings/desktop_section.dart';
 import 'settings/features_section.dart';
 import 'settings/notion_integration_section.dart';
 import 'settings/privacy_security_section.dart';
@@ -38,6 +39,9 @@ class SettingsScreen extends StatelessWidget {
   final VoidCallback? onReplayTour;
   final Future<void> Function()? onBackupRestored;
   final Future<void> Function()? onCheckForUpdate;
+
+  /// Puts the desktop window back in the middle of the display (#32).
+  final Future<void> Function()? onRecenterWindow;
 
   /// The live sync state (#35), shown on the account card.
   final SyncStatus syncStatus;
@@ -73,6 +77,7 @@ class SettingsScreen extends StatelessWidget {
     this.onReplayTour,
     this.onBackupRestored,
     this.onCheckForUpdate,
+    this.onRecenterWindow,
     this.syncStatus = SyncStatus.idle,
     this.lastSyncMessage = '',
     this.onSignOutPlan,
@@ -150,6 +155,12 @@ class SettingsScreen extends StatelessWidget {
           settings: s,
           onSettingsChanged: onChanged,
           onSendToNotion: onSendToNotion,
+        );
+      case SettingsCategory.desktop:
+        return DesktopSection(
+          settings: s,
+          onSettingsChanged: onChanged,
+          onRecenterWindow: onRecenterWindow,
         );
       case SettingsCategory.data:
         return DataManagementSection(

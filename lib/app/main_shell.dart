@@ -124,6 +124,7 @@ class MainShell extends StatelessWidget {
               onChangeE2eePassphrase: c.changeE2eePassphrase,
               onBackupRestored: c.reloadFromDatabase,
               onCheckForUpdate: () => c.checkForAppUpdate(force: true),
+              onRecenterWindow: c.resetWindowPosition,
               onReplayTour: () {
                 Navigator.of(ctx).pop();
                 c.updateSettings(c.settings.copyWith(tourDone: false));
