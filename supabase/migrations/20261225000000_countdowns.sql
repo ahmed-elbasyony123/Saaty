@@ -35,7 +35,8 @@ alter table public.saaty_countdowns enable row level security;
 drop policy if exists saaty_countdowns_owner on public.saaty_countdowns;
 create policy saaty_countdowns_owner on public.saaty_countdowns
   for all to authenticated
-  -- `(select auth.jwt() ->> 'sub')` rather than a bare call: the subselect is
-  -- evaluated once per statement instead of once per row (#131).
-  using (user_id = (select auth.jwt() ->> 'sub'))
-  with check (user_id = (select auth.jwt() ->> 'sub'));
+  -- `((select auth.jwt()) ->> 'sub')`: the subselect wraps the function call
+  -- alone, so it is evaluated once per statement rather than once per row, and
+  -- the Supabase advisor accepts this shape.
+  using (user_id = ((select auth.jwt()) ->> 'sub'))
+  with check (user_id = ((select auth.jwt()) ->> 'sub'));

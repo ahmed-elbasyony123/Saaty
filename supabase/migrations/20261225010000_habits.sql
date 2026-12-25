@@ -66,15 +66,17 @@ alter table public.saaty_habit_checkins enable row level security;
 drop policy if exists saaty_habits_owner on public.saaty_habits;
 create policy saaty_habits_owner on public.saaty_habits
   for all to authenticated
-  -- `(select auth.jwt() ->> 'sub')` rather than a bare call: the subselect is
-  -- evaluated once per statement instead of once per row (#131).
-  using (user_id = (select auth.jwt() ->> 'sub'))
-  with check (user_id = (select auth.jwt() ->> 'sub'));
+  -- `((select auth.jwt()) ->> 'sub')`: the subselect wraps the function call
+  -- alone, so it is evaluated once per statement rather than once per row, and
+  -- the Supabase advisor accepts this shape.
+  using (user_id = ((select auth.jwt()) ->> 'sub'))
+  with check (user_id = ((select auth.jwt()) ->> 'sub'));
 
 drop policy if exists saaty_habit_checkins_owner on public.saaty_habit_checkins;
 create policy saaty_habit_checkins_owner on public.saaty_habit_checkins
   for all to authenticated
-  -- `(select auth.jwt() ->> 'sub')` rather than a bare call: the subselect is
-  -- evaluated once per statement instead of once per row (#131).
-  using (user_id = (select auth.jwt() ->> 'sub'))
-  with check (user_id = (select auth.jwt() ->> 'sub'));
+  -- `((select auth.jwt()) ->> 'sub')`: the subselect wraps the function call
+  -- alone, so it is evaluated once per statement rather than once per row, and
+  -- the Supabase advisor accepts this shape.
+  using (user_id = ((select auth.jwt()) ->> 'sub'))
+  with check (user_id = ((select auth.jwt()) ->> 'sub'));

@@ -46,6 +46,12 @@ grant select, insert, update, delete on table public.saaty_leaderboard to anon, 
 -- and activate the Supabase integration in Clerk. The Clerk session token
 -- carries the Clerk user id in its "sub" claim.
 -- After RLS is on, the anon key alone cannot read or write these tables.
+--
+-- Every policy compares the owner column to `((select auth.jwt()) ->> 'sub')`.
+-- The nesting matters: the subselect must wrap the function call alone, which
+-- is the shape Postgres turns into a once-per-statement InitPlan and the shape
+-- Supabase's advisor accepts. Wrapping the whole `->> 'sub'` expression in the
+-- subselect returns the same value but is still reported as a per-row call.
 alter table public.saaty_entries enable row level security;
 alter table public.saaty_leaderboard enable row level security;
 
@@ -54,8 +60,8 @@ drop policy if exists "saaty_entries_owner" on public.saaty_entries;
 create policy "saaty_entries_owner" on public.saaty_entries
   for all
   to authenticated
-  using (user_id = (select auth.jwt() ->> 'sub'))
-  with check (user_id = (select auth.jwt() ->> 'sub'));
+  using (user_id = ((select auth.jwt()) ->> 'sub'))
+  with check (user_id = ((select auth.jwt()) ->> 'sub'));
 
 -- Weekly league: every signed-in user can read all players.
 drop policy if exists "saaty_leaderboard_read" on public.saaty_leaderboard;
@@ -89,8 +95,8 @@ drop policy if exists "saaty_goals_owner" on public.saaty_goals;
 create policy "saaty_goals_owner" on public.saaty_goals
   for all
   to authenticated
-  using (user_id = (select auth.jwt() ->> 'sub'))
-  with check (user_id = (select auth.jwt() ->> 'sub'));
+  using (user_id = ((select auth.jwt()) ->> 'sub'))
+  with check (user_id = ((select auth.jwt()) ->> 'sub'));
 
 -- ===== Health logs sync =====
 create table if not exists public.saaty_health_logs (
@@ -121,14 +127,24 @@ drop policy if exists "saaty_leaderboard_insert" on public.saaty_leaderboard;
 create policy "saaty_leaderboard_insert" on public.saaty_leaderboard
   for insert
   to authenticated
-  with check (user_id = (select auth.jwt() ->> 'sub'));
+  with check (user_id = ((select auth.jwt()) ->> 'sub'));
 
 drop policy if exists "saaty_leaderboard_update" on public.saaty_leaderboard;
 create policy "saaty_leaderboard_update" on public.saaty_leaderboard
   for update
   to authenticated
-  using (user_id = (select auth.jwt() ->> 'sub'))
-  with check (user_id = (select auth.jwt() ->> 'sub'));
+  using (user_id = ((select auth.jwt()) ->> 'sub'))
+  with check (user_id = ((select auth.jwt()) ->> 'sub'));
+
+-- Account reset deletes the league row (CloudSyncService.deleteAllForUser), so
+-- the table needs its own delete policy: the insert and update policies above do
+-- not cover DELETE, and with RLS on, a delete that no policy allows removes
+-- nothing and still answers 204 - the reset reports success while the row stays.
+drop policy if exists "saaty_leaderboard_delete" on public.saaty_leaderboard;
+create policy "saaty_leaderboard_delete" on public.saaty_leaderboard
+  for delete
+  to authenticated
+  using (user_id = ((select auth.jwt()) ->> 'sub'));
 
 -- ===== غرف التركيز الجماعي (Clerk + RLS) =====
 create table if not exists public.saaty_focus_rooms (
@@ -173,18 +189,18 @@ create policy "saaty_focus_rooms_read" on public.saaty_focus_rooms
 drop policy if exists "saaty_focus_rooms_insert" on public.saaty_focus_rooms;
 create policy "saaty_focus_rooms_insert" on public.saaty_focus_rooms
   for insert to authenticated
-  with check (owner_id = (select auth.jwt() ->> 'sub'));
+  with check (owner_id = ((select auth.jwt()) ->> 'sub'));
 
 drop policy if exists "saaty_focus_rooms_update" on public.saaty_focus_rooms;
 create policy "saaty_focus_rooms_update" on public.saaty_focus_rooms
   for update to authenticated
-  using (owner_id = (select auth.jwt() ->> 'sub'))
-  with check (owner_id = (select auth.jwt() ->> 'sub'));
+  using (owner_id = ((select auth.jwt()) ->> 'sub'))
+  with check (owner_id = ((select auth.jwt()) ->> 'sub'));
 
 drop policy if exists "saaty_focus_rooms_delete" on public.saaty_focus_rooms;
 create policy "saaty_focus_rooms_delete" on public.saaty_focus_rooms
   for delete to authenticated
-  using (owner_id = (select auth.jwt() ->> 'sub'));
+  using (owner_id = ((select auth.jwt()) ->> 'sub'));
 
 drop policy if exists "saaty_room_members_read" on public.saaty_room_members;
 create policy "saaty_room_members_read" on public.saaty_room_members
@@ -193,15 +209,15 @@ create policy "saaty_room_members_read" on public.saaty_room_members
 drop policy if exists "saaty_room_members_insert" on public.saaty_room_members;
 create policy "saaty_room_members_insert" on public.saaty_room_members
   for insert to authenticated
-  with check (user_id = (select auth.jwt() ->> 'sub'));
+  with check (user_id = ((select auth.jwt()) ->> 'sub'));
 
 drop policy if exists "saaty_room_members_update" on public.saaty_room_members;
 create policy "saaty_room_members_update" on public.saaty_room_members
   for update to authenticated
-  using (user_id = (select auth.jwt() ->> 'sub'))
-  with check (user_id = (select auth.jwt() ->> 'sub'));
+  using (user_id = ((select auth.jwt()) ->> 'sub'))
+  with check (user_id = ((select auth.jwt()) ->> 'sub'));
 
 drop policy if exists "saaty_room_members_delete" on public.saaty_room_members;
 create policy "saaty_room_members_delete" on public.saaty_room_members
   for delete to authenticated
-  using (user_id = (select auth.jwt() ->> 'sub'));
+  using (user_id = ((select auth.jwt()) ->> 'sub'));

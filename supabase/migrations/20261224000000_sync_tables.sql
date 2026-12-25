@@ -80,12 +80,12 @@ drop policy if exists saaty_pomodoro_sessions_owner
 create policy saaty_pomodoro_sessions_owner on public.saaty_pomodoro_sessions
   for all
   to authenticated
-  using (user_id = (select auth.jwt() ->> 'sub'))
-  with check (user_id = (select auth.jwt() ->> 'sub'));
+  using (user_id = ((select auth.jwt()) ->> 'sub'))
+  with check (user_id = ((select auth.jwt()) ->> 'sub'));
 
 drop policy if exists saaty_user_prefs_owner on public.saaty_user_prefs;
 create policy saaty_user_prefs_owner on public.saaty_user_prefs
   for all
   to authenticated
-  using (user_id = (select auth.jwt() ->> 'sub'))
-  with check (user_id = (select auth.jwt() ->> 'sub'));
+  using (user_id = ((select auth.jwt()) ->> 'sub'))
+  with check (user_id = ((select auth.jwt()) ->> 'sub'));
