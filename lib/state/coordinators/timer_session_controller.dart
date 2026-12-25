@@ -18,9 +18,14 @@ import '../pomodoro_timer.dart';
 import '../session_hooks.dart';
 import 'busy_hours.dart';
 
-/// The window a finished Pomodoro covered: it began [minutes] before
-/// [endedAt]. The date key comes from the start, so a session that crosses
-/// midnight is recorded under the day it began.
+/// The window a finished Pomodoro covered, reconstructed from the instant it
+/// ended and its length: it began [minutes] before [endedAt].
+///
+/// This is the fallback for a caller that has no captured start, which today is
+/// only a manual log. A live session is stamped with the instant it really
+/// began: a pause makes this subtraction late by the paused time. The date key
+/// comes from the start, so a session that crosses midnight is recorded under
+/// the day it began.
 ({DateTime startedAt, String dateKey}) pomodoroSessionWindow(
   DateTime endedAt,
   int minutes,
@@ -32,25 +37,19 @@ import 'busy_hours.dart';
 /// Where a check-in opened for a finished session belongs: the slot the session
 /// started in, on the day it started.
 ///
-/// This draws the same boundary [pomodoroSessionWindow] draws for the session
-/// row itself, so the journal entry and the session it came from never disagree
-/// about the day. An hour on its own cannot say which day it belongs to: a
-/// session that ran 23:40 to 00:05 still started at hour 23, and the day that
-/// hour belongs to is the previous one.
+/// It takes the instant the session really began, not the instant it ended plus
+/// a duration, so a session that was paused in the middle is filed under the
+/// hour and day it actually started in. An hour on its own cannot say which day
+/// it belongs to: a session that ran 23:40 to 00:05 still started at hour 23,
+/// and the day that hour belongs to is the previous one.
 ({String dateKey, int hour}) sessionCheckinTarget({
-  required DateTime endedAt,
-  required int minutes,
+  required DateTime startedAt,
   required int startHour,
   required int interval,
 }) {
-  final window = pomodoroSessionWindow(endedAt, minutes);
   return (
-    dateKey: window.dateKey,
-    hour: slotStartForHourOfTimestamp(
-      window.startedAt.hour,
-      startHour,
-      interval,
-    ),
+    dateKey: formatDateKey(startedAt),
+    hour: slotStartForHourOfTimestamp(startedAt.hour, startHour, interval),
   );
 }
 
@@ -201,6 +200,7 @@ class PomodoroCompletion {
     required this.milestoneId,
     required this.taskText,
     required this.hardMode,
+    required this.startedAt,
   });
 
   final PomodoroPhase finishedPhase;
@@ -215,6 +215,9 @@ class PomodoroCompletion {
   final String? milestoneId;
   final String taskText;
   final bool hardMode;
+
+  /// The instant the session really began, captured when it was started.
+  final DateTime startedAt;
 
   bool get finishedFocus => finishedPhase == PomodoroPhase.focus;
 }
@@ -276,6 +279,14 @@ class TimerSessionController extends ChangeNotifier {
   bool _hardModeBroken = false;
   int? _leftAppAtMs;
 
+  /// The instant the focus phase on screen actually began, captured when the
+  /// user started it and carried in the persisted snapshot.
+  ///
+  /// The session row is stamped with this, never with `endedAt - duration`: a
+  /// pause shifts that subtraction by the paused time, which moves a session
+  /// across an hour boundary and, near midnight, into the wrong day.
+  int? _sessionStartedAtMs;
+
   /// Focus rounds finished in the current cycle.
   int _focusDoneInCycle = 0;
 
@@ -301,6 +312,13 @@ class TimerSessionController extends ChangeNotifier {
   int get loggedFocusMinutes => timer.loggedFocusMinutes;
   int? get endTimeEpochMs => timer.endTimeEpochMs;
   bool get running => timer.running;
+
+  /// The instant the focus session on screen began, or null when none has
+  /// started yet.
+  DateTime? get sessionStartedAt {
+    final ms = _sessionStartedAtMs;
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
 
   bool get hardMode => _hardMode;
   bool get hardModeBroken => _hardModeBroken;
@@ -361,6 +379,12 @@ class TimerSessionController extends ChangeNotifier {
     } else {
       feedback.breakStart();
     }
+    // The instant this focus phase began. Resuming after a pause keeps the
+    // start already recorded: the session began when the user first pressed
+    // start, not when they came back to it.
+    if (timer.phase == PomodoroPhase.focus && _sessionStartedAtMs == null) {
+      _sessionStartedAtMs = nowMs;
+    }
     _hardModeBroken = false;
     _leftAppAtMs = null;
     timer.prepare(phaseTotalSec());
@@ -409,6 +433,7 @@ class TimerSessionController extends ChangeNotifier {
     timer.stopAt();
     _stopTicker();
     resetSegments();
+    _sessionStartedAtMs = null;
     _hardModeBroken = false;
     _leftAppAtMs = null;
     unawaited(HardModeService.stopScreenPinning());
@@ -441,6 +466,7 @@ class TimerSessionController extends ChangeNotifier {
   /// One-tap start: a fresh focus Pomodoro, from the beginning, running.
   void startFocusSessionNow() {
     resetSegments();
+    _sessionStartedAtMs = null;
     timer.advanceTo(
       PomodoroPhase.focus,
       state.settings.focusMinutes * 60,
@@ -520,6 +546,13 @@ class TimerSessionController extends ChangeNotifier {
         1,
         360,
       );
+      // The instant the user started this focus phase. Null only when the
+      // phase was never started through [start] (a snapshot written by a build
+      // that did not record it), where the old subtraction is what is left.
+      final beganAt =
+          sessionStartedAt ??
+          _clock().subtract(Duration(minutes: completedMinutes));
+      _sessionStartedAtMs = null;
       final goalId = state.currentGoalId;
       final milestoneId = state.currentMilestoneId;
       final rawTask = state.currentTask.trim();
@@ -550,6 +583,7 @@ class TimerSessionController extends ChangeNotifier {
         feedback.success();
         xpEarned = await recordPomodoroSession(
           durationMinutes: completedMinutes,
+          startedAt: beganAt,
           goalId: goalId,
           milestoneId: milestoneId,
           taskText: rawTask.isNotEmpty ? rawTask : (goalTitle ?? ''),
@@ -579,6 +613,7 @@ class TimerSessionController extends ChangeNotifier {
             milestoneId: milestoneId,
             taskText: rawTask,
             hardMode: effectiveHard,
+            startedAt: beganAt,
           ),
         );
       }
@@ -710,6 +745,12 @@ class TimerSessionController extends ChangeNotifier {
           'remainingSec': timer.remainingSec,
           'sessionTotalSec': timer.sessionTotalSec,
           'loggedFocusMinutes': timer.loggedFocusMinutes,
+          // The instant the session began, so a session that outlives the
+          // process still carries its real start, plus what it was working on.
+          'sessionStartedAtMs': _sessionStartedAtMs,
+          'goalId': state.currentGoalId,
+          'milestoneId': state.currentMilestoneId,
+          'taskText': state.currentTask.trim(),
           'phaseIndex': timer.phase.index,
           'focusDoneInCycle': _focusDoneInCycle,
           'cycleDate': _cycleDateKey,
@@ -761,10 +802,28 @@ class TimerSessionController extends ChangeNotifier {
       final restoredSegments = decodePomodoroSegments(map['segments']);
       final restoredSegmentStart =
           (map['segmentStartLoggedMinutes'] as num?)?.toInt() ?? 0;
+      final restoredStartMs = (map['sessionStartedAtMs'] as num?)?.toInt();
 
       if (_disposed) return;
       final resumed = wasRunning && savedEndMs != null;
+      final nowMs = _clock().millisecondsSinceEpoch;
+      if (wasRunning && savedEndMs != null && savedEndMs <= nowMs) {
+        // The snapshot says the phase was running and its end time is already
+        // behind us: the app was not running when that end arrived, so it never
+        // saw the session finish. Completing it here would stamp the row with a
+        // start derived from "now" and claim a session that never happened.
+        await _closeInterruptedSession(
+          startedAtMs: restoredStartMs ?? savedEndMs - restoredTotal * 1000,
+          focusedMinutes: restoredLogged,
+          goalId: map['goalId'] as String?,
+          milestoneId: map['milestoneId'] as String?,
+          taskText: (map['taskText'] as String?) ?? '',
+          segments: restoredSegments,
+        );
+        return;
+      }
       _focusDoneInCycle = restoredCycle;
+      _sessionStartedAtMs = restoredStartMs;
       _hardMode = dependencies.capabilities.effectiveHardMode(restoredHardMode);
       _hardModeBroken = restoredHardBroken;
       _closedSegments
@@ -795,6 +854,48 @@ class TimerSessionController extends ChangeNotifier {
     } catch (_) {
       // Ignore malformed state.
     }
+  }
+
+  /// Closes a session the app was killed in the middle of.
+  ///
+  /// The snapshot said the phase was running and its end time is already in the
+  /// past, so the app never saw it finish. The row keeps the instant the session
+  /// really began and the minutes that were actually credited before the app
+  /// went away, and it is recorded as not completed: no XP, and it does not
+  /// count as a Pomodoro. A session that was killed before its first whole
+  /// minute was credited leaves no row at all.
+  Future<void> _closeInterruptedSession({
+    required int startedAtMs,
+    required int focusedMinutes,
+    required String? goalId,
+    required String? milestoneId,
+    required String taskText,
+    required List<PomodoroSegment> segments,
+  }) async {
+    await _clearPersisted();
+    resetSegments();
+    _sessionStartedAtMs = null;
+    timer.advanceTo(PomodoroPhase.focus, phaseTotalSec());
+    setCinemaMode(false);
+    _syncKeepAwake();
+    _notifyFloatingTimer();
+    if (focusedMinutes < 1) {
+      _notify();
+      return;
+    }
+    await recordPomodoroSession(
+      durationMinutes: focusedMinutes,
+      startedAt: DateTime.fromMillisecondsSinceEpoch(startedAtMs),
+      goalId: goalId,
+      milestoneId: milestoneId,
+      taskText: taskText,
+      interrupted: true,
+      // The ticks already credited these minutes to today's counters; crediting
+      // them again here would count the same work twice.
+      alreadyCountedMinutesInTodayStats: true,
+      segments: segments,
+    );
+    _notify();
   }
 
   /// Applies a start/pause/cancel the notification's actions asked for while
@@ -1041,14 +1142,22 @@ class TimerSessionController extends ChangeNotifier {
   /// Records a completed (or manually logged) Pomodoro session, credits the
   /// elapsed minutes to the selected Goal and Subtask (Milestone), updates
   /// daily/lifetime stats, and returns the XP earned.
+  ///
+  /// [startedAt] is the instant the session really began. The live path passes
+  /// the instant captured when the user pressed start; a caller that cannot
+  /// know it (a manual log) falls back to "it ran [durationMinutes] up to now".
+  /// [interrupted] marks a session the app was killed in the middle of: it keeps
+  /// its real start and its real minutes, but it is not a completed Pomodoro.
   Future<int> recordPomodoroSession({
     required int durationMinutes,
+    DateTime? startedAt,
     String? goalId,
     String? milestoneId,
     String taskText = '',
     String? dateKey,
     bool isManual = false,
     bool hardMode = false,
+    bool interrupted = false,
     bool alreadyCountedMinutesInTodayStats = false,
     List<PomodoroSegment> segments = const [],
   }) async {
@@ -1056,33 +1165,40 @@ class TimerSessionController extends ChangeNotifier {
     final effectiveHardMode = dependencies.capabilities.effectiveHardMode(
       hardMode,
     );
-    // The session really began [safeMin] minutes ago: stamp it with that
-    // moment, not with the instant it finished, so a session that crosses
-    // midnight is filed under the day and hour it actually happened.
     final endedAt = _clock();
-    final window = pomodoroSessionWindow(endedAt, safeMin);
-    final startedAt = window.startedAt;
+    // Stamp the session with the instant it began. Only a caller that cannot
+    // know that falls back to subtracting the duration from now: that
+    // subtraction is late by any paused time, which moves a session across an
+    // hour boundary and, near midnight, into the wrong day.
+    final beganAt =
+        startedAt ?? pomodoroSessionWindow(endedAt, safeMin).startedAt;
     final todayKey = formatDateKey(endedAt);
     // A session belongs to the day and hour it started in, so one that runs
     // past midnight is still filed under the day the user actually studied.
-    final sessionDate = dateKey ?? window.dateKey;
-    final xpEarned = isManual
-        ? 0
-        : StreakService.calculatePomodoroXp(
+    final sessionDate = dateKey ?? formatDateKey(beganAt);
+    // A hand-logged session and one the app was killed in the middle of are not
+    // completed Pomodoros: they earn no XP and are not counted as one.
+    final completedPomodoro = !isManual && !interrupted;
+    final xpEarned = completedPomodoro
+        ? StreakService.calculatePomodoroXp(
             durationMinutes: safeMin,
             hardMode: effectiveHardMode,
             currentStreak: state.streakSummary.currentStreak,
-          );
+          )
+        : 0;
 
     final session = PomodoroSession(
       id: PomodoroService.newSessionId(),
       date: sessionDate,
-      startedAt: startedAt.millisecondsSinceEpoch,
+      startedAt: beganAt.millisecondsSinceEpoch,
       durationMinutes: safeMin,
       goalId: goalId,
       milestoneId: milestoneId,
       taskText: taskText.trim(),
-      isManual: isManual,
+      // `is_manual` is the only column that says "this row is not a completed
+      // live phase" today; it keeps the interrupted row out of the XP, quest
+      // and achievement counts, which is exactly what it should not join.
+      isManual: isManual || interrupted,
       xpEarned: xpEarned,
       hardMode: effectiveHardMode,
       segments: segments.where((s) => s.minutes > 0).toList(),
@@ -1127,14 +1243,16 @@ class TimerSessionController extends ChangeNotifier {
       if (!alreadyCountedMinutesInTodayStats) {
         state.focusMinutesToday += safeMin;
       }
-      state.pomodorosToday += 1;
+      // An interrupted session credits the minutes it really held, but it is
+      // not one more Pomodoro.
+      if (!interrupted) state.pomodorosToday += 1;
       await dependencies.settings.saveTodayStats(
         state.focusMinutesToday,
         state.pomodorosToday,
       );
     }
 
-    if (!isManual) {
+    if (completedPomodoro) {
       state.settings = state.settings.copyWith(
         totalPomodoros: state.settings.totalPomodoros + 1,
       );
