@@ -24,6 +24,7 @@ class DesktopSidebar extends StatelessWidget {
     this.settingsSelected = false,
     this.syncLabel,
     this.sectionLabel = 'الأقسام',
+    this.versionLabel = 'نسخة سطح المكتب',
     this.showVersionFooter = true,
     this.touchOptimized = false,
   });
@@ -48,6 +49,9 @@ class DesktopSidebar extends StatelessWidget {
 
   /// Small heading over the destinations.
   final String sectionLabel;
+
+  /// Platform label in the version footer.
+  final String versionLabel;
 
   /// Shows the desktop build line at the very bottom, as the mockups do.
   final bool showVersionFooter;
@@ -159,7 +163,7 @@ class DesktopSidebar extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'نسخة سطح المكتب',
+                    versionLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: SaatyType.bodyStyle(palette.inkTertiary, size: 11),

@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_models.dart';
 import '../services/clerk_auth_service.dart';
 import '../services/security_service.dart';
@@ -22,6 +25,7 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   static const _totalSteps = 4;
+  static const _draftPrefsKey = 'saaty_onboarding_draft_v1';
 
   int _step = 0;
   late TextEditingController _nameCtrl;
@@ -40,6 +44,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ? ''
           : widget.initialSettings.displayName,
     );
+    _nameCtrl.addListener(_persistDraft);
     _pinCtrl = TextEditingController();
     _mode = widget.initialSettings.reminderMode;
     _interval = normalizeCheckinInterval(
@@ -49,10 +54,71 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _endHour = widget.initialSettings.endHour;
     _lockEnabled = widget.initialSettings.appLockEnabled &&
         widget.initialSettings.pinHash.isNotEmpty;
+    unawaited(_restoreDraft());
+  }
+
+  /// Restores an in-progress onboarding draft after Android recreates the
+  /// activity (for example when returning from the browser during OAuth).
+  Future<void> _restoreDraft() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_draftPrefsKey);
+      if (raw == null || !mounted) return;
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final savedStep = (map['step'] as num?)?.toInt();
+      final savedName = map['name'] as String?;
+      final savedInterval = (map['interval'] as num?)?.toInt();
+      final savedStart = (map['startHour'] as num?)?.toInt();
+      final savedEnd = (map['endHour'] as num?)?.toInt();
+      final savedModeIdx = (map['mode'] as num?)?.toInt();
+      setState(() {
+        if (savedStep != null) _step = savedStep.clamp(0, _totalSteps - 1);
+        if (savedName != null && _nameCtrl.text.isEmpty) {
+          _nameCtrl.text = savedName;
+        }
+        if (savedInterval != null) {
+          _interval = normalizeCheckinInterval(savedInterval);
+        }
+        if (savedStart != null) _startHour = savedStart.clamp(0, 23);
+        if (savedEnd != null) _endHour = savedEnd.clamp(0, 23);
+        if (savedModeIdx != null &&
+            savedModeIdx >= 0 &&
+            savedModeIdx < ReminderMode.values.length) {
+          _mode = ReminderMode.values[savedModeIdx];
+        }
+      });
+    } catch (_) {}
+  }
+
+  void _persistDraft() {
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          _draftPrefsKey,
+          jsonEncode({
+            'step': _step,
+            'name': _nameCtrl.text,
+            'interval': _interval,
+            'startHour': _startHour,
+            'endHour': _endHour,
+            'mode': _mode.index,
+          }),
+        );
+      } catch (_) {}
+    }());
+  }
+
+  Future<void> _clearDraft() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_draftPrefsKey);
+    } catch (_) {}
   }
 
   @override
   void dispose() {
+    _nameCtrl.removeListener(_persistDraft);
     _nameCtrl.dispose();
     _pinCtrl.dispose();
     super.dispose();
@@ -83,6 +149,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       pinHash = '';
     }
     final name = _nameCtrl.text.trim().isEmpty ? 'أنت' : _nameCtrl.text.trim();
+    unawaited(_clearDraft());
     widget.onCompleted(
       widget.initialSettings.copyWith(
         displayName: name,
@@ -100,6 +167,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void _next() {
     if (_step < _totalSteps - 1) {
       setState(() => _step++);
+      _persistDraft();
     } else {
       _finish();
     }
@@ -157,7 +225,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 children: [
                   if (_step > 0)
                     TextButton(
-                      onPressed: () => setState(() => _step--),
+                      onPressed: () {
+                        setState(() => _step--);
+                        _persistDraft();
+                      },
                       child: const Text('السابق'),
                     ),
                   if (_step == 2 || _step == 3)

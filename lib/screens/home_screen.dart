@@ -133,11 +133,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool get _running => _session.running;
   bool get _effectiveHardMode => _session.effectiveHardMode;
   bool get _sessionInProgress => _session.sessionInProgress;
+  bool get _oledAodMode => _session.aodActive;
 
   bool _startedByFlip = false;
   int _lastHandledAutoStartSignal = 0;
   int _lastHandledControlSignal = 0;
-  bool _oledAodMode = false;
   bool _showClockAndBattery = true;
   int? _batteryLevel;
   bool _charging = false;
@@ -592,7 +592,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _setOledAodMode(bool enabled) {
     if (_oledAodMode == enabled) return;
-    setState(() => _oledAodMode = enabled);
+    _session.setAodActive(enabled);
     _applyOrientation();
     // AMOLED mode hides the Android navigation bar as well as the status bar.
     unawaited(
@@ -600,7 +600,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         enabled ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
       ),
     );
-    _session.setAodActive(enabled);
   }
 
   /// Portrait everywhere except the full-screen focus views, where the layout

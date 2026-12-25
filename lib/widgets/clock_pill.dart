@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/desktop_theme.dart';
+
 /// Clock (and optional battery) pill shown over focus views.
 ///
 /// The battery half renders only when [batteryPercent] is supplied, so callers
@@ -16,42 +18,56 @@ class ClockPill extends StatelessWidget {
     this.charging = false,
   });
 
-  static const _lowBattery = Color(0xFFEF4444);
-  static const _midBattery = Color(0xFFF59E0B);
-  static const _fullBattery = Color(0xFF34D399);
+  static const _lowBatteryLight = Color(0xFFDC2626);
+  static const _midBatteryLight = Color(0xFFB45309);
+  static const _fullBatteryLight = Color(0xFF059669);
+
+  static const _lowBatteryDark = Color(0xFFF87171);
+  static const _midBatteryDark = Color(0xFFFBBF24);
+  static const _fullBatteryDark = Color(0xFF34D399);
 
   @override
   Widget build(BuildContext context) {
+    final palette = SaatyPaletteScope.paletteOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final hh = time.hour.toString().padLeft(2, '0');
     final mm = time.minute.toString().padLeft(2, '0');
     final bat = batteryPercent;
     final batColor = bat == null
-        ? Colors.white70
-        : (bat <= 20 ? _lowBattery : (bat <= 45 ? _midBattery : _fullBattery));
+        ? palette.inkSecondary
+        : (bat <= 20
+              ? (isDark ? _lowBatteryDark : _lowBatteryLight)
+              : (bat <= 45
+                    ? (isDark ? _midBatteryDark : _midBatteryLight)
+                    : (isDark ? _fullBatteryDark : _fullBatteryLight)));
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.10),
+        color: palette.inkPrimary.withValues(alpha: isDark ? 0.10 : 0.06),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.16)
+              : palette.border,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.access_time_rounded,
-            color: Colors.white70,
+            color: palette.inkSecondary,
             size: 14,
           ),
           const SizedBox(width: 4),
           Text(
             '$hh:$mm',
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: palette.inkPrimary,
               fontSize: 12,
               fontWeight: FontWeight.w800,
-              fontFeatures: [FontFeature.tabularFigures()],
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           if (bat != null) ...[

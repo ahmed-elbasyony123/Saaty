@@ -145,21 +145,24 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
               // Brand and streak at the far right.
               Directionality(
                 textDirection: TextDirection.rtl,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      widget.appName,
-                      style: SaatyType.headingStyle(
-                        palette.inkPrimary,
-                        size: 13,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.appName,
+                        style: SaatyType.headingStyle(
+                          palette.inkPrimary,
+                          size: 13,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    if (widget.streakDays != null)
-                      _StreakPill(days: widget.streakDays!, palette: palette),
-                    const SizedBox(width: 12),
-                  ],
+                      if (widget.streakDays != null) ...[
+                        const SizedBox(width: 10),
+                        _StreakPill(days: widget.streakDays!, palette: palette),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ],

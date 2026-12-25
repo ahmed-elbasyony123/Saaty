@@ -265,33 +265,54 @@ class HomeCinemaView extends StatelessWidget {
           Center(child: clockPill),
         ],
         Expanded(
-          child: Center(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                _mascot(150),
-                const SizedBox(width: 56),
-                Flexible(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _roundsRow(palette),
-                      const SizedBox(height: 10),
-                      _taskTitle(palette, task, wide: true),
-                      const SizedBox(height: 10),
-                      _subtaskRow(palette),
-                      const SizedBox(height: 24),
-                      _timerRing(palette, ringSize, progress),
-                    ],
-                  ),
+          child: LayoutBuilder(
+            builder: (context, bodyConstraints) {
+              // Reserve space for the round dots, task title, subtask chip and
+              // gaps so the ring never collides with the controls below on
+              // shorter landscape viewports (such as a tablet with a taskbar).
+              const supportingHeight = 160.0;
+              final compactGap = bodyConstraints.maxHeight < 430;
+              final ringGap = compactGap ? 14.0 : 22.0;
+              final fittedRingSize = math.min(
+                ringSize,
+                math.max(
+                  150.0,
+                  bodyConstraints.maxHeight - supportingHeight,
                 ),
-              ],
-            ),
+              );
+              final clampedRing = bodyConstraints.maxHeight.isFinite
+                  ? math.min(420.0, fittedRingSize)
+                  : ringSize;
+              return Center(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    _mascot(compactGap ? 128 : 150),
+                    const SizedBox(width: 56),
+                    Flexible(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _roundsRow(palette),
+                          SizedBox(height: compactGap ? 6 : 10),
+                          _taskTitle(palette, task, wide: true),
+                          SizedBox(height: compactGap ? 6 : 10),
+                          _subtaskRow(palette),
+                          SizedBox(height: ringGap),
+                          _timerRing(palette, clampedRing, progress),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
         ),
-        _footer(palette),
         const SizedBox(height: 16),
+        _footer(palette),
+        const SizedBox(height: 12),
       ],
     );
   }

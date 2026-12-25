@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:clerk_flutter/clerk_flutter.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import '../app/external_browser_flow.dart';
 import '../services/clerk_auth_service.dart';
@@ -254,7 +255,18 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   /// spinner nobody asked for.
   bool _sawBackground = false;
   final ExternalBrowserFlow _flow = ExternalBrowserFlow();
+  Timer? _resumeDelayTimer;
   Timer? _retryTimer;
+  String? _lastError;
+
+  /// On Android, the OS delivers `saaty://oauth-callback?rotating_token_nonce=...`
+  /// directly to `ClerkAuth.parseDeepLink`. Calling `refreshClient()` 400 ms
+  /// after resume races the in-flight nonce consumption and can wipe the sign-in.
+  /// Give the deep link a real head start before falling back to polling.
+  Duration get _resumeRefreshDelay =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? const Duration(milliseconds: 3500)
+          : const Duration(milliseconds: 400);
 
   @override
   void initState() {
@@ -292,6 +304,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   void _completeLogin() {
     if (_finished || !mounted) return;
     _finished = true;
+    _resumeDelayTimer?.cancel();
     _retryTimer?.cancel();
     Navigator.of(context).pop(true);
   }
@@ -303,6 +316,8 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
       // be in the browser: the package opens it, and this side gets no callback
       // for that. So this is where a hand-off starts.
       _sawBackground = true;
+      _resumeDelayTimer?.cancel();
+      _retryTimer?.cancel();
       _flow.begin();
       return;
     }
@@ -312,7 +327,8 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     if (!_sawBackground) return;
     _sawBackground = false;
     if (!_flow.shouldRefreshOnResume) return;
-    Future.delayed(const Duration(milliseconds: 400), () {
+    _resumeDelayTimer?.cancel();
+    _resumeDelayTimer = Timer(_resumeRefreshDelay, () {
       if (mounted && !_finished) _confirmLogin();
     });
   }
@@ -325,7 +341,10 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
       _completeLogin();
       return;
     }
-    setState(() => _confirming = true);
+    setState(() {
+      _confirming = true;
+      _lastError = null;
+    });
     await _tryRefresh();
   }
 
@@ -334,7 +353,9 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     if (session == null || _finished || !mounted) return;
     try {
       await session.refresh();
-    } catch (_) {}
+    } catch (e) {
+      _lastError = '$e';
+    }
     if (!mounted || _finished) return;
     if (session.hasUser) {
       _flow.succeed();
@@ -345,7 +366,11 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
       _retryTimer = Timer(const Duration(seconds: 1), _tryRefresh);
     } else if (mounted) {
       // Out of attempts: stop spinning and hand control back to the user.
-      setState(() => _confirming = false);
+      setState(() {
+        _confirming = false;
+        _lastError ??=
+            'لم يكتمل تسجيل الدخول بعد العودة من المتصفح. حاول مرة أخرى.';
+      });
     }
   }
 
@@ -353,6 +378,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _auth?.removeListener(_handleAuthChanged);
+    _resumeDelayTimer?.cancel();
     _retryTimer?.cancel();
     super.dispose();
   }
@@ -379,6 +405,43 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                 ),
               ),
             ),
+            if (_lastError != null && !_confirming)
+              Positioned(
+                left: 16,
+                right: 16,
+                top: _flow.isCancelled ? 64 : 8,
+                child: Card(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: 18,
+                          color: Theme.of(context).colorScheme.onErrorContainer,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _lastError!,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onErrorContainer,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 16),
+                          onPressed: () => setState(() => _lastError = null),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             if (_flow.isCancelled)
               Positioned(
                 left: 16,

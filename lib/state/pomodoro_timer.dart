@@ -11,8 +11,8 @@ enum PomodoroControlCommand { none, toggleStartPause }
 /// numbers and no surface can start a second loop.
 class PomodoroTimer {
   PomodoroTimer({int? remainingSec, this.phase = PomodoroPhase.focus})
-    : remainingSec = remainingSec ?? 25 * 60,
-      sessionTotalSec = remainingSec ?? 25 * 60;
+    : remainingSec = remainingSec ?? 50 * 60,
+      sessionTotalSec = remainingSec ?? 50 * 60;
 
   PomodoroPhase phase;
   int remainingSec;

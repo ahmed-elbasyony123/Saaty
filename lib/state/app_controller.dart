@@ -219,6 +219,10 @@ class AppController extends ChangeNotifier {
 
   bool get cinemaMode => state.cinemaMode;
 
+  bool get aodActive => timer.aodActive;
+
+  void setAodActive(bool active) => timer.setAodActive(active);
+
   /// Whether the deferred content rows have finished loading.
   bool get contentLoaded => state.contentLoaded;
 
@@ -251,6 +255,8 @@ class AppController extends ChangeNotifier {
 
   final Completer<void> _contentSettled = Completer<void>();
   StreamSubscription<Uri?>? _widgetClickSub;
+  Timer? _startupBgTimer;
+  Timer? _startupSyncTimer;
 
   /// Resolves once the startup content phase has finished, or has failed.
   Future<void> get contentSettled => _contentSettled.future;
@@ -258,6 +264,10 @@ class AppController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _startupBgTimer?.cancel();
+    _startupBgTimer = null;
+    _startupSyncTimer?.cancel();
+    _startupSyncTimer = null;
     _widgetClickSub?.cancel();
     _widgetClickSub = null;
     dependencies.miniMode.clearStateChanged();
@@ -383,6 +393,9 @@ class AppController extends ChangeNotifier {
     // running when the app closed resumes its tick here, before any surface
     // mounts (checking the server first when cross-device sync is enabled).
     await timer.restorePersistedSession();
+    // If no active or paused session was restored, keep the idle timer aligned
+    // with the saved focusMinutes setting instead of a hardcoded default.
+    timer.syncPhaseLengthFromSettings(notify: true);
     unawaited(timer.syncCrossDeviceConnection());
     // The tray-idle poll keeps a machine that is left running in step with the
     // other devices (#35).
@@ -530,10 +543,13 @@ class AppController extends ChangeNotifier {
 
   void _scheduleStartupFollowUps() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future.delayed(const Duration(milliseconds: 900), () {
+      if (_disposed) return;
+      _startupBgTimer?.cancel();
+      _startupBgTimer = Timer(const Duration(milliseconds: 900), () {
         if (!_disposed) initBackgroundServices();
       });
-      Future.delayed(const Duration(seconds: 2), () {
+      _startupSyncTimer?.cancel();
+      _startupSyncTimer = Timer(const Duration(seconds: 2), () {
         if (!_disposed) runAutoCloudSync();
       });
     });
@@ -811,6 +827,11 @@ class AppController extends ChangeNotifier {
     }
     if (capabilities.isDesktop) {
       await dependencies.startup.setEnabled(updated.launchAtStartup);
+    }
+    if (updated.focusMinutes != prevSettings.focusMinutes ||
+        updated.shortBreakMinutes != prevSettings.shortBreakMinutes ||
+        updated.longBreakMinutes != prevSettings.longBreakMinutes) {
+      timer.syncPhaseLengthFromSettings(notify: false);
     }
     _notify();
     await dependencies.settings.saveSettings(updated);

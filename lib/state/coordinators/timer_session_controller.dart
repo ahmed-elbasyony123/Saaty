@@ -407,6 +407,7 @@ class TimerSessionController extends ChangeNotifier {
 
   bool get hardMode => _hardMode;
   bool get hardModeBroken => _hardModeBroken;
+  bool get aodActive => _aodActive;
   bool get effectiveHardMode => dependencies.capabilities.effectiveHardMode(
     _hardMode,
   );
@@ -515,6 +516,8 @@ class TimerSessionController extends ChangeNotifier {
     if (_aodActive == active) return;
     _aodActive = active;
     _syncKeepAwake();
+    _notify();
+    hooks.onChanged();
   }
 
   // ---------- Starting, pausing, resetting ----------
@@ -712,11 +715,20 @@ class TimerSessionController extends ChangeNotifier {
 
   /// Keeps an idle focus phase in step with a changed Pomodoro length. A
   /// running or paused session keeps its own total.
-  void syncPhaseLengthFromSettings() {
-    if (timer.running || timer.endTimeEpochMs != null) return;
-    if (timer.phase != PomodoroPhase.focus) return;
-    if (timer.remainingSec != timer.sessionTotalSec) return;
-    timer.resetTo(phaseTotalSec());
+  ///
+  /// Pass [notify] when called outside a widget build/didUpdateWidget pass so
+  /// listeners update immediately.
+  bool syncPhaseLengthFromSettings({bool notify = false}) {
+    if (timer.running || timer.endTimeEpochMs != null) return false;
+    if (timer.phase != PomodoroPhase.focus) return false;
+    if (timer.remainingSec != timer.sessionTotalSec) return false;
+    final target = phaseTotalSec();
+    if (timer.sessionTotalSec == target && timer.remainingSec == target) {
+      return false;
+    }
+    timer.resetTo(target);
+    if (notify) _notify();
+    return true;
   }
 
   /// One-tap start: a fresh focus Pomodoro, from the beginning, running.
