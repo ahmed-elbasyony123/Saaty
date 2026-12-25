@@ -73,6 +73,13 @@ class AppSessionState {
     contentEpoch++;
   }
 
+  List<Countdown> _countdowns = [];
+  List<Countdown> get countdowns => _countdowns;
+  set countdowns(List<Countdown> value) {
+    _countdowns = value;
+    contentEpoch++;
+  }
+
   List<CalendarEventItem> _todayCalendarEvents = [];
   List<CalendarEventItem> get todayCalendarEvents => _todayCalendarEvents;
   set todayCalendarEvents(List<CalendarEventItem> value) {

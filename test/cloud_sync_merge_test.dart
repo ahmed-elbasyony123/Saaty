@@ -72,4 +72,104 @@ void main() {
       expect(back.text, '');
     });
   });
+
+  group('countdown push and pull (#101)', () {
+    Countdown local({
+      String id = 'c1',
+      String title = 'امتحان',
+      int updatedAt = 100,
+      int? deletedAt,
+    }) =>
+        Countdown(
+          id: id,
+          title: title,
+          date: '2027-01-14',
+          updatedAt: updatedAt,
+          deletedAt: deletedAt,
+        );
+
+    Map<String, dynamic> remote({
+      String id = 'c1',
+      String title = 'امتحان',
+      int updatedAt = 100,
+      int? deletedAt,
+    }) =>
+        {
+          'id': id,
+          'title': title,
+          'date': '2027-01-14',
+          'emoji': null,
+          'position': 0,
+          'updated_at': updatedAt,
+          'deleted_at': deletedAt,
+        };
+
+    test('a local countdown uploads with the user id and its fields', () {
+      final row = CloudSyncService.countdownToRemote(
+        local(),
+        AppSettings(syncUserId: 'user-1'),
+      );
+      expect(row['user_id'], 'user-1');
+      expect(row['title'], 'امتحان');
+      expect(row['date'], '2027-01-14');
+      expect(row['updated_at'], 100);
+      expect(row['deleted_at'], isNull);
+    });
+
+    test('a tombstone uploads with no title', () {
+      final row = CloudSyncService.countdownToRemote(
+        local(updatedAt: 200, deletedAt: 200),
+        AppSettings(),
+      );
+      expect(row['title'], '');
+      expect(row['deleted_at'], 200);
+    });
+
+    test('push: a newer local row wins, an older one does not', () {
+      expect(CloudSyncService.localIsNewer(300, 200), isTrue);
+      expect(CloudSyncService.localIsNewer(100, 200), isFalse);
+      expect(CloudSyncService.localIsNewer(100, null), isTrue);
+    });
+
+    test('pull: last write wins on an edited title', () {
+      final editedOnPhone = [local(title: 'نسخة الموبايل', updatedAt: 300)];
+      final olderRemote = [remote(title: 'نسخة الكمبيوتر', updatedAt: 200)];
+      expect(
+        CloudSyncService.planCountdownPull(
+          remoteRows: olderRemote,
+          localCountdowns: editedOnPhone,
+        ),
+        isEmpty,
+      );
+
+      final newerRemote = [remote(title: 'نسخة الكمبيوتر', updatedAt: 400)];
+      final pulled = CloudSyncService.planCountdownPull(
+        remoteRows: newerRemote,
+        localCountdowns: editedOnPhone,
+      );
+      expect(pulled, hasLength(1));
+      expect(pulled.single.title, 'نسخة الكمبيوتر');
+      expect(pulled.single.updatedAt, 400);
+    });
+
+    test('pull: a remote tombstone removes the local row', () {
+      final pulled = CloudSyncService.planCountdownPull(
+        remoteRows: [remote(updatedAt: 500, deletedAt: 500)],
+        localCountdowns: [local(updatedAt: 100)],
+      );
+      expect(pulled, hasLength(1));
+      expect(pulled.single.isDeleted, isTrue);
+      expect(pulled.single.deletedAt, 500);
+      expect(sortCountdownsForDisplay(pulled), isEmpty);
+    });
+
+    test('pull: a row this device does not have is written', () {
+      final pulled = CloudSyncService.planCountdownPull(
+        remoteRows: [remote(id: 'c9', title: 'سفر')],
+        localCountdowns: const [],
+      );
+      expect(pulled.single.id, 'c9');
+      expect(pulled.single.title, 'سفر');
+    });
+  });
 }

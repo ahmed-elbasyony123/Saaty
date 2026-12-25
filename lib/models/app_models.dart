@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'date_keys.dart';
+
 String formatDurationMinutesArabic(int totalMinutes) {
   final safe = totalMinutes < 0 ? 0 : totalMinutes;
   final h = safe ~/ 60;
@@ -344,6 +346,140 @@ class Goal {
         updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
         deletedAt: (map['deleted_at'] as num?)?.toInt(),
       );
+}
+
+/// A named date the user is counting down to: an exam, a submission, a trip.
+///
+/// It is not a goal: it carries no hours and no work, only a day that arrives.
+/// The day is a `YYYY-MM-DD` key, so the days left are calendar days and a DST
+/// change cannot add or lose one.
+class Countdown {
+  final String id;
+  final String title;
+  final String date; // YYYY-MM-DD
+  final String? emoji;
+
+  /// The order the user sees, lowest first.
+  final int position;
+
+  /// Last-write-wins stamp for cloud sync, and the tombstone marker.
+  final int updatedAt;
+  final int? deletedAt;
+
+  Countdown({
+    required this.id,
+    required this.title,
+    required this.date,
+    this.emoji,
+    this.position = 0,
+    int? updatedAt,
+    this.deletedAt,
+  }) : updatedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
+
+  bool get isDeleted => deletedAt != null;
+
+  /// Days left until [date]: 0 on the day itself, negative once it has passed,
+  /// null when the key cannot be read.
+  int? daysLeft({DateTime? now}) => daysUntilDateKey(date, now: now);
+
+  /// «النهاردة», «بكرة», «باقي N يوم» or «فات N يوم»; null for a bad key.
+  String? wording({DateTime? now}) {
+    final days = daysLeft(now: now);
+    return days == null ? null : countdownWording(days);
+  }
+
+  Countdown copyWith({
+    String? id,
+    String? title,
+    String? date,
+    String? emoji,
+    bool clearEmoji = false,
+    int? position,
+    int? updatedAt,
+    int? deletedAt,
+  }) {
+    return Countdown(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      date: date ?? this.date,
+      emoji: clearEmoji ? null : (emoji ?? this.emoji),
+      position: position ?? this.position,
+      updatedAt: updatedAt ?? DateTime.now().millisecondsSinceEpoch,
+      deletedAt: deletedAt ?? this.deletedAt,
+    );
+  }
+
+  Map<String, dynamic> toDbMap() => {
+        'id': id,
+        'title': title,
+        'date': date,
+        'emoji': emoji,
+        'position': position,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+      };
+
+  Map<String, dynamic> toCloudJson({String? userId}) => {
+        ...toDbMap(),
+        if (userId != null) 'user_id': userId,
+      };
+
+  factory Countdown.fromDbMap(Map<String, dynamic> map) => Countdown(
+        id: map['id'] as String,
+        title: map['title'] as String? ?? '',
+        date: map['date'] as String? ?? '',
+        emoji: map['emoji'] as String?,
+        position: (map['position'] as num?)?.toInt() ?? 0,
+        updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
+        deletedAt: (map['deleted_at'] as num?)?.toInt(),
+      );
+}
+
+/// The Arabic day count for [days] (sign ignored): 1 يوم, 2 يومين, 3–10 أيام,
+/// and 11+ يوم again.
+String arabicDayCount(int days) {
+  final n = days.abs();
+  if (n == 1) return 'يوم';
+  if (n == 2) return 'يومين';
+  if (n >= 3 && n <= 10) return '$n أيام';
+  return '$n يوم';
+}
+
+/// The wording under a countdown: today, tomorrow, days left, or how long ago
+/// the date passed.
+String countdownWording(int days) {
+  if (days == 0) return 'النهاردة';
+  if (days == 1) return 'بكرة';
+  if (days < 0) return 'فات ${arabicDayCount(days)}';
+  return 'باقي ${arabicDayCount(days)}';
+}
+
+/// Display order: the soonest upcoming first (today included), then the most
+/// recently passed, and a row whose date cannot be read last. Tombstones are
+/// dropped.
+List<Countdown> sortCountdownsForDisplay(
+  Iterable<Countdown> items, {
+  DateTime? now,
+}) {
+  final at = now ?? DateTime.now();
+  final sorted = items.where((c) => !c.isDeleted).toList();
+  sorted.sort((a, b) {
+    final daysA = a.daysLeft(now: at);
+    final daysB = b.daysLeft(now: at);
+    if (daysA == null && daysB == null) return a.title.compareTo(b.title);
+    if (daysA == null) return 1;
+    if (daysB == null) return -1;
+    final aUpcoming = daysA >= 0;
+    final bUpcoming = daysB >= 0;
+    if (aUpcoming != bUpcoming) return aUpcoming ? -1 : 1;
+    if (daysA != daysB) {
+      // Upcoming: the nearest first. Past: the most recent first.
+      return aUpcoming ? daysA.compareTo(daysB) : daysB.compareTo(daysA);
+    }
+    final byPosition = a.position.compareTo(b.position);
+    return byPosition != 0 ? byPosition : a.title.compareTo(b.title);
+  });
+  return sorted;
 }
 
 /// One stretch of a Pomodoro session spent on a single subtask.

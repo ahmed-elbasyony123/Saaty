@@ -177,4 +177,51 @@ void main() {
     expect(BackupService.tagsFromBackup(json), isEmpty);
     expect(BackupService.quietWindowsFromBackup(json), isEmpty);
   });
+
+  test('countdowns travel in the payload and restore with none when absent',
+      () {
+    final payload = BackupService.buildBackupPayload(
+      settings: AppSettings(),
+      entries: const [],
+      goals: const [],
+      health: const [],
+      categories: const [],
+      tags: const [],
+      quietWindows: const [],
+      countdowns: [
+        Countdown(
+          id: 'c1',
+          title: 'امتحان',
+          date: '2027-01-14',
+          emoji: '📚',
+          updatedAt: 900,
+        ),
+        Countdown(id: 'c2', title: 'سفر', date: '2027-03-01', updatedAt: 901),
+      ],
+      exportedAt: DateTime(2026, 12, 25),
+    );
+    final json = jsonDecode(jsonEncode(payload)) as Map<String, dynamic>;
+    expect(json['version'], '11.0');
+    final rows = (json['countdowns'] as List)
+        .map((c) => Countdown.fromDbMap(c as Map<String, dynamic>))
+        .toList();
+    expect(rows, hasLength(2));
+    expect(rows[0].title, 'امتحان');
+    expect(rows[0].emoji, '📚');
+    expect(rows[1].emoji, isNull);
+    expect(rows[1].updatedAt, 901);
+
+    // A backup written before the countdown existed has no key at all, and
+    // restoring it leaves the device with none rather than failing.
+    final old = BackupService.buildBackupPayload(
+      settings: AppSettings(),
+      entries: const [],
+      goals: const [],
+      health: const [],
+      categories: const [],
+      tags: const [],
+      quietWindows: const [],
+    );
+    expect(old['countdowns'], isEmpty);
+  });
 }
