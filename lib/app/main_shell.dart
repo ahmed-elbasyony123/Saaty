@@ -408,6 +408,8 @@ class _MainShellState extends State<MainShell> {
                               },
                               autoStartPomodoroSignal:
                                   c.autoStartPomodoroSignal,
+                              pomodoroControlSignal: c.pomodoroControlSignal,
+                              pomodoroControlCommand: c.pomodoroControlCommand,
                               availableUpdate: c.availableUpdate,
                               onDismissUpdate: c.dismissUpdateBanner,
                               onOpenZen: () {

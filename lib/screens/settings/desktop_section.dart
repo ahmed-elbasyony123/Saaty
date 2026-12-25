@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../models/app_models.dart';
+import '../../platform/desktop_shell.dart';
 import '../../services/haptic_service.dart';
 import '../../services/sound_service.dart';
 import '../../widgets/desktop/desktop_shortcuts.dart';
 import '../../widgets/settings_section_card.dart';
+import 'mini_mode_style_cards.dart';
 
 /// The Windows settings that are about the desktop itself: the tray, the
 /// window, and the keys that drive them (#32).
@@ -43,6 +45,18 @@ class DesktopSection extends StatelessWidget {
           children: [
             Column(
               children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 8),
+                  child: MiniModeStyleCards(
+                    style: miniModeStyleFromKey(s.miniModeStyle),
+                    onChanged: (style) async {
+                      HapticService.select();
+                      await onSettingsChanged(
+                        s.copyWith(miniModeStyle: style.name),
+                      );
+                    },
+                  ),
+                ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('إغلاق النافذة يخفيها في شريط النظام'),

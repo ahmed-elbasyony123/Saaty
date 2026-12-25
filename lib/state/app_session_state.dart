@@ -3,6 +3,7 @@ import '../models/app_models.dart';
 import '../services/streak_service.dart';
 import '../services/sync_status.dart';
 import '../services/update_check_service.dart';
+import 'pomodoro_timer.dart';
 
 /// Root session state shared by the facade and its coordinators.
 ///
@@ -94,6 +95,17 @@ class AppSessionState {
   String activeTimerPhaseLabel = '';
   String activeTimerTaskLabel = '';
   int autoStartPomodoroSignal = 0;
+
+  /// True while the single window is showing the Mini Mode surface (#33).
+  bool miniModeActive = false;
+
+  /// A start/pause asked for from Mini Mode or the tray.
+  ///
+  /// The home screen owns the session's start, pause and completion until #71
+  /// moves them into TimerSessionController, so the request travels as a signal
+  /// the screen picks up instead of a second caller driving the clock.
+  int pomodoroControlSignal = 0;
+  PomodoroControlCommand pomodoroControlCommand = PomodoroControlCommand.none;
 
   Set<String> claimedDailyQuestIds = {};
   UpdateInfo? availableUpdate;

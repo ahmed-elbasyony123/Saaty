@@ -67,6 +67,7 @@ class SettingsSyncCodec {
     'doubleTapToAmoled',
     'closeToTray',
     'launchAtStartup',
+    'miniModeStyle',
     'trayCountdown',
     'hardModeDefault',
     'foregroundTimerServiceEnabled',

@@ -148,6 +148,12 @@ class DesktopShellController {
     await dependencies.window.focus();
   }
 
+  /// Hides the window in the tray. Mini Mode's close button uses this: closing
+  /// a pinned mini window should leave the session running, not end it.
+  Future<void> hideToTray() async {
+    await dependencies.window.hide();
+  }
+
   /// What the close button does. Returns true when the window was hidden, so
   /// the caller can skip the default quit path.
   Future<bool> handleCloseRequest() async {

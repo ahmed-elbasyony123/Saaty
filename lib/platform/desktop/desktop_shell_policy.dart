@@ -1,24 +1,5 @@
 import '../desktop_shell.dart';
 
-/// One display's usable area, in the same coordinate space the window manager
-/// reports window positions in.
-class DisplayWorkArea {
-  const DisplayWorkArea({
-    required this.x,
-    required this.y,
-    required this.width,
-    required this.height,
-  });
-
-  final double x;
-  final double y;
-  final double width;
-  final double height;
-
-  double get right => x + width;
-  double get bottom => y + height;
-}
-
 /// What closing the window does.
 enum DesktopCloseAction { minimizeToTray, quit }
 
