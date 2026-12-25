@@ -56,11 +56,14 @@ jobs:
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
 
       - name: Show the history on both sides
-        run: supabase migration list
+        run: supabase migration list --remote
 
       - name: Dry run
         run: |
-          supabase db push --dry-run | tee dry-run.txt
+          set -o pipefail
+          # CLI v3.8.0 prints "Would push these migrations:" to stderr; merge
+          # stderr into stdout so dry-run.txt always captures pending versions.
+          supabase db push --remote --dry-run 2>&1 | tee dry-run.txt
           # The versions the dry run says it would apply. A line the parse does
           # not understand is fatal on purpose: the guard below must never be
           # skipped because the output changed shape.
@@ -86,4 +89,4 @@ jobs:
           exit $status
 
       - name: Push the pending migrations
-        run: supabase db push
+        run: supabase db push --remote --yes

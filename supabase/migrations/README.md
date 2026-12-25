@@ -18,15 +18,15 @@ anyway so that a push only ever applies what is new:
 ```bash
 export SUPABASE_ACCESS_TOKEN=...        # Account -> Access Tokens
 supabase link --project-ref <REF>       # prompts for the database password
-supabase migration repair --status applied 20261223000000
-supabase migration repair --status applied 20261224000000
-supabase migration repair --status applied 20261224010000
-supabase migration repair --status applied 20261225000000
-supabase migration repair --status applied 20261225000001
-supabase migration repair --status applied 20261225010000
-supabase migration repair --status applied 20261226000000
-supabase migration repair --status applied 20261227000000
-supabase migration list                 # every version applied on both sides
+supabase migration repair --remote --status applied 20261223000000
+supabase migration repair --remote --status applied 20261224000000
+supabase migration repair --remote --status applied 20261224010000
+supabase migration repair --remote --status applied 20261225000000
+supabase migration repair --remote --status applied 20261225000001
+supabase migration repair --remote --status applied 20261225010000
+supabase migration repair --remote --status applied 20261226000000
+supabase migration repair --remote --status applied 20261227000000
+supabase migration list --remote        # every version applied on both sides
 ```
 
 If a new migration is added after that, it is applied by
@@ -47,7 +47,7 @@ belongs in the repository or in a message.
 ## What the workflow refuses to do
 
 - It does not run on pull requests.
-- It logs `supabase migration list` and `supabase db push --dry-run` before it
+- It logs `supabase migration list --remote` and `supabase db push --remote --dry-run` before it
   changes anything.
 - It fails, rather than pushes, when a pending migration contains
   `drop table`, `drop column`, `truncate` or `delete from`, and when it cannot
