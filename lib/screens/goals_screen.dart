@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
+import '../theme/desktop_theme.dart';
+import '../theme/desktop_tokens.dart';
+import '../widgets/desktop/desktop_grid.dart';
 import '../services/google_calendar_sync_service.dart';
 import '../services/haptic_service.dart';
 import '../services/sound_service.dart';
@@ -482,7 +485,8 @@ class GoalsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final desktop = SaatyPaletteScope.maybeMetricsOf(context);
+    if (desktop != null) return _buildDesktop(context);
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openGoalDialog(context),
@@ -494,183 +498,225 @@ class GoalsScreen extends StatelessWidget {
           : ListView.builder(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 112),
               itemCount: goals.length,
-              itemBuilder: (context, index) {
-                final g = goals[index];
-                return Card(
-                  elevation: 0,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                    side: BorderSide(color: cs.outlineVariant),
+              itemBuilder: (context, index) => Card(
+                elevation: 0,
+                margin: const EdgeInsets.only(bottom: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                g.title,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'إضافة لجوجل كالندر',
-                              onPressed: () =>
-                                  GoogleCalendarSyncService.openGoalInGoogleCalendar(
-                                    g,
-                                  ),
-                              icon: const Icon(
-                                Icons.calendar_month_outlined,
-                                size: 20,
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: () =>
-                                  _openGoalDialog(context, existing: g),
-                              icon: const Icon(Icons.edit_outlined, size: 20),
-                            ),
-                            IconButton(
-                              onPressed: () => onDeleteGoal(g.id),
-                              icon: const Icon(Icons.delete_outline, size: 20),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              '${g.category} • ${formatDurationMinutesArabic(g.totalLoggedMinutes)} / ${g.targetHours} ساعة',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            Text(
-                              '${g.progressPercent}%',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: cs.primary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        LinearProgressIndicator(
-                          value: g.progress,
-                          minHeight: 8,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        const SizedBox(height: 8),
-                        _forecastLine(context, g),
-                        if (g.milestones.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          // Long-press a subtask to drag it into a new order.
-                          ReorderableListView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            buildDefaultDragHandles: false,
-                            itemCount: g.milestones.length,
-                            onReorder: (oldIndex, newIndex) {
-                              HapticService.tap();
-                              onReorderMilestones(g.id, oldIndex, newIndex);
-                            },
-                            itemBuilder: (context, i) {
-                              final m = g.milestones[i];
-                              return ReorderableDelayedDragStartListener(
-                                key: ValueKey('${g.id}_${m.id}'),
-                                index: i,
-                                child: CheckboxListTile(
-                                  value: m.done,
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  controlAffinity:
-                                      ListTileControlAffinity.leading,
-                                  title: Text(
-                                    m.text,
-                                    style: TextStyle(
-                                      decoration: m.done
-                                          ? TextDecoration.lineThrough
-                                          : null,
-                                    ),
-                                  ),
-                                  secondary: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (m.spentMinutes > 0)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: cs.primaryContainer
-                                                .withOpacity(0.6),
-                                            borderRadius: BorderRadius.circular(
-                                              10,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            '⏱ ${formatDurationMinutesArabic(m.spentMinutes)}',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                              color: cs.onPrimaryContainer,
-                                            ),
-                                          ),
-                                        ),
-                                      const SizedBox(width: 2),
-                                      Icon(
-                                        Icons.drag_indicator_rounded,
-                                        size: 18,
-                                        color: cs.outline,
-                                      ),
-                                    ],
-                                  ),
-                                  onChanged: (v) {
-                                    if (v == true) {
-                                      HapticService.success();
-                                      SoundService.milestoneDone();
-                                    } else {
-                                      HapticService.tap();
-                                    }
-                                    onToggleMilestone(g.id, m.id, v ?? false);
-                                  },
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            FilledButton.tonalIcon(
-                              onPressed: () {
-                                HapticService.medium();
-                                onFocusGoal(g);
-                              },
-                              icon: const Icon(Icons.play_arrow, size: 18),
-                              label: const Text('ابدأ العمل عليه'),
-                            ),
-                            const SizedBox(width: 8),
-                            OutlinedButton(
-                              onPressed: () {
-                                HapticService.tap();
-                                onAddHour(g.id);
-                              },
-                              child: const Text('+1 ساعة'),
-                            ),
-                          ],
-                        ),
-                      ],
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: _goalBody(context, goals[index]),
+                ),
+              ),
+            ),
+    );
+  }
+
+  /// The desktop goals screen: the shell hosts it, so it draws no Scaffold and
+  /// no AppBar of its own. The title line carries the create action, and the
+  /// goals sit two to a grid row, each card as tall as its own milestones.
+  Widget _buildDesktop(BuildContext context) {
+    final palette = SaatyPaletteScope.paletteOf(context);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DesktopScreenHeader(
+            title: 'الأهداف',
+            subtitle: goals.isEmpty
+                ? null
+                : '${goals.length} هدف • ${formatDurationMinutesArabic(_totalMinutes())} مسجّلة',
+            trailing: FilledButton.icon(
+              onPressed: () => _openGoalDialog(context),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('هدف جديد'),
+            ),
+          ),
+          const SizedBox(height: SaatyMetrics.gridGutter),
+          if (goals.isEmpty)
+            DesktopCard(
+              child: Text(
+                'أضف أول هدف لك للبدء 🎯',
+                style: SaatyType.bodyStyle(palette.inkSecondary),
+              ),
+            )
+          else
+            DesktopGridFlow(
+              span: 6,
+              children: [
+                for (final g in goals)
+                  DesktopCard(child: _goalBody(context, g)),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  int _totalMinutes() =>
+      goals.fold<int>(0, (sum, g) => sum + g.totalLoggedMinutes);
+
+  /// Everything inside one goal card, shared by the mobile list and the desktop
+  /// grid so the two compositions never drift apart.
+  Widget _goalBody(BuildContext context, Goal g) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                g.title,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'إضافة لجوجل كالندر',
+              onPressed: () =>
+                  GoogleCalendarSyncService.openGoalInGoogleCalendar(g),
+              icon: const Icon(Icons.calendar_month_outlined, size: 20),
+            ),
+            IconButton(
+              onPressed: () => _openGoalDialog(context, existing: g),
+              icon: const Icon(Icons.edit_outlined, size: 20),
+            ),
+            IconButton(
+              onPressed: () => onDeleteGoal(g.id),
+              icon: const Icon(Icons.delete_outline, size: 20),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '${g.category} • ${formatDurationMinutesArabic(g.totalLoggedMinutes)} / ${g.targetHours} ساعة',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            Text(
+              '${g.progressPercent}%',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: cs.primary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        LinearProgressIndicator(
+          value: g.progress,
+          minHeight: 8,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        const SizedBox(height: 8),
+        _forecastLine(context, g),
+        if (g.milestones.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          // Long-press a subtask to drag it into a new order.
+          ReorderableListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            itemCount: g.milestones.length,
+            onReorder: (oldIndex, newIndex) {
+              HapticService.tap();
+              onReorderMilestones(g.id, oldIndex, newIndex);
+            },
+            itemBuilder: (context, i) {
+              final m = g.milestones[i];
+              return ReorderableDelayedDragStartListener(
+                key: ValueKey('${g.id}_${m.id}'),
+                index: i,
+                child: CheckboxListTile(
+                  value: m.done,
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(
+                    m.text,
+                    style: TextStyle(
+                      decoration: m.done ? TextDecoration.lineThrough : null,
                     ),
                   ),
-                );
+                  secondary: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (m.spentMinutes > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: cs.primaryContainer.withOpacity(0.6),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '⏱ ${formatDurationMinutesArabic(m.spentMinutes)}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: cs.onPrimaryContainer,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.drag_indicator_rounded,
+                        size: 18,
+                        color: cs.outline,
+                      ),
+                    ],
+                  ),
+                  onChanged: (v) {
+                    if (v == true) {
+                      HapticService.success();
+                      SoundService.milestoneDone();
+                    } else {
+                      HapticService.tap();
+                    }
+                    onToggleMilestone(g.id, m.id, v ?? false);
+                  },
+                ),
+              );
+            },
+          ),
+        ],
+        const SizedBox(height: 8),
+        // Wraps instead of a Row: a card on the grid is narrower than the
+        // phone's full width, and the two actions must not overflow it.
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.tonalIcon(
+              onPressed: () {
+                HapticService.medium();
+                onFocusGoal(g);
               },
+              icon: const Icon(Icons.play_arrow, size: 18),
+              label: const Text('ابدأ العمل عليه'),
             ),
+            OutlinedButton(
+              onPressed: () {
+                HapticService.tap();
+                onAddHour(g.id);
+              },
+              child: const Text('+1 ساعة'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

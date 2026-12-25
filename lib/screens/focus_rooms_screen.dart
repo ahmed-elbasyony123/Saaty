@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../theme/desktop_theme.dart';
+import '../theme/desktop_tokens.dart';
+import '../widgets/desktop/desktop_grid.dart';
 import '../models/app_models.dart';
 import '../services/focus_room_service.dart';
 import '../services/haptic_service.dart';
@@ -294,6 +297,13 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
+    final desktop = SaatyPaletteScope.maybeMetricsOf(context);
+    if (desktop != null) {
+      return _activeRoom != null
+          ? _buildDesktopRoom(context)
+          : _buildDesktopList(context);
+    }
+
     if (_activeRoom != null) {
       final r = _activeRoom!;
       final m = (_remainingSec ~/ 60).toString().padLeft(2, '0');
@@ -510,32 +520,321 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
                 ),
               )
             else
-              ..._rooms.map(
-                (r) => Card(
-                  elevation: 0,
-                  margin: const EdgeInsets.only(bottom: 10),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(color: cs.outlineVariant),
-                  ),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      child: Text(r.emoji, style: const TextStyle(fontSize: 22)),
-                    ),
-                    title: Text(r.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text(
-                      '${r.durationMin} دقيقة • ${r.activeMembers} مشاركين الآن • الكود: ${r.code}',
-                    ),
-                    trailing: FilledButton(
-                      onPressed: () => _enterRoom(r),
-                      child: const Text('دخول'),
-                    ),
-                  ),
-                ),
-              ),
+              for (final r in _rooms) _roomRow(context, r),
           ],
         ),
       ),
     );
   }
+  /// The desktop room list: the shell hosts the route, so the page keeps its
+  /// own AppBar for the way back, but the body sits on the grid: the join and
+  /// create controls in one card, the open rooms in a card beside it.
+  Widget _buildDesktopList(BuildContext context) {
+    final palette = SaatyPaletteScope.paletteOf(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('غرف التركيز الجماعي')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DesktopScreenHeader(
+              title: 'غرف التركيز الجماعي',
+              subtitle: '${_rooms.length} غرفة مفتوحة الآن',
+              trailing: IconButton(
+                tooltip: 'تحديث',
+                onPressed: _loadRooms,
+                icon: const Icon(Icons.refresh, size: 20),
+              ),
+            ),
+            const SizedBox(height: SaatyMetrics.gridGutter),
+            DesktopGridRow(
+              cells: [
+                DesktopCell(
+                  4,
+                  DesktopCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'انضم أو أنشئ غرفة',
+                          style: SaatyType.headingStyle(
+                            palette.inkPrimary,
+                            size: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        if (!FocusRoomService.canUse(widget.settings)) ...[
+                          Text(
+                            'سجّل الدخول من الإعدادات للانضمام إلى غرف التركيز الحقيقية.',
+                            style: SaatyType.bodyStyle(
+                              palette.inkTertiary,
+                              size: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _joinCodeCtrl,
+                                decoration: const InputDecoration(
+                                  hintText: 'أدخل كود غرفة صديقك...',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _joinByCode,
+                              child: const Text('انضمام'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton.tonalIcon(
+                          onPressed: _createRoom,
+                          icon: const Icon(Icons.add_circle_outline),
+                          label: const Text(
+                            'إنشاء غرفة تركيز خاصة ومشاركتها (+30 XP)',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                DesktopCell(
+                  8,
+                  DesktopCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'غرف مفتوحة الآن',
+                          style: SaatyType.headingStyle(
+                            palette.inkPrimary,
+                            size: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        if (_loadingRooms)
+                          const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (_roomsError != null)
+                          Text(
+                            _roomsError!,
+                            style: SaatyType.bodyStyle(palette.inkSecondary),
+                          )
+                        else if (_rooms.isEmpty)
+                          Text(
+                            'لا توجد غرف عامة الآن — أنشئ غرفة خاصة وشارك الكود.',
+                            style: SaatyType.bodyStyle(
+                              palette.inkTertiary,
+                              size: 12,
+                            ),
+                          )
+                        else
+                          for (final r in _rooms) _roomRow(context, r),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The desktop room: the countdown as the hero beside the people in it.
+  Widget _buildDesktopRoom(BuildContext context) {
+    final palette = SaatyPaletteScope.paletteOf(context);
+    final r = _activeRoom!;
+    final m = (_remainingSec ~/ 60).toString().padLeft(2, '0');
+    final s = (_remainingSec % 60).toString().padLeft(2, '0');
+    final pct = (r.durationMin * 60) > 0
+        ? _remainingSec / (r.durationMin * 60)
+        : 1.0;
+    final others = _members
+        .where((mem) => mem.userId != widget.settings.syncUserId)
+        .toList();
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('${r.emoji} ${r.title}'),
+        leading: IconButton(
+          onPressed: _leaveRoom,
+          icon: const Icon(Icons.arrow_back),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'مشاركة كود الغرفة',
+            onPressed: () async {
+              await shareTextWithFeedback(
+                context,
+                'انضم معي الآن في غرفة التركيز "${r.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/${r.code}\nالكود: ${r.code}',
+              );
+            },
+            icon: const Icon(Icons.share_outlined),
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DesktopScreenHeader(
+              title: '${r.emoji} ${r.title}',
+              subtitle: 'كود الغرفة: ${r.code}',
+              trailing: OutlinedButton.icon(
+                onPressed: _leaveRoom,
+                icon: const Icon(Icons.exit_to_app, size: 18),
+                label: const Text('مغادرة الغرفة'),
+              ),
+            ),
+            const SizedBox(height: SaatyMetrics.gridGutter),
+            DesktopGridRow(
+              cells: [
+                DesktopCell(
+                  7,
+                  DesktopCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: SaatyPaletteScope.metricsOf(context)
+                              .timerRingSize,
+                          height: SaatyPaletteScope.metricsOf(context)
+                              .timerRingSize,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              CircularProgressIndicator(
+                                value: pct.clamp(0.0, 1.0),
+                                strokeWidth: 10,
+                                backgroundColor: palette.sidebar,
+                              ),
+                              Center(
+                                child: Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: Text(
+                                    '$m:$s',
+                                    style: SaatyType.clockStyle(
+                                      palette.inkPrimary,
+                                      size: SaatyPaletteScope.metricsOf(context)
+                                          .countdownFontSize,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            FilledButton.tonal(
+                              onPressed: () => _sendCheer('🔥 واصلوا!'),
+                              child: const Text('🔥 واصلوا!'),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton.tonal(
+                              onPressed: () => _sendCheer('👏 أحسنتم'),
+                              child: const Text('👏 أحسنتم'),
+                            ),
+                          ],
+                        ),
+                        if (_latestCheer != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            _latestCheer!,
+                            style: SaatyType.labelStyle(palette.accent),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                DesktopCell(
+                  5,
+                  DesktopCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'المشاركون النشطون (${_members.length})',
+                          style: SaatyType.headingStyle(
+                            palette.inkPrimary,
+                            size: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: CircleAvatar(child: Text(widget.userAvatar)),
+                          title: Text('${widget.userName} (أنت)'),
+                          trailing: Text(
+                            _running ? 'يركّز الآن 🔥' : 'أنهى الجلسة ✓',
+                          ),
+                        ),
+                        for (final mem in others)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(child: Text(mem.avatarEmoji)),
+                            title: Text(mem.displayName),
+                            trailing: Text(mem.statusText),
+                          ),
+                        if (others.isEmpty)
+                          Text(
+                            'لا يوجد مشاركون آخرون حالياً.',
+                            style: SaatyType.bodyStyle(
+                              palette.inkTertiary,
+                              size: 12,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// One open room, shared by the mobile list and the desktop card.
+  Widget _roomRow(BuildContext context, FocusRoom r) {
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: cs.outlineVariant),
+      ),
+      child: ListTile(
+        leading: CircleAvatar(
+          child: Text(r.emoji, style: const TextStyle(fontSize: 22)),
+        ),
+        title: Text(
+          r.title,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(
+          '${r.durationMin} دقيقة • ${r.activeMembers} مشاركين الآن • الكود: ${r.code}',
+        ),
+        trailing: FilledButton(
+          onPressed: () => _enterRoom(r),
+          child: const Text('دخول'),
+        ),
+      ),
+    );
+  }
+
 }

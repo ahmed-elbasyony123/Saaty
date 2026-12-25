@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../theme/desktop_theme.dart';
+import '../theme/desktop_tokens.dart';
+import '../widgets/desktop/desktop_grid.dart';
 import '../models/app_models.dart';
 import '../services/haptic_service.dart';
 import '../services/sound_service.dart';
@@ -111,7 +114,151 @@ class _ShopScreenState extends State<ShopScreen> {
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
+    final desktop = SaatyPaletteScope.maybeMetricsOf(context);
+    if (desktop != null) {
+      return Scaffold(
+        appBar: _shopAppBar(context),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DesktopScreenHeader(
+                title: 'متجر الـ XP',
+                subtitle:
+                    'الشراء لا يخفض مستواك أو دوريك • مملوك: ${widget.settings.ownedShopItems.length} عنصر',
+                trailing: _xpBadge(context),
+              ),
+              const SizedBox(height: SaatyMetrics.gridGutter),
+              ..._sections(context),
+            ],
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: _shopAppBar(context),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+        children: _sections(context),
+      ),
+    );
+  }
+
+  PreferredSizeWidget _shopAppBar(BuildContext context) {
+    return AppBar(
+      title: const Text('متجر الـ XP وساعو'),
+      actions: [_xpBadge(context)],
+    );
+  }
+
+  Widget _xpBadge(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFC800).withOpacity(0.22),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('⚡ ', style: TextStyle(fontSize: 14)),
+          Text(
+            '${widget.availableXp} XP',
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              color: Color(0xFFB45309),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The two protection tools, kept in one list so the desktop grid can put
+  /// them side by side and the phone can keep them stacked.
+  List<Widget> _toolCards(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final s = widget.settings;
+    return [
+  Card(
+    elevation: 0,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+      side: BorderSide(color: cs.outlineVariant),
+    ),
+    child: ListTile(
+      contentPadding: const EdgeInsets.all(14),
+      leading: const CircleAvatar(
+        backgroundColor: Color(0xFF1CB0F6),
+        child: Text('❄️', style: TextStyle(fontSize: 22)),
+      ),
+      title: const Text(
+        'تجميد السلسلة الإضافي',
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+      subtitle: Text(
+        'معك حالياً: ${s.streakFreezes} تجميد • يحمي سلسلتك لو فاتك يوم',
+      ),
+      trailing: TactileButton(
+        label: '500 XP',
+        color: const Color(0xFF1CB0F6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        borderRadius: 12,
+        onPressed: () => _buyOrEquip(
+          context,
+          cost: 500,
+          alreadyOwned: false,
+          updated: s.copyWith(streakFreezes: s.streakFreezes + 1),
+          msg: 'تم شراء تجميد سلسلة إضافي ❄️',
+        ),
+      ),
+    ),
+  ),
+  const SizedBox(height: 8),
+  Card(
+    elevation: 0,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+      side: const BorderSide(color: Color(0xFF0284C7), width: 1.5),
+    ),
+    child: ListTile(
+      contentPadding: const EdgeInsets.all(14),
+      leading: const CircleAvatar(
+        backgroundColor: Color(0xFF0284C7),
+        child: Text('🧊', style: TextStyle(fontSize: 22)),
+      ),
+      title: const Text(
+        'حزمة 3 تجميدات (توفير 250 XP)',
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
+      subtitle: const Text('أفضل عرض لحماية سلسلتك لشهر كامل'),
+      trailing: TactileButton(
+        label: '1250 XP',
+        color: const Color(0xFF0284C7),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        borderRadius: 12,
+        onPressed: () => _buyOrEquip(
+          context,
+          cost: 1250,
+          alreadyOwned: false,
+          updated: s.copyWith(streakFreezes: s.streakFreezes + 3),
+          msg: 'تمت إضافة 3 تجميدات سلسلة لحسابك 🧊',
+        ),
+      ),
+    ),
+  ),
+
+    ];
+  }
+
+  /// One list of shop sections, used by both compositions. On the desktop each
+  /// section's items flow three to a grid row instead of one per full-width
+  /// band; the sections themselves keep their order.
+  List<Widget> _sections(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final s = widget.settings;
     final showTools = _selectedCategory == 0 || _selectedCategory == 1;
@@ -119,36 +266,7 @@ class _ShopScreenState extends State<ShopScreen> {
     final showAccs = _selectedCategory == 0 || _selectedCategory == 3;
     final showFlags = _selectedCategory == 0 || _selectedCategory == 4;
     final showBadges = _selectedCategory == 0 || _selectedCategory == 5;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('متجر الـ XP وساعو'),
-        actions: [
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFC800).withOpacity(0.22),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Row(
-              children: [
-                const Text('⚡ ', style: TextStyle(fontSize: 14)),
-                Text(
-                  '${widget.availableXp} XP',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFFB45309),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
-        children: [
+    return [
           Center(
             child: SaatyLottie(
               assetName: 'mascot_party.json',
@@ -202,73 +320,7 @@ class _ShopScreenState extends State<ShopScreen> {
               style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
             ),
             const SizedBox(height: 8),
-            Card(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: BorderSide(color: cs.outlineVariant),
-              ),
-              child: ListTile(
-                contentPadding: const EdgeInsets.all(14),
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFF1CB0F6),
-                  child: Text('❄️', style: TextStyle(fontSize: 22)),
-                ),
-                title: const Text(
-                  'تجميد السلسلة الإضافي',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                subtitle: Text(
-                  'معك حالياً: ${s.streakFreezes} تجميد • يحمي سلسلتك لو فاتك يوم',
-                ),
-                trailing: TactileButton(
-                  label: '500 XP',
-                  color: const Color(0xFF1CB0F6),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  borderRadius: 12,
-                  onPressed: () => _buyOrEquip(
-                    context,
-                    cost: 500,
-                    alreadyOwned: false,
-                    updated: s.copyWith(streakFreezes: s.streakFreezes + 1),
-                    msg: 'تم شراء تجميد سلسلة إضافي ❄️',
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Card(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: const BorderSide(color: Color(0xFF0284C7), width: 1.5),
-              ),
-              child: ListTile(
-                contentPadding: const EdgeInsets.all(14),
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFF0284C7),
-                  child: Text('🧊', style: TextStyle(fontSize: 22)),
-                ),
-                title: const Text(
-                  'حزمة 3 تجميدات (توفير 250 XP)',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                subtitle: const Text('أفضل عرض لحماية سلسلتك لشهر كامل'),
-                trailing: TactileButton(
-                  label: '1250 XP',
-                  color: const Color(0xFF0284C7),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  borderRadius: 12,
-                  onPressed: () => _buyOrEquip(
-                    context,
-                    cost: 1250,
-                    alreadyOwned: false,
-                    updated: s.copyWith(streakFreezes: s.streakFreezes + 3),
-                    msg: 'تمت إضافة 3 تجميدات سلسلة لحسابك 🧊',
-                  ),
-                ),
-              ),
-            ),
+            ..._flow(context, _toolCards(context)),
             const SizedBox(height: 18),
           ],
 
@@ -278,7 +330,7 @@ class _ShopScreenState extends State<ShopScreen> {
               style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
             ),
             const SizedBox(height: 8),
-            ..._themes.map((t) {
+            ..._flow(context, _themes.map((t) {
               final (key, label, sub, col, cost) = t;
               final active = s.themeColorKey == key;
               final itemId = 'theme:$key';
@@ -312,7 +364,7 @@ class _ShopScreenState extends State<ShopScreen> {
                         ),
                 ),
               );
-            }),
+            }).toList()),
             const SizedBox(height: 18),
           ],
 
@@ -322,7 +374,7 @@ class _ShopScreenState extends State<ShopScreen> {
               style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
             ),
             const SizedBox(height: 8),
-            ..._accessories.map((a) {
+            ..._flow(context, _accessories.map((a) {
               final (key, label, sub, cost) = a;
               final active = s.mascotAccessory == key;
               final itemId = 'acc:$key';
@@ -360,7 +412,7 @@ class _ShopScreenState extends State<ShopScreen> {
                         ),
                 ),
               );
-            }),
+            }).toList()),
             const SizedBox(height: 18),
           ],
 
@@ -370,7 +422,7 @@ class _ShopScreenState extends State<ShopScreen> {
               style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
             ),
             const SizedBox(height: 8),
-            ..._flags.map((f) {
+            ..._flow(context, _flags.map((f) {
               final (key, label, sub, cost) = f;
               final active = s.mascotAccessory == key;
               final itemId = 'acc:$key';
@@ -408,7 +460,7 @@ class _ShopScreenState extends State<ShopScreen> {
                         ),
                 ),
               );
-            }),
+            }).toList()),
             const SizedBox(height: 18),
           ],
 
@@ -421,8 +473,9 @@ class _ShopScreenState extends State<ShopScreen> {
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount:
+                    SaatyPaletteScope.maybeMetricsOf(context) != null ? 4 : 2,
                 mainAxisSpacing: 10,
                 crossAxisSpacing: 10,
                 childAspectRatio: 1.45,
@@ -501,8 +554,13 @@ class _ShopScreenState extends State<ShopScreen> {
               },
             ),
           ],
-        ],
-      ),
-    );
+    ];
+  }
+
+  /// On the desktop the items are laid out on the shell grid; on a phone they
+  /// stay the single column they were.
+  List<Widget> _flow(BuildContext context, List<Widget> items) {
+    if (SaatyPaletteScope.maybeMetricsOf(context) == null) return items;
+    return [DesktopGridFlow(span: 4, children: items)];
   }
 }
