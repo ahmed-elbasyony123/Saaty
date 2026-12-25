@@ -228,7 +228,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             : Center(
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxWidth),
-                  child: _phoneColumn(cs, showClerk, centerContent: true),
+                  child: _phoneColumn(
+                    cs,
+                    showClerk,
+                    centerContent: true,
+                    segmentedProgress: true,
+                  ),
                 ),
               ),
       ),
@@ -239,24 +244,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ColorScheme cs,
     bool showClerk, {
     bool centerContent = false,
+    bool segmentedProgress = false,
   }) {
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: LinearProgressIndicator(
-              value: (_step + 1) / _totalSteps,
-              minHeight: 8,
+          if (segmentedProgress)
+            _wideProgress(SaatyPalette.of(Theme.of(context).brightness))
+          else ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: LinearProgressIndicator(
+                value: (_step + 1) / _totalSteps,
+                minHeight: 8,
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'خطوة ${_step + 1} من $_totalSteps',
-            style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-          ),
+            const SizedBox(height: 6),
+            Text(
+              'خطوة ${_step + 1} من $_totalSteps',
+              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            ),
+          ],
           if (centerContent)
             Expanded(
               child: Center(
@@ -337,7 +347,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxHeight: 640),
                         child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             Expanded(
                               flex: 7,
@@ -366,6 +376,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           showClerk,
                                           showMascot: false,
                                           showHeader: true,
+                                          headerAlign: TextAlign.start,
                                         ),
                                       ),
                                     ),
@@ -433,9 +444,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
       padding: const EdgeInsets.all(24),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: Center(child: _stepMascot(230))),
+          Center(child: _stepMascot(200)),
           const SizedBox(height: 16),
           Text(
             'معاينة',
@@ -551,21 +563,37 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     bool showClerk, {
     bool showMascot = true,
     bool showHeader = true,
+    TextAlign headerAlign = TextAlign.center,
   }) {
     switch (_step) {
       case 1:
-        return _intervalStep(cs, showMascot: showMascot);
+        return _intervalStep(
+          cs,
+          showMascot: showMascot,
+          headerAlign: headerAlign,
+        );
       case 2:
         return _loginStep(
           cs,
           showClerk,
           showMascot: showMascot,
           showHeader: showHeader,
+          headerAlign: headerAlign,
         );
       case 3:
-        return _lockStep(cs, showMascot: showMascot, showHeader: showHeader);
+        return _lockStep(
+          cs,
+          showMascot: showMascot,
+          showHeader: showHeader,
+          headerAlign: headerAlign,
+        );
       default:
-        return _welcomeStep(cs, showMascot: showMascot, showHeader: showHeader);
+        return _welcomeStep(
+          cs,
+          showMascot: showMascot,
+          showHeader: showHeader,
+          headerAlign: headerAlign,
+        );
     }
   }
 
@@ -573,6 +601,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ColorScheme cs, {
     bool showMascot = true,
     bool showHeader = true,
+    TextAlign headerAlign = TextAlign.center,
   }) => [
     if (showMascot)
       const Center(
@@ -585,15 +614,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     if (showMascot) const SizedBox(height: 12),
     if (showHeader) ...[
-      const Text(
+      Text(
         'أهلاً بك في ساعتي!',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
+        textAlign: headerAlign,
+        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900),
       ),
       const SizedBox(height: 8),
-      const Text(
+      Text(
         'أنا "ساعو"! هساعدك تسجّل كل ساعة من يومك في ثواني، تحافظ على سلسلتك، وتنجز أهدافك بذكاء.',
-        textAlign: TextAlign.center,
+        textAlign: headerAlign,
       ),
       const SizedBox(height: 22),
     ],
@@ -607,7 +636,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ),
   ];
 
-  List<Widget> _intervalStep(ColorScheme cs, {bool showMascot = true}) => [
+  List<Widget> _intervalStep(
+    ColorScheme cs, {
+    bool showMascot = true,
+    TextAlign headerAlign = TextAlign.center,
+  }) => [
     if (showMascot)
       const Center(
         child: SaatyLottie(
@@ -617,10 +650,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
       ),
     if (showMascot) const SizedBox(height: 8),
-    const Text(
+    Text(
       'إمتى تحب أذكّرك؟',
-      textAlign: TextAlign.center,
-      style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+      textAlign: headerAlign,
+      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
     ),
     const SizedBox(height: 14),
     const Text(
@@ -716,6 +749,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     bool showClerk, {
     bool showMascot = true,
     bool showHeader = true,
+    TextAlign headerAlign = TextAlign.center,
   }) => [
     if (showMascot)
       const Center(
@@ -728,15 +762,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     if (showMascot) const SizedBox(height: 8),
     if (showHeader) ...[
-      const Text(
+      Text(
         'احفظ بياناتك وانضم للدوري',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+        textAlign: headerAlign,
+        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
       ),
       const SizedBox(height: 8),
       Text(
         'سجّل الدخول عشان مزامنة يومياتك على كل أجهزتك وتظهر في الدوري الأسبوعي. تقدر تتخطى وتعمل ده بعدين من الإعدادات.',
-        textAlign: TextAlign.center,
+        textAlign: headerAlign,
         style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
       ),
       const SizedBox(height: 14),
@@ -764,6 +798,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ColorScheme cs, {
     bool showMascot = true,
     bool showHeader = true,
+    TextAlign headerAlign = TextAlign.center,
   }) => [
     if (showMascot)
       const Center(
@@ -776,15 +811,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     if (showMascot) const SizedBox(height: 8),
     if (showHeader) ...[
-      const Text(
+      Text(
         'حماية يومياتك (اختياري)',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+        textAlign: headerAlign,
+        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
       ),
       const SizedBox(height: 8),
       Text(
         'فعّل قفل التطبيق برمز PIN من 4 أرقام، وتقدر تفتح بالبصمة كمان. تقدر تفعّله أو تغيّره بعدين من الإعدادات.',
-        textAlign: TextAlign.center,
+        textAlign: headerAlign,
         style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
       ),
       const SizedBox(height: 14),
