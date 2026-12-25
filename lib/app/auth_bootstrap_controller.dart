@@ -3,9 +3,10 @@ import 'dart:io';
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/widgets.dart';
-import '../platform/app_support_directory.dart';
 import '../services/clerk_auth_service.dart';
+import '../services/clerk_session_persistor.dart';
 import 'app_deep_link_router.dart';
+import '../services/app_log.dart';
 
 typedef ClerkReachabilityProbe = Future<bool> Function();
 
@@ -38,9 +39,14 @@ class AuthBootstrapController extends ChangeNotifier {
             // The session is written where the app's other data lives -
             // %APPDATA%\Saaty\Saaty on Windows - instead of the shared
             // Documents folder Clerk's default persistor picks, so an installer
-            // and a portable zip keep the same session across restarts.
-            persistor: clerk.DefaultPersistor(
-              getCacheDirectory: () => AppSupportDirectory.resolve(),
+            // and a portable zip keep the same session across restarts. On
+            // Android that folder does not exist and cannot be created, which
+            // is why the session never survived a restart there; the persistor
+            // below resolves the platform's own support directory, creates it,
+            // and reports a failed write instead of dropping it.
+            persistor: SaatyClerkPersistor(
+              onWriteFailed: (error, stack) =>
+                  logError('clerkSessionPersist', error, stack),
             ),
           )
         : null;
