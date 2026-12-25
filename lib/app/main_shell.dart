@@ -15,6 +15,7 @@ import '../screens/insights_screen.dart';
 import '../screens/journal_screen.dart';
 import '../screens/lock_screen.dart';
 import '../screens/pro_screen.dart';
+import '../screens/settings/settings_category.dart';
 import '../screens/settings_screen.dart';
 import '../screens/shop_screen.dart';
 import '../screens/streaks_screen.dart';
@@ -35,10 +36,38 @@ import '../widgets/startup_skeleton.dart';
 /// Primary authenticated/onboarded application shell holding the 5 main tabs,
 /// navigation rail/bar, `WatchScreen` capability guard, floating timer pill,
 /// tour overlay, and PIN lock screen.
-class MainShell extends StatelessWidget {
+class MainShell extends StatefulWidget {
   const MainShell({super.key, required this.controller});
 
   final AppController controller;
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  AppController get controller => widget.controller;
+
+  /// Desktop settings open inside the shell, beside the sidebar (#32), so the
+  /// state that says "settings is showing" lives here and not in a route.
+  bool _settingsOpen = false;
+  SettingsCategory _settingsCategory = SettingsCategory.accountSync;
+
+  void _openSettings(BuildContext context) {
+    final c = controller;
+    if (c.capabilities.isDesktop) {
+      HapticService.tap();
+      setState(() => _settingsOpen = true);
+      return;
+    }
+    // The phone keeps the pushed page with a back button.
+    _pushSettingsPage(context);
+  }
+
+  void _closeSettings() {
+    if (!_settingsOpen) return;
+    setState(() => _settingsOpen = false);
+  }
 
   /// The banner's action: collect a passphrase and let the coordinator verify
   /// it against the account's ciphertext before anything is enabled (#35).
@@ -56,82 +85,95 @@ class MainShell extends StatelessWidget {
     if (applied) c.showSnack('تم تفعيل التشفير ✓');
   }
 
-  void _openSettingsPage(BuildContext ctx) {
-    final c = controller;
+  /// The phone keeps the pushed settings page with a back button; the desktop
+  /// reaches settings as a pane inside the shell instead (#32).
+  void _pushSettingsPage(BuildContext ctx) {
     Navigator.of(ctx).push(
       MaterialPageRoute(
         builder: (_) => Scaffold(
           appBar: AppBar(title: const Text('الإعدادات والمزامنة')),
-          body: ListenableBuilder(
-            listenable: c,
-            builder: (context, _) => SettingsScreen(
-              settings: c.settings,
-              onSettingsChanged: (s) async {
-                await c.updateSettings(s);
-              },
-              onTestReminder: () =>
-                  NotificationService.instance.showTestReminder(
-                    c.settings.reminderMode,
-                    soundKey: c.settings.notificationSoundKey,
-                  ),
-              onTestRecap: () => NotificationService.instance.showTestRecap(
+          body: _settingsScreen(ctx),
+        ),
+      ),
+    );
+  }
+
+  /// One settings widget for both ways in, so the pushed page and the desktop
+  /// pane can never offer different sections.
+  Widget _settingsScreen(BuildContext ctx, {bool embedded = false}) {
+    final c = controller;
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) => SettingsScreen(
+          settings: c.settings,
+          onSettingsChanged: (s) async {
+            await c.updateSettings(s);
+          },
+          onTestReminder: () =>
+              NotificationService.instance.showTestReminder(
+                c.settings.reminderMode,
                 soundKey: c.settings.notificationSoundKey,
               ),
-              onSendToNotion: () async {
-                final res = await NotionService.publishDayToNotion(
-                  settings: c.settings,
-                  dateKey: formatDateKey(DateTime.now()),
-                  entries: c.entries,
-                );
-                c.showSnack(res.message);
-              },
-              onGoogleSignInToggle: c.handleGoogleSignInToggle,
-              onSyncCalendarNow: c.syncCalendarNow,
-              onCloudSyncNow: c.handleCloudSyncNow,
-              onExportObsidian: () async {
-                final sum = c.streakSummary;
-                final outcome = await ExportService.sendToObsidian(
-                  dateKey: formatDateKey(DateTime.now()),
-                  entries: c.entries,
-                  goals: c.goals,
-                  streakDays: sum.currentStreak,
-                );
-                c.showSnack(switch (outcome) {
-                  ObsidianExportOutcome.opened =>
-                    'تم فتح يوميات اليوم في Obsidian ✓',
-                  ObsidianExportOutcome.savedToFile =>
-                    'تم حفظ ملف Markdown — افتحه من Obsidian',
-                  ObsidianExportOutcome.cancelled =>
-                    'اتلغى التصدير — مفيش ملف اتحفظ.',
-                });
-              },
-              onOpenPro: () {
-                Navigator.of(
-                  ctx,
-                ).push(MaterialPageRoute(builder: (_) => const ProScreen()));
-              },
-              onRescheduleReminders: c.rescheduleRemindersNow,
-              onClearLocalData: ({required bool onboardingDone}) =>
-                  c.resetLocalData(
-                    onboardingDone: onboardingDone,
-                    keepSyncUserId: ClerkAuthService.instance.userId,
-                  ),
-              onResetCloudAccount: c.resetCloudAccount,
-              syncStatus: c.syncStatus,
-              lastSyncMessage: c.lastSyncMessage,
-              onSignOutPlan: c.signOutPlan,
-              onSetupE2eePassphrase: c.setUpE2eePassphrase,
-              onChangeE2eePassphrase: c.changeE2eePassphrase,
-              onBackupRestored: c.reloadFromDatabase,
-              onCheckForUpdate: () => c.checkForAppUpdate(force: true),
-              onRecenterWindow: c.resetWindowPosition,
-              onReplayTour: () {
-                Navigator.of(ctx).pop();
-                c.updateSettings(c.settings.copyWith(tourDone: false));
-              },
-            ),
+          onTestRecap: () => NotificationService.instance.showTestRecap(
+            soundKey: c.settings.notificationSoundKey,
           ),
-        ),
+          onSendToNotion: () async {
+            final res = await NotionService.publishDayToNotion(
+              settings: c.settings,
+              dateKey: formatDateKey(DateTime.now()),
+              entries: c.entries,
+            );
+            c.showSnack(res.message);
+          },
+          onGoogleSignInToggle: c.handleGoogleSignInToggle,
+          onSyncCalendarNow: c.syncCalendarNow,
+          onCloudSyncNow: c.handleCloudSyncNow,
+          onExportObsidian: () async {
+            final sum = c.streakSummary;
+            final outcome = await ExportService.sendToObsidian(
+              dateKey: formatDateKey(DateTime.now()),
+              entries: c.entries,
+              goals: c.goals,
+              streakDays: sum.currentStreak,
+            );
+            c.showSnack(switch (outcome) {
+              ObsidianExportOutcome.opened =>
+                'تم فتح يوميات اليوم في Obsidian ✓',
+              ObsidianExportOutcome.savedToFile =>
+                'تم حفظ ملف Markdown — افتحه من Obsidian',
+              ObsidianExportOutcome.cancelled =>
+                'اتلغى التصدير — مفيش ملف اتحفظ.',
+            });
+          },
+          onOpenPro: () {
+            Navigator.of(
+              ctx,
+            ).push(MaterialPageRoute(builder: (_) => const ProScreen()));
+          },
+          onRescheduleReminders: c.rescheduleRemindersNow,
+          onClearLocalData: ({required bool onboardingDone}) =>
+              c.resetLocalData(
+                onboardingDone: onboardingDone,
+                keepSyncUserId: ClerkAuthService.instance.userId,
+              ),
+          onResetCloudAccount: c.resetCloudAccount,
+          syncStatus: c.syncStatus,
+          lastSyncMessage: c.lastSyncMessage,
+          onSignOutPlan: c.signOutPlan,
+          onSetupE2eePassphrase: c.setUpE2eePassphrase,
+          onChangeE2eePassphrase: c.changeE2eePassphrase,
+          onBackupRestored: c.reloadFromDatabase,
+          onCheckForUpdate: () => c.checkForAppUpdate(force: true),
+          onRecenterWindow: c.resetWindowPosition,
+          onReplayTour: () {
+            Navigator.of(ctx).pop();
+            c.updateSettings(c.settings.copyWith(tourDone: false));
+          },
+        embeddedCategory: embedded ? _settingsCategory : null,
+        onSelectCategory: embedded
+            ? (category) => setState(() => _settingsCategory = category)
+            : null,
+        onClose: embedded ? _closeSettings : null,
       ),
     );
   }
@@ -220,7 +262,7 @@ class MainShell extends StatelessWidget {
                           ),
                         IconButton(
                           tooltip: 'الإعدادات',
-                          onPressed: () => _openSettingsPage(ctx),
+                          onPressed: () => _openSettings(ctx),
                           icon: const Icon(Icons.settings_outlined),
                         ),
                       ],
@@ -531,6 +573,11 @@ class MainShell extends StatelessWidget {
                           ],
                         )
                       : const StartupSkeleton();
+                  // Settings is a pane inside the shell on desktop (#32), not a
+                  // route: it renders where the tabs render, beside the sidebar.
+                  final visibleContent = (_settingsOpen && isWide)
+                      ? _settingsScreen(ctx, embedded: true)
+                      : content;
                   if (!isWide) return content;
                   // The shell owns the window: a title bar across the top, the
                   // sidebar next to the content with a gutter, and a content
@@ -544,7 +591,7 @@ class MainShell extends StatelessWidget {
                     child: Column(
                       children: [
                         DesktopTitleBar(
-                          title: activeTab.label,
+                          title: _settingsOpen ? 'الإعدادات' : activeTab.label,
                           streakDays:
                               c.settings.streaksEnabled && c.contentLoaded
                               ? streakSummary.currentStreak
@@ -577,7 +624,8 @@ class MainShell extends StatelessWidget {
                                         ),
                                       )
                                     : null,
-                                onOpenSettings: () => _openSettingsPage(ctx),
+                                onOpenSettings: () => _openSettings(ctx),
+                                settingsSelected: _settingsOpen,
                                 onLock: c.lockActive ? c.lockNow : null,
                                 streakDays:
                                     c.settings.streaksEnabled && c.contentLoaded
@@ -594,7 +642,7 @@ class MainShell extends StatelessWidget {
                                       constraints: BoxConstraints(
                                         maxWidth: metrics.contentMaxWidth,
                                       ),
-                                      child: content,
+                                      child: visibleContent,
                                     ),
                                   ),
                                 ),
@@ -679,13 +727,15 @@ class MainShell extends StatelessWidget {
               : null,
           onToggleMiniMode: () => c.toggleMiniMode(),
           onLockNow: c.lockActive ? c.lockNow : null,
-          onOpenSettings: () => _openSettingsPage(ctx),
+          onOpenSettings: () => _openSettings(ctx),
           onSelectTab: (index) {
             if (index < 0 || index >= bar.length) return;
             HapticService.select();
             c.selectDestination(bar[index].index);
           },
-          onEscape: c.cinemaMode ? () => c.setCinemaMode(false) : null,
+          onEscape: _settingsOpen
+              ? _closeSettings
+              : (c.cinemaMode ? () => c.setCinemaMode(false) : null),
           child: shell,
         );
       },

@@ -43,6 +43,16 @@ class SettingsScreen extends StatelessWidget {
   /// Puts the desktop window back in the middle of the display (#32).
   final Future<void> Function()? onRecenterWindow;
 
+  /// Desktop: the category showing in the pane. When null the screen is the
+  /// hub that pushes a page per category, which is what the phone uses.
+  final SettingsCategory? embeddedCategory;
+
+  /// Desktop: picks the category showing in the pane.
+  final ValueChanged<SettingsCategory>? onSelectCategory;
+
+  /// Desktop: leaves the pane and goes back to the app.
+  final VoidCallback? onClose;
+
   /// The live sync state (#35), shown on the account card.
   final SyncStatus syncStatus;
   final String lastSyncMessage;
@@ -78,6 +88,9 @@ class SettingsScreen extends StatelessWidget {
     this.onBackupRestored,
     this.onCheckForUpdate,
     this.onRecenterWindow,
+    this.embeddedCategory,
+    this.onSelectCategory,
+    this.onClose,
     this.syncStatus = SyncStatus.idle,
     this.lastSyncMessage = '',
     this.onSignOutPlan,
@@ -173,8 +186,13 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
+  /// The width of the category rail in the desktop pane (#32).
+  static const double categoryRailWidth = 262;
+
   @override
   Widget build(BuildContext context) {
+    final embedded = embeddedCategory;
+    if (embedded != null) return _buildPane(context, embedded);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -188,6 +206,156 @@ class SettingsScreen extends StatelessWidget {
       ],
     );
   }
+  /// Desktop layout: a 262 px category rail beside the detail pane, with the
+  /// status row pinned to the bottom of the pane.
+  ///
+  /// The row is a status row, not a Save button: every switch writes through
+  /// [onSettingsChanged] the moment it moves, so a Save button would be a lie.
+  Widget _buildPane(BuildContext context, SettingsCategory category) {
+    final cs = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(width: categoryRailWidth, child: _rail(context, category)),
+        VerticalDivider(width: 1, thickness: 1, color: cs.outlineVariant),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _paneBody(context, category)),
+              _saveRow(context),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _rail(BuildContext context, SettingsCategory active) {
+    final cs = Theme.of(context).colorScheme;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+          child: Text(
+            'الإعدادات',
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 16,
+              color: cs.onSurface,
+            ),
+          ),
+        ),
+        for (final category in SettingsCategory.values)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Material(
+              color: category == active
+                  ? cs.primary.withValues(alpha: 0.12)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: ValueKey('settings-rail-${category.name}'),
+                onTap: () {
+                  HapticService.tap();
+                  onSelectCategory?.call(category);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 9,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        category.icon,
+                        size: 18,
+                        color: category == active
+                            ? cs.primary
+                            : cs.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          category.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: category == active
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                            color: category == active
+                                ? cs.primary
+                                : cs.onSurface,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _paneBody(BuildContext context, SettingsCategory category) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      children: [
+        Text(
+          category.title,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          category.subtitle,
+          style: TextStyle(
+            fontSize: 12.5,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 14),
+        _bodyFor(category, settings, onSettingsChanged),
+      ],
+    );
+  }
+
+  Widget _saveRow(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: cs.outlineVariant, width: 1)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.check_circle_outline, size: 18, color: cs.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'كل تغيير بيتحفظ فوراً على الجهاز ده',
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+            ),
+          ),
+          if (onClose != null)
+            TextButton.icon(
+              onPressed: () {
+                HapticService.tap();
+                onClose!();
+              },
+              icon: const Icon(Icons.keyboard_return_rounded, size: 18),
+              label: const Text('رجوع إلى التطبيق'),
+            ),
+        ],
+      ),
+    );
+  }
+
 }
 
 class _SettingsCategoryTile extends StatelessWidget {
