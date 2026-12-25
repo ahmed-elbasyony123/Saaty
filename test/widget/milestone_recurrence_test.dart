@@ -128,4 +128,20 @@ void main() {
     expect(find.text('يومي'), findsOneWidget);
     expect(find.byType(Container), findsOneWidget);
   });
+
+  testWidgets('the picker offers a month interval', (tester) async {
+    RecurrenceRule? picked;
+    await pumpChip(tester, onChanged: (rule) => picked = rule);
+
+    await tester.tap(find.byIcon(Icons.repeat_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('كل عدد شهور'));
+    await tester.pumpAndSettle();
+    // The default is every two months, which is the phrase that regressed.
+    expect(find.text('كل شهرين'), findsOneWidget);
+    await tester.tap(find.text('حفظ'));
+    await tester.pumpAndSettle();
+
+    expect(picked, RecurrenceRule.everyNMonths(2));
+  });
 }

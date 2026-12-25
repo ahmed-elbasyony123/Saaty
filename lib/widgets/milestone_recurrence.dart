@@ -168,6 +168,10 @@ class _RecurrencePickerDialogState extends State<_RecurrencePickerDialog> {
   late int _dayOfMonth = widget.current?.kind == RecurrenceKind.monthly
       ? widget.current!.dayOfMonth
       : 1;
+  late int _intervalMonths =
+      widget.current?.kind == RecurrenceKind.everyNMonths
+      ? widget.current!.intervalMonths
+      : 2;
 
   /// The rule the current choices describe, or null when they do not describe
   /// one (weekly with no weekday picked).
@@ -184,6 +188,8 @@ class _RecurrencePickerDialogState extends State<_RecurrencePickerDialog> {
         return RecurrenceRule.everyNDays(_intervalDays);
       case RecurrenceKind.monthly:
         return RecurrenceRule.monthly(_dayOfMonth);
+      case RecurrenceKind.everyNMonths:
+        return RecurrenceRule.everyNMonths(_intervalMonths);
     }
   }
 
@@ -298,6 +304,30 @@ class _RecurrencePickerDialogState extends State<_RecurrencePickerDialog> {
                 Text(
                   'الشهور الأقصر بتنزل لآخر يوم فيها.',
                   style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                ),
+              _kindTile(
+                'كل عدد شهور',
+                RecurrenceKind.everyNMonths,
+                Icons.calendar_view_month_rounded,
+              ),
+              if (_kind == RecurrenceKind.everyNMonths)
+                Row(
+                  children: [
+                    Expanded(
+                      child: Slider(
+                        value: _intervalMonths.toDouble().clamp(2, 12),
+                        min: 2,
+                        max: 12,
+                        divisions: 10,
+                        label: '$_intervalMonths',
+                        onChanged: (v) =>
+                            setState(() => _intervalMonths = v.round()),
+                      ),
+                    ),
+                    Text(RecurrenceService.label(
+                      RecurrenceRule.everyNMonths(_intervalMonths),
+                    )),
+                  ],
                 ),
             ],
           ),

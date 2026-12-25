@@ -213,6 +213,32 @@ void main() {
       expectRule('كل شهر', RecurrenceRule.monthly(24));
     });
 
+    test('كل شهرين is every two months', () {
+      expectRule('كل شهرين', RecurrenceRule.everyNMonths(2));
+    });
+
+    test('كل 3 شهور is every three months', () {
+      expectRule('كل 3 شهور', RecurrenceRule.everyNMonths(3));
+    });
+
+    test('كل ٣ شهور reads the Arabic-Indic digit', () {
+      expectRule('كل ٣ شهور', RecurrenceRule.everyNMonths(3));
+    });
+
+    test('كل 3 أشهر is the same rule', () {
+      expectRule('كل 3 أشهر', RecurrenceRule.everyNMonths(3));
+    });
+
+    test('a month interval leaves the title clean', () {
+      final r = parse('مراجعة الحسابات كل شهرين');
+      expect(r.recurrence, RecurrenceRule.everyNMonths(2));
+      expect(r.cleanTitle, 'مراجعة الحسابات');
+    });
+
+    test('كل شهر is still monthly, not a month interval', () {
+      expectRule('كل شهر', RecurrenceRule.monthly(24));
+    });
+
     test('كل 3 أيام is every three days', () {
       expectRule(
         'كل 3 أيام',

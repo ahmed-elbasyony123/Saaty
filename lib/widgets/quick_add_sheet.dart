@@ -276,6 +276,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
               ]),
               RecurrenceRule.everyNDays(14),
               RecurrenceRule.monthly(DateTime(_now.year, _now.month, _now.day).day),
+              // A month interval is its own shape, so it needs its own option
+              // (#122): typing «كل شهرين» is not the only way in.
+              RecurrenceRule.everyNMonths(2),
             ])
               ListTile(
                 title: Text(RecurrenceService.label(option)),

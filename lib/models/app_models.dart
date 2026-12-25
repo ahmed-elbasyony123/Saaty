@@ -168,6 +168,9 @@ enum RecurrenceKind {
 
   /// On a day of the month, clamped to the last day of a shorter month.
   monthly,
+
+  /// Every N months, on the day of the month the subtask was last completed.
+  everyNMonths,
 }
 
 /// A subtask's repeat rule: one small object, stored as JSON in one column.
@@ -181,6 +184,7 @@ class RecurrenceRule {
     this.weekdays = const [],
     this.intervalDays = 0,
     this.dayOfMonth = 0,
+    this.intervalMonths = 0,
   });
 
   /// Every day.
@@ -205,6 +209,19 @@ class RecurrenceRule {
         dayOfMonth: day.clamp(1, 31),
       );
 
+  /// Every [months] months, on the day of the month it was last completed.
+  ///
+  /// «كل شهرين» is 2. The day is not stored: it comes from the completion date
+  /// every time, so a rule set on the 31st clamps into February and stays on
+  /// the day it landed on afterwards.
+  /// A stored 0 or a negative is not quietly rounded up to "every month": the
+  /// factory only caps the top, and [isValid] rejects anything under one, so an
+  /// unreadable rule reads as no rule.
+  factory RecurrenceRule.everyNMonths(int months) => RecurrenceRule(
+        kind: RecurrenceKind.everyNMonths,
+        intervalMonths: months > 120 ? 120 : months,
+      );
+
   final RecurrenceKind kind;
 
   /// ISO weekdays 1..7, for [RecurrenceKind.weekly].
@@ -216,6 +233,9 @@ class RecurrenceRule {
   /// Day of month 1..31, for [RecurrenceKind.monthly].
   final int dayOfMonth;
 
+  /// N, for [RecurrenceKind.everyNMonths].
+  final int intervalMonths;
+
   /// True when the rule can actually produce a date.
   bool get isValid {
     switch (kind) {
@@ -225,6 +245,8 @@ class RecurrenceRule {
         return intervalDays >= 1;
       case RecurrenceKind.monthly:
         return dayOfMonth >= 1 && dayOfMonth <= 31;
+      case RecurrenceKind.everyNMonths:
+        return intervalMonths >= 1;
       case RecurrenceKind.daily:
         return true;
     }
@@ -235,6 +257,7 @@ class RecurrenceRule {
         if (kind == RecurrenceKind.weekly) 'weekdays': weekdays,
         if (kind == RecurrenceKind.everyNDays) 'days': intervalDays,
         if (kind == RecurrenceKind.monthly) 'day': dayOfMonth,
+        if (kind == RecurrenceKind.everyNMonths) 'months': intervalMonths,
       };
 
   /// Reads a stored rule, or null when there is nothing usable there.
@@ -277,6 +300,10 @@ class RecurrenceRule {
         final day = decoded['day'];
         if (day is! num) return null;
         rule = RecurrenceRule.monthly(day.toInt());
+      case RecurrenceKind.everyNMonths:
+        final months = decoded['months'];
+        if (months is! num) return null;
+        rule = RecurrenceRule.everyNMonths(months.toInt());
     }
     return rule.isValid ? rule : null;
   }
@@ -290,11 +317,17 @@ class RecurrenceRule {
       other.kind == kind &&
       other.intervalDays == intervalDays &&
       other.dayOfMonth == dayOfMonth &&
+      other.intervalMonths == intervalMonths &&
       _sameDays(other.weekdays, weekdays);
 
   @override
-  int get hashCode =>
-      Object.hash(kind, intervalDays, dayOfMonth, Object.hashAll(weekdays));
+  int get hashCode => Object.hash(
+        kind,
+        intervalDays,
+        dayOfMonth,
+        intervalMonths,
+        Object.hashAll(weekdays),
+      );
 
   static bool _sameDays(List<int> a, List<int> b) {
     if (a.length != b.length) return false;

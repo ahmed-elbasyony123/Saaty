@@ -568,6 +568,18 @@ final List<_Rule> _recurrenceRules = [
   _Rule(_rx('كل\\s+يوم'), (m, now) => _FactValue(
         recurrence: RecurrenceRule.daily,
       )),
+  // Month intervals come before the plain «كل شهر» rule, or it would swallow
+  // the first word of «كل 3 شهور» and leave the rest in the title (#122).
+  _Rule(_rx('كل\\s+شهرين'), (m, now) => _FactValue(
+        recurrence: RecurrenceRule.everyNMonths(2),
+      )),
+  _Rule(_rx('كل\\s+(\\d+)\\s+(?:شهور|اشهر)'), (m, now) {
+    final n = int.tryParse(m.group(1)!);
+    if (n == null || n < 1 || n > 120) return null;
+    return _FactValue(
+      recurrence: RecurrenceRule.everyNMonths(n),
+    );
+  }),
   _Rule(_rx('كل\\s+شهر'), (m, now) => _FactValue(
         recurrence: RecurrenceRule.monthly(_dayOnly(now).day),
       )),

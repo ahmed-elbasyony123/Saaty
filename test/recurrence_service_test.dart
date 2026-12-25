@@ -78,6 +78,47 @@ void main() {
       expect(RecurrenceService.nextDue(weekly, '2026-10-25'), '2026-10-26');
     });
 
+    test('a month interval steps whole months, not thirty days', () {
+      final everyTwo = RecurrenceRule.everyNMonths(2);
+      // 31 January + 2 months is 31 March: 59 days, not 60.
+      expect(RecurrenceService.nextDue(everyTwo, '2027-01-31'), '2027-03-31');
+      expect(RecurrenceService.nextDue(everyTwo, '2027-03-31'), '2027-05-31');
+      // A plain 30-day step would have landed on 2 March.
+      expect(RecurrenceService.nextDue(everyTwo, '2027-01-31'),
+          isNot('2027-03-02'));
+    });
+
+    test('a month interval clamps a 31st into a 30-day month', () {
+      // 31 March + 1 month: April has 30 days.
+      expect(RecurrenceService.nextDue(RecurrenceRule.everyNMonths(1),
+          '2027-03-31'), '2027-04-30');
+      // 31 May + 1 month: June has 30 days.
+      expect(RecurrenceService.nextDue(RecurrenceRule.everyNMonths(1),
+          '2027-05-31'), '2027-06-30');
+      // And the clamp is not a skip: the next step keeps going.
+      expect(RecurrenceService.nextDue(RecurrenceRule.everyNMonths(1),
+          '2027-04-30'), '2027-05-30');
+    });
+
+    test('a month interval clamps a 31st into a 29-day February', () {
+      // 2028 is a leap year: February has 29 days.
+      expect(RecurrenceService.nextDue(RecurrenceRule.everyNMonths(1),
+          '2028-01-31'), '2028-02-29');
+      // 2027 is not: 28 days.
+      expect(RecurrenceService.nextDue(RecurrenceRule.everyNMonths(1),
+          '2027-01-31'), '2027-02-28');
+      // Two months out of a 31st in a leap year keeps the 31st.
+      expect(RecurrenceService.nextDue(RecurrenceRule.everyNMonths(2),
+          '2028-01-31'), '2028-03-31');
+    });
+
+    test('a month interval crosses the year boundary', () {
+      expect(RecurrenceService.nextDue(RecurrenceRule.everyNMonths(3),
+          '2026-11-15'), '2027-02-15');
+      expect(RecurrenceService.nextDue(RecurrenceRule.everyNMonths(12),
+          '2026-12-25'), '2027-12-25');
+    });
+
     test('a rule that cannot produce a date answers null, never a default', () {
       // A weekly rule with no weekday left after filtering.
       final empty = RecurrenceRule.weekly([9, 0]);
@@ -164,6 +205,17 @@ void main() {
       expect(RecurrenceService.label(RecurrenceRule.monthly(1)), 'كل شهر يوم 1');
     });
 
+    test('say a month interval the way it is typed', () {
+      expect(RecurrenceService.label(RecurrenceRule.everyNMonths(2)),
+          'كل شهرين');
+      expect(RecurrenceService.label(RecurrenceRule.everyNMonths(3)),
+          'كل 3 شهور');
+      expect(RecurrenceService.shortLabel(RecurrenceRule.everyNMonths(2)),
+          'كل شهرين');
+      expect(RecurrenceService.shortLabel(RecurrenceRule.everyNMonths(6)),
+          'كل 6 شهور');
+    });
+
     test('have a short form for a dense row', () {
       expect(RecurrenceService.shortLabel(RecurrenceRule.daily), 'يومي');
       expect(RecurrenceService.shortLabel(RecurrenceRule.weekly([1])),
@@ -181,6 +233,8 @@ void main() {
         RecurrenceRule.weekly([1, 4]),
         RecurrenceRule.everyNDays(3),
         RecurrenceRule.monthly(31),
+        RecurrenceRule.everyNMonths(2),
+        RecurrenceRule.everyNMonths(9),
       ]) {
         final back = RecurrenceRule.tryParse(rule.encode());
         expect(back, rule);
@@ -194,7 +248,14 @@ void main() {
       expect(RecurrenceRule.tryParse('not json'), isNull);
       expect(RecurrenceRule.tryParse('{"kind":"yearly"}'), isNull);
       expect(RecurrenceRule.tryParse('{"kind":"weekly","weekdays":[]}'), isNull);
+      expect(
+        RecurrenceRule.tryParse('{"kind":"everyNMonths","months":2}'),
+        RecurrenceRule.everyNMonths(2),
+      );
       expect(RecurrenceRule.tryParse('{"kind":"monthly"}'), isNull);
+      expect(RecurrenceRule.tryParse('{"kind":"everyNMonths"}'), isNull);
+      expect(RecurrenceRule.tryParse('{"kind":"everyNMonths","months":0}'),
+          isNull);
     });
   });
 }
