@@ -3,6 +3,7 @@ import '../../models/app_models.dart';
 import '../../services/haptic_service.dart';
 import '../../services/pomodoro_service.dart';
 import '../../services/sound_service.dart';
+import '../../widgets/adaptive_modal.dart';
 
 /// Manual Pomodoro entry sheet: log a session that was not timed in the app.
 Future<void> showManualPomodoroSheet({
@@ -34,10 +35,9 @@ Future<void> showManualPomodoroSheet({
   String? milestoneId = currentMilestoneId;
   String dateKey = formatDateKey(DateTime.now());
 
-  await showModalBottomSheet<void>(
+  await showAdaptiveModal<void>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
+    desktopMaxWidth: SaatyDialogWidth.manualPomodoro,
     builder: (sheetCtx) => StatefulBuilder(
       builder: (sheetCtx, setSheet) {
         Goal? selectedGoal;

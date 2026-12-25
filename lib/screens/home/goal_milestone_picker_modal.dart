@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
 import '../../services/haptic_service.dart';
+import '../../widgets/adaptive_modal.dart';
 
 /// Goal and milestone picker sheet for the current period card.
 Future<void> showGoalMilestonePicker({
@@ -16,10 +17,9 @@ Future<void> showGoalMilestonePicker({
   HapticService.tap();
   String? tempGoalId = currentGoalId;
   String? tempMsId = currentMilestoneId;
-  await showModalBottomSheet<void>(
+  await showAdaptiveModal<void>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
+    desktopMaxWidth: SaatyDialogWidth.goalPicker,
     builder: (sheetCtx) => StatefulBuilder(
       builder: (sheetCtx, setSheet) {
         final cs = Theme.of(sheetCtx).colorScheme;

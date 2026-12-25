@@ -386,6 +386,36 @@ class _CheckinSheetState extends State<CheckinSheet> {
     Navigator.of(context).pop();
   }
 
+  /// The one thing a user can lose here is text they already typed. On
+  /// desktop the close button asks before it drops the entry; on mobile the
+  /// swipe-away sheet has always been the way out and stays one tap.
+  Future<void> _requestClose() async {
+    final navigator = Navigator.of(context);
+    final typed = _textController.text.trim();
+    if (typed.isEmpty || !AppDependencies.current.capabilities.isDesktop) {
+      navigator.pop();
+      return;
+    }
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: const Text('إغلاق بدون حفظ؟'),
+        content: const Text('اللي كتبته في السجل هيتلغي. تحب تكمل الكتابة؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dCtx).pop(false),
+            child: const Text('أكمل'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dCtx).pop(true),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true) navigator.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -417,7 +447,8 @@ class _CheckinSheetState extends State<CheckinSheet> {
                       ),
                 ),
                 IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  tooltip: 'إغلاق',
+                  onPressed: _requestClose,
                   icon: const Icon(Icons.close),
                 ),
               ],
