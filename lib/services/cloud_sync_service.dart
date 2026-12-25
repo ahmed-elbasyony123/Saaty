@@ -281,7 +281,7 @@ class CloudSyncService {
       if (entryRows == null) {
         return const RemoteEncryptionScan(
           ok: false,
-          message: 'تعذر قراءة السحابة. تأكد من الاتصال ومن تنفيذ ملف supabase_schema.sql.',
+          message: 'تعذر قراءة السحابة. تأكد من الاتصال ومن تنفيذ ملفات مجلد supabase/migrations.',
         );
       }
       // A project that predates the sessions table has nothing to count there,
@@ -741,7 +741,7 @@ class CloudSyncService {
       if (remoteRows == null) {
         return CloudSyncResult(
           false,
-          'فشل تنزيل البيانات. تأكد من تنفيذ ملف supabase_schema.sql.',
+          'فشل تنزيل البيانات. تأكد من تنفيذ ملفات مجلد supabase/migrations.',
         );
       }
       final remoteById = <String, Map<String, dynamic>>{
@@ -839,7 +839,7 @@ class CloudSyncService {
         if (pushRes.statusCode >= 300) {
           return CloudSyncResult(
             false,
-            'فشل رفع السجلات (${pushRes.statusCode}). تأكد من تنفيذ ملف supabase_schema.sql.',
+            'فشل رفع السجلات (${pushRes.statusCode}). تأكد من تنفيذ ملفات مجلد supabase/migrations.',
           );
         }
       }

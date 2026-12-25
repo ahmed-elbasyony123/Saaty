@@ -53,12 +53,12 @@ flutter test
 ## ☁️ المزامنة السحابية والدوري الأسبوعي (Supabase)
 
 1. أنشئ مشروعاً مجانياً على [supabase.com](https://supabase.com).
-2. افتح **SQL Editor** ونفّذ محتوى `supabase_schema.sql` كاملاً (يشمل جدول `saaty_leaderboard` وعمود `week_start` وعمود `deleted_at` للمشاريع القديمة).
+2. افتح **SQL Editor** ونفّذ محتوى `supabase/migrations/20261223000000_base_schema.sql` كاملاً (يشمل جدول `saaty_leaderboard` وعمود `week_start` وعمود `deleted_at` للمشاريع القديمة).
 3. من **Project Settings → API** انسخ `Project URL` و`anon public key`.
 4. في التطبيق: **الإعدادات → النسخ السحابي (Supabase)** → الصق البيانات واضغط حفظ.
 5. افتح تبويب **الدوري** واضغط «تحديث الدوري الحي» لعرض ترتيب الأسبوع.
 
-> ملاحظة: قبل ربط تسجيل الدخول بـ Clerk، لا تفعّل RLS على الجداول. بعد ربط Clerk شغّل الجزء الأخير من `supabase_schema.sql` لتفعيل RLS والسياسات.
+> ملاحظة: قبل ربط تسجيل الدخول بـ Clerk، لا تفعّل RLS على الجداول. بعد ربط Clerk شغّل الجزء الأخير من `supabase/migrations/20261223000000_base_schema.sql` لتفعيل RLS والسياسات.
 
 ---
 
@@ -68,7 +68,7 @@ flutter test
 2. من **API keys** انسخ **Publishable key** (`pk_test_...` أو `pk_live_...`) — لا تستخدم الـ Secret key في التطبيق.
 3. في GitHub: **Settings → Secrets and variables → Actions** أضف `CLERK_PUBLISHABLE_KEY`.
 4. من `https://dashboard.clerk.com/setup/supabase` فعّل **Supabase integration** وانسخ **Clerk domain**.
-5. في Supabase: **Authentication → Sign In / Providers → Add provider → Clerk** والصق الـ Clerk domain، ثم شغّل جزء RLS في `supabase_schema.sql`.
+5. في Supabase: **Authentication → Sign In / Providers → Add provider → Clerk** والصق الـ Clerk domain، ثم شغّل جزء RLS في `supabase/migrations/20261223000000_base_schema.sql`.
 6. ابنِ التطبيق بـ `--dart-define=CLERK_PUBLISHABLE_KEY=pk_...` (يتم تمريره تلقائياً في GitHub Actions).
 
 ---
