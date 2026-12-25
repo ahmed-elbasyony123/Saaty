@@ -1,5 +1,13 @@
 -- The Saaty policies, canonicalised: one policy per table per command, in the
--- initplan-safe form (#131).
+-- initplan-safe form (20 policies over 11 tables).
+--
+-- The form is `((select auth.jwt()) ->> 'sub')`, and the nesting matters: the
+-- subselect has to wrap the function call alone. #131 first shipped
+-- `(select auth.jwt() ->> 'sub')`, where the subselect wraps the whole `->>`
+-- expression, and the advisor went on flagging every policy written that way -
+-- measured on the live project, 8 flagged and 10 clean, the clean ones being
+-- this shape. Both return the same value; only this one is read as a
+-- once-per-statement InitPlan.
 --
 -- Two advisor warnings come from the same history. The project accumulated
 -- policies across a schema file and five migrations, and a policy that is
@@ -27,7 +35,12 @@
 --                     rows, and no access to anyone else's.
 --   saaty_leaderboard read for every signed-in user (`using (true)`, select
 --                     only, deliberate: the weekly league is public to the
---                     app's users), insert and update only your own row.
+--                     app's users), and insert, update and delete only your
+--                     own row. The delete policy is not optional: the account
+--                     reset in CloudSyncService.deleteAllForUser deletes the
+--                     league row, and with no delete policy RLS hides that row
+--                     from the DELETE, which still answers 204 while the row
+--                     survives - a silent failure, not an error.
 --   saaty_focus_rooms read for every signed-in user (a room is joinable by
 --                     code, so its row has to be readable), and insert, update
 --                     and delete only where `owner_id` is you.
@@ -75,43 +88,45 @@ begin
   for r in
     select * from (values
       ('saaty_entries',            'user_id',  'saaty_entries_owner',            'all',
-       'user_id = (select auth.jwt() ->> ''sub'')', 'user_id = (select auth.jwt() ->> ''sub'')'),
+       'user_id = ((select auth.jwt()) ->> ''sub'')', 'user_id = ((select auth.jwt()) ->> ''sub'')'),
       ('saaty_goals',              'user_id',  'saaty_goals_owner',              'all',
-       'user_id = (select auth.jwt() ->> ''sub'')', 'user_id = (select auth.jwt() ->> ''sub'')'),
+       'user_id = ((select auth.jwt()) ->> ''sub'')', 'user_id = ((select auth.jwt()) ->> ''sub'')'),
       ('saaty_health_logs',        'user_id',  'saaty_health_logs_owner',        'all',
-       'user_id = (select auth.jwt() ->> ''sub'')', 'user_id = (select auth.jwt() ->> ''sub'')'),
+       'user_id = ((select auth.jwt()) ->> ''sub'')', 'user_id = ((select auth.jwt()) ->> ''sub'')'),
       ('saaty_pomodoro_sessions',  'user_id',  'saaty_pomodoro_sessions_owner',  'all',
-       'user_id = (select auth.jwt() ->> ''sub'')', 'user_id = (select auth.jwt() ->> ''sub'')'),
+       'user_id = ((select auth.jwt()) ->> ''sub'')', 'user_id = ((select auth.jwt()) ->> ''sub'')'),
       ('saaty_user_prefs',         'user_id',  'saaty_user_prefs_owner',         'all',
-       'user_id = (select auth.jwt() ->> ''sub'')', 'user_id = (select auth.jwt() ->> ''sub'')'),
+       'user_id = ((select auth.jwt()) ->> ''sub'')', 'user_id = ((select auth.jwt()) ->> ''sub'')'),
       ('saaty_countdowns',         'user_id',  'saaty_countdowns_owner',         'all',
-       'user_id = (select auth.jwt() ->> ''sub'')', 'user_id = (select auth.jwt() ->> ''sub'')'),
+       'user_id = ((select auth.jwt()) ->> ''sub'')', 'user_id = ((select auth.jwt()) ->> ''sub'')'),
       ('saaty_habits',             'user_id',  'saaty_habits_owner',             'all',
-       'user_id = (select auth.jwt() ->> ''sub'')', 'user_id = (select auth.jwt() ->> ''sub'')'),
+       'user_id = ((select auth.jwt()) ->> ''sub'')', 'user_id = ((select auth.jwt()) ->> ''sub'')'),
       ('saaty_habit_checkins',     'user_id',  'saaty_habit_checkins_owner',     'all',
-       'user_id = (select auth.jwt() ->> ''sub'')', 'user_id = (select auth.jwt() ->> ''sub'')'),
+       'user_id = ((select auth.jwt()) ->> ''sub'')', 'user_id = ((select auth.jwt()) ->> ''sub'')'),
       ('saaty_leaderboard',        'user_id',  'saaty_leaderboard_read',         'select',
        'true', null),
       ('saaty_leaderboard',        'user_id',  'saaty_leaderboard_insert',       'insert',
-       null, 'user_id = (select auth.jwt() ->> ''sub'')'),
+       null, 'user_id = ((select auth.jwt()) ->> ''sub'')'),
       ('saaty_leaderboard',        'user_id',  'saaty_leaderboard_update',       'update',
-       'user_id = (select auth.jwt() ->> ''sub'')', 'user_id = (select auth.jwt() ->> ''sub'')'),
+       'user_id = ((select auth.jwt()) ->> ''sub'')', 'user_id = ((select auth.jwt()) ->> ''sub'')'),
+      ('saaty_leaderboard',        'user_id',  'saaty_leaderboard_delete',       'delete',
+       'user_id = ((select auth.jwt()) ->> ''sub'')', null),
       ('saaty_focus_rooms',        'owner_id', 'saaty_focus_rooms_read',         'select',
        'true', null),
       ('saaty_focus_rooms',        'owner_id', 'saaty_focus_rooms_insert',       'insert',
-       null, 'owner_id = (select auth.jwt() ->> ''sub'')'),
+       null, 'owner_id = ((select auth.jwt()) ->> ''sub'')'),
       ('saaty_focus_rooms',        'owner_id', 'saaty_focus_rooms_update',       'update',
-       'owner_id = (select auth.jwt() ->> ''sub'')', 'owner_id = (select auth.jwt() ->> ''sub'')'),
+       'owner_id = ((select auth.jwt()) ->> ''sub'')', 'owner_id = ((select auth.jwt()) ->> ''sub'')'),
       ('saaty_focus_rooms',        'owner_id', 'saaty_focus_rooms_delete',       'delete',
-       'owner_id = (select auth.jwt() ->> ''sub'')', null),
+       'owner_id = ((select auth.jwt()) ->> ''sub'')', null),
       ('saaty_room_members',       'user_id',  'saaty_room_members_read',        'select',
        'true', null),
       ('saaty_room_members',       'user_id',  'saaty_room_members_insert',      'insert',
-       null, 'user_id = (select auth.jwt() ->> ''sub'')'),
+       null, 'user_id = ((select auth.jwt()) ->> ''sub'')'),
       ('saaty_room_members',       'user_id',  'saaty_room_members_update',      'update',
-       'user_id = (select auth.jwt() ->> ''sub'')', 'user_id = (select auth.jwt() ->> ''sub'')'),
+       'user_id = ((select auth.jwt()) ->> ''sub'')', 'user_id = ((select auth.jwt()) ->> ''sub'')'),
       ('saaty_room_members',       'user_id',  'saaty_room_members_delete',      'delete',
-       'user_id = (select auth.jwt() ->> ''sub'')', null)
+       'user_id = ((select auth.jwt()) ->> ''sub'')', null)
     ) as t(tbl, owner_col, pol, cmd, usg, chk)
   loop
     if to_regclass('public.' || r.tbl) is null then
