@@ -97,10 +97,14 @@ class MiniModeHost extends StatelessWidget {
                 pinHash: c.settings.pinHash,
                 snapshot: MiniModeSnapshot(
                   style: c.miniModeStyle,
-                  phaseLabel: phaseLabel(timer.phase),
+                  phaseLabel: c.timer.isYielded
+                      ? 'تم النقل'
+                      : (c.timer.isFollower
+                            ? 'على جهاز آخر'
+                            : phaseLabel(timer.phase)),
                   remainingSec: remaining,
                   totalSec: timer.sessionTotalSec,
-                  running: timer.running,
+                  running: c.timer.isYielded ? false : timer.running,
                   taskLabel: c.currentTask,
                   locked: c.lockActive && !c.unlocked,
                   pinned: c.miniModeAlwaysOnTop,

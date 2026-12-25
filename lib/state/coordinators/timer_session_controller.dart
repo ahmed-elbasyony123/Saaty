@@ -1612,6 +1612,7 @@ class TimerSessionController extends ChangeNotifier {
     );
     if (nextRem != timer.remainingSec) {
       timer.setRemaining(nextRem);
+      state.floatingTimerRemainingSec.value = nextRem;
       _notify();
     }
   }

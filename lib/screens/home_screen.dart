@@ -20,6 +20,7 @@ import '../services/sound_service.dart';
 import '../services/pomodoro_service.dart';
 import '../services/update_check_service.dart';
 import '../widgets/clock_pill.dart';
+import '../widgets/cross_device_session_banner.dart';
 import 'home/home_cinema_view.dart';
 import 'home/home_countdown_card.dart';
 import 'home/home_current_period_card.dart';
@@ -533,7 +534,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// One-tap start: begins a focus Pomodoro session right away.
   void _startPomodoroNow() {
+    if (_session.isRemoteControlled) return;
     _session.startFocusSessionNow();
+  }
+
+  Widget _buildCrossDeviceBanner(
+    BuildContext context, {
+    bool showClockAndTask = false,
+  }) {
+    return CrossDeviceSessionBanner(
+      role: _session.crossDeviceRole,
+      canRequestHandoff: _session.canRequestHandoff,
+      isHandoffRequestedByMe: _session.isHandoffRequestedByMe,
+      canAcceptRemoteHandoff: _session.canAcceptRemoteHandoff,
+      isRemoteLeaseStale: _session.isRemoteLeaseStale,
+      remoteOwnerPlatform: _session.remoteOwnerPlatform,
+      remainingClock: showClockAndTask ? _desktopClock(_remainingSec) : null,
+      taskText: showClockAndTask && widget.currentTask.trim().isNotEmpty
+          ? widget.currentTask.trim()
+          : null,
+      onRequestHandoff: () => unawaited(_session.requestHandoff()),
+      onCancelHandoff: () => unawaited(_session.cancelHandoffRequest()),
+      onAcceptHandoff: () => unawaited(_session.acceptHandoff()),
+      onTakeOverStale: () => unawaited(_session.takeOverStaleLease()),
+      onTakeBackYielded: () => unawaited(_session.takeBackYieldedSession()),
+    );
   }
 
   Future<void> _loadClockBatteryPref() async {
@@ -688,9 +713,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ],
         ),
         timerCard: DesktopTimerCard(
-          phaseLabel: _session.phase == PomodoroPhase.focus
-              ? 'جلسة تركيز'
-              : 'راحة',
+          phaseLabel: _session.isYielded
+              ? 'تم النقل إلى ${remotePlatformArabicLabel(_session.remoteOwnerPlatform)}'
+              : (_session.isFollower
+                    ? 'جارية على ${remotePlatformArabicLabel(_session.remoteOwnerPlatform)}'
+                    : (_session.phase == PomodoroPhase.focus
+                          ? 'جلسة تركيز'
+                          : 'راحة')),
           sessionLabel: null,
           remaining: _desktopClock(_remainingSec),
           // Past zero the same number is time added, not time left.
@@ -702,16 +731,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           progress: _sessionTotalSec == 0
               ? 0
               : (1 - _remainingSec / _sessionTotalSec).clamp(0.0, 1.0),
-          isRunning: _session.running,
-          onToggle: _toggleStartPause,
-          onEnd: _saveSessionToJournal,
-          onTaskChanged: widget.onTaskChanged,
+          isRunning: _session.isYielded ? false : _session.running,
+          onToggle: _session.isRemoteControlled ? null : _toggleStartPause,
+          onEnd: _session.isRemoteControlled ? null : _saveSessionToJournal,
+          onTaskChanged:
+              _session.isRemoteControlled ? null : widget.onTaskChanged,
           currentGoalId: widget.currentGoalId,
           goals: [
             for (final goal in widget.goals)
               DesktopTimerGoal(id: goal.id, label: goal.title),
           ],
-          onGoalChanged: widget.onGoalChanged,
+          onGoalChanged:
+              _session.isRemoteControlled ? null : widget.onGoalChanged,
+          isRemoteControlled: _session.isRemoteControlled,
+          crossDeviceBanner: _buildCrossDeviceBanner(context),
         ),
         timelineCard: _desktopTimeline(
           context,
@@ -867,6 +900,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onCancelSession: _resetTimer,
       onSaveSession: _saveSessionToJournal,
       onMinimizeTimer: _session.minimizeTimer,
+      isRemoteControlled: _session.isRemoteControlled,
+      crossDeviceBanner: _buildCrossDeviceBanner(context),
+      onExitRemoteView: () => _session.setCinemaMode(false),
     );
   }
 
@@ -1079,6 +1115,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           totalSlots: totalSlots,
         ),
         const SizedBox(height: 12),
+
+        if (_session.isRemoteControlled || _session.isHandoffRequestedByMe) ...[
+          _buildCrossDeviceBanner(context, showClockAndTask: true),
+          const SizedBox(height: 12),
+        ],
 
         // 2) Hero card for the current period
         HomeCurrentPeriodCard(

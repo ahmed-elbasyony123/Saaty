@@ -49,6 +49,9 @@ class HomeCinemaView extends StatelessWidget {
   final VoidCallback onCancelSession;
   final VoidCallback onSaveSession;
   final VoidCallback? onMinimizeTimer;
+  final bool isRemoteControlled;
+  final Widget? crossDeviceBanner;
+  final VoidCallback? onExitRemoteView;
 
   const HomeCinemaView({
     super.key,
@@ -82,6 +85,9 @@ class HomeCinemaView extends StatelessWidget {
     required this.onCancelSession,
     required this.onSaveSession,
     required this.onMinimizeTimer,
+    this.isRemoteControlled = false,
+    this.crossDeviceBanner,
+    this.onExitRemoteView,
   });
 
   /// The subtask chip's text, with the minutes this session has already
@@ -483,12 +489,37 @@ class HomeCinemaView extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    HomeCinemaControlsRow(
-                      running: running,
-                      onReset: onReset,
-                      onRequestStopOrPause: onRequestStopOrPause,
-                      onSaveSession: onSaveSession,
-                    ),
+                    if (isRemoteControlled) ...[
+                      if (crossDeviceBanner != null)
+                        Theme(
+                          data: ThemeData.dark(useMaterial3: true),
+                          child: crossDeviceBanner!,
+                        ),
+                      if (onExitRemoteView != null) ...[
+                        const SizedBox(height: 12),
+                        TextButton(
+                          onPressed: onExitRemoteView,
+                          child: const Text(
+                            'العودة للرئيسية',
+                            style: TextStyle(color: Colors.white70),
+                          ),
+                        ),
+                      ],
+                    ] else ...[
+                      HomeCinemaControlsRow(
+                        running: running,
+                        onReset: onReset,
+                        onRequestStopOrPause: onRequestStopOrPause,
+                        onSaveSession: onSaveSession,
+                      ),
+                      if (crossDeviceBanner != null) ...[
+                        const SizedBox(height: 12),
+                        Theme(
+                          data: ThemeData.dark(useMaterial3: true),
+                          child: crossDeviceBanner!,
+                        ),
+                      ],
+                    ],
                     const SizedBox(height: 16),
                   ],
                 ),

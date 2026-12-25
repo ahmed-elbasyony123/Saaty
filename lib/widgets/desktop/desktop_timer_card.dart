@@ -40,6 +40,8 @@ class DesktopTimerCard extends StatefulWidget {
     this.currentGoalId,
     this.onGoalChanged,
     this.onTaskChanged,
+    this.isRemoteControlled = false,
+    this.crossDeviceBanner,
   });
 
   /// e.g. "جلسة تركيز".
@@ -89,6 +91,14 @@ class DesktopTimerCard extends StatefulWidget {
 
   /// Called with the edited task name when the user commits it.
   final ValueChanged<String>? onTaskChanged;
+
+  /// True while another device owns this session (follower or yielded).
+  /// Hides start/pause/end controls so the user cannot accidentally mutate it.
+  final bool isRemoteControlled;
+
+  /// Optional cross-device banner/actions rendered below the card controls
+  /// (or in place of them when [isRemoteControlled] is true).
+  final Widget? crossDeviceBanner;
 
   @override
   State<DesktopTimerCard> createState() => _DesktopTimerCardState();
@@ -299,47 +309,55 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
             ),
           ],
           const SizedBox(height: 14),
-          FilledButton(
-            onPressed: widget.onToggle,
-            style: FilledButton.styleFrom(
-              backgroundColor: palette.accent,
-              foregroundColor: const Color(0xFF06131A),
-              minimumSize: const Size.fromHeight(42),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
-              ),
-            ),
-            child: Text(
-              widget.isRunning ? 'إيقاف مؤقت' : 'ابدأ بومودورو',
-              style: SaatyType.labelStyle(const Color(0xFF06131A), size: 14),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: widget.onEnd,
-                  style: _secondary(palette),
-                  child: Text(
-                    'إنهاء الجلسة',
-                    style: SaatyType.labelStyle(palette.inkSecondary, size: 13),
-                  ),
+          if (widget.isRemoteControlled) ...[
+            if (widget.crossDeviceBanner != null) widget.crossDeviceBanner!,
+          ] else ...[
+            FilledButton(
+              onPressed: widget.onToggle,
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.accent,
+                foregroundColor: const Color(0xFF06131A),
+                minimumSize: const Size.fromHeight(42),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: widget.onShortBreak,
-                  style: _secondary(palette),
-                  child: Text(
-                    'راحة قصيرة',
-                    style: SaatyType.labelStyle(palette.inkSecondary, size: 13),
+              child: Text(
+                widget.isRunning ? 'إيقاف مؤقت' : 'ابدأ بومودورو',
+                style: SaatyType.labelStyle(const Color(0xFF06131A), size: 14),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: widget.onEnd,
+                    style: _secondary(palette),
+                    child: Text(
+                      'إنهاء الجلسة',
+                      style: SaatyType.labelStyle(palette.inkSecondary, size: 13),
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: widget.onShortBreak,
+                    style: _secondary(palette),
+                    child: Text(
+                      'راحة قصيرة',
+                      style: SaatyType.labelStyle(palette.inkSecondary, size: 13),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (widget.crossDeviceBanner != null) ...[
+              const SizedBox(height: 8),
+              widget.crossDeviceBanner!,
             ],
-          ),
+          ],
           const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
