@@ -18,11 +18,13 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
-  # The Windows build is the one job with an explicit Flutter pin (#38).
-  # pubspec.yaml asks for `flutter: '>=3.35.0'` and `sdk: '>=3.9.0 <4.0.0'`;
-  # the 3.35 line ships Dart 3.9.x, so it satisfies both and does not drift on
-  # every stable release. Bump this together with the pubspec floor.
-  FLUTTER_WINDOWS_VERSION: '3.35.x'
+  # The Windows build deliberately carries no Flutter pin. A 3.35 pin was tried
+  # (#38) to satisfy pubspec's `flutter: '>=3.35.0'` floor without drifting, but
+  # on this runner it cannot drive the installed Visual Studio: the build stops
+  # at CMake with "No CMAKE_CXX_COMPILER could be found" before compiling
+  # anything, while the same tree builds fine on the stable line (see
+  # windows.yml, which never pinned). `channel: stable` satisfies the floor by
+  # construction, so the release build follows it too.
   # The app identity the installer stamps on its shortcut and the toast
   # registration the app performs must be the same two strings, so the
   # installer reads them from the Dart constants instead of repeating them.
@@ -292,7 +294,6 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-          flutter-version: ${{ env.FLUTTER_WINDOWS_VERSION }}
           cache: true
 
       - name: Print the toolchain
@@ -301,22 +302,24 @@ jobs:
           flutter --version
           dart --version
 
-      - name: Verify the Visual Studio ATL component
-        # flutter_secure_storage's Windows build needs the ATL headers; check
-        # for them before spending minutes on a build that would fail late.
+      - name: Verify the Visual Studio C++ toolchain and ATL component
+        # flutter_secure_storage's Windows build needs the ATL headers, and the
+        # build needs a C++ compiler at all. Check for both before spending
+        # minutes on a build that would fail late with a bare CMake error.
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           if (-not (Test-Path $vswhere)) {
-            throw "vswhere.exe not found; cannot verify the ATL component"
+            throw "vswhere.exe not found; cannot verify the Visual Studio components"
           }
           $install = & $vswhere -latest -products * `
             -requires Microsoft.VisualStudio.Component.VC.ATL `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
             -property installationPath
           if (-not $install) {
-            throw "Microsoft.VisualStudio.Component.VC.ATL is missing; the Windows plugins need it"
+            throw "Visual Studio with the C++ x64 tools and ATL is missing; the Windows build needs both"
           }
-          "ATL present in $install"
+          "C++ tools and ATL present in $install"
 
       - name: Verify required secrets
         shell: bash
@@ -379,7 +382,13 @@ jobs:
           echo "Parsed app version: ${app_version}+${app_build}"
 
       - name: Build Windows release
-        shell: bash
+        # PowerShell, not bash, and that is the fix. Under the Git Bash shell
+        # this step used to take, `flutter` resolves to the POSIX wrapper and
+        # the toolchain is not found the way it is from PowerShell: CMake stops
+        # at the app's `project()` with "No CMAKE_CXX_COMPILER could be found"
+        # even though the same runner, the same Flutter and the same command
+        # build fine from PowerShell (windows.yml proves it).
+        shell: pwsh
         env:
           # audioplayers_windows and local_auth_windows still use the
           # deprecated <experimental/coroutine> and /await, which recent MSVC
@@ -397,17 +406,19 @@ jobs:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           APP_VERSION: ${{ steps.app_meta.outputs.version }}
           APP_BUILD: ${{ steps.app_meta.outputs.build }}
-        run: >-
-          flutter build windows --release
-          --dart-define="GOOGLE_DESKTOP_CLIENT_ID=$GOOGLE_DESKTOP_CLIENT_ID"
-          --dart-define="GOOGLE_DESKTOP_CLIENT_SECRET=$GOOGLE_DESKTOP_CLIENT_SECRET"
-          --dart-define="CLERK_PUBLISHABLE_KEY=$CLERK_PUBLISHABLE_KEY"
-          --dart-define="SUPABASE_URL=${SUPABASE_URL:-https://pwmbpzgxhdyupkntfzue.supabase.co}"
-          --dart-define="SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-sb_publishable_mny6Sx7puhqBI9PoO-nt4g_z1SWuSug}"
-          --dart-define="GITHUB_REPO=${{ github.repository }}"
-          --dart-define="SENTRY_DSN=$SENTRY_DSN"
-          --dart-define="APP_VERSION=$APP_VERSION"
-          --dart-define="APP_BUILD=$APP_BUILD"
+        run: |
+          $supabaseUrl = if ($env:SUPABASE_URL) { $env:SUPABASE_URL } else { 'https://pwmbpzgxhdyupkntfzue.supabase.co' }
+          $supabaseKey = if ($env:SUPABASE_ANON_KEY) { $env:SUPABASE_ANON_KEY } else { 'sb_publishable_mny6Sx7puhqBI9PoO-nt4g_z1SWuSug' }
+          flutter build windows --release `
+            --dart-define="GOOGLE_DESKTOP_CLIENT_ID=$env:GOOGLE_DESKTOP_CLIENT_ID" `
+            --dart-define="GOOGLE_DESKTOP_CLIENT_SECRET=$env:GOOGLE_DESKTOP_CLIENT_SECRET" `
+            --dart-define="CLERK_PUBLISHABLE_KEY=$env:CLERK_PUBLISHABLE_KEY" `
+            --dart-define="SUPABASE_URL=$supabaseUrl" `
+            --dart-define="SUPABASE_ANON_KEY=$supabaseKey" `
+            --dart-define="GITHUB_REPO=ahmed-elbasyony123/Saaty" `
+            --dart-define="SENTRY_DSN=$env:SENTRY_DSN" `
+            --dart-define="APP_VERSION=$env:APP_VERSION" `
+            --dart-define="APP_BUILD=$env:APP_BUILD"
 
       - name: Package the release (app-local MSVC runtime, portable zip)
         id: package
@@ -424,17 +435,56 @@ jobs:
             "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
             "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
           )
+          # ISCC.exe carries no usable version resource on this image: its
+          # ProductVersion reads 0.0.0.0, which is not a version and used to
+          # fail the job as "0.0.0.0 is too old". Read the file version, and
+          # when that is empty too, ask the compiler itself, which prints its
+          # own version in its help banner.
+          function Get-IsccVersion([string] $path) {
+            $info = (Get-Item $path).VersionInfo
+            foreach ($raw in @($info.FileVersion, $info.ProductVersion)) {
+              if (-not $raw) { continue }
+              $m = [regex]::Match($raw, '^\d+(\.\d+){1,3}')
+              # 0.0.0.0 compares GREATER than 0.0 in .NET (a missing build and
+              # revision count as -1), which is how a stub ISCC passed this
+              # check once already. Compare against the zero version itself.
+              if ($m.Success -and [version]$m.Value -gt [version]'0.0.0.0') {
+                return [version]$m.Value
+              }
+            }
+            $previous = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+              $banner = (& $path /? 2>&1 | Out-String)
+              # ISCC exits 1 when asked for help, and GitHub's pwsh wrapper ends
+              # the step with $LASTEXITCODE, so an unreset exit code would fail
+              # a step that succeeded. Clear it.
+              $global:LASTEXITCODE = 0
+            } finally {
+              $ErrorActionPreference = $previous
+            }
+            $m = [regex]::Match($banner, 'Inno Setup[^\d]*(\d+(\.\d+){1,3})')
+            if ($m.Success) { return [version]$m.Groups[1].Value }
+            return $null
+          }
+
           $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if (-not $iscc) {
+          $version = if ($iscc) { Get-IsccVersion $iscc } else { $null }
+          if (-not $version) {
+            # Either there is no ISCC, or the one on the image cannot say what
+            # it is. Install a real one and look again.
             choco install innosetup --no-progress -y
             $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $iscc) { throw "ISCC.exe not found, even after installing Inno Setup" }
+            $version = Get-IsccVersion $iscc
           }
-          if (-not $iscc) { throw "ISCC.exe not found, even after installing Inno Setup" }
-          $raw = (Get-Item $iscc).VersionInfo.ProductVersion
-          $match = [regex]::Match($raw, '^\d+(\.\d+){1,3}')
-          if (-not $match.Success) { throw "Could not read the Inno Setup version from '$raw'" }
-          $version = [version]$match.Value
-          if ($version -lt [version]'6.1') {
+          if (-not $version) {
+            # The compiler is there but will not say what it is. Do not fail the
+            # release on that: the thing this check protects against, an Inno
+            # Setup older than 6.1, rejects the script's toast-activation entry
+            # and fails the next step loudly anyway.
+            Write-Warning "Could not read the Inno Setup version from $iscc; continuing, the installer build will fail if it is too old."
+          } elseif ($version -lt [version]'6.1') {
             throw "Inno Setup $version is too old; 6.1 or newer is required"
           }
           "ISCC $version at $iscc"
