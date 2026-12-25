@@ -9,6 +9,8 @@ abstract class ClerkSessionGateway {
   bool get isConfigured;
   bool get isSignedIn;
   String? get userId;
+  Future<String?> sessionToken();
+  Stream<String> get sessionTokenStream;
 }
 
 /// Production gateway backed by [ClerkAuthService].
@@ -23,6 +25,13 @@ class SystemClerkSessionGateway implements ClerkSessionGateway {
 
   @override
   String? get userId => ClerkAuthService.instance.userId;
+
+  @override
+  Future<String?> sessionToken() => ClerkAuthService.instance.sessionToken();
+
+  @override
+  Stream<String> get sessionTokenStream =>
+      ClerkAuthService.instance.sessionTokenStream;
 }
 
 /// Pure-Dart fake for tests.
@@ -31,7 +40,9 @@ class FakeClerkSessionGateway implements ClerkSessionGateway {
     this.isConfigured = false,
     this.isSignedIn = false,
     this.userId,
-  });
+    this.token,
+    Stream<String>? tokenStream,
+  }) : _tokenStream = tokenStream;
 
   @override
   final bool isConfigured;
@@ -41,4 +52,13 @@ class FakeClerkSessionGateway implements ClerkSessionGateway {
 
   @override
   final String? userId;
+
+  final String? token;
+  final Stream<String>? _tokenStream;
+
+  @override
+  Future<String?> sessionToken() async => token;
+
+  @override
+  Stream<String> get sessionTokenStream => _tokenStream ?? const Stream.empty();
 }

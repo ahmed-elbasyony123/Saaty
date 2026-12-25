@@ -485,6 +485,7 @@ class CloudSyncService {
         telemetryVersion: (row['telemetry_version'] as num?)?.toInt(),
         unfocusedSec: (row['unfocused_sec'] as num?)?.toInt(),
         platform: row['platform'] as String?,
+        handoffCount: (row['handoff_count'] as num?)?.toInt(),
         goalId: row['goal_id'] as String?,
         milestoneId: row['milestone_id'] as String?,
         taskText: taskText,
@@ -1491,6 +1492,7 @@ class CloudSyncService {
         'saaty_goals',
         'saaty_health_logs',
         'saaty_pomodoro_sessions',
+        'saaty_active_pomodoro',
         'saaty_countdowns',
         'saaty_user_prefs',
       ]) {

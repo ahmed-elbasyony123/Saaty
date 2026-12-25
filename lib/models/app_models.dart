@@ -948,6 +948,10 @@ class PomodoroSession {
   /// `android`, `windows`, `ios`, `macos` or `linux` at write time.
   final String? platform;
 
+  /// How many times a finished session changed device via hand-off (#v18).
+  /// Null for pre-v18 rows where hand-off was not recorded.
+  final int? handoffCount;
+
   final String? goalId;
   final String? milestoneId;
   final String taskText;
@@ -1017,6 +1021,7 @@ class PomodoroSession {
     this.telemetryVersion,
     this.unfocusedSec,
     this.platform,
+    this.handoffCount,
     this.goalId,
     this.milestoneId,
     this.taskText = '',
@@ -1055,6 +1060,7 @@ class PomodoroSession {
         'telemetry_version': telemetryVersion,
         'unfocused_sec': unfocusedSec,
         'platform': platform,
+        'handoff_count': handoffCount,
         'goal_id': goalId,
         'milestone_id': milestoneId,
         'task_text': taskText,
@@ -1102,6 +1108,7 @@ class PomodoroSession {
         telemetryVersion: (map['telemetry_version'] as num?)?.toInt(),
         unfocusedSec: (map['unfocused_sec'] as num?)?.toInt(),
         platform: map['platform'] as String?,
+        handoffCount: (map['handoff_count'] as num?)?.toInt(),
         goalId: map['goal_id'] as String?,
         milestoneId: map['milestone_id'] as String?,
         taskText: map['task_text'] as String? ?? '',

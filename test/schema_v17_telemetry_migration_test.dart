@@ -167,6 +167,7 @@ void main() {
     final db = await openV16();
     addTearDown(db.close);
     await DatabaseService.applyV17Upgrade(db);
+    await DatabaseService.applyV18Upgrade(db);
 
     final session = PomodoroSession(
       id: 'p_new',
@@ -211,6 +212,7 @@ void main() {
     final db = await openV16();
     addTearDown(db.close);
     await DatabaseService.applyV17Upgrade(db);
+    await DatabaseService.applyV18Upgrade(db);
 
     await db.insert(
       'pomodoro_sessions',

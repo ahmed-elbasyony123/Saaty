@@ -20,8 +20,9 @@ class DatabaseService implements AppDataStore {
   /// nowhere else. Bump this and both move together.
   ///
   /// v14 is quick add (#104), v15 is the recurrence rule (#102), v16 is the
-  /// habit tracker (#103) and v17 is passive focus telemetry (#92).
-  static const int schemaVersion = 17;
+  /// habit tracker (#103), v17 is passive focus telemetry (#92), and v18 is
+  /// cross-device Pomodoro hand-off count.
+  static const int schemaVersion = 18;
 
   /// True when a deleted row is older than the retention window.
   static bool isTombstoneExpired(int? deletedAtMs, int nowMs) {
@@ -148,6 +149,7 @@ class DatabaseService implements AppDataStore {
             telemetry_version INTEGER,
             unfocused_sec INTEGER,
             platform TEXT,
+            handoff_count INTEGER,
             goal_id TEXT,
             milestone_id TEXT,
             task_text TEXT NOT NULL,
@@ -177,6 +179,7 @@ class DatabaseService implements AppDataStore {
         await applyV15Upgrade(db);
         await applyHabitsUpgrade(db);
         await applyV17Upgrade(db);
+        await applyV18Upgrade(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -362,6 +365,9 @@ class DatabaseService implements AppDataStore {
         }
         if (oldVersion < 17) {
           await applyV17Upgrade(db);
+        }
+        if (oldVersion < 18) {
+          await applyV18Upgrade(db);
         }
       },
     );
@@ -570,6 +576,21 @@ class DatabaseService implements AppDataStore {
       "CASE WHEN is_manual = 1 THEN 'manual' ELSE 'legacy' END "
       'WHERE telemetry_source IS NULL',
     );
+  }
+
+  /// Schema v18: cross-device Pomodoro hand-off count on `pomodoro_sessions`.
+  ///
+  /// Nullable with no DEFAULT so pre-v18 rows read back null rather than 0.
+  /// Guarded with PRAGMA table_info so running the step twice (or after
+  /// onCreate) is a safe no-op.
+  static Future<void> applyV18Upgrade(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(pomodoro_sessions)');
+    final present = columns.map((c) => c['name']).toSet();
+    if (!present.contains('handoff_count')) {
+      await db.execute(
+        'ALTER TABLE pomodoro_sessions ADD COLUMN handoff_count INTEGER',
+      );
+    }
   }
 
   static Future<void> applyV13Upgrade(DatabaseExecutor db) async {

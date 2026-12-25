@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/widgets.dart';
 
@@ -21,8 +23,16 @@ class ClerkAuthService {
   VoidCallback? onRetryConnection;
 
   ClerkAuthState? _auth;
+  StreamSubscription<dynamic>? _tokenSub;
+  final StreamController<String> _tokenStreamController =
+      StreamController<String>.broadcast();
 
   ClerkAuthState? get authState => _auth;
+
+  /// Emits each freshly rotated Clerk session JWT as `clerk_auth` refreshes it
+  /// (~10s before the 60s expiry). Listeners such as Realtime subscribe here
+  /// instead of polling before Clerk's cache rotates.
+  Stream<String> get sessionTokenStream => _tokenStreamController.stream;
 
   bool get isSignedIn => _auth?.user != null;
 
@@ -39,11 +49,26 @@ class ClerkAuthService {
   }
 
   void attach(ClerkAuthState auth) {
+    if (identical(_auth, auth)) return;
+    _tokenSub?.cancel();
     _auth = auth;
+    _tokenSub = auth.sessionTokenStream.listen(
+      (token) {
+        final jwt = token.jwt.trim();
+        if (jwt.isNotEmpty) {
+          _tokenStreamController.add(jwt);
+        }
+      },
+      onError: (_) {},
+    );
   }
 
   void detach(ClerkAuthState auth) {
-    if (identical(_auth, auth)) _auth = null;
+    if (identical(_auth, auth)) {
+      _tokenSub?.cancel();
+      _tokenSub = null;
+      _auth = null;
+    }
   }
 
   /// Returns the Clerk session token for Supabase, or null when signed out.

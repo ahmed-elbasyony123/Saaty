@@ -69,6 +69,7 @@ void main() {
     // `toDbMap` writes the columns they add (#92). Without this the insert
     // names columns this fixture has not created.
     await DatabaseService.applyV17Upgrade(db);
+    await DatabaseService.applyV18Upgrade(db);
 
     await db.insert(
       'pomodoro_sessions',

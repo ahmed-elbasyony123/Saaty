@@ -165,4 +165,85 @@ void main() {
     expect(signals.timeToFirstPauseSec, isNull);
     expect(signals.longestFocusSec, 60);
   });
+
+  test('toJson/restoreFromJson preserves running and paused measurements', () {
+    recorder.begin(platform: 'android');
+    advance(120);
+    recorder.awayStart();
+    advance(30);
+    recorder.awayEnd();
+    advance(150); // 300s uninterrupted focus
+    recorder.pause();
+    advance(45);
+
+    final serialized = recorder.toJson();
+    expect(serialized, isNotEmpty);
+
+    final restored = FocusTelemetryRecorder(
+      clock: () => DateTime.fromMillisecondsSinceEpoch(nowMs),
+    );
+    restored.restoreFromJson(serialized);
+    restored.resume();
+    advance(90);
+    final signals = restored.freeze(endedAtMs: nowMs)!;
+
+    expect(signals.pauseCount, 1);
+    expect(signals.totalPauseSec, 45);
+    expect(signals.timeToFirstPauseSec, 300);
+    expect(signals.longestFocusSec, 300);
+    expect(signals.awayCount, 1);
+    expect(signals.awaySec, 30);
+    expect(signals.measuredAway, isTrue);
+    expect(signals.measuredUnfocused, isFalse);
+  });
+
+  test('transferOut closes open stretches without counting a pause', () {
+    recorder.begin(platform: 'android');
+    advance(200);
+    recorder.awayStart();
+    advance(25);
+    recorder.transferOut(atMs: nowMs);
+    advance(200); // focus continues uninterrupted on the new device
+
+    final signals = recorder.freeze(endedAtMs: nowMs)!;
+    expect(signals.pauseCount, 0);
+    expect(signals.totalPauseSec, 0);
+    expect(signals.timeToFirstPauseSec, isNull);
+    expect(signals.longestFocusSec, 425);
+    expect(signals.awayCount, 1);
+    expect(signals.awaySec, 25);
+    expect(signals.measuredAway, isTrue);
+  });
+
+  test('Android to Windows hand-off retains both away and unfocused signals', () {
+    recorder.begin(platform: 'android');
+    advance(100);
+    recorder.awayStart();
+    advance(40);
+    recorder.awayEnd();
+    advance(60);
+    recorder.transferOut(atMs: nowMs);
+
+    final wire = recorder.toJson();
+    final laptopRecorder = FocusTelemetryRecorder(
+      clock: () => DateTime.fromMillisecondsSinceEpoch(nowMs),
+    );
+    laptopRecorder.restoreFromJson(wire);
+    laptopRecorder.recordPlatform('windows');
+    advance(100);
+    laptopRecorder.unfocusedStart();
+    advance(55);
+    laptopRecorder.unfocusedEnd();
+    advance(45);
+
+    final signals = laptopRecorder.freeze(endedAtMs: nowMs)!;
+    expect(signals.pauseCount, 0);
+    expect(signals.totalPauseSec, 0);
+    expect(signals.longestFocusSec, 400);
+    expect(signals.awayCount, 1);
+    expect(signals.awaySec, 40);
+    expect(signals.unfocusedSec, 55);
+    expect(signals.measuredAway, isTrue);
+    expect(signals.measuredUnfocused, isTrue);
+  });
 }

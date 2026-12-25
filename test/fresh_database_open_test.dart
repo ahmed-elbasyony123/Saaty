@@ -63,6 +63,7 @@ void main() {
       containsAll(<String>[
         'planned_minutes',
         'segments_json',
+        'handoff_count',
         'updated_at',
         'deleted_at',
       ]),
