@@ -1151,6 +1151,13 @@ class TimerSessionController extends ChangeNotifier {
       final action = (map['action'] as String?) ?? '';
       final remSec = (map['remainingSec'] as num?)?.toInt() ?? timer.remainingSec;
       final newEndMs = (map['endTimeMs'] as num?)?.toInt() ?? 0;
+      // When the user actually tapped the action, written by the service. The
+      // app can consume the action minutes later, so the pause has to be
+      // measured where it happened rather than where the app noticed it. A
+      // missing stamp, or one ahead of this clock, falls back to now (#127).
+      final actionAtMs = (map['ts'] as num?)?.toInt() ?? 0;
+      final nowMs = _clock().millisecondsSinceEpoch;
+      final atMs = actionAtMs > 0 && actionAtMs <= nowMs ? actionAtMs : nowMs;
 
       if (action == 'cancel') {
         resetCurrentPhase();
@@ -1158,6 +1165,9 @@ class TimerSessionController extends ChangeNotifier {
       }
 
       if (action == 'pause') {
+        // The same call the in-app pause makes, so a pause taken from the shade
+        // is counted, timed and cuts the longest run like any other (#127).
+        _telemetry.pause(atMs: atMs);
         timer.stopAt();
         _stopTicker();
         _leftAppAtMs = null;
@@ -1185,9 +1195,9 @@ class TimerSessionController extends ChangeNotifier {
       // that is the anchor the count-up runs from, so a resume there is not
       // stale: it is the normal case (#112). Only a countdown whose end time
       // has gone by is ignored.
-      if (action == 'resume' &&
-          (newEndMs > _clock().millisecondsSinceEpoch || overtimeApplies)) {
-        final nowMs = _clock().millisecondsSinceEpoch;
+      if (action == 'resume' && (newEndMs > nowMs || overtimeApplies)) {
+        // Back from the pause, measured from the tap that resumed it.
+        _telemetry.resume(atMs: atMs);
         final computedRem = PomodoroService.computeLiveSeconds(
           endTimeEpochMs: newEndMs,
           nowEpochMs: nowMs,
