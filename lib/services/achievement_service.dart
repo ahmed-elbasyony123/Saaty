@@ -155,7 +155,11 @@ class AchievementService {
     required List<PomodoroSession> pomodoroSessions,
     required Set<String> claimedKeys,
   }) {
-    final livePomos = pomodoroSessions.where((p) => !p.isManual).toList();
+    // A cancelled or abandoned row earned no XP and credited no goal, so it
+    // cannot unlock an achievement or add focus minutes (#92).
+    final livePomos = pomodoroSessions
+        .where((p) => p.countsAsSession && !p.isManual)
+        .toList();
     final totalPomoCount =
         settings.totalPomodoros > livePomos.length ? settings.totalPomodoros : livePomos.length;
     final totalFocusMinutes = livePomos.fold<int>(0, (s, p) => s + p.durationMinutes);
@@ -188,7 +192,7 @@ class AchievementService {
 
     final activeDays = <String>{
       ...entries.map((e) => e.date),
-      ...pomodoroSessions.map((p) => p.date),
+      ...pomodoroSessions.where((p) => p.countsAsSession).map((p) => p.date),
     }.length;
 
     final ownedCount = settings.ownedShopItems.length;

@@ -17,7 +17,12 @@ class PomodoroHistoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final totalMinutes = sessions.fold<int>(
+    // The KPI counts sessions the user actually has. A cancelled or abandoned
+    // row still appears in the list below, because it is a record of what
+    // happened, but it is not a session and its minutes were never focus time
+    // (#92).
+    final counted = sessions.where((s) => s.countsAsSession).toList();
+    final totalMinutes = counted.fold<int>(
       0,
       (sum, s) => sum + s.durationMinutes,
     );
@@ -53,7 +58,7 @@ class PomodoroHistoryCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      '${sessions.length} جلسة • ${formatMinutesAsDuration(totalMinutes)}',
+                      '${counted.length} جلسة • ${formatMinutesAsDuration(totalMinutes)}',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,

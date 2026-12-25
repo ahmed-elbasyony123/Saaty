@@ -65,6 +65,10 @@ void main() {
     addTearDown(db.close);
 
     await DatabaseService.applyV12Upgrade(db);
+    // Every step after this one runs before a real build writes a row, and
+    // `toDbMap` writes the columns they add (#92). Without this the insert
+    // names columns this fixture has not created.
+    await DatabaseService.applyV17Upgrade(db);
 
     await db.insert(
       'pomodoro_sessions',

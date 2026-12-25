@@ -236,7 +236,10 @@ void main() {
       exportedAt: DateTime(2026, 12, 25),
     );
     final json = jsonDecode(jsonEncode(payload)) as Map<String, dynamic>;
-    expect(json['version'], '11.0');
+    // The payload version moves with the schema: v17 added the telemetry
+    // columns, so a restore on an older build is visible as a version
+    // mismatch rather than a silent drop (#92).
+    expect(json['version'], '17.0');
     final rows = (json['countdowns'] as List)
         .map((c) => Countdown.fromDbMap(c as Map<String, dynamic>))
         .toList();

@@ -37,7 +37,10 @@ class BackupService {
 
     return {
       'app': 'saaty',
-      'version': '11.0',
+      // The payload carries the v17 telemetry columns through `toDbMap`.
+      // Restoring it on a build that predates them drops them silently, which
+      // is why the version is written down rather than assumed.
+      'version': '17.0',
       'exportedAt': (exportedAt ?? DateTime.now()).toIso8601String(),
       'secretsExcluded': true,
       'settings': safeSettings,

@@ -15,6 +15,12 @@ class _FakeDriver implements WindowDriver {
 
   Rect bounds;
   List<DisplayWorkArea> areas;
+  void Function(bool focused)? focusHandler;
+
+  @override
+  void onFocusChanged(void Function(bool focused) handler) {
+    focusHandler = handler;
+  }
 
   bool initialized = false;
   Size? minimumSize;

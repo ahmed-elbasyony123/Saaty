@@ -19,9 +19,9 @@ class DatabaseService implements AppDataStore {
   /// applied, so the number lives here and in the ladder line below, and
   /// nowhere else. Bump this and both move together.
   ///
-  /// v14 is quick add (#104), v15 is the recurrence rule (#102) and v16 is the
-  /// habit tracker (#103). #92 takes v17.
-  static const int schemaVersion = 16;
+  /// v14 is quick add (#104), v15 is the recurrence rule (#102), v16 is the
+  /// habit tracker (#103) and v17 is passive focus telemetry (#92).
+  static const int schemaVersion = 17;
 
   /// True when a deleted row is older than the retention window.
   static bool isTombstoneExpired(int? deletedAtMs, int nowMs) {
@@ -43,10 +43,10 @@ class DatabaseService implements AppDataStore {
       fullPath,
       // The ladder is append-only. v11 is the countdown table (#101), v12 is
       // the planned length of a session (#98), v13 is subtask priority (#100),
-      // v14 is quick add (#104), v15 is the recurrence rule (#102) and v16 is
-      // the habit tracker (#103), in the order they merged. sqflite never runs
-      // an upgrade for a version below the one already on disk, so a later
-      // step cannot reuse a number; #92 takes v17.
+      // v14 is quick add (#104), v15 is the recurrence rule (#102), v16 is the
+      // habit tracker (#103) and v17 is passive focus telemetry (#92), in the
+      // order they merged. sqflite never runs an upgrade for a version below
+      // the one already on disk, so a later step cannot reuse a number.
       version: schemaVersion,
       onCreate: (db, version) async {
         await db.execute('''
@@ -127,6 +127,27 @@ class DatabaseService implements AppDataStore {
             started_at INTEGER NOT NULL,
             duration_minutes INTEGER NOT NULL,
             planned_minutes INTEGER,
+            -- Passive focus telemetry (#92). Nullable, no DEFAULT: a row
+            -- written before v17 reads back null rather than 0.
+            pause_count INTEGER,
+            total_pause_sec INTEGER,
+            away_count INTEGER,
+            away_sec INTEGER,
+            ended_reason TEXT,
+            break_skipped INTEGER,
+            local_hour INTEGER,
+            day_of_week INTEGER,
+            energy_rating INTEGER,
+            telemetry_source TEXT,
+            suggested_minutes INTEGER,
+            longest_focus_sec INTEGER,
+            time_to_first_pause_sec INTEGER,
+            sessions_today_before INTEGER,
+            focus_minutes_today_before INTEGER,
+            utc_offset_min INTEGER,
+            telemetry_version INTEGER,
+            unfocused_sec INTEGER,
+            platform TEXT,
             goal_id TEXT,
             milestone_id TEXT,
             task_text TEXT NOT NULL,
@@ -155,6 +176,7 @@ class DatabaseService implements AppDataStore {
         await applyQuickAddUpgrade(db);
         await applyV15Upgrade(db);
         await applyHabitsUpgrade(db);
+        await applyV17Upgrade(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -338,6 +360,9 @@ class DatabaseService implements AppDataStore {
         if (oldVersion < 16) {
           await applyHabitsUpgrade(db);
         }
+        if (oldVersion < 17) {
+          await applyV17Upgrade(db);
+        }
       },
     );
     return _db!;
@@ -487,6 +512,64 @@ class DatabaseService implements AppDataStore {
         'ALTER TABLE goal_milestones ADD COLUMN completed_at TEXT',
       );
     }
+  }
+
+  /// Schema v17: passive focus telemetry on `pomodoro_sessions` (#92).
+  ///
+  /// Nineteen columns, every one nullable with no DEFAULT. That is the only
+  /// form of ADD COLUMN that leaves existing rows alone, and here it is the
+  /// whole point: a row written before this step reads back null on every
+  /// signal, because nothing measured it. A DEFAULT 0 would manufacture a
+  /// measurement nobody took, and a dataset full of invented zeros is worse
+  /// than no dataset.
+  ///
+  /// The one backfill writes a provenance marker rather than a value: the rows
+  /// that already exist were not observed under this definition, so they are
+  /// `legacy` (or `manual`, which the existing `is_manual` column already
+  /// says). That is also why no `local_hour` is backfilled: the `started_at`
+  /// those rows carry was reconstructed at write time and is late by any paused
+  /// time, so an hour computed from it would look like a measurement and be
+  /// wrong.
+  ///
+  /// Guarded column by column with a PRAGMA, like every step since v13, because
+  /// onCreate runs this after it has just built the current shape (#118).
+  static Future<void> applyV17Upgrade(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(pomodoro_sessions)');
+    final present = columns.map((c) => c['name']).toSet();
+    const added = <String, String>{
+      'pause_count': 'INTEGER',
+      'total_pause_sec': 'INTEGER',
+      'away_count': 'INTEGER',
+      'away_sec': 'INTEGER',
+      'ended_reason': 'TEXT',
+      'break_skipped': 'INTEGER',
+      'local_hour': 'INTEGER',
+      'day_of_week': 'INTEGER',
+      'energy_rating': 'INTEGER',
+      'telemetry_source': 'TEXT',
+      'suggested_minutes': 'INTEGER',
+      'longest_focus_sec': 'INTEGER',
+      'time_to_first_pause_sec': 'INTEGER',
+      'sessions_today_before': 'INTEGER',
+      'focus_minutes_today_before': 'INTEGER',
+      'utc_offset_min': 'INTEGER',
+      'telemetry_version': 'INTEGER',
+      'unfocused_sec': 'INTEGER',
+      'platform': 'TEXT',
+    };
+    for (final entry in added.entries) {
+      if (present.contains(entry.key)) continue;
+      await db.execute(
+        'ALTER TABLE pomodoro_sessions ADD COLUMN ${entry.key} ${entry.value}',
+      );
+    }
+    // A provenance marker, not a measurement, and only where there is none:
+    // running the step twice changes nothing.
+    await db.rawUpdate(
+      'UPDATE pomodoro_sessions SET telemetry_source = '
+      "CASE WHEN is_manual = 1 THEN 'manual' ELSE 'legacy' END "
+      'WHERE telemetry_source IS NULL',
+    );
   }
 
   static Future<void> applyV13Upgrade(DatabaseExecutor db) async {

@@ -452,6 +452,32 @@ class CloudSyncService {
         // No `?? 0`: a row written before the column has no planned length,
         // and inventing one would make a guess look like a measurement.
         plannedMinutes: (row['planned_minutes'] as num?)?.toInt(),
+        // The telemetry fields, read the same way (#92). Postgres has no
+        // implicit zero, so a pushed null comes back null, and a measured zero
+        // comes back zero. Every fallback added here would turn "not measured"
+        // into a measurement on the way in from the server.
+        pauseCount: (row['pause_count'] as num?)?.toInt(),
+        totalPauseSec: (row['total_pause_sec'] as num?)?.toInt(),
+        awayCount: (row['away_count'] as num?)?.toInt(),
+        awaySec: (row['away_sec'] as num?)?.toInt(),
+        endedReason: row['ended_reason'] as String?,
+        breakSkipped: (row['break_skipped'] as num?) == null
+            ? null
+            : (row['break_skipped'] as num).toInt() == 1,
+        localHour: (row['local_hour'] as num?)?.toInt(),
+        dayOfWeek: (row['day_of_week'] as num?)?.toInt(),
+        energyRating: (row['energy_rating'] as num?)?.toInt(),
+        telemetrySource: row['telemetry_source'] as String?,
+        suggestedMinutes: (row['suggested_minutes'] as num?)?.toInt(),
+        longestFocusSec: (row['longest_focus_sec'] as num?)?.toInt(),
+        timeToFirstPauseSec: (row['time_to_first_pause_sec'] as num?)?.toInt(),
+        sessionsTodayBefore: (row['sessions_today_before'] as num?)?.toInt(),
+        focusMinutesTodayBefore:
+            (row['focus_minutes_today_before'] as num?)?.toInt(),
+        utcOffsetMin: (row['utc_offset_min'] as num?)?.toInt(),
+        telemetryVersion: (row['telemetry_version'] as num?)?.toInt(),
+        unfocusedSec: (row['unfocused_sec'] as num?)?.toInt(),
+        platform: row['platform'] as String?,
         goalId: row['goal_id'] as String?,
         milestoneId: row['milestone_id'] as String?,
         taskText: taskText,
