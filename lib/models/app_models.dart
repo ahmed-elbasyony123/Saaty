@@ -1172,8 +1172,14 @@ enum ReminderMode { alarm, notification }
 /// Can be overridden at build time with --dart-define=SUPABASE_URL=...
 const String kDefaultSupabaseUrl = String.fromEnvironment(
   'SUPABASE_URL',
-  defaultValue: 'https://pwmbpzgxhdyupkntfzue.supabase.co',
+  defaultValue: 'https://pwmbpzgxhddyupknfzue.supabase.co',
 );
+
+/// Typo shipped in v1.7.0 (`dyupkntfzue` instead of `ddyupknfzue`).
+/// Existing installs that persisted this URL are migrated to
+/// [kDefaultSupabaseUrl] on load.
+const String kLegacyTypoSupabaseUrl =
+    'https://pwmbpzgxhdyupkntfzue.supabase.co';
 
 /// Public anon key of the same project (safe to ship in the app).
 /// Can be overridden at build time with --dart-define=SUPABASE_ANON_KEY=...

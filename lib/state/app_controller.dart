@@ -243,6 +243,10 @@ class AppController extends ChangeNotifier {
 
   bool _disposed = false;
 
+  Future<void>? _shellBootstrapFuture;
+  bool _hasPendingClerkUser = false;
+  String? _pendingClerkUserId;
+
   final Completer<void> _contentSettled = Completer<void>();
 
   /// Resolves once the startup content phase has finished, or has failed.
@@ -371,7 +375,9 @@ class AppController extends ChangeNotifier {
   /// the shell only needs the settings and the lock/onboarding destination, and
   /// the rows land behind it.
   Future<void> init({bool awaitContent = true}) async {
-    await _bootstrapShell();
+    _shellBootstrapFuture = _bootstrapShell();
+    await _shellBootstrapFuture;
+    await _flushPendingClerkUser();
     desktopShell.setCloseToTray(state.settings.closeToTray);
     await desktopShell.initialize();
     dependencies.miniMode.onStateChanged(_onMiniModeChanged);
@@ -897,8 +903,27 @@ class AppController extends ChangeNotifier {
   Future<void> handleCloudSyncNow() => sync.handleCloudSyncNow();
 
   /// Called when the Clerk signed-in user changes.
-  Future<void> handleClerkUserChanged(String? clerkUserId) =>
-      sync.handleClerkUserChanged(clerkUserId);
+  Future<void> handleClerkUserChanged(String? clerkUserId) async {
+    final pendingShell = _shellBootstrapFuture;
+    if (pendingShell != null && state.loading) {
+      // Never write settings before _bootstrapShell() loads SharedPreferences:
+      // doing so would persist default AppSettings() over saved user prefs.
+      _hasPendingClerkUser = true;
+      _pendingClerkUserId = clerkUserId;
+      await pendingShell;
+      await _flushPendingClerkUser();
+      return;
+    }
+    await sync.handleClerkUserChanged(clerkUserId);
+  }
+
+  Future<void> _flushPendingClerkUser() async {
+    if (!_hasPendingClerkUser || _disposed) return;
+    final uid = _pendingClerkUserId;
+    _hasPendingClerkUser = false;
+    _pendingClerkUserId = null;
+    await sync.handleClerkUserChanged(uid);
+  }
 
   void showSnack(String msg) {
     messengerKey.currentState?.showSnackBar(SnackBar(content: Text(msg)));

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saaty_journal/models/app_models.dart';
 import 'package:saaty_journal/platform/platform.dart';
+import 'package:saaty_journal/services/sync_status.dart';
 import 'package:saaty_journal/state/app_session_state.dart';
 import 'package:saaty_journal/state/coordinators/sync_coordinator.dart';
 import 'package:saaty_journal/state/session_hooks.dart';
@@ -222,15 +223,71 @@ void main() {
 
       expect(counting.calls, 1);
     });
+
+    test('manual sync binds a guest syncUserId to the signed-in Clerk user',
+        () async {
+      state.settings = AppSettings(syncUserId: 'u_guest_1');
+      final counting = _CountingCloudSyncGateway();
+      final sync = build(
+        gateway: counting,
+        clerk: const FakeClerkSessionGateway(
+          isConfigured: true,
+          isSignedIn: true,
+          userId: 'user_real_1',
+        ),
+      );
+
+      await sync.handleCloudSyncNow();
+
+      expect(counting.calls, 1);
+      expect(counting.lastSettings?.syncUserId, 'user_real_1');
+      expect(state.settings.syncUserId, 'user_real_1');
+    });
+
+    test('manual sync blocks and keeps old id on holdLocalRows conflict',
+        () async {
+      state.settings = AppSettings(
+        syncUserId: 'user_first',
+        lastCloudSyncAt: 0,
+      );
+      await data.upsertEntry(
+        JournalEntry(
+          id: 'unsynced_1',
+          date: '2026-12-25',
+          hour: 10,
+          text: 'local work',
+          category: 'work',
+          updatedAt: 1000,
+        ),
+      );
+      final counting = _CountingCloudSyncGateway();
+      final sync = build(
+        gateway: counting,
+        clerk: const FakeClerkSessionGateway(
+          isConfigured: true,
+          isSignedIn: true,
+          userId: 'user_second',
+        ),
+      );
+
+      await sync.handleCloudSyncNow();
+
+      expect(counting.calls, 0);
+      expect(state.settings.syncUserId, 'user_first');
+      expect(state.syncStatus, SyncStatus.error);
+      expect(snacks, isNotEmpty);
+    });
   });
 }
 
 class _CountingCloudSyncGateway implements CloudSyncGateway {
   int calls = 0;
+  AppSettings? lastSettings;
 
   @override
   Future<CloudSyncOutcome> sync(AppSettings settings) async {
     calls++;
+    lastSettings = settings;
     return const CloudSyncOutcome(ok: true, message: 'sync_ok');
   }
 

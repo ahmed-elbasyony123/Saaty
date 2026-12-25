@@ -64,13 +64,13 @@ class SettingsService implements SettingsStore {
         loaded = loaded.copyWith(syncUserId: newSyncId());
         await prefs.setString(_settingsKey, encodeForPrefs(loaded));
       }
-      // Fill the built-in Supabase project when the saved settings are empty.
-      if (loaded.supabaseUrl.trim().isEmpty ||
-          loaded.supabaseAnonKey.trim().isEmpty) {
+      // Fill the built-in Supabase project when the saved settings are empty
+      // or still hold the typoed URL shipped in v1.7.0.
+      final needsDefaultUrl = _needsDefaultSupabaseUrl(loaded.supabaseUrl);
+      if (needsDefaultUrl || loaded.supabaseAnonKey.trim().isEmpty) {
         loaded = loaded.copyWith(
-          supabaseUrl: loaded.supabaseUrl.trim().isEmpty
-              ? kDefaultSupabaseUrl
-              : loaded.supabaseUrl,
+          supabaseUrl:
+              needsDefaultUrl ? kDefaultSupabaseUrl : loaded.supabaseUrl,
           supabaseAnonKey: loaded.supabaseAnonKey.trim().isEmpty
               ? kDefaultSupabaseAnonKey
               : loaded.supabaseAnonKey,
@@ -82,6 +82,11 @@ class SettingsService implements SettingsStore {
       logError('loadSettings', e, st);
       return AppSettings();
     }
+  }
+
+  static bool _needsDefaultSupabaseUrl(String raw) {
+    final normalized = raw.trim().replaceAll(RegExp(r'/+$'), '').toLowerCase();
+    return normalized.isEmpty || normalized == kLegacyTypoSupabaseUrl;
   }
 
   /// One-time migration: older versions counted pomodoros only for today

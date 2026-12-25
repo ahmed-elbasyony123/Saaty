@@ -51,4 +51,43 @@ void main() {
     expect(s.pinHash, isEmpty);
     expect(s.appLockEnabled, isFalse);
   });
+
+  test('kDefaultSupabaseUrl points to the real Saaty project', () {
+    expect(
+      kDefaultSupabaseUrl,
+      'https://pwmbpzgxhddyupknfzue.supabase.co',
+    );
+  });
+
+  test('saved v1.7.0 typoed Supabase URL is migrated on load', () async {
+    SharedPreferences.setMockInitialValues({
+      'saaty_settings_v2': jsonEncode({
+        'supabaseUrl': '$kLegacyTypoSupabaseUrl/',
+        'syncUserId': 'u_keep_me',
+      }),
+    });
+
+    final loaded = await SettingsService().loadSettings();
+    expect(loaded.supabaseUrl, kDefaultSupabaseUrl);
+    expect(loaded.syncUserId, 'u_keep_me');
+
+    final prefs = await SharedPreferences.getInstance();
+    final saved =
+        jsonDecode(prefs.getString('saaty_settings_v2')!) as Map<String, dynamic>;
+    expect(saved['supabaseUrl'], kDefaultSupabaseUrl);
+  });
+
+  test('custom Supabase URL is left untouched on load', () async {
+    const customUrl = 'https://my-custom-project.supabase.co';
+    SharedPreferences.setMockInitialValues({
+      'saaty_settings_v2': jsonEncode({
+        'supabaseUrl': customUrl,
+        'supabaseAnonKey': 'anon_custom',
+        'syncUserId': 'u_keep_me',
+      }),
+    });
+
+    final loaded = await SettingsService().loadSettings();
+    expect(loaded.supabaseUrl, customUrl);
+  });
 }

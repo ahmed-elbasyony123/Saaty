@@ -240,7 +240,7 @@ jobs:
           --dart-define="GOOGLE_SERVER_CLIENT_ID=$GOOGLE_SERVER_CLIENT_ID"
           --dart-define="GOOGLE_DESKTOP_CLIENT_ID=$GOOGLE_DESKTOP_CLIENT_ID"
           --dart-define="CLERK_PUBLISHABLE_KEY=$CLERK_PUBLISHABLE_KEY"
-          --dart-define="SUPABASE_URL=${SUPABASE_URL:-https://pwmbpzgxhdyupkntfzue.supabase.co}"
+          --dart-define="SUPABASE_URL=${SUPABASE_URL:-https://pwmbpzgxhddyupknfzue.supabase.co}"
           --dart-define="SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-sb_publishable_mny6Sx7puhqBI9PoO-nt4g_z1SWuSug}"
           --dart-define="GITHUB_REPO=${{ github.repository }}"
           --dart-define="SENTRY_DSN=$SENTRY_DSN"
@@ -420,7 +420,7 @@ jobs:
           APP_VERSION: ${{ steps.app_meta.outputs.version }}
           APP_BUILD: ${{ steps.app_meta.outputs.build }}
         run: |
-          $supabaseUrl = if ($env:SUPABASE_URL) { $env:SUPABASE_URL } else { 'https://pwmbpzgxhdyupkntfzue.supabase.co' }
+          $supabaseUrl = if ($env:SUPABASE_URL) { $env:SUPABASE_URL } else { 'https://pwmbpzgxhddyupknfzue.supabase.co' }
           $supabaseKey = if ($env:SUPABASE_ANON_KEY) { $env:SUPABASE_ANON_KEY } else { 'sb_publishable_mny6Sx7puhqBI9PoO-nt4g_z1SWuSug' }
           # No client secret is passed on purpose: a secret compiled into a
           # binary that anyone can download and unpack is not a secret.

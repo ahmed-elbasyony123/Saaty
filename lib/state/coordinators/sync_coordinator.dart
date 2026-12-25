@@ -147,6 +147,7 @@ class SyncCoordinator {
       _syncAgain = true;
       return;
     }
+    if (!await _ensureSignedInUserBound()) return;
     _syncing = true;
     final previous = _beginAttempt();
     try {
@@ -168,6 +169,7 @@ class SyncCoordinator {
   }
 
   Future<void> handleCloudSyncNow() async {
+    if (!await _ensureSignedInUserBound()) return;
     final previous = _beginAttempt();
     CloudSyncOutcome? res;
     try {
@@ -337,6 +339,45 @@ class SyncCoordinator {
     );
   }
 
+  Future<bool> _ensureSignedInUserBound() async {
+    if (!dependencies.clerk.isConfigured || !dependencies.clerk.isSignedIn) {
+      return true;
+    }
+    final clerkUid = dependencies.clerk.userId?.trim() ?? '';
+    if (clerkUid.isEmpty) return true;
+    if (state.settings.syncUserId.trim() == clerkUid) return true;
+    return _reconcileSignedInUser(clerkUid);
+  }
+
+  Future<bool> _reconcileSignedInUser(String uid) async {
+    _clerkWasSignedIn = true;
+    final previousId = state.settings.syncUserId;
+    final wasGuest = GuestMergePolicy.isGuestSyncId(previousId);
+    final accountChanged = !wasGuest && previousId.trim() != uid;
+    final plan = GuestMergePolicy.decide(
+      wasGuest: wasGuest,
+      accountChanged: accountChanged,
+      localHasRows: await _hasLocalRows(),
+      localHasUnsyncedChanges: (await _unsyncedPlan()).needsWarning,
+    );
+    if (plan.blocksSync) {
+      // Nothing is uploaded and nothing is deleted: one account's rows must
+      // not land in another, and they are not ours to throw away either.
+      state.lastSyncMessage = plan.reason;
+      _setStatus(SyncStatus.error);
+      hooks.showSnack(plan.reason);
+      return false;
+    }
+    if (plan.clearsLocalRows) {
+      await _clearAccountData();
+    }
+    if (state.settings.syncUserId.trim() != uid) {
+      await hooks.updateSettings(state.settings.copyWith(syncUserId: uid));
+    }
+    if (plan.reason.isNotEmpty) hooks.showSnack(plan.reason);
+    return true;
+  }
+
   /// Called when the Clerk signed-in user changes.
   ///
   /// Signed in: a device that was a guest merges its rows up through the normal
@@ -347,31 +388,7 @@ class SyncCoordinator {
   Future<void> handleClerkUserChanged(String? clerkUserId) async {
     final uid = clerkUserId?.trim() ?? '';
     if (uid.isNotEmpty) {
-      _clerkWasSignedIn = true;
-      final previousId = state.settings.syncUserId;
-      final wasGuest = GuestMergePolicy.isGuestSyncId(previousId);
-      final accountChanged = !wasGuest && previousId.trim() != uid;
-      final plan = GuestMergePolicy.decide(
-        wasGuest: wasGuest,
-        accountChanged: accountChanged,
-        localHasRows: await _hasLocalRows(),
-        localHasUnsyncedChanges: (await _unsyncedPlan()).needsWarning,
-      );
-      if (plan.blocksSync) {
-        // Nothing is uploaded and nothing is deleted: one account's rows must
-        // not land in another, and they are not ours to throw away either.
-        state.lastSyncMessage = plan.reason;
-        _setStatus(SyncStatus.error);
-        hooks.showSnack(plan.reason);
-        return;
-      }
-      if (plan.clearsLocalRows) {
-        await _clearAccountData();
-      }
-      if (state.settings.syncUserId.trim() != uid) {
-        await hooks.updateSettings(state.settings.copyWith(syncUserId: uid));
-      }
-      if (plan.reason.isNotEmpty) hooks.showSnack(plan.reason);
+      if (!await _reconcileSignedInUser(uid)) return;
       // Signed in: pull the latest cloud data right away.
       await runAutoCloudSync();
       return;

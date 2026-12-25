@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saaty_journal/models/app_models.dart';
 import 'package:saaty_journal/platform/platform.dart';
@@ -649,7 +650,74 @@ void main() {
       expect(c.settings.syncUserId, isNot('user_123'));
       expect(c.settings.syncUserId, isNotEmpty);
     });
+
+    test(
+        'Clerk user arriving before shell load never overwrites saved settings',
+        () async {
+      final delayedStore = _DelayedSettingsStore(
+        AppSettings(
+          darkMode: true,
+          focusMinutes: 50,
+          onboardingDone: true,
+          syncUserId: 'u_guest_abc',
+        ),
+      );
+      final c = AppController(
+        dependencies: AppDependencies.fake(
+          capabilities: const PlatformCapabilities.windows(),
+          data: data,
+          settings: delayedStore,
+          reminders: reminders,
+          haptics: haptics,
+          sound: sound,
+        ),
+      );
+
+      final initFuture = c.init();
+      final clerkFuture = c.handleClerkUserChanged('user_3NcSv_test');
+
+      // Nothing may be written while loadSettings() is still in flight.
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(delayedStore.events, ['load']);
+
+      delayedStore.completeLoad();
+      await Future.wait([initFuture, clerkFuture]);
+
+      expect(delayedStore.events.first, 'load');
+      expect(c.settings.darkMode, isTrue);
+      expect(c.settings.focusMinutes, 50);
+      expect(c.settings.onboardingDone, isTrue);
+      expect(c.settings.syncUserId, 'user_3NcSv_test');
+      expect(delayedStore.saved.darkMode, isTrue);
+      expect(delayedStore.saved.focusMinutes, 50);
+      expect(delayedStore.saved.onboardingDone, isTrue);
+      expect(delayedStore.saved.syncUserId, 'user_3NcSv_test');
+    });
   });
+}
+
+class _DelayedSettingsStore extends InMemorySettingsStore {
+  _DelayedSettingsStore(AppSettings initial) : super(initial: initial);
+
+  final Completer<void> _loadGate = Completer<void>();
+  final List<String> events = [];
+
+  void completeLoad() {
+    if (!_loadGate.isCompleted) _loadGate.complete();
+  }
+
+  @override
+  Future<AppSettings> loadSettings() async {
+    events.add('load');
+    await _loadGate.future;
+    return super.loadSettings();
+  }
+
+  @override
+  Future<void> saveSettings(AppSettings settings) async {
+    events.add('save:${settings.syncUserId}');
+    await super.saveSettings(settings);
+  }
 }
 
 class _ThrowingDataStore extends InMemoryAppDataStore {
