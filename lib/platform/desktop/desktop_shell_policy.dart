@@ -1,4 +1,5 @@
 import '../desktop_shell.dart';
+import '../../services/pomodoro_service.dart';
 
 /// What closing the window does.
 enum DesktopCloseAction { minimizeToTray, quit }
@@ -156,9 +157,10 @@ class DesktopShellPolicy {
     // The countdown is a preference, not a fact of the tray (#32): a user who
     // turned it off still gets a live tooltip, just without the clock.
     if (!countdownEnabled) return 'ساعتي • جاري التركيز$taskPart';
-    final safe = remainingSeconds < 0 ? 0 : remainingSeconds;
-    final minutes = (safe ~/ 60).toString().padLeft(2, '0');
-    final seconds = (safe % 60).toString().padLeft(2, '0');
-    return 'ساعتي • $minutes:$seconds متبقي$taskPart';
+    // Past zero the same number is time added, not time left: the tray says
+    // `+MM:SS` with the word for it instead of clamping the count-up to 00:00.
+    final clock = PomodoroService.formatClock(remainingSeconds);
+    final suffix = remainingSeconds < 0 ? 'إضافي' : 'متبقي';
+    return 'ساعتي • $clock $suffix$taskPart';
   }
 }

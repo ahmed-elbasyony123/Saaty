@@ -101,6 +101,18 @@ class AdvancedPreferencesSection extends StatelessWidget {
                 onChanged: (v) =>
                     onSettingsChanged(s.copyWith(focusMinutes: v.round())),
               ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('وضع الأوفرتايم ⏱'),
+                subtitle: const Text(
+                  'لما الوقت يخلص الجلسة ما تتوقفش: العدّاد يكمّل لبره (+MM:SS) والجلسة تتسجل لما توقفها إنت، بالدقايق اللي اتعملت فعلاً',
+                ),
+                value: s.overtimeEnabled,
+                onChanged: (v) async {
+                  HapticService.select();
+                  await onSettingsChanged(s.copyWith(overtimeEnabled: v));
+                },
+              ),
               Text(
                 'مدة الراحة القصيرة: ${s.shortBreakMinutes} دقيقة',
                 style: const TextStyle(fontWeight: FontWeight.w600),

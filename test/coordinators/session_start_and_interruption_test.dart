@@ -105,6 +105,10 @@ void main() {
 
   test('a session the app was killed in is recorded with its real start and '
       'is not a completed Pomodoro', () async {
+    // Overtime off, because with it on the session never reached its end by
+    // itself: the app reopening finds a session in overtime, not a session
+    // that was interrupted (#98).
+    state.settings = state.settings.copyWith(overtimeEnabled: false);
     final first = build(tickInterval: const Duration(milliseconds: 10));
     first.start(); // 23:50, a 25 minute Pomodoro
     now = DateTime(2026, 12, 24, 23, 57); // seven minutes in

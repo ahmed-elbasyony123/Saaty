@@ -197,4 +197,24 @@ void main() {
         .toList();
     expect(dots, hasLength(4));
   });
+
+  testWidgets('renders the count-up past zero and never 00:00 while running',
+      (tester) async {
+    await tester.pumpWidget(_host(const DesktopTimerCard(
+      phaseLabel: 'جلسة تركيز',
+      sessionLabel: null,
+      remaining: '+04:31',
+      clockLabel: 'إضافي',
+      taskName: 'العمل على أهم مهمة اليوم',
+      meta: '50 دقيقة',
+      progress: 1,
+      isRunning: true,
+    )));
+
+    expect(find.text('+04:31'), findsOneWidget);
+    expect(find.text('00:00'), findsNothing);
+    // The ring's caption says which way the number reads.
+    expect(find.text('إضافي'), findsOneWidget);
+    expect(find.text('متبقي'), findsNothing);
+  });
 }

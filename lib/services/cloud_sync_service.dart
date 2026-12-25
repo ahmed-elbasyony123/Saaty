@@ -449,6 +449,9 @@ class CloudSyncService {
         date: row['date'] as String,
         startedAt: (row['started_at'] as num?)?.toInt() ?? 0,
         durationMinutes: (row['duration_minutes'] as num?)?.toInt() ?? 25,
+        // No `?? 0`: a row written before the column has no planned length,
+        // and inventing one would make a guess look like a measurement.
+        plannedMinutes: (row['planned_minutes'] as num?)?.toInt(),
         goalId: row['goal_id'] as String?,
         milestoneId: row['milestone_id'] as String?,
         taskText: taskText,

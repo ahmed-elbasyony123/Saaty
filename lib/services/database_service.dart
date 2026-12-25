@@ -31,7 +31,7 @@ class DatabaseService implements AppDataStore {
     final fullPath = p.join(dbPath, 'saaty_v2.db');
     _db = await openDatabase(
       fullPath,
-      version: 11,
+      version: 12,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE journal_entries (
@@ -101,6 +101,7 @@ class DatabaseService implements AppDataStore {
             date TEXT NOT NULL,
             started_at INTEGER NOT NULL,
             duration_minutes INTEGER NOT NULL,
+            planned_minutes INTEGER,
             goal_id TEXT,
             milestone_id TEXT,
             task_text TEXT NOT NULL,
@@ -116,6 +117,7 @@ class DatabaseService implements AppDataStore {
         // A fresh install creates the countdown table from the same statement
         // the upgrade path runs, so the two can never drift apart.
         await applyV11Upgrade(db);
+        await applyV12Upgrade(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -284,6 +286,9 @@ class DatabaseService implements AppDataStore {
         if (oldVersion < 11) {
           await applyV11Upgrade(db);
         }
+        if (oldVersion < 12) {
+          await applyV12Upgrade(db);
+        }
       },
     );
     return _db!;
@@ -374,6 +379,24 @@ class DatabaseService implements AppDataStore {
     ''');
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_countdowns_date ON countdowns (date)',
+    );
+  }
+
+  /// Schema v12: a session says how long it was *planned* for, so
+  /// `duration_minutes` can mean the time actually spent.
+  ///
+  /// Nullable and with no default, which is the only form of ADD COLUMN that
+  /// leaves existing rows untouched: a row written before v12 reads back NULL,
+  /// never 0, so nobody's history claims a planned length it never had (#92
+  /// §4). Kept as a named function taking a [DatabaseExecutor], the v10 shape,
+  /// so a test can run it against a real SQLite database.
+  ///
+  /// This is v12, not v11: #101 took v11 with the countdowns table, and the
+  /// ladder is append-only, so this step moved up one. #92 takes v14 when it is
+  /// built.
+  static Future<void> applyV12Upgrade(DatabaseExecutor db) async {
+    await db.execute(
+      'ALTER TABLE pomodoro_sessions ADD COLUMN planned_minutes INTEGER',
     );
   }
 

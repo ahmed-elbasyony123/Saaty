@@ -7,15 +7,10 @@ import '../../services/sound_service.dart';
 import '../../widgets/saaty_lottie.dart';
 
 /// Formats a second count as mm:ss for the cinema timer.
-String formatSec(int totalSec) {
-  final h = totalSec ~/ 3600;
-  final m = (totalSec % 3600) ~/ 60;
-  final s = totalSec % 60;
-  if (h > 0) {
-    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-  }
-  return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-}
+///
+/// Past zero the session is in overtime, and the shared formatter renders that
+/// as `+MM:SS` so this screen cannot disagree with the tray or the pill.
+String formatSec(int totalSec) => PomodoroService.formatClock(totalSec);
 
 /// Full-screen focus view: the cinema timer, its controls and the AOD switch.
 class HomeCinemaView extends StatelessWidget {

@@ -24,8 +24,12 @@ class PomodoroTimer {
   bool get isPausedMidSession =>
       !running &&
       endTimeEpochMs == null &&
-      remainingSec > 0 &&
+      remainingSec != 0 &&
       remainingSec < sessionTotalSec;
+
+  /// True once the session has run past its planned end. The countdown's
+  /// number is negative there, which is the only place a negative is possible.
+  bool get isOvertime => remainingSec < 0;
 
   /// Starts (or resumes) the countdown from the current [remainingSec].
   void startAt(int nowMs) {
@@ -34,12 +38,16 @@ class PomodoroTimer {
   }
 
   /// Freezes the countdown at the time the wall clock says is left.
-  void pauseAt(int nowMs) {
+  ///
+  /// With [overtime] a session paused past its end keeps its count-up frozen
+  /// too: resuming it later must not quietly reset the overtime to zero.
+  void pauseAt(int nowMs, {bool overtime = false}) {
     final end = endTimeEpochMs;
     if (end != null) {
-      remainingSec = PomodoroService.computeRemainingSeconds(
+      remainingSec = PomodoroService.computeLiveSeconds(
         endTimeEpochMs: end,
         nowEpochMs: nowMs,
+        overtime: overtime,
       );
     }
     running = false;
@@ -53,23 +61,29 @@ class PomodoroTimer {
   }
 
   /// Recomputes [remainingSec] from the wall clock and returns it.
-  int syncRemaining(int nowMs) {
+  ///
+  /// With [overtime] the number keeps going past zero as a negative instead of
+  /// stopping at 0, so the session that ran on stays one session and its
+  /// overtime is measured from the same end time rather than counted by hand.
+  int syncRemaining(int nowMs, {bool overtime = false}) {
     final end = endTimeEpochMs;
     if (end == null) return remainingSec;
-    remainingSec = PomodoroService.computeRemainingSeconds(
+    remainingSec = PomodoroService.computeLiveSeconds(
       endTimeEpochMs: end,
       nowEpochMs: nowMs,
+      overtime: overtime,
     );
     return remainingSec;
   }
 
   /// Credits whole focus minutes that have elapsed since the last credit and
   /// returns how many were newly credited.
-  int creditFocusMinutes(int newRemainingSec) {
+  int creditFocusMinutes(int newRemainingSec, {bool allowOvertime = false}) {
     final delta = PomodoroService.computeNewlyElapsedMinutes(
       totalSec: sessionTotalSec,
       remainingSec: newRemainingSec,
       alreadyLoggedMinutes: loggedFocusMinutes,
+      allowOvertime: allowOvertime,
     );
     if (delta > 0) loggedFocusMinutes += delta;
     return delta;

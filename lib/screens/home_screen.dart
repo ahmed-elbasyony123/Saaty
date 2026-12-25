@@ -693,6 +693,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               : 'راحة',
           sessionLabel: null,
           remaining: _desktopClock(_remainingSec),
+          // Past zero the same number is time added, not time left.
+          clockLabel: _remainingSec < 0 ? 'إضافي' : 'متبقي',
           taskName: widget.currentTask.isEmpty
               ? 'ما الذي تعمل عليه؟'
               : widget.currentTask,
@@ -759,11 +761,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await save(existing, edit.title, edit.date, edit.emoji);
   }
 
-  static String _desktopClock(int seconds) {
-    final m = (seconds ~/ 60).toString().padLeft(2, '0');
-    final s = (seconds % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
+  static String _desktopClock(int seconds) =>
+      PomodoroService.formatClock(seconds);
 
   static String _desktopHours(int minutes) {
     final h = minutes ~/ 60;
@@ -871,12 +870,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  void _saveSessionToJournal() {
+  Future<void> _saveSessionToJournal() async {
     HapticService.tap();
-    final workedMin = ((_phaseTotalSec() - _remainingSec) ~/ 60).clamp(
-      1,
-      widget.settings.focusMinutes,
-    );
+    // With overtime on, nothing ends the session but the user, so the end
+    // control is what records it: one row, with the minutes actually spent.
+    // The victory scene it raises offers the same journal check-in the save
+    // button used to open directly.
+    if (widget.settings.overtimeEnabled && _sessionInProgress) {
+      await _session.endSession();
+      return;
+    }
+    final workedMin = PomodoroService.elapsedMinutes(
+      sessionTotalSec: _phaseTotalSec(),
+      remainingSec: _remainingSec,
+    ).clamp(1, 24 * 60);
     final task = _taskCtrl.text.trim();
     final text = task.isNotEmpty
         ? '$task ($workedMin دقيقة)'

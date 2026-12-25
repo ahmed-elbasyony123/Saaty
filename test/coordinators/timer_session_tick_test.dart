@@ -26,6 +26,10 @@ void main() {
     data = InMemoryAppDataStore();
     settingsStore = InMemorySettingsStore();
     state = AppSessionState();
+    // These tests pin what a phase does when it reaches zero, which since #98
+    // is the behaviour of overtime *off*. Overtime on is the subject of
+    // `timer_session_overtime_test.dart`.
+    state.settings = state.settings.copyWith(overtimeEnabled: false);
     now = DateTime(2026, 12, 24, 22);
   });
 
