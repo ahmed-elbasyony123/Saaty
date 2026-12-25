@@ -470,6 +470,10 @@ jobs:
             $ErrorActionPreference = 'Continue'
             try {
               $banner = (& $path /? 2>&1 | Out-String)
+              # ISCC exits 1 when asked for help, and GitHub's pwsh wrapper ends
+              # the step with $LASTEXITCODE, so an unreset exit code would fail
+              # a step that succeeded. Clear it.
+              $global:LASTEXITCODE = 0
             } finally {
               $ErrorActionPreference = $previous
             }
