@@ -313,7 +313,7 @@ class StreakService {
     final recordedPomoXp = pomodoroSessions.fold<int>(
       0,
       (sum, p) {
-        if (p.isManual) return sum;
+        if (!p.countsAsSession || p.isManual) return sum;
         return sum +
             (p.xpEarned > 0
                 ? p.xpEarned
@@ -338,7 +338,10 @@ class StreakService {
     final weeklyEntries =
         entries.where((e) => e.date.compareTo(weekStartKey) >= 0).length;
     final weeklyPomoXp = pomodoroSessions
-        .where((p) => !p.isManual && p.date.compareTo(weekStartKey) >= 0)
+        .where((p) =>
+            p.countsAsSession &&
+            !p.isManual &&
+            p.date.compareTo(weekStartKey) >= 0)
         .fold<int>(
           0,
           (sum, p) =>

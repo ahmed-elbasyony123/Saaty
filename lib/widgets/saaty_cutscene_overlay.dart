@@ -1,12 +1,23 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../platform/app_dependencies.dart';
 import '../platform/platform_capabilities.dart';
 import '../services/haptic_service.dart';
 import '../services/sound_service.dart';
-import 'pomodoro_complete_dialog.dart';
 import 'adaptive_modal.dart';
 import 'saaty_lottie.dart';
 import 'tactile_button.dart';
+
+/// Result returned when the user dismisses the Pomodoro victory cutscene.
+class PomodoroCompleteResult {
+  final String action; // 'start_break' | 'journal' | 'done'
+  final bool markMilestoneDone;
+
+  const PomodoroCompleteResult({
+    required this.action,
+    this.markMilestoneDone = false,
+  });
+}
 
 enum SaatyCutsceneType {
   streakFlame,
@@ -157,7 +168,10 @@ class SaatyCutsceneOverlay extends StatefulWidget {
     String accessoryKey = '',
     PlatformCapabilities? capabilities,
   }) {
-    final caps = capabilities ?? PlatformCapabilities.current();
+    final caps =
+        capabilities ??
+        AppDependencies.currentOrNull?.capabilities ??
+        PlatformCapabilities.current();
     return showAdaptiveModal<void>(
       context: context,
       capabilities: caps,
@@ -285,7 +299,10 @@ class SaatyCutsceneOverlay extends StatefulWidget {
     String accessoryKey = '',
     PlatformCapabilities? capabilities,
   }) {
-    final caps = capabilities ?? PlatformCapabilities.current();
+    final caps =
+        capabilities ??
+        AppDependencies.currentOrNull?.capabilities ??
+        PlatformCapabilities.current();
     if (caps.isMobile) {
       return showModalBottomSheet<void>(
         context: context,

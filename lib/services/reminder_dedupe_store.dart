@@ -122,7 +122,6 @@ class InMemoryReminderDedupeStore implements ReminderDedupeStore {
   Set<String> goalKeys;
 
   int saveCount = 0;
-  int goalSaveCount = 0;
 
   @override
   Future<Map<ReminderKind, String>> load() async => Map.of(keys);
@@ -133,7 +132,6 @@ class InMemoryReminderDedupeStore implements ReminderDedupeStore {
   @override
   Future<void> saveGoalDeadlineKeys(Set<String> keys) async {
     goalKeys = {...keys};
-    goalSaveCount++;
   }
 
   @override

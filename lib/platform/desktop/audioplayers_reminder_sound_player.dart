@@ -13,7 +13,15 @@ class AudioplayersReminderSoundPlayer implements ReminderSoundPlayer {
   @override
   Future<void> play(String assetPath, {int times = 1}) async {
     try {
-      final player = _player ??= AudioPlayer()..setReleaseMode(ReleaseMode.stop);
+      final existing = _player;
+      final AudioPlayer player;
+      if (existing == null) {
+        player = AudioPlayer();
+        _player = player;
+        await player.setReleaseMode(ReleaseMode.stop);
+      } else {
+        player = existing;
+      }
       final rounds = times < 1 ? 1 : times;
       for (int round = 0; round < rounds; round++) {
         if (round > 0) await Future<void>.delayed(ringGap);
@@ -23,5 +31,15 @@ class AudioplayersReminderSoundPlayer implements ReminderSoundPlayer {
       // A missing audio device must never swallow the reminder itself.
       logError('reminderSound', e, st);
     }
+  }
+
+  /// Releases the underlying native audio player.
+  Future<void> dispose() async {
+    final player = _player;
+    _player = null;
+    if (player == null) return;
+    try {
+      await player.dispose();
+    } catch (_) {}
   }
 }

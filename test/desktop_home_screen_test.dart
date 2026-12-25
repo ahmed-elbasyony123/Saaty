@@ -47,7 +47,6 @@ void main() {
       onTaskChanged: (_) {},
       onGoalChanged: (_) {},
       onOpenCheckin: ({dateKey, hour, prefillText, prefillGoalId}) {},
-      onTestReminder: () {},
     );
     return MaterialApp(
       theme: buildDesktopTheme(brightness: Brightness.dark),

@@ -27,8 +27,6 @@ class WeekStats {
     loggedDays: 0,
     entries: 0,
   );
-
-  bool get hasData => entries > 0;
 }
 
 class WeekCompare {

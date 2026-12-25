@@ -16,6 +16,8 @@ class SessionHooks {
     required this.scheduleCloudSync,
     required this.syncStreakRiskReminder,
     this.syncGoalDeadlineReminders = _noGoalDeadlineSync,
+    this.syncCrossDevice = _noCrossDeviceSync,
+    this.reopenDueMilestones = _noReopenDueMilestones,
     required this.navigatorContext,
     required this.updateSettings,
     required this.rescheduleReminders,
@@ -42,6 +44,12 @@ class SessionHooks {
   /// Re-schedules the per-goal deadline reminders after a goal changed.
   final Future<void> Function() syncGoalDeadlineReminders;
 
+  /// Reconnects cross-device Pomodoro Realtime after auth/E2EE config changes.
+  final Future<void> Function() syncCrossDevice;
+
+  /// Reopens repeating subtasks whose next period has arrived.
+  final Future<int> Function() reopenDueMilestones;
+
   /// Current navigator context, when a widget tree is mounted.
   final BuildContext? Function() navigatorContext;
 
@@ -56,3 +64,7 @@ class SessionHooks {
 /// Default for [SessionHooks.syncGoalDeadlineReminders] where the caller does
 /// not own goal reminders (tests that only exercise another seam).
 Future<void> _noGoalDeadlineSync() async {}
+
+Future<void> _noCrossDeviceSync() async {}
+
+Future<int> _noReopenDueMilestones() async => 0;

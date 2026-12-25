@@ -12,7 +12,6 @@ class FlipFocusService {
   bool? _pendingState;
 
   bool get isListening => _sub != null;
-  bool get isFaceDown => _isFaceDown;
 
   void start({
     required void Function() onFaceDown,

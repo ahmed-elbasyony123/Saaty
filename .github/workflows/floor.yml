@@ -48,6 +48,6 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libsqlite3-dev
       - name: Analyze at the floor
-        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+        run: flutter analyze --no-fatal-infos
       - name: Run Flutter tests at the floor
         run: flutter test

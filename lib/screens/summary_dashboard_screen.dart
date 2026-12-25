@@ -7,9 +7,7 @@ import '../widgets/tactile_button.dart';
 
 class SummaryDashboardScreen extends StatefulWidget {
   final List<JournalEntry> entries;
-  final List<Goal> goals;
   final int streakDays;
-  final int focusMinutesToday;
   final String mascotAccessory;
   final int startHour;
   final int endHour;
@@ -18,9 +16,7 @@ class SummaryDashboardScreen extends StatefulWidget {
   const SummaryDashboardScreen({
     super.key,
     required this.entries,
-    required this.goals,
     required this.streakDays,
-    required this.focusMinutesToday,
     this.mascotAccessory = '',
     this.startHour = 8,
     this.endHour = 23,

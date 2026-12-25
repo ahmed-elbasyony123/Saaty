@@ -102,6 +102,10 @@ class NotificationService {
           if (response.payload == kPomodoroDonePayload) {
             return;
           }
+          if (response.payload?.startsWith(kGoalDeadlinePayloadPrefix) ==
+              true) {
+            return;
+          }
           final target = _checkinTargetFor(response.payload);
           if (response.actionId == kQuickReplyActionId &&
               (response.input?.trim().isNotEmpty ?? false)) {
@@ -676,10 +680,11 @@ class NotificationService {
         sound: customSound,
         enableVibration: true,
       );
+      final msg = streakRiskMessage(currentStreak);
       await _plugin.zonedSchedule(
         _streakRiskNotifId,
-        '🔥 سلسلتك ($currentStreak أيام) في خطر!',
-        'ساعو قلقان عليك! سجّل ساعة واحدة قبل منتصف الليل للحفاظ على سلسلتك.',
+        msg.title,
+        msg.body,
         tz.TZDateTime.from(target, tz.UTC),
         NotificationDetails(android: androidDetails),
         androidScheduleMode: scheduleMode,

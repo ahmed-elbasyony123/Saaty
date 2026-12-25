@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saaty_journal/models/app_models.dart';
-import 'package:saaty_journal/platform/platform_capabilities.dart';
-import 'package:saaty_journal/screens/goals_screen.dart';
 import 'package:saaty_journal/screens/home/home_cinema_view.dart';
 import 'package:saaty_journal/services/pomodoro_service.dart';
 
@@ -38,10 +36,8 @@ Widget _cinema({required bool canSplit, int segmentMinutes = 10}) {
       settings: AppSettings(),
       showClockAndBattery: false,
       doubleTapToAmoled: true,
-      caps: const PlatformCapabilities.windows(),
       clockPill: const SizedBox.shrink(),
       aodView: const SizedBox.shrink(),
-      onToggleClockAndBattery: () {},
       onSetOledAodMode: (_) {},
       onNotifyFloatingTimer: () {},
       onRequestStopOrPause: () {},

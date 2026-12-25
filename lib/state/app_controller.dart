@@ -9,7 +9,6 @@ import '../platform/desktop/desktop_window_service.dart';
 import '../platform/platform.dart';
 import 'app_session_state.dart';
 import 'pomodoro_timer.dart';
-import 'coordinators/busy_hours.dart';
 import 'coordinators/calendar_controller.dart';
 import 'coordinators/countdown_controller.dart';
 import 'coordinators/habits_controller.dart';
@@ -42,6 +41,8 @@ class AppController extends ChangeNotifier {
       scheduleCloudSync: () => sync.scheduleAutoCloudSync(),
       syncStreakRiskReminder: _syncStreakRiskReminder,
       syncGoalDeadlineReminders: _syncGoalDeadlineReminders,
+      syncCrossDevice: () => timer.syncCrossDeviceConnection(),
+      reopenDueMilestones: () => journal.reopenDueMilestones(),
       navigatorContext: () => navigatorKey.currentContext,
       updateSettings: updateSettings,
       rescheduleReminders: rescheduleRemindersNow,
@@ -64,7 +65,7 @@ class AppController extends ChangeNotifier {
     // Desktop only: a lost focus or a minimised window is evidence about
     // attention, not absence, so it is measured into `unfocused_sec` on the
     // session row and never into `away_sec` (#92).
-    final window = dependencies?.window;
+    final window = this.dependencies.window;
     if (window is DesktopWindowService) {
       window.onFocusChanged(
         (focused) => focused
@@ -93,7 +94,8 @@ class AppController extends ChangeNotifier {
       onTogglePomodoro: togglePomodoroFromMiniMode,
       onToggleMiniMode: () => unawaited(toggleMiniMode()),
       onLockNow: lockNow,
-      isCountdownEnabled: () => state?.settings.trayCountdown ?? true,
+      isCountdownEnabled: () => this.state.settings.trayCountdown,
+      isInMiniMode: () => this.dependencies.miniMode.isMiniMode,
       onQuit: _quitFromDesktop,
       isLockEnabled: () => lockActive,
       isTimerRunning: () => timer.timer.running,
@@ -248,15 +250,19 @@ class AppController extends ChangeNotifier {
   String? _pendingClerkUserId;
 
   final Completer<void> _contentSettled = Completer<void>();
+  StreamSubscription<Uri?>? _widgetClickSub;
 
   /// Resolves once the startup content phase has finished, or has failed.
   Future<void> get contentSettled => _contentSettled.future;
 
   @override
   void dispose() {
+    _disposed = true;
+    _widgetClickSub?.cancel();
+    _widgetClickSub = null;
+    dependencies.miniMode.clearStateChanged();
     desktopShell.dispose();
     timer.dispose();
-    _disposed = true;
     sync.dispose();
     reminders.dispose();
     state.dispose();
@@ -285,8 +291,6 @@ class AppController extends ChangeNotifier {
   PomodoroControlCommand get pomodoroControlCommand =>
       state.pomodoroControlCommand;
 
-  Future<void> enterMiniMode() => dependencies.miniMode.enterMiniMode();
-
   Future<void> exitMiniMode() => dependencies.miniMode.exitMiniMode();
 
   Future<void> setMiniModeSurface(MiniModeSurface surface) =>
@@ -295,22 +299,13 @@ class AppController extends ChangeNotifier {
   Future<void> setMiniModeAlwaysOnTop(bool alwaysOnTop) =>
       dependencies.miniMode.setAlwaysOnTop(alwaysOnTop);
 
-  /// Saves the chosen layout and applies it to the window immediately.
-  Future<void> setMiniModeStyle(MiniModeStyle style) async {
-    await dependencies.miniMode.setStyle(style);
-    if (state.settings.miniModeStyle == style.name) return;
-    await updateSettings(state.settings.copyWith(miniModeStyle: style.name));
-  }
-
-  /// Asks the home screen for start/pause on behalf of the mini surface or the
-  /// tray. The screen still drives the clock until #71.
+  /// Toggles start/pause on behalf of the mini surface or the tray.
   void togglePomodoroFromMiniMode() {
-    state.pomodoroControlCommand = PomodoroControlCommand.toggleStartPause;
-    state.pomodoroControlSignal++;
-    _notify();
+    timer.toggleStartPause();
   }
 
   void _onMiniModeChanged() {
+    if (_disposed) return;
     state.miniModeActive = dependencies.miniMode.isMiniMode;
     _notify();
     unawaited(desktopShell.refreshTray());
@@ -479,6 +474,9 @@ class AppController extends ChangeNotifier {
         final healthLogs = await dependencies.data.getAllHealthLogs();
         final pomodoroSessions =
             await dependencies.data.getAllPomodoroSessions();
+        final countdowns = await dependencies.data.getAllCountdowns();
+        final habits = await dependencies.data.getAllHabits();
+        final habitCheckins = await dependencies.data.getAllHabitCheckins();
         // A save landed while we were reading: read again rather than publish a
         // snapshot that predates it.
         if (epoch != state.contentEpoch && attempt == 0) continue;
@@ -488,6 +486,9 @@ class AppController extends ChangeNotifier {
         state.todayCalendarEvents = calendarEvents;
         state.healthLogs = healthLogs;
         state.pomodoroSessions = pomodoroSessions;
+        state.countdowns = countdowns;
+        state.habits = habits;
+        state.habitCheckins = habitCheckins;
         state.currentGoalId = goals.isNotEmpty ? goals.first.id : null;
         break;
       }
@@ -495,6 +496,7 @@ class AppController extends ChangeNotifier {
       // Both of these write settings, and both need the rows above: the saved
       // switches mirror what the user last chose, and a streak freeze can only
       // be spent once the entries that used it are in the session.
+      await journal.reopenDueMilestones();
       await _applyFeedbackPreferences(bootSettings);
       await journal.consumeStreakFreezes();
     } catch (e, st) {
@@ -552,28 +554,11 @@ class AppController extends ChangeNotifier {
 
     if (!capabilities.supportsHomeWidgets) return;
     try {
-      final sum = StreakService.compute(
-        entries: entries,
-        goals: goals,
-        totalPomodoros: settings.totalPomodoros,
-        bonusXp: settings.bonusXp,
-        streakFreezes: settings.streakFreezes,
-        pomodoroSessions: pomodoroSessions,
-      );
-      await WidgetService.updateHomeWidget(
-        entries: entries,
-        focusMinutesToday: focusMinutesToday,
-        streakDays: sum.currentStreak,
-        currentTask: currentTask,
-        currentSubtask: currentSubtaskLabel,
-        focusMinutes: settings.focusMinutes,
-        startHour: settings.startHour,
-        checkinIntervalHours: settings.checkinIntervalHours,
-        isFocusingNow: activeTimerRunning,
-      );
+      await _refreshWidgets();
       final initialUri = await HomeWidget.initiallyLaunchedFromHomeWidget();
       if (initialUri != null) handleWidgetUri(initialUri);
-      HomeWidget.widgetClicked.listen((uri) {
+      await _widgetClickSub?.cancel();
+      _widgetClickSub = HomeWidget.widgetClicked.listen((uri) {
         if (uri != null) handleWidgetUri(uri);
       });
     } catch (e, st) {
@@ -582,9 +567,6 @@ class AppController extends ChangeNotifier {
   }
 
   void handleWidgetUri(Uri uri) => reminders.handleWidgetUri(uri);
-
-  Set<int> computeBusyHours(List<CalendarEventItem> events) =>
-      busyHoursFor(events);
 
   // ---------- Simple state setters ----------
 
@@ -654,15 +636,7 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<void> toggleMiniMode() async {
-    final mini = dependencies.miniMode;
-    if (mini.isMiniMode) {
-      await mini.exitMiniMode();
-    } else {
-      await mini.enterMiniMode();
-    }
-    _notify();
-  }
+  Future<void> toggleMiniMode() => dependencies.miniMode.toggle();
 
   void updateFloatingTimer({
     required bool running,

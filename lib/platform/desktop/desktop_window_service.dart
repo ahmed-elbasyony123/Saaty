@@ -39,6 +39,9 @@ abstract class WindowDriver {
   /// satisfies the seam.
   void onFocusChanged(void Function(bool focused) handler) {}
 
+  /// Removes listeners registered with [onCloseRequested] / [onFocusChanged].
+  void clearListeners() {}
+
   /// Hides the OS frame so the app draws its own title bar. Platforms without
   /// a frame keep the default body.
   Future<void> useCustomTitleBar() async {}
@@ -49,6 +52,8 @@ abstract class WindowDriver {
 
 /// [WindowDriver] backed by `window_manager` and `screen_retriever`.
 class WindowManagerDriver implements WindowDriver {
+  final List<WindowListener> _listeners = [];
+
   @override
   Future<void> ensureInitialized() => windowManager.ensureInitialized();
 
@@ -127,12 +132,24 @@ class WindowManagerDriver implements WindowDriver {
 
   @override
   void onCloseRequested(void Function() handler) {
-    windowManager.addListener(_CloseListener(handler));
+    final listener = _CloseListener(handler);
+    _listeners.add(listener);
+    windowManager.addListener(listener);
   }
 
   @override
   void onFocusChanged(void Function(bool focused) handler) {
-    windowManager.addListener(_FocusListener(handler));
+    final listener = _FocusListener(handler);
+    _listeners.add(listener);
+    windowManager.addListener(listener);
+  }
+
+  @override
+  void clearListeners() {
+    for (final listener in _listeners) {
+      windowManager.removeListener(listener);
+    }
+    _listeners.clear();
   }
 }
 
@@ -192,6 +209,16 @@ class DesktopWindowService implements WindowService {
       _driver.onFocusChanged(handler);
     } catch (e, st) {
       logError('windowFocusListener', e, st);
+    }
+  }
+
+  /// Removes registered native window listeners. Safe to call more than once.
+  void clearListeners() {
+    if (!isSupported) return;
+    try {
+      _driver.clearListeners();
+    } catch (e, st) {
+      logError('windowClearListeners', e, st);
     }
   }
 

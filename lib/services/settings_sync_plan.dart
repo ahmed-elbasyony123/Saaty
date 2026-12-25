@@ -70,9 +70,13 @@ class SettingsSyncPlan {
     final localWallet = SettingsSyncCodec.toWalletJson(local);
 
     var prefsStamp = localPrefsUpdatedAt ?? 0;
-    if (digestOf(localPrefs) != lastPrefsDigest) prefsStamp = now;
+    final localPrefsChanged = remoteRow == null ||
+        (lastPrefsDigest != null && digestOf(localPrefs) != lastPrefsDigest);
+    if (localPrefsChanged) prefsStamp = now;
     var walletStamp = localWalletUpdatedAt ?? 0;
-    if (digestOf(localWallet) != lastWalletDigest) walletStamp = now;
+    final localWalletChanged = remoteRow == null ||
+        (lastWalletDigest != null && digestOf(localWallet) != lastWalletDigest);
+    if (localWalletChanged) walletStamp = now;
 
     final remotePrefsStamp = (remoteRow?['prefs_updated_at'] as num?)?.toInt();
     final remoteWalletStamp =

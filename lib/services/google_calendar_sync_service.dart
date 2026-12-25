@@ -114,9 +114,12 @@ class GoogleCalendarSyncService implements CalendarGateway {
       final parts = entry.date.split('-').map(int.parse).toList();
       final startDt = DateTime(parts[0], parts[1], parts[2], entry.hour, 0);
       final endDt = startDt.add(const Duration(hours: 1));
+      final moodLine = (entry.mood != null && entry.mood!.trim().isNotEmpty)
+          ? '\nمستوى التركيز: ${entry.mood}'
+          : '';
       final body = jsonEncode({
         'summary': '[ساعتي - ${entry.category}] ${entry.text.length > 50 ? entry.text.substring(0, 50) : entry.text}',
-        'description': '${entry.text}\nمستوى التركيز: ${entry.mood}',
+        'description': '${entry.text}$moodLine',
         'start': {'dateTime': startDt.toUtc().toIso8601String()},
         'end': {'dateTime': endDt.toUtc().toIso8601String()},
       });
@@ -205,10 +208,13 @@ class GoogleCalendarSyncService implements CalendarGateway {
         'T${dt.hour.toString().padLeft(2, '0')}0000';
     final dates = '${fmtCal(startDt)}/${fmtCal(endDt)}';
 
+    final moodLine = (entry.mood != null && entry.mood!.trim().isNotEmpty)
+        ? '\nالمزاج: ${entry.mood}'
+        : '';
     final uri = Uri.https('calendar.google.com', '/calendar/render', {
       'action': 'TEMPLATE',
       'text': '[ساعتي - ${entry.category}] ${entry.text.length > 45 ? entry.text.substring(0, 45) : entry.text}',
-      'details': '${entry.text}\nالمزاج: ${entry.mood}',
+      'details': '${entry.text}$moodLine',
       'dates': dates,
     });
 

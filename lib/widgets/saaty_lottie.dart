@@ -1441,8 +1441,6 @@ class _SaatyRigPainter extends CustomPainter {
         drawArm(Offset(r * 0.90, r * 0.08), Offset(r * 1.18, r * 0.20), Offset(r * 1.04, r * 0.42));
         break;
       case SaatyMood.relaxed:
-      case SaatyMood.bigYahu:
-      case SaatyMood.champion:
         final cheerWave = math.sin(t * 10.0) * r * 0.09;
         drawArm(Offset(-r * 0.90, -r * 0.05), Offset(-r * 1.24, -r * 0.34), Offset(-r * 1.15, -r * 0.72 + cheerWave));
         drawArm(Offset(r * 0.90, -r * 0.05), Offset(r * 1.24, -r * 0.34), Offset(r * 1.15, -r * 0.72 - cheerWave));

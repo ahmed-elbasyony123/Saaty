@@ -267,6 +267,34 @@ void main() {
       expect(second.prefsUpdatedAt, first.prefsUpdatedAt);
     });
 
+    test('a fresh second device pulls remote prefs and streakFreezes instead of overwriting', () {
+      final defaults = AppSettings();
+      final remote = _settings(
+        displayName: 'أحمد من الموبايل',
+        focusMinutes: 45,
+        streakFreezes: 3,
+      );
+      final plan = SettingsSyncPlan.plan(
+        local: defaults,
+        remoteRow: _remoteRow(
+          mirrored: remote,
+          prefsUpdatedAt: 500,
+          walletUpdatedAt: 500,
+        ),
+        localPrefsUpdatedAt: null,
+        lastPrefsDigest: null,
+        localWalletUpdatedAt: null,
+        lastWalletDigest: null,
+        now: 1000,
+      );
+
+      expect(plan.appliedRemote, isTrue);
+      expect(plan.settings.displayName, 'أحمد من الموبايل');
+      expect(plan.settings.focusMinutes, 45);
+      expect(plan.settings.streakFreezes, 3);
+      expect(plan.push, isFalse);
+    });
+
     test('a payload fingerprint ignores key order but not values', () {
       expect(
         SettingsSyncPlan.digestOf({'b': 1, 'a': 2}),

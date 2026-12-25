@@ -42,8 +42,10 @@ class ExportService {
       buf.writeln('- لم يتم تسجيل ساعات في هذا اليوم.');
     } else {
       for (final e in dayEntries) {
+        final moodPart =
+            (e.mood != null && e.mood!.trim().isNotEmpty) ? ' ${e.mood}' : '';
         buf.writeln(
-          '- **${formatHourArabic(e.hour)}** `[${e.category}]` ${e.mood} — ${e.text}',
+          '- **${formatHourArabic(e.hour)}** `[${e.category}]`$moodPart — ${e.text}',
         );
       }
     }

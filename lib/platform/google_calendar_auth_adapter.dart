@@ -2,6 +2,12 @@
 ///
 /// Android uses lazy `GoogleSignIn`; desktop uses RFC 8252 loopback OAuth2 +
 /// PKCE `S256` (implemented in #36).
+/// Shared OAuth scopes for Google Calendar sync on Android and desktop.
+const List<String> kGoogleCalendarScopes = <String>[
+  'email',
+  'https://www.googleapis.com/auth/calendar.events',
+];
+
 class CalendarAuthSession {
   final String email;
   final Map<String, String> authHeaders;

@@ -6,9 +6,9 @@ import 'streaks/league_progression_section.dart';
 import 'streaks/quests_section.dart';
 import 'streaks/streak_hero_banner.dart';
 import 'streaks/achievements_section.dart';
+import 'streaks/streaks_palette.dart';
 import 'streaks/weekly_streak_track.dart';
 import 'streaks/winding_milestone_track.dart';
-import 'package:flutter/services.dart';
 import '../models/app_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/haptic_service.dart';
@@ -93,13 +93,6 @@ class _StreaksScreenState extends State<StreaksScreen>
   List<LeaderboardPlayer>? _livePlayers;
   bool _loadingLeague = false;
   bool _questClaimed = false;
-
-  static const _duoOrange = Color(0xFFFF9600);
-  static const _duoOrangeDark = Color(0xFFE07B00);
-  static const _duoGreen = Color(0xFF58CC02);
-  static const _duoGreenDark = Color(0xFF46A302);
-  static const _duoBlue = Color(0xFF1CB0F6);
-  static const _duoGold = Color(0xFFFFC800);
 
   @override
   void initState() {
@@ -217,6 +210,9 @@ class _StreaksScreenState extends State<StreaksScreen>
   @override
   void didUpdateWidget(covariant StreaksScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_subTab == 3 && !widget.settings.habitsEnabled) {
+      _subTab = 0;
+    }
     // Opening the League tab refreshes the user's XP and ranking.
     if (widget.isActive && !oldWidget.isActive && _subTab == 1) {
       _loadLiveLeague();
@@ -236,7 +232,6 @@ class _StreaksScreenState extends State<StreaksScreen>
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final achievements = AchievementService.compute(
       summary: widget.summary,
       settings: widget.settings,
@@ -300,50 +295,12 @@ class _StreaksScreenState extends State<StreaksScreen>
           const SizedBox(height: 14),
         ],
         // Duolingo-style Sub-Tab Switcher
-        SegmentedButton<int>(
-          segments: [
-            const ButtonSegment(
-              value: 0,
-              icon: Icon(Icons.local_fire_department_rounded),
-              label: Text('السلسلة'),
-            ),
-            ButtonSegment(
-              value: 2,
-              icon: const Icon(Icons.military_tech_rounded),
-              label: Text(
-                claimableAchCount > 0
-                    ? 'الإنجازات ($claimableAchCount)'
-                    : 'الإنجازات',
-              ),
-            ),
-            const ButtonSegment(
-              value: 1,
-              icon: Icon(Icons.emoji_events_rounded),
-              label: Text('الدوري'),
-            ),
-            if (widget.settings.habitsEnabled)
-              const ButtonSegment(
-                value: 3,
-                icon: Icon(Icons.repeat_rounded),
-                label: Text('العادات'),
-              ),
-          ],
-          selected: {_subTab},
-          onSelectionChanged: (s) {
-            HapticService.select();
-            setState(() => _subTab = s.first);
-            if (s.first == 1) {
-              _loadLiveLeague();
-              widget.onLeagueOpened?.call();
-            }
-          },
-        ),
+        _subTabSwitcher(claimableAchCount),
         const SizedBox(height: 16),
 
         if (_subTab == 0) ...[
           StreakHeroBanner(
             summary: widget.summary,
-            totalLoggedHours: widget.totalLoggedHours,
             flameAnimation: _flameCtrl,
             settings: widget.settings,
             canRepairStreak: widget.canRepairStreak,
@@ -399,12 +356,12 @@ class _StreaksScreenState extends State<StreaksScreen>
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-color: SaatyPaletteScope.paletteOf(context).card,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: SaatyPaletteScope.paletteOf(context).border,
-              width: SaatyShape.hairline,
-            ),
+              color: SaatyPaletteScope.paletteOf(context).card,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: SaatyPaletteScope.paletteOf(context).border,
+                width: SaatyShape.hairline,
+              ),
             ),
             child: Row(
               children: [
@@ -419,8 +376,8 @@ color: SaatyPaletteScope.paletteOf(context).card,
                     children: [
                       Text(
                         widget.summary.leagueName,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: SaatyPaletteScope.paletteOf(context).inkPrimary,
                           fontSize: 20,
                           fontWeight: FontWeight.w900,
                         ),
@@ -429,7 +386,7 @@ color: SaatyPaletteScope.paletteOf(context).card,
                       Text(
                         'أعلى 3 متسابقين يصعدون للدوري التالي هذا الأسبوع!',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.92),
+                          color: SaatyPaletteScope.paletteOf(context).inkSecondary,
                           fontSize: 12,
                         ),
                       ),
@@ -520,7 +477,6 @@ color: SaatyPaletteScope.paletteOf(context).card,
                   7,
                   StreakHeroBanner(
                     summary: widget.summary,
-                    totalLoggedHours: widget.totalLoggedHours,
                     flameAnimation: _flameCtrl,
                     settings: widget.settings,
                     canRepairStreak: widget.canRepairStreak,
@@ -650,77 +606,16 @@ color: SaatyPaletteScope.paletteOf(context).card,
   /// Creates or edits a habit: a name, an optional emoji and a weekly target
   /// of 1..7 days.
   Future<void> _openHabitDialog({Habit? existing}) async {
-    final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final emojiCtrl = TextEditingController(text: existing?.emoji ?? '');
-    var target = existing?.targetPerWeek ?? 7;
-    final result = await showDialog<bool>(
+    final result = await showDialog<({String name, String? emoji, int target})>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          title: Text(existing == null ? 'عادة جديدة' : 'تعديل العادة'),
-          content: SizedBox(
-            width: 340,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'اسم العادة',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: emojiCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'إيموجي (اختياري)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'الهدف الأسبوعي: $target من 7 أيام',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (var d = 1; d <= 7; d++)
-                      ChoiceChip(
-                        label: Text('$d'),
-                        selected: target == d,
-                        onSelected: (_) => setDlg(() => target = d),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('حفظ'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => _HabitEditorDialog(existing: existing),
     );
-    if (result != true) return;
-    final emoji = emojiCtrl.text.trim();
+    if (result == null) return;
     widget.onSaveHabit?.call(
       existing: existing,
-      name: nameCtrl.text.trim(),
-      emoji: emoji.isEmpty ? null : emoji,
-      targetPerWeek: target,
+      name: result.name,
+      emoji: result.emoji,
+      targetPerWeek: result.target,
     );
   }
 
@@ -773,7 +668,9 @@ color: SaatyPaletteScope.paletteOf(context).card,
             label: Text('العادات'),
           ),
       ],
-      selected: {_subTab},
+      selected: {
+        (_subTab == 3 && !widget.settings.habitsEnabled) ? 0 : _subTab,
+      },
       onSelectionChanged: (s) {
         HapticService.select();
         setState(() => _subTab = s.first);
@@ -852,11 +749,11 @@ color: SaatyPaletteScope.paletteOf(context).card,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: p.isCurrentUser
-            ? _duoGreen.withOpacity(0.14)
+            ? StreaksPalette.duoGreen.withValues(alpha: 0.14)
             : cs.surface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: p.isCurrentUser ? _duoGreen : cs.outlineVariant,
+          color: p.isCurrentUser ? StreaksPalette.duoGreen : cs.outlineVariant,
           width: p.isCurrentUser ? 2.2 : 1.2,
         ),
       ),
@@ -876,7 +773,9 @@ color: SaatyPaletteScope.paletteOf(context).card,
               style: TextStyle(
                 fontSize: rank <= 3 ? 20 : 15,
                 fontWeight: FontWeight.w800,
-                color: isPromotion ? _duoGreen : cs.onSurfaceVariant,
+                color: isPromotion
+                    ? StreaksPalette.duoGreen
+                    : cs.onSurfaceVariant,
               ),
             ),
           ),
@@ -910,7 +809,7 @@ color: SaatyPaletteScope.paletteOf(context).card,
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: _duoGold.withOpacity(0.2),
+              color: StreaksPalette.duoGold.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
@@ -926,5 +825,101 @@ color: SaatyPaletteScope.paletteOf(context).card,
       ),
     );
   }
+}
 
+class _HabitEditorDialog extends StatefulWidget {
+  const _HabitEditorDialog({this.existing});
+
+  final Habit? existing;
+
+  @override
+  State<_HabitEditorDialog> createState() => _HabitEditorDialogState();
+}
+
+class _HabitEditorDialogState extends State<_HabitEditorDialog> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _emojiCtrl;
+  late int _target;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.existing?.name ?? '');
+    _emojiCtrl = TextEditingController(text: widget.existing?.emoji ?? '');
+    _target = widget.existing?.targetPerWeek ?? 7;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _emojiCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.existing == null ? 'عادة جديدة' : 'تعديل العادة'),
+      content: SizedBox(
+        width: 340,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'اسم العادة',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _emojiCtrl,
+              decoration: const InputDecoration(
+                labelText: 'إيموجي (اختياري)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'الهدف الأسبوعي: $_target من 7 أيام',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (var d = 1; d <= 7; d++)
+                  ChoiceChip(
+                    label: Text('$d'),
+                    selected: _target == d,
+                    onSelected: (_) => setState(() => _target = d),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final emoji = _emojiCtrl.text.trim();
+            Navigator.of(context).pop((
+              name: _nameCtrl.text.trim(),
+              emoji: emoji.isEmpty ? null : emoji,
+              target: _target,
+            ));
+          },
+          child: const Text('حفظ'),
+        ),
+      ],
+    );
+  }
 }

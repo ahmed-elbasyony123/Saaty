@@ -27,9 +27,7 @@ class QuietWindow {
   });
 
   int get startHour => startMinute ~/ 60;
-  int get startMin => startMinute % 60;
   int get endHour => endMinute ~/ 60;
-  int get endMin => endMinute % 60;
 
   bool _dayMatches(int weekday) =>
       weekdays.isEmpty || weekdays.contains(weekday);

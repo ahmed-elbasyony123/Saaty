@@ -216,7 +216,7 @@ class SignalCoverage {
 
     final sleepDates = <String>{};
     for (final h in healthLogs) {
-      if (inWindow(h.date)) sleepDates.add(h.date);
+      if (h.sleepHours != null && inWindow(h.date)) sleepDates.add(h.date);
     }
 
     return SignalCoverage(

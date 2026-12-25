@@ -32,7 +32,7 @@ for l_name in (
     shutil.copy2(cfg / l_name, layout_dir / l_name)
 for x_name in ("saaty_widget_info.xml", "saaty_streak_widget_info.xml", "saaty_focus_widget_info.xml"):
     shutil.copy2(cfg / x_name, xml_dir / x_name)
-for wav_file in sorted(cfg.glob("saaty_*.wav")):
+for wav_file in sorted((root / "assets" / "sounds").glob("saaty_*.wav")):
     shutil.copy2(wav_file, raw_dir / wav_file.name)
 shutil.copy2(cfg / "keep.xml", raw_dir / "keep.xml")
 shutil.copy2(cfg / "proguard-rules.pro", android_app / "proguard-rules.pro")

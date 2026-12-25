@@ -5,13 +5,11 @@ import '../../services/clerk_auth_service.dart';
 class DataManagementSection extends StatelessWidget {
   final Future<void> Function({required bool onboardingDone}) onClearLocalData;
   final Future<void> Function() onResetCloudAccount;
-  final Future<void> Function() onQuietWindowsReload;
 
   const DataManagementSection({
     super.key,
     required this.onClearLocalData,
     required this.onResetCloudAccount,
-    required this.onQuietWindowsReload,
   });
 
   @override
@@ -106,7 +104,6 @@ class DataManagementSection extends StatelessWidget {
                     );
                     if (ok != true) return;
                     await onClearLocalData(onboardingDone: !reopenOnboarding);
-                    await onQuietWindowsReload();
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -153,7 +150,6 @@ class DataManagementSection extends StatelessWidget {
                       );
                       if (ok != true) return;
                       await onResetCloudAccount();
-                      await onQuietWindowsReload();
                     },
                     icon: const Icon(Icons.delete_forever),
                     label: const Text(

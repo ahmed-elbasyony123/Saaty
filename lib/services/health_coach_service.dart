@@ -165,6 +165,10 @@ class HealthCoachService {
         .map((e) => e.focusScore)
         .whereType<int>()
         .toList();
+    if (scores.isEmpty) {
+      return 'أعلى ذروة لتركيزك هي حول الساعة ${formatHourArabic(hour)} — '
+          'على أساس ${coverage.busiestHourEntries} ساعة في ${coverage.busiestHourDays} أيام. احجز هذه الساعة لأصعب مهمة يومياً!';
+    }
     final avg = scores.reduce((a, b) => a + b) / scores.length;
     return 'أعلى ذروة لتركيزك هي حول الساعة ${formatHourArabic(hour)} (متوسط تركيز ${avg.toStringAsFixed(1)}/4) — '
         'على أساس ${coverage.busiestHourEntries} ساعة في ${coverage.busiestHourDays} أيام. احجز هذه الساعة لأصعب مهمة يومياً!';
@@ -207,6 +211,10 @@ class HealthCoachService {
       }
       final sleepValues =
           healthLogs.map((h) => h.sleepHours).whereType<double>().toList();
+      if (sleepValues.isEmpty) {
+        return 'لسه مسجّلتش ساعات نوم. سجّل نومك من كارت الصحة فوق وأنا أحسبلك علاقته بتركيزك.\n'
+            '${analysis.collectingMessage}';
+      }
       final loggedDays = sleepValues.length;
       final avgSleep =
           sleepValues.fold<double>(0, (s, v) => s + v) / loggedDays;

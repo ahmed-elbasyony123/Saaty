@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../platform/desktop_shell.dart';
+import '../../services/pomodoro_service.dart';
 import '../../services/security_service.dart';
+import '../lock_screen.dart';
 import 'mini_checkin_panel.dart';
 
 /// Everything the Mini Mode surface draws, read from the shared session.
@@ -44,12 +46,7 @@ class MiniModeSnapshot {
     return ((totalSec - remainingSec) / totalSec).clamp(0.0, 1.0);
   }
 
-  String get clock {
-    final safe = remainingSec < 0 ? 0 : remainingSec;
-    final minutes = (safe ~/ 60).toString().padLeft(2, '0');
-    final seconds = (safe % 60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
-  }
+  String get clock => PomodoroService.formatClock(remainingSec);
 }
 
 /// The single-window Mini Mode surface (#33).
@@ -582,8 +579,8 @@ class _MiniPinGateState extends State<MiniPinGate> {
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    final digit = key.keyLabel;
-    if (digit.length == 1 && digit.codeUnitAt(0) >= 0x30 && digit.codeUnitAt(0) <= 0x39) {
+    final digit = LockScreen.digitFor(key);
+    if (digit != null) {
       _digit(digit);
       return KeyEventResult.handled;
     }

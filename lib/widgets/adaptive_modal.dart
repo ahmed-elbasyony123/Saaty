@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../platform/app_dependencies.dart';
 import '../platform/platform_capabilities.dart';
 
 /// The desktop width each converted sheet opens at (#32).
@@ -29,7 +30,10 @@ Future<T?> showAdaptiveModal<T>({
   double desktopMaxWidth = 460,
   double desktopMaxHeightFactor = 0.85,
 }) {
-  final caps = capabilities ?? PlatformCapabilities.current();
+  final caps =
+      capabilities ??
+      AppDependencies.currentOrNull?.capabilities ??
+      PlatformCapabilities.current();
 
   if (caps.isMobile) {
     return showModalBottomSheet<T>(

@@ -277,7 +277,11 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     }
     _session = widget.sessionOverride ??
         (auth == null ? null : _ClerkSignInSession(auth));
-    _handleAuthChanged();
+    if (auth?.user != null && !_finished) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleAuthChanged();
+      });
+    }
   }
 
   void _handleAuthChanged() {

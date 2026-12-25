@@ -89,101 +89,24 @@ class _CheckinSheetState extends State<CheckinSheet> {
   Future<void> _persistTags() => TaxonomyService.saveTags(_tags);
 
   Future<void> _addCategory() async {
-    final nameCtrl = TextEditingController();
-    var emoji = TaxonomyService.emojiChoices.first;
-    var color = TaxonomyService.colorChoices.first;
-    final ok = await showDialog<bool>(
+    final result = await showDialog<({String name, String emoji, int color})>(
       context: context,
-      builder: (dCtx) => StatefulBuilder(
-        builder: (dCtx, setDlg) => AlertDialog(
-          title: const Text('تصنيف جديد'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'اسم التصنيف',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 8),
-              const Center(
-                child: SaatyLottie(
-                  assetName: 'mascot_listening.json',
-                  size: 62,
-                  moodOverride: SaatyMood.listening,
-                  interactive: true,
-                ),
-              ),
-              const SizedBox(height: 6),
-                const Text('الأيقونة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  children: TaxonomyService.emojiChoices.map((e) {
-                    return ChoiceChip(
-                      label: Text(e, style: const TextStyle(fontSize: 16)),
-                      selected: emoji == e,
-                      onSelected: (_) => setDlg(() => emoji = e),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 12),
-                const Text('اللون', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  children: TaxonomyService.colorChoices.map((c) {
-                    return GestureDetector(
-                      onTap: () => setDlg(() => color = c),
-                      child: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: Color(c),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: color == c ? Colors.black87 : Colors.transparent,
-                            width: 2.5,
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dCtx).pop(false),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dCtx).pop(true),
-              child: const Text('إضافة'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => const _AddCategoryDialog(),
     );
-    if (ok != true) return;
-    final name = nameCtrl.text.trim();
-    if (name.isEmpty) return;
-    if (_categories.any((c) => c.name == name)) {
-      setState(() => _category = name);
+    if (result == null || !mounted) return;
+    if (result.name.isEmpty) return;
+    if (_categories.any((c) => c.name == result.name)) {
+      setState(() => _category = result.name);
       return;
     }
-    final def = CategoryDef(name: name, emoji: emoji, colorValue: color);
+    final def = CategoryDef(
+      name: result.name,
+      emoji: result.emoji,
+      colorValue: result.color,
+    );
     setState(() {
       _categories = [..._categories, def];
-      _category = name;
+      _category = result.name;
     });
     await _persistCategories();
   }
@@ -212,7 +135,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
     setState(() {
       _categories = _categories.where((c) => c.name != cat.name).toList();
       if (_category == cat.name) _category = _categories.first.name;
@@ -221,62 +144,22 @@ class _CheckinSheetState extends State<CheckinSheet> {
   }
 
   Future<void> _addTag() async {
-    final labelCtrl = TextEditingController();
-    var cat = _category;
-    final ok = await showDialog<bool>(
+    final result = await showDialog<({String label, String category})>(
       context: context,
-      builder: (dCtx) => StatefulBuilder(
-        builder: (dCtx, setDlg) => AlertDialog(
-          title: const Text('تاج جديد'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: labelCtrl,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'نص التاج (مثلاً: مراجعة 📝)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                value: _categories.any((c) => c.name == cat)
-                    ? cat
-                    : _categories.first.name,
-                decoration: const InputDecoration(
-                  labelText: 'التصنيف المرتبط',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                items: _categories
-                    .map((c) => DropdownMenuItem(value: c.name, child: Text(c.name)))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setDlg(() => cat = v);
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dCtx).pop(false),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dCtx).pop(true),
-              child: const Text('إضافة'),
-            ),
-          ],
-        ),
+      builder: (_) => _AddTagDialog(
+        categories: _categories,
+        initialCategory: _category,
       ),
     );
-    if (ok != true) return;
-    final label = labelCtrl.text.trim();
-    if (label.isEmpty) return;
-    if (_tags.any((t) => t.label == label)) return;
-    setState(() => _tags = [..._tags, TagDef(label: label, category: cat)]);
+    if (result == null || !mounted) return;
+    if (result.label.isEmpty) return;
+    if (_tags.any((t) => t.label == result.label)) return;
+    setState(
+      () => _tags = [
+        ..._tags,
+        TagDef(label: result.label, category: result.category),
+      ],
+    );
     await _persistTags();
   }
 
@@ -298,7 +181,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
     setState(() => _tags = _tags.where((t) => t.label != tag.label).toList());
     await _persistTags();
   }
@@ -328,6 +211,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
     if (speech == null) return;
     if (_isListening) {
       await speech.stop();
+      if (!mounted) return;
       setState(() => _isListening = false);
       return;
     }
@@ -726,6 +610,196 @@ class _CheckinSheetState extends State<CheckinSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _AddCategoryDialog extends StatefulWidget {
+  const _AddCategoryDialog();
+
+  @override
+  State<_AddCategoryDialog> createState() => _AddCategoryDialogState();
+}
+
+class _AddCategoryDialogState extends State<_AddCategoryDialog> {
+  final TextEditingController _nameCtrl = TextEditingController();
+  String _emoji = TaxonomyService.emojiChoices.first;
+  int _color = TaxonomyService.colorChoices.first;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('تصنيف جديد'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'اسم التصنيف',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Center(
+              child: SaatyLottie(
+                assetName: 'mascot_listening.json',
+                size: 62,
+                moodOverride: SaatyMood.listening,
+                interactive: true,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'الأيقونة',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: TaxonomyService.emojiChoices.map((e) {
+                return ChoiceChip(
+                  label: Text(e, style: const TextStyle(fontSize: 16)),
+                  selected: _emoji == e,
+                  onSelected: (_) => setState(() => _emoji = e),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'اللون',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              children: TaxonomyService.colorChoices.map((c) {
+                return GestureDetector(
+                  onTap: () => setState(() => _color = c),
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: Color(c),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: _color == c ? Colors.black87 : Colors.transparent,
+                        width: 2.5,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop((
+            name: _nameCtrl.text.trim(),
+            emoji: _emoji,
+            color: _color,
+          )),
+          child: const Text('إضافة'),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddTagDialog extends StatefulWidget {
+  const _AddTagDialog({
+    required this.categories,
+    required this.initialCategory,
+  });
+
+  final List<CategoryDef> categories;
+  final String initialCategory;
+
+  @override
+  State<_AddTagDialog> createState() => _AddTagDialogState();
+}
+
+class _AddTagDialogState extends State<_AddTagDialog> {
+  final TextEditingController _labelCtrl = TextEditingController();
+  late String _cat;
+
+  @override
+  void initState() {
+    super.initState();
+    _cat = widget.initialCategory;
+  }
+
+  @override
+  void dispose() {
+    _labelCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('تاج جديد'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _labelCtrl,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'نص التاج (مثلاً: مراجعة 📝)',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: widget.categories.any((c) => c.name == _cat)
+                ? _cat
+                : widget.categories.first.name,
+            decoration: const InputDecoration(
+              labelText: 'التصنيف المرتبط',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            items: widget.categories
+                .map((c) => DropdownMenuItem(value: c.name, child: Text(c.name)))
+                .toList(),
+            onChanged: (v) {
+              if (v != null) setState(() => _cat = v);
+            },
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop((
+            label: _labelCtrl.text.trim(),
+            category: _cat,
+          )),
+          child: const Text('إضافة'),
+        ),
+      ],
     );
   }
 }

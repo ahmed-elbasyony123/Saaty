@@ -127,10 +127,15 @@ class SettingsService implements SettingsStore {
         'saaty_tags_v1',
         'saaty_quiet_windows_v1',
         'saaty_haptics_enabled',
+        'saaty_sounds_enabled',
         'saaty_active_pomo_v1',
         'saaty_last_streak_repair_month_v1',
         'saaty_last_update_check_ms_v1',
         'saaty_dismissed_update_ver_v1',
+        'saaty_claimed_achievements_v1',
+        'saaty_daily_quests_claimed_v1',
+        'saaty_last_fired_slot_keys_v1',
+        'saaty_last_fired_goal_deadline_keys_v1',
         SharedPreferencesSyncStampStore.storageKey,
       ]) {
         await prefs.remove(key);

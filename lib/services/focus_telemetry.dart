@@ -50,9 +50,6 @@ class FocusTelemetryRecorder {
 
   bool get isTracking => _sessionStartMs != null;
 
-  bool get sawAndroid => _sawAndroid;
-  bool get sawDesktop => _sawDesktop;
-
   /// Records that [platform] (`android`, `windows`, `macos`, `linux`, etc.)
   /// ran part of this session.
   void recordPlatform(String? platform) {

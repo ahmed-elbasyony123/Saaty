@@ -80,13 +80,6 @@ class HomeScreen extends StatefulWidget {
     String? prefillGoalId,
   })
   onOpenCheckin;
-  final VoidCallback onTestReminder;
-  final VoidCallback? onOpenFocusRooms;
-  final VoidCallback? onOpenHealthCoach;
-  final VoidCallback? onOpenWatchMode;
-  final VoidCallback? onOpenSummary;
-  final VoidCallback? onOpenShop;
-  final VoidCallback? onOpenZen;
   final int autoStartPomodoroSignal;
 
   /// A start/pause asked for from Mini Mode or the tray (#33). The screen is
@@ -118,13 +111,6 @@ class HomeScreen extends StatefulWidget {
     this.onMilestoneChanged,
     this.onToggleMilestone,
     required this.onOpenCheckin,
-    required this.onTestReminder,
-    this.onOpenFocusRooms,
-    this.onOpenHealthCoach,
-    this.onOpenWatchMode,
-    this.onOpenSummary,
-    this.onOpenShop,
-    this.onOpenZen,
     this.autoStartPomodoroSignal = 0,
     this.pomodoroControlSignal = 0,
     this.pomodoroControlCommand = PomodoroControlCommand.none,
@@ -478,7 +464,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ],
         ),
       );
-      if (confirm != true) return;
+      if (confirm != true || !mounted) return;
       _session.markHardModeBroken();
     }
     _toggleStartPause();
@@ -568,16 +554,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (saved != null && mounted) {
         setState(() => _showClockAndBattery = saved);
       }
-    } catch (_) {}
-  }
-
-  Future<void> _toggleClockAndBattery() async {
-    final next = !_showClockAndBattery;
-    setState(() => _showClockAndBattery = next);
-    if (next) _refreshBatteryLevel();
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_clockBatteryPrefKey, next);
     } catch (_) {}
   }
 
@@ -743,6 +719,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ],
           onGoalChanged:
               _session.isRemoteControlled ? null : widget.onGoalChanged,
+          onMinimize: _caps.supportsMiniMode
+              ? () => unawaited(AppDependencies.current.miniMode.toggle())
+              : null,
           isRemoteControlled: _session.isRemoteControlled,
           crossDeviceBanner: _buildCrossDeviceBanner(context),
         ),
@@ -884,10 +863,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       settings: widget.settings,
       showClockAndBattery: _showClockAndBattery,
       doubleTapToAmoled: widget.settings.doubleTapToAmoled,
-      caps: _caps,
       clockPill: _buildClockBatteryPill(),
       aodView: _buildOledAodView(context),
-      onToggleClockAndBattery: _toggleClockAndBattery,
       onSetOledAodMode: _setOledAodMode,
       onNotifyFloatingTimer: _session.refreshFloatingTimer,
       onRequestStopOrPause: _requestStopOrPause,
@@ -1105,8 +1082,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         // 1) Compact top summary: progress + streak + Saaty state
         HomeSummaryBanner(
           settings: widget.settings,
-          update: update,
-          onDismissUpdate: () => widget.onDismissUpdate?.call(),
           mascotAsset: mascotAsset,
           loggedSlots: loggedSlots,
           moodText: moodText,
@@ -1160,7 +1135,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(height: 16),
 
           HomePeriodSlotsList(
-            settings: widget.settings,
             displaySlots: displaySlots,
             currentSlot: currentSlot,
             interval: interval,

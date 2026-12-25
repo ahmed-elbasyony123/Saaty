@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_local_notifications_windows/flutter_local_notifications_windows.dart';
 
 import '../../services/app_log.dart';
 import '../../services/reminder_toast_plan.dart';
@@ -110,7 +109,9 @@ class FlutterLocalNotificationsToastPresenter implements WindowsToastPresenter {
     }
     if (payload == kPomodoroDonePayload) return;
     final target = parseCheckinTarget(payload) ?? previousHourCheckinTarget();
-    final input = response.input?.trim() ?? '';
+    final input =
+        (response.input ?? response.data[kQuickReplyActionId]?.toString() ?? '')
+            .trim();
     final onInlineReply = _onInlineReply;
     if (input.isNotEmpty && onInlineReply != null) {
       await onInlineReply(target, input);

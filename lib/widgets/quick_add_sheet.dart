@@ -253,7 +253,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
 
   Future<void> _editRecurrence() async {
     HapticService.tap();
-    final chosen = await showModalBottomSheet<RecurrenceRule?>(
+    final choice = await showModalBottomSheet<({RecurrenceRule? rule})>(
       context: context,
       builder: (sheetCtx) => SafeArea(
         child: Column(
@@ -282,20 +282,20 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
             ])
               ListTile(
                 title: Text(RecurrenceService.label(option)),
-                onTap: () => Navigator.of(sheetCtx).pop(option),
+                onTap: () => Navigator.of(sheetCtx).pop((rule: option)),
               ),
             ListTile(
               title: const Text('بدون تكرار'),
-              onTap: () => Navigator.of(sheetCtx).pop(),
+              onTap: () => Navigator.of(sheetCtx).pop((rule: null)),
             ),
           ],
         ),
       ),
     );
-    if (!mounted) return;
+    if (!mounted || choice == null) return;
     setState(() {
       _recurrenceEdited = true;
-      _editedRecurrence = chosen;
+      _editedRecurrence = choice.rule;
       _dismissed[QuickAddFactKind.recurrence] = '__edited__';
     });
   }
@@ -313,16 +313,20 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     }
     if (_saving) return;
     setState(() => _saving = true);
-    await widget.onSave(
-      QuickAddDraft(
-        title: title,
-        goalId: _goalId,
-        date: _dateValue,
-        time: _timeValue,
-        recurrence: _recurrenceValue,
-      ),
-    );
-    if (mounted) Navigator.of(context).maybePop();
+    try {
+      await widget.onSave(
+        QuickAddDraft(
+          title: title,
+          goalId: _goalId,
+          date: _dateValue,
+          time: _timeValue,
+          recurrence: _recurrenceValue,
+        ),
+      );
+      if (mounted) Navigator.of(context).maybePop();
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   // ------------------------------------------------------------------ voice
@@ -523,7 +527,4 @@ Future<void> showQuickAddSheet({
 }
 
 /// `YYYY-MM-DD`, the same key the rest of the app stores dates as.
-String dateKeyOf(DateTime day) =>
-    '${day.year.toString().padLeft(4, '0')}-'
-    '${day.month.toString().padLeft(2, '0')}-'
-    '${day.day.toString().padLeft(2, '0')}';
+String dateKeyOf(DateTime day) => formatDateKey(day);

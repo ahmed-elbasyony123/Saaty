@@ -610,6 +610,10 @@ class TimerSessionController extends ChangeNotifier {
     final taskText = state.currentTask.trim();
     final segments = sessionSegments();
     final wasOwner = _crossDeviceRole == CrossDeviceSessionRole.owner;
+    final sessionsTodayBefore = _sessionsTodayBefore;
+    final focusMinutesTodayBefore = _focusMinutesTodayBefore;
+    final utcOffsetMinAtStart = _utcOffsetMinAtStart;
+    final platformAtStart = _platformAtStart;
 
     timer.stopAt();
     _stopTicker();
@@ -640,6 +644,14 @@ class TimerSessionController extends ChangeNotifier {
     // signal that the user stopped. It is not a session: no XP, no goal
     // credit, no counter, no streak (#92).
     if (startedAtMs != null && elapsedSec >= _minimumEndedSessionSec) {
+      final prevSessionsBefore = _sessionsTodayBefore;
+      final prevFocusBefore = _focusMinutesTodayBefore;
+      final prevUtcOffset = _utcOffsetMinAtStart;
+      final prevPlatform = _platformAtStart;
+      _sessionsTodayBefore = sessionsTodayBefore;
+      _focusMinutesTodayBefore = focusMinutesTodayBefore;
+      _utcOffsetMinAtStart = utcOffsetMinAtStart;
+      _platformAtStart = platformAtStart;
       unawaited(
         recordPomodoroSession(
           sessionId: sessionIdForRow,
@@ -654,7 +666,20 @@ class TimerSessionController extends ChangeNotifier {
           signals: signals,
           alreadyCountedMinutesInTodayStats: true,
           segments: segments,
-        ),
+        ).whenComplete(() {
+          if (_sessionsTodayBefore == sessionsTodayBefore) {
+            _sessionsTodayBefore = prevSessionsBefore;
+          }
+          if (_focusMinutesTodayBefore == focusMinutesTodayBefore) {
+            _focusMinutesTodayBefore = prevFocusBefore;
+          }
+          if (_utcOffsetMinAtStart == utcOffsetMinAtStart) {
+            _utcOffsetMinAtStart = prevUtcOffset;
+          }
+          if (_platformAtStart == platformAtStart) {
+            _platformAtStart = prevPlatform;
+          }
+        }),
       );
     }
   }
@@ -779,7 +804,7 @@ class TimerSessionController extends ChangeNotifier {
   /// keeps going past zero, the session keeps running, and the only thing that
   /// happens at that instant is the cue the user hears.
   void _onTick() {
-    if (_disposed) return;
+    if (_disposed || isRemoteControlled) return;
     final endMs = timer.endTimeEpochMs;
     if (!timer.running || endMs == null) return;
     final nowMs = _clock().millisecondsSinceEpoch;
@@ -842,13 +867,28 @@ class TimerSessionController extends ChangeNotifier {
     if (endedByUser && timer.phase != PomodoroPhase.focus) return;
     _completing = true;
     try {
+      final finishMs = _clock().millisecondsSinceEpoch;
+      if (endedByUser && timer.running && timer.endTimeEpochMs != null) {
+        final liveRemaining = PomodoroService.computeLiveSeconds(
+          endTimeEpochMs: timer.endTimeEpochMs!,
+          nowEpochMs: finishMs,
+          overtime: overtimeApplies,
+        );
+        if (timer.phase == PomodoroPhase.focus) {
+          final deltaMin = timer.creditFocusMinutes(
+            liveRemaining,
+            allowOvertime: overtimeApplies,
+          );
+          if (deltaMin > 0) unawaited(addFocusStats(deltaMin, false));
+        }
+        timer.setRemaining(liveRemaining);
+      }
       // Read the split before the timer rolls over to the next phase: advancing
       // resets the logged focus minutes it is measured against.
       final splitSegments = sessionSegments();
       final sessionIdForRow = _sessionId;
       final handoffCountForRow = _handoffCount;
       final wasOwner = _crossDeviceRole == CrossDeviceSessionRole.owner;
-      final finishMs = _clock().millisecondsSinceEpoch;
       resetSegments();
       timer.stopAt();
       _stopTicker();
@@ -1482,10 +1522,13 @@ class TimerSessionController extends ChangeNotifier {
   }
 
   /// Stops the ticker once and drops every effect the session was holding.
+  int _crossDeviceConnectGen = 0;
+
   @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _crossDeviceConnectGen++;
     _stopTicker();
     _stopHeartbeatTimer();
     _cancelHandoffTimeoutTimer();
@@ -1493,7 +1536,7 @@ class TimerSessionController extends ChangeNotifier {
     unawaited(_remoteUpdateSub?.cancel());
     unawaited(_remoteStateSub?.cancel());
     unawaited(_remoteReconnectSub?.cancel());
-    unawaited(_activeSession?.realtime.disconnect());
+    unawaited(_activeSession?.dispose());
     unawaited(_keepAwake.release());
     unawaited(alarm.cancel());
     if (timer.running && !isRemoteControlled) {
@@ -1510,6 +1553,7 @@ class TimerSessionController extends ChangeNotifier {
   Future<void> syncCrossDeviceConnection() async {
     final service = _activeSession;
     if (service == null || _disposed) return;
+    final gen = ++_crossDeviceConnectGen;
     if (!_canUseCrossDevice) {
       if (_crossDeviceConnected) {
         await _disconnectCrossDevice();
@@ -1522,8 +1566,14 @@ class TimerSessionController extends ChangeNotifier {
     if (_crossDeviceConnected && _connectedUserKey == key) return;
     if (_crossDeviceConnected) {
       await _disconnectCrossDevice();
+      if (_disposed || gen != _crossDeviceConnectGen) return;
     }
     _deviceId ??= await service.identity.getOrCreateDeviceId();
+    if (_disposed || gen != _crossDeviceConnectGen) return;
+    await _remoteUpdateSub?.cancel();
+    await _remoteStateSub?.cancel();
+    await _remoteReconnectSub?.cancel();
+    if (_disposed || gen != _crossDeviceConnectGen) return;
     _connectedUserKey = key;
     _crossDeviceConnected = true;
 
@@ -1533,6 +1583,7 @@ class TimerSessionController extends ChangeNotifier {
       (_) => unawaited(_reconcileFromServer()),
     );
     await service.realtime.connect(state.settings);
+    if (_disposed || gen != _crossDeviceConnectGen) return;
     await _reconcileFromServer();
   }
 
@@ -1939,6 +1990,15 @@ class TimerSessionController extends ChangeNotifier {
     final stayYielded =
         _crossDeviceRole == CrossDeviceSessionRole.yielded &&
         _remoteRecord?.sessionId == record.sessionId;
+    if (_ticker != null) {
+      _stopTicker();
+      _stopHeartbeatTimer();
+      _cancelHandoffTimeoutTimer();
+      unawaited(alarm.cancel());
+      unawaited(HardModeService.stopForegroundTimer());
+      unawaited(HardModeService.stopScreenPinning());
+      unawaited(_clearPersisted());
+    }
     _remoteRecord = record;
     _crossDeviceRole = stayYielded
         ? CrossDeviceSessionRole.yielded
@@ -2101,23 +2161,30 @@ class TimerSessionController extends ChangeNotifier {
     if (service == null || current == null || !current.isHandoffRequested) {
       return false;
     }
-    final nowMs = _clock().millisecondsSinceEpoch;
-    _deviceId ??= await service.identity.getOrCreateDeviceId();
-    final nextState = _prepareTransferState(current, nowMs);
-    final won = await service.store.claimHandoff(
-      settings: state.settings,
-      expectedRev: current.rev,
-      newOwnerDevice: _deviceId!,
-      newOwnerPlatform: _platformName() ?? 'windows',
-      state: nextState,
-      nowMs: nowMs,
-    );
-    if (won == null) {
-      await _reconcileFromServer();
+    try {
+      final nowMs = _clock().millisecondsSinceEpoch;
+      _deviceId ??= await service.identity.getOrCreateDeviceId();
+      if (_disposed) return false;
+      final nextState = _prepareTransferState(current, nowMs);
+      final won = await service.store.claimHandoff(
+        settings: state.settings,
+        expectedRev: current.rev,
+        newOwnerDevice: _deviceId!,
+        newOwnerPlatform: _platformName() ?? 'windows',
+        state: nextState,
+        nowMs: nowMs,
+      );
+      if (_disposed) return false;
+      if (won == null) {
+        await _reconcileFromServer();
+        return false;
+      }
+      _adoptOwnedRecord(won, nowMs);
+      return true;
+    } catch (e, st) {
+      logError('acceptHandoff', e, st);
       return false;
     }
-    _adoptOwnedRecord(won, nowMs);
-    return true;
   }
 
   /// Claims a session whose owner heartbeat has gone stale (>= 90s).
@@ -2127,24 +2194,31 @@ class TimerSessionController extends ChangeNotifier {
     if (service == null || current == null || !isRemoteLeaseStale) {
       return false;
     }
-    final nowMs = _clock().millisecondsSinceEpoch;
-    _deviceId ??= await service.identity.getOrCreateDeviceId();
-    final nextState = _prepareTransferState(current, nowMs);
-    final won = await service.store.claimStaleLease(
-      settings: state.settings,
-      expectedRev: current.rev,
-      staleCutoffMs: nowMs - ActivePomodoroRecord.staleLeaseMs,
-      newOwnerDevice: _deviceId!,
-      newOwnerPlatform: _platformName() ?? 'windows',
-      state: nextState,
-      nowMs: nowMs,
-    );
-    if (won == null) {
-      await _reconcileFromServer();
+    try {
+      final nowMs = _clock().millisecondsSinceEpoch;
+      _deviceId ??= await service.identity.getOrCreateDeviceId();
+      if (_disposed) return false;
+      final nextState = _prepareTransferState(current, nowMs);
+      final won = await service.store.claimStaleLease(
+        settings: state.settings,
+        expectedRev: current.rev,
+        staleCutoffMs: nowMs - ActivePomodoroRecord.staleLeaseMs,
+        newOwnerDevice: _deviceId!,
+        newOwnerPlatform: _platformName() ?? 'windows',
+        state: nextState,
+        nowMs: nowMs,
+      );
+      if (_disposed) return false;
+      if (won == null) {
+        await _reconcileFromServer();
+        return false;
+      }
+      _adoptOwnedRecord(won, nowMs);
+      return true;
+    } catch (e, st) {
+      logError('takeOverStaleLease', e, st);
       return false;
     }
-    _adoptOwnedRecord(won, nowMs);
-    return true;
   }
 
   /// Pulls ownership back to this device. UI callers must gate this behind an
@@ -2158,23 +2232,30 @@ class TimerSessionController extends ChangeNotifier {
         !isRemoteControlled) {
       return false;
     }
-    final nowMs = _clock().millisecondsSinceEpoch;
-    _deviceId ??= await service.identity.getOrCreateDeviceId();
-    final nextState = _prepareTransferState(current, nowMs);
-    final won = await service.store.forceTakeover(
-      settings: state.settings,
-      expectedRev: current.rev,
-      newOwnerDevice: _deviceId!,
-      newOwnerPlatform: _platformName() ?? 'windows',
-      state: nextState,
-      nowMs: nowMs,
-    );
-    if (won == null) {
-      await _reconcileFromServer();
+    try {
+      final nowMs = _clock().millisecondsSinceEpoch;
+      _deviceId ??= await service.identity.getOrCreateDeviceId();
+      if (_disposed) return false;
+      final nextState = _prepareTransferState(current, nowMs);
+      final won = await service.store.forceTakeover(
+        settings: state.settings,
+        expectedRev: current.rev,
+        newOwnerDevice: _deviceId!,
+        newOwnerPlatform: _platformName() ?? 'windows',
+        state: nextState,
+        nowMs: nowMs,
+      );
+      if (_disposed) return false;
+      if (won == null) {
+        await _reconcileFromServer();
+        return false;
+      }
+      _adoptOwnedRecord(won, nowMs);
+      return true;
+    } catch (e, st) {
+      logError('takeBackYieldedSession', e, st);
       return false;
     }
-    _adoptOwnedRecord(won, nowMs);
-    return true;
   }
   void setCinemaMode(bool active) {
     if (state.cinemaMode == active) return;
@@ -2463,7 +2544,10 @@ class TimerSessionController extends ChangeNotifier {
       state.goals = await dependencies.data.getAllGoals();
       state.pomodoroSessions = await dependencies.data.getAllPomodoroSessions();
       hooks.onChanged();
+      hooks.scheduleCloudSync();
       unawaited(hooks.refreshWidgets());
+      unawaited(hooks.syncStreakRiskReminder());
+      unawaited(hooks.syncGoalDeadlineReminders());
       hooks.showSnack('تم حذف الجلسة من السجل');
       return;
     }
@@ -2520,7 +2604,10 @@ class TimerSessionController extends ChangeNotifier {
     state.goals = await dependencies.data.getAllGoals();
     state.pomodoroSessions = await dependencies.data.getAllPomodoroSessions();
     hooks.onChanged();
+    hooks.scheduleCloudSync();
     unawaited(hooks.refreshWidgets());
+    unawaited(hooks.syncStreakRiskReminder());
+    unawaited(hooks.syncGoalDeadlineReminders());
     hooks.showSnack('تم حذف الجلسة من السجل');
   }
 

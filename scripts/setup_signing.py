@@ -37,14 +37,6 @@ if not (android_app / store_file).exists():
     raise SystemExit(0)
 
 
-def build_imports(is_kts):
-    """Kotlin DSL reserves `java` as a Gradle extension, so the imports are
-    required at the very top of build.gradle.kts."""
-    if not is_kts:
-        return ''
-    return 'import java.io.FileInputStream\nimport java.util.Properties\n'
-
-
 def build_header(is_kts):
     if is_kts:
         return (

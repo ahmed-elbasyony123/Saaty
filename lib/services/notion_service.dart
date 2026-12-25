@@ -31,6 +31,8 @@ class NotionService {
 
     try {
       final children = dayEntries.map((e) {
+        final moodPart =
+            (e.mood != null && e.mood!.trim().isNotEmpty) ? ' ${e.mood}' : '';
         return {
           'object': 'block',
           'type': 'bulleted_list_item',
@@ -40,7 +42,7 @@ class NotionService {
                 'type': 'text',
                 'text': {
                   'content':
-                      '${formatHourArabic(e.hour)} [${e.category}] ${e.mood}: ${e.text}',
+                      '${formatHourArabic(e.hour)} [${e.category}]$moodPart: ${e.text}',
                 },
               },
             ],

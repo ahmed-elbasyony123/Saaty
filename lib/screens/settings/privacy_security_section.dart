@@ -54,6 +54,17 @@ class PrivacySecuritySectionState extends State<PrivacySecuritySection> {
   }
 
   @override
+  void didUpdateWidget(covariant PrivacySecuritySection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.settings.pinHash != oldWidget.settings.pinHash) {
+      _savedPinHash = widget.settings.pinHash;
+    }
+    if (widget.settings.appLockEnabled != oldWidget.settings.appLockEnabled) {
+      _localLockEnabled = widget.settings.appLockEnabled;
+    }
+  }
+
+  @override
   void dispose() {
     _pinCtrl.dispose();
     super.dispose();
@@ -159,11 +170,21 @@ class PrivacySecuritySectionState extends State<PrivacySecuritySection> {
                 ),
                 value: _localLockEnabled,
                 onChanged: (v) {
-                  final hasPin =
-                      _savedPinHash.isNotEmpty ||
-                      SecurityService.isValidPin(_pinCtrl.text);
-                  if (v && !hasPin) {
-                    _snack('أدخل رمز PIN من 4 أرقام أولاً ثم فعّل القفل');
+                  if (v && _savedPinHash.isEmpty) {
+                    final pinText = _pinCtrl.text.trim();
+                    if (!SecurityService.isValidPin(pinText)) {
+                      _snack('أدخل رمز PIN من 4 أرقام أولاً ثم فعّل القفل');
+                      return;
+                    }
+                    final hash = SecurityService.hashPin(pinText);
+                    _pinCtrl.clear();
+                    setState(() {
+                      _savedPinHash = hash;
+                      _localLockEnabled = true;
+                    });
+                    onSettingsChanged(
+                      s.copyWith(appLockEnabled: true, pinHash: hash),
+                    );
                     return;
                   }
                   setState(() => _localLockEnabled = v);

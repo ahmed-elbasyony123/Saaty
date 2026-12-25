@@ -9,6 +9,8 @@ class _FakeTrayDriver implements TrayDriver {
   void Function()? leftClick;
   void Function()? rightClick;
   void Function(String id)? menuClick;
+  int setMenuCalls = 0;
+  int popUpMenuCalls = 0;
   bool disposed = false;
 
   @override
@@ -18,7 +20,13 @@ class _FakeTrayDriver implements TrayDriver {
   Future<void> setTooltip(String value) async => tooltip = value;
 
   @override
-  Future<void> setMenu(List<TrayMenuEntry> entries) async => menu = entries;
+  Future<void> setMenu(List<TrayMenuEntry> entries) async {
+    setMenuCalls++;
+    menu = entries;
+  }
+
+  @override
+  Future<void> popUpMenu() async => popUpMenuCalls++;
 
   @override
   void onLeftClick(void Function() handler) => leftClick = handler;
@@ -140,6 +148,18 @@ void main() {
         driver.menu.map((e) => e.id),
         contains(DesktopTrayService.lockNow),
       );
+    });
+
+    test('a right click refreshes and pops up the context menu', () async {
+      final driver = _FakeTrayDriver();
+      await build(driver, <String>[]);
+      final before = driver.setMenuCalls;
+
+      driver.rightClick!();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(driver.setMenuCalls, greaterThan(before));
+      expect(driver.popUpMenuCalls, 1);
     });
 
     test('the tooltip reaches the driver', () async {

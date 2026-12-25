@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:saaty_journal/models/app_models.dart';
 import 'package:saaty_journal/platform/platform.dart';
 import 'package:saaty_journal/services/hard_mode_service.dart';
 import 'package:saaty_journal/state/app_session_state.dart';

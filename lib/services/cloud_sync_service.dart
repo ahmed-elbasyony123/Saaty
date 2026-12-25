@@ -350,10 +350,17 @@ class CloudSyncService {
       }
     }
     final loggedHours = (row['logged_hours'] as num?)?.toInt() ?? 0;
+    final remoteLoggedMinutes = (row['logged_minutes'] as num?)?.toInt();
     final milestoneMinutes =
         milestones.fold<int>(0, (sum, m) => sum + m.spentMinutes);
-    final effectiveMinutes =
-        loggedHours * 60 > milestoneMinutes ? loggedHours * 60 : milestoneMinutes;
+    final effectiveMinutes = (remoteLoggedMinutes != null &&
+            remoteLoggedMinutes > 0)
+        ? (remoteLoggedMinutes > milestoneMinutes
+            ? remoteLoggedMinutes
+            : milestoneMinutes)
+        : (loggedHours * 60 > milestoneMinutes
+            ? loggedHours * 60
+            : milestoneMinutes);
     return Goal(
       id: row['id'] as String,
       title: row['title'] as String? ?? 'هدف',
@@ -912,8 +919,11 @@ class CloudSyncService {
             : localBySlot[entrySlotKey(incoming.date, incoming.hour)];
         if (occupying == null || occupying.id == incoming.id) {
           await DatabaseService.instance.upsertEntry(incoming);
+          localById[incoming.id] = incoming;
           if (!incoming.isDeleted) {
             localBySlot[entrySlotKey(incoming.date, incoming.hour)] = incoming;
+          } else {
+            localBySlot.remove(entrySlotKey(incoming.date, incoming.hour));
           }
           pulled++;
           continue;
@@ -925,9 +935,14 @@ class CloudSyncService {
         );
         if (resolved.tombstone != null) {
           await DatabaseService.instance.upsertEntry(resolved.tombstone!);
+          localById[resolved.tombstone!.id] = resolved.tombstone!;
+          localBySlot.remove(
+            entrySlotKey(resolved.tombstone!.date, resolved.tombstone!.hour),
+          );
         }
         if (resolved.winner != null) {
           await DatabaseService.instance.upsertEntry(resolved.winner!);
+          localById[resolved.winner!.id] = resolved.winner!;
           localBySlot[entrySlotKey(incoming.date, incoming.hour)] =
               resolved.winner!;
         }
@@ -940,7 +955,7 @@ class CloudSyncService {
       final toPush = <Map<String, dynamic>>[];
       var encryptionFailures = 0;
       if (!needsPassphrase) {
-        for (final local in localAll) {
+        for (final local in localById.values) {
           final remoteUpdatedAt =
               (remoteById[local.id]?['updated_at'] as num?)?.toInt();
           if (localIsNewer(local.updatedAt, remoteUpdatedAt)) {
@@ -1494,6 +1509,8 @@ class CloudSyncService {
         'saaty_pomodoro_sessions',
         'saaty_active_pomodoro',
         'saaty_countdowns',
+        'saaty_habits',
+        'saaty_habit_checkins',
         'saaty_user_prefs',
       ]) {
         await http.delete(

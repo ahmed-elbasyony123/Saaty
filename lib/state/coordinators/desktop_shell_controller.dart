@@ -24,6 +24,7 @@ class DesktopShellController {
     required this.readRemainingSeconds,
     required this.saveCloseToTrayChoice,
     this.isCountdownEnabled,
+    this.isInMiniMode,
   });
 
   final AppDependencies dependencies;
@@ -42,6 +43,9 @@ class DesktopShellController {
 
   /// Whether the tray tooltip carries the countdown (#32). Absent means yes.
   final bool Function()? isCountdownEnabled;
+
+  /// Whether the window is currently in Mini Mode. Absent means false.
+  final bool Function()? isInMiniMode;
 
   Timer? _tooltipTicker;
   bool _closeToTray = true;
@@ -110,10 +114,14 @@ class DesktopShellController {
     }
   }
 
-  /// Stops the tooltip loop. Safe to call more than once.
+  /// Stops the tooltip loop and clears native listeners. Safe to call more than once.
   void dispose() {
     _tooltipTicker?.cancel();
     _tooltipTicker = null;
+    final window = dependencies.window;
+    if (window is DesktopWindowService) {
+      window.clearListeners();
+    }
   }
 
   /// Keeps the tray in step with the timer and the lock state.
@@ -122,16 +130,9 @@ class DesktopShellController {
       await dependencies.tray.updateState(
         timerRunning: isTimerRunning(),
         lockEnabled: isLockEnabled(),
-        inMiniMode: false,
+        inMiniMode: isInMiniMode?.call() ?? false,
       );
-      await dependencies.tray.updateTooltip(
-        DesktopShellPolicy.trayTooltip(
-          timerRunning: isTimerRunning(),
-          remainingSeconds: readRemainingSeconds(),
-          taskText: readTaskText(),
-          countdownEnabled: isCountdownEnabled?.call() ?? true,
-        ),
-      );
+      await _refreshTooltip();
     } catch (e, st) {
       logError('desktopShellRefreshTray', e, st);
     }
@@ -179,7 +180,9 @@ class DesktopShellController {
   Future<void> quit() async {
     try {
       final window = dependencies.window;
-      if (window is DesktopWindowService) await window.persistBounds();
+      if (window is DesktopWindowService && !dependencies.miniMode.isMiniMode) {
+        await window.persistBounds();
+      }
       await dependencies.tray.dispose();
     } catch (e, st) {
       logError('desktopShellQuit', e, st);

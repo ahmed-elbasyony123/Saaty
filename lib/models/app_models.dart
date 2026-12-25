@@ -151,6 +151,8 @@ class JournalEntry {
         'category': category,
         'mood': mood,
         'goal_id': goalId,
+        'source': source,
+        'observed_at': observedAt,
         'updated_at': updatedAt,
       };
 }
@@ -613,6 +615,7 @@ class Goal {
         'category': category,
         'target_hours': targetHours,
         'logged_hours': loggedHours,
+        'logged_minutes': loggedMinutes,
         'deadline': deadline,
         'last_worked_date': lastWorkedDate,
         'milestones': milestones.map((m) => m.toDbMap()).toList(),
@@ -1910,11 +1913,6 @@ class Habit {
         'deleted_at': deletedAt,
       };
 
-  Map<String, dynamic> toCloudJson({String? userId}) => {
-        ...toDbMap(),
-        if (userId != null) 'user_id': userId,
-      };
-
   factory Habit.fromDbMap(Map<String, dynamic> map) => Habit(
         id: map['id'] as String,
         name: map['name'] as String? ?? '',
@@ -1987,11 +1985,6 @@ class HabitCheckin {
         'deleted_at': deletedAt,
       };
 
-  Map<String, dynamic> toCloudJson({String? userId}) => {
-        ...toDbMap(),
-        if (userId != null) 'user_id': userId,
-      };
-
   factory HabitCheckin.fromDbMap(Map<String, dynamic> map) => HabitCheckin(
         id: map['id'] as String,
         habitId: map['habit_id'] as String? ?? '',
@@ -2021,9 +2014,6 @@ class HabitWeek {
 
   /// «3 من 4» for the card's progress line.
   String get progressLabel => '$doneCount من $target';
-
-  /// The remaining days of the week that could still be ticked.
-  int get remainingDays => days.where((d) => !d.done).length;
 
   bool get isMetToday => isMet && days.any((d) => d.isToday && d.done);
 

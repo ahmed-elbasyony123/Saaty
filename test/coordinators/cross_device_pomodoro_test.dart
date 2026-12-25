@@ -82,6 +82,14 @@ class _FakeRealtimeEndpoint implements ActiveSessionRealtimeClient {
     _state = ActiveSessionConnectionState.disconnected;
     if (!_states.isClosed) _states.add(_state);
   }
+
+  @override
+  Future<void> dispose() async {
+    await disconnect();
+    await _updates.close();
+    await _states.close();
+    await _reconnected.close();
+  }
 }
 
 class _HubBackedStore implements ActiveSessionStore {

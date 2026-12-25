@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../models/app_models.dart';
+import '../platform/platform.dart';
 import '../services/ai_autopilot_service.dart';
 import '../services/haptic_service.dart';
 
@@ -29,9 +30,13 @@ class _WatchScreenState extends State<WatchScreen> {
   late int _remainingSec;
   bool _running = false;
   Timer? _timer;
-  final stt.SpeechToText _speech = stt.SpeechToText();
+  stt.SpeechToText? _speech;
   bool _listening = false;
   String _status = 'اضغط الميكروفون للتسجيل من المعصم';
+
+  bool get _supportsVoice =>
+      AppDependencies.currentOrNull?.capabilities.supportsVoiceDictation ??
+      PlatformCapabilities.current().supportsVoiceDictation;
 
   @override
   void initState() {
@@ -42,7 +47,7 @@ class _WatchScreenState extends State<WatchScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    _speech.stop();
+    _speech?.stop();
     super.dispose();
   }
 
@@ -71,13 +76,17 @@ class _WatchScreenState extends State<WatchScreen> {
   }
 
   Future<void> _voiceQuickLog() async {
+    if (!_supportsVoice) return;
     HapticService.tap();
+    final speech = _speech ??= stt.SpeechToText();
     if (_listening) {
-      await _speech.stop();
+      await speech.stop();
+      if (!mounted) return;
       setState(() => _listening = false);
       return;
     }
-    final ok = await _speech.initialize();
+    final ok = await speech.initialize();
+    if (!mounted) return;
     if (!ok) {
       setState(() => _status = 'اسمح بصلاحية الميكروفون');
       return;
@@ -87,7 +96,7 @@ class _WatchScreenState extends State<WatchScreen> {
       _status = 'تحدث الآن...';
     });
     String captured = '';
-    await _speech.listen(
+    await speech.listen(
       localeId: 'ar_EG',
       listenFor: const Duration(seconds: 12),
       onResult: (res) async {

@@ -66,13 +66,19 @@ class _JournalScreenState extends State<JournalScreen> {
     super.dispose();
   }
 
+  int _searchToken = 0;
+
   Future<void> _runSearch(String query) async {
+    final token = ++_searchToken;
     if (query.trim().isEmpty) {
       setState(() => _searchResults = null);
       return;
     }
     final found = await DatabaseService.instance.searchEntries(query);
-    if (mounted) setState(() => _searchResults = found);
+    if (!mounted || token != _searchToken || _searchCtrl.text.trim().isEmpty) {
+      return;
+    }
+    setState(() => _searchResults = found);
   }
 
   String _eventTimeLabel(CalendarEventItem ev) {
