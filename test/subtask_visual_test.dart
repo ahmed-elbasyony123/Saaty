@@ -71,8 +71,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('خلصتها'), findsOneWidget);
+    // `TextButton.icon` builds a private subclass on older Flutter versions
+    // (3.35, the declared floor) and a plain TextButton on newer ones.
+    // `find.byType` matches the exact runtime type, so the predicate keeps this
+    // test about the button's state rather than about which SDK built it.
     final button = tester.widget<TextButton>(
-      find.ancestor(of: find.text('خلصتها'), matching: find.byType(TextButton)),
+      find.ancestor(
+        of: find.text('خلصتها'),
+        matching: find.byWidgetPredicate((w) => w is TextButton),
+      ),
     );
     expect(button.onPressed, isNotNull);
   });
