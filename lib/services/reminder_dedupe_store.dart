@@ -17,6 +17,14 @@ abstract class ReminderDedupeStore {
 
   Future<void> save(Map<ReminderKind, String> keys);
 
+  /// The goal-deadline keys (`<goalId>:<yyyy-mm-dd>`) already fired here.
+  ///
+  /// A second set beside the per-kind map: one key per kind cannot say which
+  /// goal fired, and two goals due the same day must both fire (#99).
+  Future<Set<String>> loadGoalDeadlineKeys();
+
+  Future<void> saveGoalDeadlineKeys(Set<String> keys);
+
   Future<void> clear();
 }
 
@@ -25,6 +33,11 @@ class SharedPrefsReminderDedupeStore implements ReminderDedupeStore {
   const SharedPrefsReminderDedupeStore();
 
   static const String prefsKey = 'saaty_last_fired_slot_keys_v1';
+
+  /// Sibling key for the goal-deadline set. Deliberately a second key rather
+  /// than a new shape inside [prefsKey]: a value written by an older build
+  /// keeps loading exactly as it always did.
+  static const String goalPrefsKey = 'saaty_last_fired_goal_deadline_keys_v1';
 
   @override
   Future<Map<ReminderKind, String>> load() async {
@@ -47,6 +60,30 @@ class SharedPrefsReminderDedupeStore implements ReminderDedupeStore {
   }
 
   @override
+  Future<Set<String>> loadGoalDeadlineKeys() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getStringList(goalPrefsKey);
+      if (raw == null) return <String>{};
+      return raw.where((k) => k.isNotEmpty).toSet();
+    } catch (e, st) {
+      logError('loadGoalDeadlineDedupe', e, st);
+      return <String>{};
+    }
+  }
+
+  @override
+  Future<void> saveGoalDeadlineKeys(Set<String> keys) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final sorted = keys.toList()..sort();
+      await prefs.setStringList(goalPrefsKey, sorted);
+    } catch (e, st) {
+      logError('saveGoalDeadlineDedupe', e, st);
+    }
+  }
+
+  @override
   Future<void> save(Map<ReminderKind, String> keys) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -64,6 +101,7 @@ class SharedPrefsReminderDedupeStore implements ReminderDedupeStore {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(prefsKey);
+      await prefs.remove(goalPrefsKey);
     } catch (e, st) {
       logError('clearReminderDedupe', e, st);
     }
@@ -72,14 +110,31 @@ class SharedPrefsReminderDedupeStore implements ReminderDedupeStore {
 
 /// Pure-Dart store for tests and for graphs that must not touch the device.
 class InMemoryReminderDedupeStore implements ReminderDedupeStore {
-  InMemoryReminderDedupeStore([Map<ReminderKind, String>? initial])
-      : keys = {...?initial};
+  InMemoryReminderDedupeStore([
+    Map<ReminderKind, String>? initial,
+    Set<String>? initialGoalKeys,
+  ])  : keys = {...?initial},
+        goalKeys = {...?initialGoalKeys};
 
   Map<ReminderKind, String> keys;
+
+  /// Goal-deadline keys already fired, mirroring the prefs-backed store.
+  Set<String> goalKeys;
+
   int saveCount = 0;
+  int goalSaveCount = 0;
 
   @override
   Future<Map<ReminderKind, String>> load() async => Map.of(keys);
+
+  @override
+  Future<Set<String>> loadGoalDeadlineKeys() async => {...goalKeys};
+
+  @override
+  Future<void> saveGoalDeadlineKeys(Set<String> keys) async {
+    goalKeys = {...keys};
+    goalSaveCount++;
+  }
 
   @override
   Future<void> save(Map<ReminderKind, String> keys) async {
@@ -90,5 +145,6 @@ class InMemoryReminderDedupeStore implements ReminderDedupeStore {
   @override
   Future<void> clear() async {
     keys = {};
+    goalKeys = {};
   }
 }

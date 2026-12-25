@@ -15,6 +15,7 @@ class SessionHooks {
     required this.showSnackBar,
     required this.scheduleCloudSync,
     required this.syncStreakRiskReminder,
+    this.syncGoalDeadlineReminders = _noGoalDeadlineSync,
     required this.navigatorContext,
     required this.updateSettings,
     required this.rescheduleReminders,
@@ -38,6 +39,9 @@ class SessionHooks {
   /// Re-evaluates the evening "streak at risk" reminder.
   final Future<void> Function() syncStreakRiskReminder;
 
+  /// Re-schedules the per-goal deadline reminders after a goal changed.
+  final Future<void> Function() syncGoalDeadlineReminders;
+
   /// Current navigator context, when a widget tree is mounted.
   final BuildContext? Function() navigatorContext;
 
@@ -48,3 +52,7 @@ class SessionHooks {
   /// Re-runs the reminder schedule after settings or rows changed.
   final Future<void> Function() rescheduleReminders;
 }
+
+/// Default for [SessionHooks.syncGoalDeadlineReminders] where the caller does
+/// not own goal reminders (tests that only exercise another seam).
+Future<void> _noGoalDeadlineSync() async {}

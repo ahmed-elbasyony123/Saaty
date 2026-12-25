@@ -778,6 +778,18 @@ class AppSettings {
   final bool hourlyEnabled;
   final bool recapEnabled;
   final int recapHour;
+
+  /// A reminder on the day a goal's deadline falls, and optionally a few days
+  /// before it (#99). On by default: the reminder is the point of the ticket.
+  final bool goalDeadlineReminderEnabled;
+
+  /// Local hour of the goal-deadline reminder, the same shape as [recapHour].
+  final int goalDeadlineHour;
+
+  /// Days before the deadline for a lead reminder; 0 means the deadline day
+  /// only.
+  final int goalDeadlineLeadDays;
+
   final int checkinIntervalHours;
   final bool smartDndEnabled;
   final bool autoPushToCalendar;
@@ -862,6 +874,9 @@ class AppSettings {
     this.hourlyEnabled = true,
     this.recapEnabled = false,
     this.recapHour = 21,
+    this.goalDeadlineReminderEnabled = true,
+    this.goalDeadlineHour = 9,
+    this.goalDeadlineLeadDays = 0,
     this.checkinIntervalHours = 1,
     this.smartDndEnabled = true,
     this.autoPushToCalendar = false,
@@ -945,6 +960,9 @@ class AppSettings {
     bool? hourlyEnabled,
     bool? recapEnabled,
     int? recapHour,
+    bool? goalDeadlineReminderEnabled,
+    int? goalDeadlineHour,
+    int? goalDeadlineLeadDays,
     int? checkinIntervalHours,
     bool? smartDndEnabled,
     bool? autoPushToCalendar,
@@ -1006,6 +1024,12 @@ class AppSettings {
       hourlyEnabled: hourlyEnabled ?? this.hourlyEnabled,
       recapEnabled: recapEnabled ?? this.recapEnabled,
       recapHour: (recapHour ?? this.recapHour).clamp(0, 23),
+      goalDeadlineReminderEnabled:
+          goalDeadlineReminderEnabled ?? this.goalDeadlineReminderEnabled,
+      goalDeadlineHour:
+          (goalDeadlineHour ?? this.goalDeadlineHour).clamp(0, 23),
+      goalDeadlineLeadDays:
+          (goalDeadlineLeadDays ?? this.goalDeadlineLeadDays).clamp(0, 30),
       checkinIntervalHours:
           checkinIntervalHours ?? this.checkinIntervalHours,
       smartDndEnabled: smartDndEnabled ?? this.smartDndEnabled,
@@ -1071,6 +1095,9 @@ class AppSettings {
         'hourlyEnabled': hourlyEnabled,
         'recapEnabled': recapEnabled,
         'recapHour': recapHour,
+        'goalDeadlineReminderEnabled': goalDeadlineReminderEnabled,
+        'goalDeadlineHour': goalDeadlineHour,
+        'goalDeadlineLeadDays': goalDeadlineLeadDays,
         'checkinIntervalHours': checkinIntervalHours,
         'smartDndEnabled': smartDndEnabled,
         'autoPushToCalendar': autoPushToCalendar,
@@ -1135,6 +1162,12 @@ class AppSettings {
         hourlyEnabled: json['hourlyEnabled'] as bool? ?? true,
         recapEnabled: json['recapEnabled'] as bool? ?? false,
         recapHour: ((json['recapHour'] as num?)?.toInt() ?? 21).clamp(0, 23),
+        goalDeadlineReminderEnabled:
+            json['goalDeadlineReminderEnabled'] as bool? ?? true,
+        goalDeadlineHour:
+            ((json['goalDeadlineHour'] as num?)?.toInt() ?? 9).clamp(0, 23),
+        goalDeadlineLeadDays:
+            ((json['goalDeadlineLeadDays'] as num?)?.toInt() ?? 0).clamp(0, 30),
         checkinIntervalHours: normalizeCheckinInterval(
           (json['checkinIntervalHours'] as num?)?.toInt() ?? 1,
         ),

@@ -8,6 +8,7 @@ import '../../models/app_models.dart';
 import '../../platform/platform.dart';
 import '../../services/ai_autopilot_service.dart';
 import '../../services/app_log.dart';
+import '../../services/goal_deadline.dart';
 import '../../services/hard_mode_service.dart';
 import '../../services/quiet_window_service.dart';
 import '../../services/recap_service.dart';
@@ -92,6 +93,7 @@ class ReminderCoordinator {
       );
       await syncOverlayAlarms();
       await syncStreakRiskReminder();
+      await syncGoalDeadlineReminders();
     } catch (e, st) {
       logError('initNotifications', e, st);
     }
@@ -109,6 +111,28 @@ class ReminderCoordinator {
       );
     } catch (e, st) {
       logError('syncStreakRiskReminder', e, st);
+    }
+  }
+
+  /// Re-schedules the Android per-goal deadline reminders from the live goal
+  /// list. Called at startup, on every reschedule and whenever a goal's
+  /// deadline or progress changes, so a completed or deleted goal cannot leave
+  /// a notification behind.
+  Future<void> syncGoalDeadlineReminders() async {
+    try {
+      final settings = state.settings;
+      final enabled = settings.goalDeadlineReminderEnabled;
+      await dependencies.reminders.syncGoalDeadlineReminders(
+        goals: enabled
+            ? dueGoalDeadlines(state.goals, now: DateTime.now())
+            : const <GoalDeadlineFacts>[],
+        hour: settings.goalDeadlineHour,
+        leadDays: settings.goalDeadlineLeadDays,
+        enabled: enabled,
+        soundKey: settings.notificationSoundKey,
+      );
+    } catch (e, st) {
+      logError('syncGoalDeadlineReminders', e, st);
     }
   }
 
@@ -195,6 +219,7 @@ class ReminderCoordinator {
       await _runner?.poke();
       await syncOverlayAlarms();
       await syncStreakRiskReminder();
+      await syncGoalDeadlineReminders();
     } catch (e, st) {
       logError('rescheduleReminders', e, st);
     }
@@ -232,9 +257,21 @@ class ReminderCoordinator {
       busyHours: busyHoursFor(state.todayCalendarEvents),
       quietWindows: quietWindows,
       lastFiredSlotKeys: await _dedupeStore.load(),
+      lastFiredGoalDeadlineKeys: await _dedupeStore.loadGoalDeadlineKeys(),
       readStreakRisk: _readStreakRisk,
+      readGoalDeadlines: _readGoalDeadlines,
     );
   }
+
+  /// Live goal deadlines: a goal finished at 08:59 must not raise a 09:00
+  /// reminder, so the list is read on every tick rather than kept as a launch
+  /// snapshot.
+  List<GoalDeadlineFacts> _readGoalDeadlines() =>
+      dueGoalDeadlines(state.goals, now: DateTime.now());
+
+  /// Test seam: the same live inputs the in-process runner reads each tick.
+  @visibleForTesting
+  Future<ReminderInputs> readReminderInputs() => _readReminderInputs();
 
   /// Live streak state: the 9:00 PM warning must not fire after the user has
   /// logged activity, even if the app has been open since the morning.
@@ -273,6 +310,19 @@ class ReminderCoordinator {
         );
       case ReminderKind.streakRisk:
         final message = streakRiskMessage(fire.streakDays);
+        return buildReminderToastPlan(
+          fire: fire,
+          settings: settings,
+          title: message.title,
+          body: message.body,
+        );
+      case ReminderKind.goalDeadline:
+        final message = goalDeadlineMessage(
+          goalTitle: fire.goalTitle,
+          percentDone: fire.goalPercentDone,
+          hoursLeft: fire.goalHoursLeft,
+          daysLeft: fire.goalDaysLeft,
+        );
         return buildReminderToastPlan(
           fire: fire,
           settings: settings,

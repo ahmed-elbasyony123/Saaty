@@ -94,6 +94,12 @@ class ReminderRunner {
       if (!_sameKeys(decision.lastFiredSlotKeys, inputs.lastFiredSlotKeys)) {
         await _store.save(decision.lastFiredSlotKeys);
       }
+      if (!_sameGoalKeys(
+        decision.lastFiredGoalDeadlineKeys,
+        inputs.lastFiredGoalDeadlineKeys,
+      )) {
+        await _store.saveGoalDeadlineKeys(decision.lastFiredGoalDeadlineKeys);
+      }
       final fire = decision.fire;
       if (fire == null) return null;
       await _transport.showReminder(_buildPlan(fire));
@@ -104,6 +110,14 @@ class ReminderRunner {
     } finally {
       _ticking = false;
     }
+  }
+
+  bool _sameGoalKeys(Set<String> a, Set<String> b) {
+    if (a.length != b.length) return false;
+    for (final key in a) {
+      if (!b.contains(key)) return false;
+    }
+    return true;
   }
 
   bool _sameKeys(Map<ReminderKind, String> a, Map<ReminderKind, String> b) {

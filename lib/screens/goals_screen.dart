@@ -3,6 +3,7 @@ import '../models/app_models.dart';
 import '../theme/desktop_theme.dart';
 import '../theme/desktop_tokens.dart';
 import '../widgets/desktop/desktop_grid.dart';
+import '../services/goal_deadline.dart';
 import '../services/google_calendar_sync_service.dart';
 import '../services/haptic_service.dart';
 import '../services/sound_service.dart';
@@ -444,7 +445,9 @@ class GoalsScreen extends StatelessWidget {
     final now = DateTime.now();
     final remaining = (g.targetHours - g.loggedHours).clamp(0, 100000);
     final pace = _weeklyPace(g);
-    final deadline = g.deadline != null ? DateTime.tryParse(g.deadline!) : null;
+    // A deadline is a calendar date, so it is parsed as one: `DateTime.parse`
+    // would put it at midnight and make "due today" read as already late (#99).
+    final deadline = deadlineDate(g.deadline);
 
     String forecastText;
     Color color = cs.onSurfaceVariant;
@@ -465,13 +468,14 @@ class GoalsScreen extends StatelessWidget {
       forecastText =
           'بالمعدل الحالي (${pace.toStringAsFixed(1)} س/أسبوع) '
           'ستكمله في ${_dateLabel(forecastDate)}';
-      if (deadline != null && forecastDate.isAfter(deadline)) {
+      if (deadline != null && dayStart(forecastDate).isAfter(deadline)) {
         color = cs.error;
         forecastText += ' — متأخر عن الموعد النهائي';
       }
     }
+    // Due today is due, not overdue: the date is passed only once the day is.
     final deadlinePassed =
-        g.progressPercent < 100 && deadline != null && deadline.isBefore(now);
+        g.progressPercent < 100 && isDeadlinePassed(g.deadline, now: now);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
