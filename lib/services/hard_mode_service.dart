@@ -77,6 +77,7 @@ class HardModeService {
     required String title,
     required String body,
     int totalSec = 0,
+    bool overtime = false,
   }) async {
     if (!_caps.supportsForegroundTimerService) return false;
     try {
@@ -85,6 +86,9 @@ class HardModeService {
         'totalSec': totalSec,
         'title': title,
         'body': body,
+        // With overtime on the service must keep the notification alive past
+        // the end and count up from it, rather than stopping at 00:00 (#112).
+        'overtime': overtime,
       });
       return res == true;
     } catch (_) {

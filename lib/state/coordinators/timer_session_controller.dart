@@ -1007,8 +1007,16 @@ class TimerSessionController extends ChangeNotifier {
         _leftAppAtMs = null;
         unawaited(HardModeService.stopScreenPinning());
         unawaited(alarm.cancel());
+        // A negative remaining is overtime, and it has to survive the pause:
+        // clamping it up to one second would drop a session that is two
+        // minutes past its end back to the edge of zero (#112).
         timer.setRemaining(
-          remSec.clamp(1, timer.sessionTotalSec > 0 ? timer.sessionTotalSec : 7200),
+          remSec < 0
+              ? remSec
+              : remSec.clamp(
+                  1,
+                  timer.sessionTotalSec > 0 ? timer.sessionTotalSec : 7200,
+                ),
         );
         _syncKeepAwake();
         unawaited(_persist());
@@ -1017,11 +1025,17 @@ class TimerSessionController extends ChangeNotifier {
         return true;
       }
 
+      // During overtime the service's end time is already in the past, and
+      // that is the anchor the count-up runs from, so a resume there is not
+      // stale: it is the normal case (#112). Only a countdown whose end time
+      // has gone by is ignored.
       if (action == 'resume' &&
-          newEndMs > _clock().millisecondsSinceEpoch) {
-        final computedRem = PomodoroService.computeRemainingSeconds(
+          (newEndMs > _clock().millisecondsSinceEpoch || overtimeApplies)) {
+        final nowMs = _clock().millisecondsSinceEpoch;
+        final computedRem = PomodoroService.computeLiveSeconds(
           endTimeEpochMs: newEndMs,
-          nowEpochMs: _clock().millisecondsSinceEpoch,
+          nowEpochMs: nowMs,
+          overtime: overtimeApplies,
         );
         timer.restore(
           phase: timer.phase,
@@ -1088,6 +1102,10 @@ class TimerSessionController extends ChangeNotifier {
         title: title,
         body: body,
         totalSec: timer.sessionTotalSec,
+        // The native service has no idea the session can run past its end: it
+        // is given an end time and counts down to it. Passing the setting is
+        // what lets it count up instead of freezing at 00:00 (#112).
+        overtime: overtimeApplies,
       ),
     );
   }

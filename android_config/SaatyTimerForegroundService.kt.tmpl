@@ -30,6 +30,10 @@ class SaatyTimerForegroundService : Service() {
 
         const val EXTRA_END_TIME_MS = "endTimeMs"
         const val EXTRA_TOTAL_SEC = "totalSec"
+        // True when the session keeps counting up past its planned end (#112).
+        // The notification then stops counting down and starts counting up
+        // from the same instant instead of freezing at 00:00.
+        const val EXTRA_OVERTIME = "overtime"
         const val EXTRA_TITLE = "title"
         const val EXTRA_BODY = "body"
     }
@@ -39,6 +43,7 @@ class SaatyTimerForegroundService : Service() {
     private var totalSec: Int = 0
     private var pausedRemainingSec: Int = 0
     private var isPaused: Boolean = false
+    private var overtimeEnabled: Boolean = false
     private var baseTitle: String = "🍅 جلسة تركيز جارية"
     private var baseBody: String = "المؤقت يعمل في الخلفية"
 
@@ -46,7 +51,11 @@ class SaatyTimerForegroundService : Service() {
         override fun run() {
             if (isPaused) return
             val remSec = computeRemainingSec()
-            if (remSec <= 0) {
+            // With overtime on, reaching zero is not the end of anything: the
+            // session keeps running and the number keeps going up, so the
+            // service must keep drawing it (#112). With overtime off this is
+            // exactly the old behaviour.
+            if (remSec <= 0 && !overtimeEnabled) {
                 stopServiceClean()
                 return
             }
@@ -82,7 +91,10 @@ class SaatyTimerForegroundService : Service() {
                 return START_STICKY
             }
             ACTION_RESUME -> {
-                if (isPaused && pausedRemainingSec > 0) {
+                // A negative remaining is overtime: resuming puts the end time
+                // that far into the past, so the count-up continues from where
+                // it was frozen rather than restarting at zero.
+                if (isPaused && pausedRemainingSec != 0) {
                     isPaused = false
                     endTimeMs = System.currentTimeMillis() + (pausedRemainingSec * 1000L)
                     persistAction("resume", pausedRemainingSec, endTimeMs)
@@ -98,6 +110,7 @@ class SaatyTimerForegroundService : Service() {
                 val passedTotal = intent?.getIntExtra(EXTRA_TOTAL_SEC, 0) ?: 0
                 baseTitle = intent?.getStringExtra(EXTRA_TITLE) ?: "🍅 جلسة تركيز جارية"
                 baseBody = intent?.getStringExtra(EXTRA_BODY) ?: "المؤقت يعمل في الخلفية"
+                overtimeEnabled = intent?.getBooleanExtra(EXTRA_OVERTIME, false) ?: false
                 isPaused = false
                 val remSec = computeRemainingSec()
                 totalSec = if (passedTotal > 0) passedTotal else remSec.coerceAtLeast(1)
@@ -116,7 +129,7 @@ class SaatyTimerForegroundService : Service() {
                     startForeground(NOTIF_ID, notif)
                 }
                 handler.removeCallbacks(tickRunnable)
-                if (remSec > 0) {
+                if (remSec > 0 || overtimeEnabled) {
                     handler.postDelayed(tickRunnable, 1000L)
                 }
                 return START_STICKY
@@ -124,11 +137,18 @@ class SaatyTimerForegroundService : Service() {
         }
     }
 
+    /// Seconds left on the phase, or the overtime seconds as a negative number
+    /// once the planned time is behind us. The sign is the whole point: it is
+    /// the same number the Dart timer carries, so the notification and the app
+    /// cannot disagree about where the session is (#112).
     private fun computeRemainingSec(): Int {
-        if (isPaused) return pausedRemainingSec.coerceAtLeast(0)
+        if (isPaused) return pausedRemainingSec
         val diffMs = endTimeMs - System.currentTimeMillis()
-        if (diffMs <= 0L) return 0
-        return ((diffMs + 999L) / 1000L).toInt()
+        return if (diffMs >= 0L) {
+            ((diffMs + 999L) / 1000L).toInt()
+        } else {
+            -(((-diffMs) + 999L) / 1000L).toInt()
+        }
     }
 
     private fun formatCountdown(sec: Int): String {
@@ -140,6 +160,20 @@ class SaatyTimerForegroundService : Service() {
             String.format("%d:%02d:%02d", h, m, s)
         } else {
             String.format("%02d:%02d", m, s)
+        }
+    }
+
+    /// The overtime number, shown the way the Dart surfaces show it: minutes
+    /// and seconds, with hours only when there are any.
+    private fun formatOvertime(sec: Int): String {
+        val safe = sec.coerceAtLeast(0)
+        val h = safe / 3600
+        val m = (safe % 3600) / 60
+        val s = safe % 60
+        return if (h > 0) {
+            String.format("+%d:%02d:%02d", h, m, s)
+        } else {
+            String.format("+%02d:%02d", m, s)
         }
     }
 
@@ -245,16 +279,21 @@ class SaatyTimerForegroundService : Service() {
             Notification.Builder(this)
         }
 
-        val formatted = formatCountdown(remainingSec)
-        val displayTitle = if (isPaused) {
-            "⏸ متوقف مؤقتاً • $formatted"
+        val inOvertime = overtimeEnabled && remainingSec <= 0
+        val formatted = if (inOvertime) {
+            formatOvertime(-remainingSec)
         } else {
-            "$baseTitle • ⏱ $formatted"
+            formatCountdown(remainingSec)
         }
-        val displayBody = if (isPaused) {
-            "$baseTitle — اضغط استئناف للمتابعة"
-        } else {
-            baseBody
+        val displayTitle = when {
+            isPaused -> "⏸ متوقف مؤقتاً • $formatted"
+            inOvertime -> "⏱ وقت إضافي • $formatted"
+            else -> "$baseTitle • ⏱ $formatted"
+        }
+        val displayBody = when {
+            isPaused -> "$baseTitle — اضغط استئناف للمتابعة"
+            inOvertime -> "$baseTitle — الوقت المخطط انتهى، والجلسة مستمرة"
+            else -> baseBody
         }
 
         builder
@@ -279,12 +318,19 @@ class SaatyTimerForegroundService : Service() {
             builder.setProgress(totalSec, elapsed, false)
         }
 
-        if (!isPaused && endTimeMs > System.currentTimeMillis()) {
+        // The chronometer is anchored on the instant the phase was planned to
+        // end. Counting down to it is the countdown; counting up from it is the
+        // overtime, which is why one anchor serves both and the notification
+        // never has to be told the elapsed time (#112).
+        if (!isPaused && endTimeMs > 0L) {
             builder.setUsesChronometer(true)
             builder.setWhen(endTimeMs)
             builder.setShowWhen(true)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                builder.setChronometerCountDown(true)
+                // Counting up needs the count-down flag off; before N there is
+                // no such flag and the chronometer always counts up, so an
+                // overtime session is right there and a countdown is not.
+                builder.setChronometerCountDown(!inOvertime)
             }
         } else {
             builder.setUsesChronometer(false)
