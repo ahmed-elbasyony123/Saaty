@@ -159,15 +159,11 @@ class HomeCinemaView extends StatelessWidget {
               }
             : null,
         child: Container(
-          // Canvas -> card -> canvas: the same depth as the old navy wash, in
-          // whichever palette the shell is in.
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [palette.canvas, palette.card, palette.canvas],
-            ),
-          ),
+          // One colour per version: the session canvas is the shell's canvas,
+          // exactly. A gradient toward the card colour made the session read a
+          // shade lighter than the chrome around it in both themes, which is
+          // the same two-palettes problem in a quieter form.
+          decoration: BoxDecoration(color: palette.canvas),
           child: SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {

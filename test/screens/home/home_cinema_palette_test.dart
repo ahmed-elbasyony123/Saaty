@@ -89,13 +89,16 @@ void main() {
       await pumpCinema(tester, brightness);
       final palette = SaatyPalette.of(brightness);
 
-      final gradient =
-          (surface(tester).decoration as BoxDecoration).gradient
-              as LinearGradient;
+      final decoration = surface(tester).decoration as BoxDecoration;
       expect(
-        gradient.colors,
-        [palette.canvas, palette.card, palette.canvas],
-        reason: 'the canvas comes from the active palette, not a fixed navy',
+        decoration.color,
+        palette.canvas,
+        reason: 'the session canvas is the shell canvas, exactly',
+      );
+      expect(
+        decoration.gradient,
+        isNull,
+        reason: 'no gradient toward the card colour: one colour per version',
       );
 
       final clock = tester.widget<Text>(find.text('25:00'));
@@ -116,13 +119,11 @@ void main() {
     tester,
   ) async {
     await pumpCinema(tester, Brightness.light);
-    final gradient =
-        (surface(tester).decoration as BoxDecoration).gradient
-            as LinearGradient;
+    final decoration = surface(tester).decoration as BoxDecoration;
 
     // The exact colour the screen used to paint regardless of theme.
-    expect(gradient.colors, isNot(contains(const Color(0xFF0B1120))));
-    expect(gradient.colors.first, SaatyPalette.light.canvas);
+    expect(decoration.color, isNot(const Color(0xFF0B1120)));
+    expect(decoration.color, SaatyPalette.light.canvas);
     expect(
       SaatyPalette.light.canvas.computeLuminance(),
       greaterThan(0.5),
