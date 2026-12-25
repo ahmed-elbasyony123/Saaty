@@ -58,26 +58,21 @@ class DesktopSidebar extends StatelessWidget {
     final palette = SaatyPaletteScope.paletteOf(context);
 
     // A rounded panel inset from the window edge, not a strip welded to it.
+    // The inset itself belongs to the shell, which applies the same one on all
+    // four sides of the window and the same gap on the inner side, so this
+    // widget is the panel and nothing else.
     return SizedBox(
-      width: metrics.sidebarWidth + SaatyMetrics.sidebarInset,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          0,
-          SaatyMetrics.sidebarInset,
-          SaatyMetrics.sidebarInset,
-          SaatyMetrics.sidebarInset,
-        ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: palette.sidebar,
-            borderRadius: BorderRadius.circular(SaatyShape.cardRadius),
-            border: Border.all(
-              color: palette.border,
-              width: SaatyShape.hairline,
-            ),
+      width: metrics.sidebarWidth,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.sidebar,
+          borderRadius: BorderRadius.circular(SaatyShape.cardRadius),
+          border: Border.all(
+            color: palette.border,
+            width: SaatyShape.hairline,
           ),
-          child: _panel(context, palette),
         ),
+        child: _panel(context, palette),
       ),
     );
   }

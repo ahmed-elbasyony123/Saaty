@@ -202,7 +202,12 @@ class _MainShellState extends State<MainShell> {
         final shell = Stack(
           children: [
             Scaffold(
-              backgroundColor: cinemaMode ? const Color(0xFF0B1120) : null,
+              // The session surface follows the shell's palette, so a cinema
+              // session on the light theme is paper like the rest of the
+              // window instead of a navy slab between paper chrome.
+              backgroundColor: cinemaMode
+                  ? SaatyPalette.of(Theme.of(ctx).brightness).canvas
+                  : null,
               // A desktop window draws its own 38 px title bar, so the mobile
               // AppBar would be a second, scattered header over the full width.
               appBar: (cinemaMode || isDesktopWindow)
@@ -502,7 +507,6 @@ class _MainShellState extends State<MainShell> {
                   // column that scales with the window instead of sitting in a
                   // fixed mobile strip.
                   final metrics = SaatyMetrics.forWidth(constraints.maxWidth);
-                  const gutter = SaatyMetrics.contentGutter;
                   return SaatyPaletteScope(
                     palette: SaatyPalette.of(Theme.of(context).brightness),
                     metrics: metrics,
@@ -522,37 +526,46 @@ class _MainShellState extends State<MainShell> {
                           onDragStart: () =>
                               c.dependencies.window.startDragging(),
                         ),
+                        // One inset system: the same 12 px between the window
+                        // edge and every panel, on all four sides, and one
+                        // 24 px gap between the sidebar and the content. The
+                        // sidebar used to carry its own asymmetric padding,
+                        // which left 24 px on the left of the window, 12 px on
+                        // the right, and nothing above or below the content.
                         Expanded(
-                          child: Row(
-                            children: [
-                              DesktopSidebar(
-                                tabs: bar,
-                                activeTab: activeTab,
-                                metrics: metrics,
-                                onSelectTab: (index) {
-                                  HapticService.select();
-                                  _closeSettings();
-                                  c.selectDestination(index);
-                                },
-                                onQuickCheckin: c.settings.journalEnabled
-                                    ? () => c.openCheckinSheet(
-                                        ctx,
-                                        hour: slotStartForHour(
-                                          DateTime.now().hour,
-                                          c.settings.startHour,
-                                          c.settings.checkinIntervalHours,
-                                        ),
-                                      )
-                                    : null,
-                                onOpenSettings: () => _openSettings(ctx),
-                                settingsSelected: _settingsOpen,
-                                onLock: c.lockActive ? c.lockNow : null,
-                              ),
-                              Expanded(
-                                child: Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: gutter,
-                                  ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(
+                              SaatyMetrics.sidebarInset,
+                            ),
+                            child: Row(
+                              children: [
+                                DesktopSidebar(
+                                  tabs: bar,
+                                  activeTab: activeTab,
+                                  metrics: metrics,
+                                  onSelectTab: (index) {
+                                    HapticService.select();
+                                    _closeSettings();
+                                    c.selectDestination(index);
+                                  },
+                                  onQuickCheckin: c.settings.journalEnabled
+                                      ? () => c.openCheckinSheet(
+                                          ctx,
+                                          hour: slotStartForHour(
+                                            DateTime.now().hour,
+                                            c.settings.startHour,
+                                            c.settings.checkinIntervalHours,
+                                          ),
+                                        )
+                                      : null,
+                                  onOpenSettings: () => _openSettings(ctx),
+                                  settingsSelected: _settingsOpen,
+                                  onLock: c.lockActive ? c.lockNow : null,
+                                ),
+                                const SizedBox(
+                                  width: SaatyMetrics.contentGutter,
+                                ),
+                                Expanded(
                                   child: Center(
                                     child: ConstrainedBox(
                                       constraints: BoxConstraints(
@@ -562,8 +575,8 @@ class _MainShellState extends State<MainShell> {
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ],

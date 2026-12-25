@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
 import '../../services/haptic_service.dart';
 import '../../services/pomodoro_service.dart';
 import '../../services/sound_service.dart';
+import '../../theme/desktop_theme.dart';
+import '../../theme/desktop_tokens.dart';
 import '../../widgets/saaty_lottie.dart';
 
 /// Formats a second count as mm:ss for the cinema timer.
@@ -12,6 +16,13 @@ import '../../widgets/saaty_lottie.dart';
 String formatSec(int totalSec) => PomodoroService.formatClock(totalSec);
 
 /// Full-screen focus view: the cinema timer, its controls and the AOD switch.
+///
+/// The surface follows the active [SaatyPalette] instead of painting its own
+/// colours. It used to hard-code a navy gradient from before the theme system
+/// existed, so on the light theme the shell around it stayed paper and the
+/// session screen alone went navy - two palettes in one window. The AOD view
+/// ([oledAodMode]) is the one deliberately black surface, and it is a separate
+/// screen, not this one.
 class HomeCinemaView extends StatelessWidget {
   final int remainingSec;
   final PomodoroPhase phase;
@@ -46,9 +57,17 @@ class HomeCinemaView extends StatelessWidget {
   final VoidCallback onCancelSession;
   final VoidCallback onSaveSession;
   final VoidCallback? onMinimizeTimer;
+
+  /// This device is following, or has yielded to, another device's session, so
+  /// the timer is a mirror and the controls are replaced by the banner.
   final bool isRemoteControlled;
   final Widget? crossDeviceBanner;
   final VoidCallback? onExitRemoteView;
+
+  /// Above this content width the timer owns the window: a large ring beside
+  /// the mascot, the goal line above it, the controls pinned to the bottom.
+  /// Below it the established single column stays exactly as it was.
+  static const double wideBreakpoint = 900;
 
   const HomeCinemaView({
     super.key,
@@ -97,10 +116,20 @@ class HomeCinemaView extends StatelessWidget {
     return selectedGoal != null ? 'اختر خطوة فرعية' : 'ربط بهدف وخطوة فرعية';
   }
 
+  String get _mascotAsset => phase == PomodoroPhase.shortBreak
+      ? 'mascot_coffee.json'
+      : phase == PomodoroPhase.longBreak
+      ? 'mascot_stretching.json'
+      : (running
+            ? (effectiveHardMode
+                  ? 'mascot_strict_guard.json'
+                  : 'mascot_focus_zen.json')
+            : 'mascot_welcome.json');
+
   @override
   Widget build(BuildContext context) {
     if (oledAodMode) return aodView;
-    const teal = Color(0xFF14B8A6);
+    final palette = SaatyPaletteScope.paletteOf(context);
     final total = phaseTotalSec;
     final progress = total > 0 ? (remainingSec / total).clamp(0.0, 1.0) : 0.0;
     final label = PomodoroService.phaseLabelArabic(phase);
@@ -130,399 +159,474 @@ class HomeCinemaView extends StatelessWidget {
               }
             : null,
         child: Container(
-          decoration: const BoxDecoration(
+          // Canvas -> card -> canvas: the same depth as the old navy wash, in
+          // whichever palette the shell is in.
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xFF0B1120), Color(0xFF13223D), Color(0xFF0B1120)],
+              colors: [palette.canvas, palette.card, palette.canvas],
             ),
           ),
-        child: SafeArea(
+          child: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= wideBreakpoint;
+                // The ring takes what the height can spare after the header,
+                // the goal line and the controls, and stops growing at 420 so
+                // a very tall window does not turn it into a full-screen dial.
+                final ringSize = wide
+                    ? math.min(
+                        420.0,
+                        math.max(240.0, constraints.maxHeight - 420),
+                      )
+                    : 240.0;
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: wide ? 900 : 440),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: wide ? 40 : 24,
+                        vertical: 16,
+                      ),
+                      child: wide
+                          ? _wideBody(palette, ringSize, progress, label, task)
+                          : _compactBody(
+                              palette,
+                              ringSize,
+                              progress,
+                              label,
+                              task,
+                            ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The established phone composition: one column, one ring, two spacers.
+  Widget _compactBody(
+    SaatyPalette palette,
+    double ringSize,
+    double progress,
+    String label,
+    String task,
+  ) {
+    return Column(
+      children: [
+        _header(palette, label),
+        if (showClockAndBattery) ...[
+          const SizedBox(height: 8),
+          Center(child: clockPill),
+        ],
+        const Spacer(),
+        _mascot(120),
+        const SizedBox(height: 8),
+        _roundsRow(palette),
+        const SizedBox(height: 8),
+        _taskTitle(palette, task, wide: false),
+        const SizedBox(height: 8),
+        _subtaskRow(palette),
+        const SizedBox(height: 22),
+        _timerRing(palette, ringSize, progress),
+        const Spacer(),
+        _footer(palette),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  /// The desktop composition: the timer owns the window. The ring scales with
+  /// the height instead of sitting at 240 in the middle of a dead field, the
+  /// mascot sits beside it rather than stacking above it, and the goal line and
+  /// round dots read as supporting detail above the clock.
+  Widget _wideBody(
+    SaatyPalette palette,
+    double ringSize,
+    double progress,
+    String label,
+    String task,
+  ) {
+    return Column(
+      children: [
+        _header(palette, label),
+        if (showClockAndBattery) ...[
+          const SizedBox(height: 8),
+          Center(child: clockPill),
+        ],
+        Expanded(
           child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 16,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _mascot(150),
+                const SizedBox(width: 56),
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _roundsRow(palette),
+                      const SizedBox(height: 10),
+                      _taskTitle(palette, task, wide: true),
+                      const SizedBox(height: 10),
+                      _subtaskRow(palette),
+                      const SizedBox(height: 24),
+                      _timerRing(palette, ringSize, progress),
+                    ],
+                  ),
                 ),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: teal.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: teal.withOpacity(0.4)),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.timer_rounded,
-                                  color: teal,
-                                  size: 16,
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (effectiveHardMode &&
-                            phase == PomodoroPhase.focus) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color:
-                                  (hardModeBroken
-                                          ? Colors.amber
-                                          : const Color(0xFFEF4444))
-                                      .withOpacity(0.2),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color:
-                                    (hardModeBroken
-                                            ? Colors.amber
-                                            : const Color(0xFFEF4444))
-                                        .withOpacity(0.6),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  hardModeBroken
-                                      ? Icons.warning_amber_rounded
-                                      : Icons.lock_rounded,
-                                  color: hardModeBroken
-                                      ? Colors.amber
-                                      : const Color(0xFFFCA5A5),
-                                  size: 14,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  hardModeBroken ? 'تم كسر القفل' : 'صارم 🔒',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ] else if (effectiveHardMode &&
-                            phase != PomodoroPhase.focus) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981).withOpacity(0.22),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: const Color(0xFF34D399).withOpacity(0.6),
-                              ),
-                            ),
-                            child: const Text(
-                              'الوضع الصارم مفكوك في الراحة 🔓',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                        const Spacer(),
-                        IconButton(
-                          tooltip: 'وضع OLED الدائم (شاشة سوداء موفّرة)',
-                          onPressed: () {
-                            HapticService.tap();
-                            onSetOledAodMode(true);
-                          },
-                          icon: const Icon(
-                            Icons.nights_stay_rounded,
-                            color: Colors.white70,
-                            size: 20,
-                          ),
-                        ),
-                        if (!(effectiveHardMode &&
-                                phase == PomodoroPhase.focus) &&
-                            onMinimizeTimer != null)
-                          IconButton(
-                            tooltip: 'تصغير للشريط العائم',
-                            onPressed: () {
-                              HapticService.tap();
-                              onNotifyFloatingTimer();
-                              onMinimizeTimer!();
-                            },
-                            icon: const Icon(
-                              Icons.picture_in_picture_alt_rounded,
-                              color: Colors.white70,
-                              size: 20,
-                            ),
-                          ),
-                        TextButton.icon(
-                          onPressed: onCancelSession,
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            color: Colors.white70,
-                            size: 18,
-                          ),
-                          label: const Text(
-                            'إنهاء الجلسة',
-                            style: TextStyle(color: Colors.white70),
-                          ),
-                        ),
-                      ],
+              ],
+            ),
+          ),
+        ),
+        _footer(palette),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  /// Controls while this device owns the session, the cross-device banner and
+  /// the way back out while it does not.
+  Widget _footer(SaatyPalette palette) {
+    if (isRemoteControlled) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (crossDeviceBanner != null) crossDeviceBanner!,
+          if (onExitRemoteView != null) ...[
+            const SizedBox(height: 12),
+            TextButton(
+              onPressed: onExitRemoteView,
+              child: Text(
+                'العودة للرئيسية',
+                style: TextStyle(color: palette.inkSecondary),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        HomeCinemaControlsRow(
+          running: running,
+          onReset: onReset,
+          onRequestStopOrPause: onRequestStopOrPause,
+          onSaveSession: onSaveSession,
+        ),
+        if (crossDeviceBanner != null) ...[
+          const SizedBox(height: 12),
+          crossDeviceBanner!,
+        ],
+      ],
+    );
+  }
+
+  Widget _mascot(double size) {
+    return SaatyLottie(
+      assetName: _mascotAsset,
+      size: size,
+      animate: true,
+      interactive: true,
+      accessoryEmoji: settings.mascotAccessory,
+      fallbackIcon: Icons.timer_rounded,
+    );
+  }
+
+  /// Phase chip, hard-mode state, AOD, minimise and end-session, across the
+  /// full width of the surface.
+  Widget _header(SaatyPalette palette, String label) {
+    final accent = palette.accent;
+    return Row(
+      children: [
+        Flexible(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: accent.withValues(alpha: 0.4)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.timer_rounded, color: accent, size: 16),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.inkPrimary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
                     ),
-                    if (showClockAndBattery) ...[
-                      const SizedBox(height: 8),
-                      Center(child: clockPill),
-                    ],
-                    const Spacer(),
-                    SaatyLottie(
-                      assetName: phase == PomodoroPhase.shortBreak
-                          ? 'mascot_coffee.json'
-                          : phase == PomodoroPhase.longBreak
-                          ? 'mascot_stretching.json'
-                          : (running
-                                ? (effectiveHardMode
-                                      ? 'mascot_strict_guard.json'
-                                      : 'mascot_focus_zen.json')
-                                : 'mascot_welcome.json'),
-                      size: 120,
-                      animate: true,
-                      interactive: true,
-                      accessoryEmoji: settings.mascotAccessory,
-                      fallbackIcon: Icons.timer_rounded,
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          'جولة ${(focusDoneInCycle + (phase == PomodoroPhase.focus ? 1 : 0)).clamp(1, settings.pomodoroRounds)} من ${settings.pomodoroRounds}',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ...List.generate(settings.pomodoroRounds, (idx) {
-                          final done = idx < focusDoneInCycle;
-                          final active =
-                              idx == focusDoneInCycle &&
-                              phase == PomodoroPhase.focus;
-                          return Container(
-                            width: active ? 16 : 8,
-                            height: 8,
-                            margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                            decoration: BoxDecoration(
-                              color: done
-                                  ? const Color(0xFFFFC800)
-                                  : (active ? teal : Colors.white24),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          );
-                        }),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      selectedGoal?.title ??
-                          (task.isEmpty ? 'ركّز على مهمتك الحالية' : task),
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (effectiveHardMode && phase == PomodoroPhase.focus) ...[
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: (hardModeBroken ? Colors.amber : const Color(0xFFEF4444))
+                  .withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: (hardModeBroken ? Colors.amber : const Color(0xFFEF4444))
+                    .withValues(alpha: 0.6),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  hardModeBroken
+                      ? Icons.warning_amber_rounded
+                      : Icons.lock_rounded,
+                  color: hardModeBroken
+                      ? Colors.amber
+                      : const Color(0xFFFCA5A5),
+                  size: 14,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  hardModeBroken ? 'تم كسر القفل' : 'صارم 🔒',
+                  style: TextStyle(
+                    color: palette.inkPrimary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ] else if (effectiveHardMode && phase != PomodoroPhase.focus) ...[
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0xFF10B981).withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: const Color(0xFF34D399).withValues(alpha: 0.6),
+              ),
+            ),
+            child: Text(
+              'الوضع الصارم مفكوك في الراحة 🔓',
+              style: TextStyle(
+                color: palette.inkPrimary,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+        const Spacer(),
+        IconButton(
+          tooltip: 'وضع OLED الدائم (شاشة سوداء موفّرة)',
+          onPressed: () {
+            HapticService.tap();
+            onSetOledAodMode(true);
+          },
+          icon: Icon(
+            Icons.nights_stay_rounded,
+            color: palette.inkSecondary,
+            size: 20,
+          ),
+        ),
+        if (!(effectiveHardMode && phase == PomodoroPhase.focus) &&
+            onMinimizeTimer != null)
+          IconButton(
+            tooltip: 'تصغير للشريط العائم',
+            onPressed: () {
+              HapticService.tap();
+              onNotifyFloatingTimer();
+              onMinimizeTimer!();
+            },
+            icon: Icon(
+              Icons.picture_in_picture_alt_rounded,
+              color: palette.inkSecondary,
+              size: 20,
+            ),
+          ),
+        TextButton.icon(
+          onPressed: onCancelSession,
+          icon: Icon(
+            Icons.close_rounded,
+            color: palette.inkSecondary,
+            size: 18,
+          ),
+          label: Text(
+            'إنهاء الجلسة',
+            style: TextStyle(color: palette.inkSecondary),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _roundsRow(SaatyPalette palette) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          'جولة ${(focusDoneInCycle + (phase == PomodoroPhase.focus ? 1 : 0)).clamp(1, settings.pomodoroRounds)} من ${settings.pomodoroRounds}',
+          style: TextStyle(
+            color: palette.inkSecondary,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(width: 8),
+        ...List.generate(settings.pomodoroRounds, (idx) {
+          final done = idx < focusDoneInCycle;
+          final active =
+              idx == focusDoneInCycle && phase == PomodoroPhase.focus;
+          return Container(
+            width: active ? 16 : 8,
+            height: 8,
+            margin: const EdgeInsets.symmetric(horizontal: 2.5),
+            decoration: BoxDecoration(
+              color: done
+                  ? const Color(0xFFFFC800)
+                  : (active
+                        ? palette.accent
+                        : palette.inkTertiary.withValues(alpha: 0.35)),
+              borderRadius: BorderRadius.circular(4),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _taskTitle(SaatyPalette palette, String task, {required bool wide}) {
+    return Text(
+      selectedGoal?.title ?? (task.isEmpty ? 'ركّز على مهمتك الحالية' : task),
+      textAlign: TextAlign.center,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: palette.inkPrimary,
+        fontSize: wide ? 24 : 17,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+  }
+
+  Widget _subtaskRow(SaatyPalette palette) {
+    final accent = palette.accent;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Flexible(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: canSplitSession
+                ? onSwitchSubtask
+                : onOpenGoalMilestonePicker,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              decoration: BoxDecoration(
+                color: palette.inkPrimary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: palette.inkPrimary.withValues(alpha: 0.18),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.checklist_rounded, color: accent, size: 16),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      _subtaskLabel,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
+                      style: TextStyle(
+                        color: palette.inkPrimary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(20),
-                            onTap: canSplitSession
-                                ? onSwitchSubtask
-                                : onOpenGoalMilestonePicker,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 7,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: Colors.white.withOpacity(0.22),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.checklist_rounded,
-                                    color: teal,
-                                    size: 16,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      _subtaskLabel,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  const Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                    color: Colors.white70,
-                                    size: 16,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (canSplitSession && selectedMilestone != null) ...[
-                          const SizedBox(width: 8),
-                          TextButton.icon(
-                            onPressed: onCompleteSubtaskAndSwitch,
-                            icon: const Icon(
-                              Icons.done_all_rounded,
-                              color: teal,
-                              size: 16,
-                            ),
-                            label: const Text(
-                              'خلصتها',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            style: TextButton.styleFrom(
-                              backgroundColor: teal.withOpacity(0.18),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 22),
-                    SizedBox(
-                      width: 240,
-                      height: 240,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          CircularProgressIndicator(
-                            value: progress,
-                            strokeWidth: 10,
-                            backgroundColor: Colors.white.withOpacity(0.08),
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              teal,
-                            ),
-                          ),
-                          Center(
-                            child: Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: Text(
-                                formatSec(remainingSec),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 56,
-                                  fontWeight: FontWeight.w800,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Spacer(),
-                    if (isRemoteControlled) ...[
-                      if (crossDeviceBanner != null)
-                        Theme(
-                          data: ThemeData.dark(useMaterial3: true),
-                          child: crossDeviceBanner!,
-                        ),
-                      if (onExitRemoteView != null) ...[
-                        const SizedBox(height: 12),
-                        TextButton(
-                          onPressed: onExitRemoteView,
-                          child: const Text(
-                            'العودة للرئيسية',
-                            style: TextStyle(color: Colors.white70),
-                          ),
-                        ),
-                      ],
-                    ] else ...[
-                      HomeCinemaControlsRow(
-                        running: running,
-                        onReset: onReset,
-                        onRequestStopOrPause: onRequestStopOrPause,
-                        onSaveSession: onSaveSession,
-                      ),
-                      if (crossDeviceBanner != null) ...[
-                        const SizedBox(height: 12),
-                        Theme(
-                          data: ThemeData.dark(useMaterial3: true),
-                          child: crossDeviceBanner!,
-                        ),
-                      ],
-                    ],
-                    const SizedBox(height: 16),
-                  ],
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    color: palette.inkSecondary,
+                    size: 16,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (canSplitSession && selectedMilestone != null) ...[
+          const SizedBox(width: 8),
+          TextButton.icon(
+            onPressed: onCompleteSubtaskAndSwitch,
+            icon: Icon(Icons.done_all_rounded, color: accent, size: 16),
+            label: Text(
+              'خلصتها',
+              style: TextStyle(
+                color: palette.inkPrimary,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            style: TextButton.styleFrom(
+              backgroundColor: accent.withValues(alpha: 0.18),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _timerRing(SaatyPalette palette, double size, double progress) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          CircularProgressIndicator(
+            value: progress,
+            strokeWidth: size >= 320 ? 14 : 10,
+            backgroundColor: palette.inkPrimary.withValues(alpha: 0.08),
+            valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
+          ),
+          Center(
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                formatSec(remainingSec),
+                style: TextStyle(
+                  color: palette.inkPrimary,
+                  fontSize: (size * 0.233).clamp(40.0, 104.0),
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
           ),
-          ),
-        ),
+        ],
       ),
     );
   }
@@ -545,6 +649,7 @@ class HomeCinemaControlsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = SaatyPaletteScope.paletteOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         // Keep the established spacing on regular widths, but reclaim 8px on
@@ -555,10 +660,12 @@ class HomeCinemaControlsRow extends StatelessWidget {
           children: [
             IconButton.outlined(
               onPressed: onReset,
-              icon: const Icon(Icons.refresh, color: Colors.white70),
+              icon: Icon(Icons.refresh, color: palette.inkSecondary),
               tooltip: 'إعادة ضبط',
               style: IconButton.styleFrom(
-                side: BorderSide(color: Colors.white.withOpacity(0.25)),
+                side: BorderSide(
+                  color: palette.inkPrimary.withValues(alpha: 0.25),
+                ),
               ),
             ),
             const SizedBox(width: 18),
@@ -569,8 +676,11 @@ class HomeCinemaControlsRow extends StatelessWidget {
               ),
               label: Text(running ? 'إيقاف مؤقت' : 'متابعة'),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF14B8A6),
-                foregroundColor: Colors.white,
+                backgroundColor: palette.accent,
+                // The canvas colour is the readable label in both palettes:
+                // dark ink on the bright dark-theme accent, paper on the deep
+                // light-theme one.
+                foregroundColor: palette.canvas,
                 padding: EdgeInsets.symmetric(
                   horizontal: horizontalPadding,
                   vertical: 14,
@@ -584,13 +694,15 @@ class HomeCinemaControlsRow extends StatelessWidget {
             const SizedBox(width: 18),
             IconButton.outlined(
               onPressed: onSaveSession,
-              icon: const Icon(
+              icon: Icon(
                 Icons.bookmark_add_outlined,
-                color: Colors.white70,
+                color: palette.inkSecondary,
               ),
               tooltip: 'حفظ في الجورنال',
               style: IconButton.styleFrom(
-                side: BorderSide(color: Colors.white.withOpacity(0.25)),
+                side: BorderSide(
+                  color: palette.inkPrimary.withValues(alpha: 0.25),
+                ),
               ),
             ),
           ],
