@@ -159,4 +159,22 @@ class BottomTabLayout {
     }
     return orderedIds;
   }
+
+  /// [moved] with the raw indices the older `onReorder` callback reports.
+  ///
+  /// `onReorder` still counts the row being lifted out when it reports where
+  /// the drop landed, so a downward move has to lose one. `onReorderItem` did
+  /// that adjustment itself — which is why the widget uses the older callback
+  /// and this helper: the repo's declared Flutter floor does not have
+  /// `onReorderItem`, and the floor is a promise to whoever builds this repo
+  /// (#109).
+  static List<String> movedFromReorder(
+    AppSettings settings,
+    int oldIndex,
+    int rawNewIndex,
+  ) => moved(
+    settings,
+    oldIndex,
+    rawNewIndex > oldIndex ? rawNewIndex - 1 : rawNewIndex,
+  );
 }

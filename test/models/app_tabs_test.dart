@@ -152,4 +152,20 @@ void main() {
       expect(updated.journalEnabled, isTrue);
     });
   });
+
+  test('movedFromReorder adjusts the raw index onReorder reports', () {
+    final settings = AppSettings();
+    // Dropping the first movable row below the last one: onReorder reports the
+    // slot after the row it is next to, so 4 means "index 3 after removal".
+    expect(
+      BottomTabLayout.movedFromReorder(settings, 0, 4),
+      BottomTabLayout.moved(settings, 0, 3),
+    );
+    // Upward moves need no adjustment: the lifted row is not counted below the
+    // drop point.
+    expect(
+      BottomTabLayout.movedFromReorder(settings, 3, 0),
+      BottomTabLayout.moved(settings, 3, 0),
+    );
+  });
 }
