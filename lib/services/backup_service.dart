@@ -20,6 +20,7 @@ class BackupService {
     required List<TagDef> tags,
     required List<QuietWindow> quietWindows,
     List<PomodoroSession> pomodoroSessions = const [],
+    List<Countdown> countdowns = const [],
     DateTime? exportedAt,
   }) {
     // Never write secrets to the shared backup (PIN hash, encryption
@@ -34,7 +35,7 @@ class BackupService {
 
     return {
       'app': 'saaty',
-      'version': '10.0',
+      'version': '11.0',
       'exportedAt': (exportedAt ?? DateTime.now()).toIso8601String(),
       'secretsExcluded': true,
       'settings': safeSettings,
@@ -50,6 +51,7 @@ class BackupService {
       'tags': tags.map((t) => t.toJson()).toList(),
       'quiet_windows': quietWindows.map((w) => w.toJson()).toList(),
       'pomodoro_sessions': pomodoroSessions.map((p) => p.toDbMap()).toList(),
+      'countdowns': countdowns.map((c) => c.toDbMap()).toList(),
     };
   }
 
@@ -92,6 +94,7 @@ class BackupService {
     final quietWindows = await QuietWindowService.instance.load();
     final pomodoroSessions =
         await DatabaseService.instance.getAllPomodoroSessions();
+    final countdowns = await DatabaseService.instance.getAllCountdowns();
     final payload = buildBackupPayload(
       settings: settings,
       entries: entries,
@@ -101,6 +104,7 @@ class BackupService {
       tags: tags,
       quietWindows: quietWindows,
       pomodoroSessions: pomodoroSessions,
+      countdowns: countdowns,
     );
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
@@ -206,6 +210,18 @@ class BackupService {
           if (item is Map<String, dynamic>) {
             await DatabaseService.instance.insertPomodoroSession(
               PomodoroSession.fromDbMap(item),
+            );
+          }
+        }
+      }
+
+      // A backup written before the countdown existed has no key at all: it
+      // restores with none rather than failing.
+      if (data['countdowns'] is List) {
+        for (final item in (data['countdowns'] as List)) {
+          if (item is Map<String, dynamic>) {
+            await DatabaseService.instance.upsertCountdown(
+              Countdown.fromDbMap(item),
             );
           }
         }

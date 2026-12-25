@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../models/app_models.dart';
 import '../../theme/desktop_theme.dart';
 import '../../theme/desktop_tokens.dart';
+import 'desktop_grid.dart';
 
 /// One card of the home screen's stat row: a muted label, a large value, an
 /// optional unit, and optionally a thin progress bar underneath.
@@ -227,6 +229,131 @@ class DesktopTimelineRow extends StatelessWidget {
       child: Text(
         category,
         style: SaatyType.bodyStyle(palette.inkTertiary, size: 10.5),
+      ),
+    );
+  }
+}
+
+/// The countdown card on the desktop home grid (#101).
+///
+/// Content-sized like every other card on the grid: it holds the nearest dates
+/// and a count of the rest, and it never stretches to fill a band. Tap a row to
+/// edit it, tap the plus to add one.
+class DesktopCountdownCard extends StatelessWidget {
+  const DesktopCountdownCard({
+    super.key,
+    required this.countdowns,
+    this.now,
+    this.onAdd,
+    this.onEdit,
+    this.visibleCount = 3,
+  });
+
+  final List<Countdown> countdowns;
+  final DateTime? now;
+  final VoidCallback? onAdd;
+  final ValueChanged<Countdown>? onEdit;
+  final int visibleCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = SaatyPaletteScope.paletteOf(context);
+    final sorted = sortCountdownsForDisplay(countdowns, now: now);
+    final shown = sorted.take(visibleCount).toList();
+    final hidden = sorted.length - shown.length;
+
+    return DesktopCard(
+      key: const Key('desktop-countdown-card'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'عداد تنازلي',
+                style: SaatyType.labelStyle(palette.inkTertiary, size: 12),
+              ),
+              const Spacer(),
+              if (onAdd != null)
+                IconButton(
+                  key: const Key('desktop-countdown-add'),
+                  tooltip: 'ضيف تاريخ مهم',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onAdd,
+                  icon: Icon(
+                    Icons.add_rounded,
+                    size: 18,
+                    color: palette.inkTertiary,
+                  ),
+                ),
+            ],
+          ),
+          if (shown.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 4),
+              child: Text(
+                'مفيش مناسبات متسجلة — ضيف تاريخ مهم',
+                key: const Key('desktop-countdown-empty'),
+                style: SaatyType.bodyStyle(palette.inkTertiary, size: 12),
+              ),
+            )
+          else ...[
+            for (final countdown in shown)
+              InkWell(
+                key: Key('desktop-countdown-row-${countdown.id}'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: onEdit == null ? null : () => onEdit!(countdown),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      if (countdown.emoji != null &&
+                          countdown.emoji!.isNotEmpty)
+                        Text(
+                          countdown.emoji!,
+                          style: const TextStyle(fontSize: 15),
+                        )
+                      else
+                        Icon(
+                          Icons.event_outlined,
+                          size: 15,
+                          color: palette.inkTertiary,
+                        ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          countdown.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: SaatyType.bodyStyle(palette.inkPrimary),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        countdown.wording(now: now) ?? countdown.date,
+                        style: SaatyType.labelStyle(
+                          (countdown.daysLeft(now: now) ?? 0) < 0
+                              ? palette.inkTertiary
+                              : palette.accent,
+                          size: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (hidden > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'و$hidden كمان',
+                  key: const Key('desktop-countdown-more'),
+                  style: SaatyType.bodyStyle(palette.inkTertiary, size: 11),
+                ),
+              ),
+          ],
+        ],
       ),
     );
   }

@@ -512,6 +512,59 @@ class CloudSyncService {
     }
   }
 
+  /// Converts one local countdown into a server row.
+  ///
+  /// A tombstone keeps no title on the server, the same way a deleted entry
+  /// keeps no text: the row exists to carry the delete, not the words.
+  static Map<String, dynamic> countdownToRemote(
+    Countdown countdown,
+    AppSettings settings,
+  ) {
+    final row = countdown.toDbMap();
+    row['user_id'] = settings.syncUserId;
+    if (countdown.isDeleted) row['title'] = '';
+    return row;
+  }
+
+  /// Converts one server countdown row into a local [Countdown].
+  static Countdown countdownFromRemote(Map<String, dynamic> row) => Countdown(
+        id: row['id'] as String,
+        title: (row['title'] as String?) ?? '',
+        date: (row['date'] as String?) ?? '',
+        emoji: row['emoji'] as String?,
+        position: (row['position'] as num?)?.toInt() ?? 0,
+        updatedAt: (row['updated_at'] as num?)?.toInt() ?? 0,
+        deletedAt: (row['deleted_at'] as num?)?.toInt(),
+      );
+
+  /// The countdowns a pull should write, given what this device already holds.
+  /// The last-write-wins rule is the shared one, so a remote tombstone removes
+  /// the local row exactly like a local delete travels the other way.
+  static List<Countdown> planCountdownPull({
+    required List<Map<String, dynamic>> remoteRows,
+    required List<Countdown> localCountdowns,
+  }) {
+    final localById = <String, Countdown>{
+      for (final countdown in localCountdowns) countdown.id: countdown,
+    };
+    final toWrite = <Countdown>[];
+    for (final row in remoteRows) {
+      final id = row['id'] as String?;
+      if (id == null) continue;
+      final remoteUpdatedAt = (row['updated_at'] as num?)?.toInt() ?? 0;
+      if (!shouldApplyRemote(
+        remoteUpdatedAt: remoteUpdatedAt,
+        localUpdatedAt: localById[id]?.updatedAt,
+        localId: id,
+        remoteId: id,
+      )) {
+        continue;
+      }
+      toWrite.add(countdownFromRemote(row));
+    }
+    return toWrite;
+  }
+
   static bool _asBool(Object? value) {
     if (value is bool) return value;
     if (value is num) return value != 0;
@@ -918,6 +971,55 @@ class CloudSyncService {
         }
       }
 
+      // ---------- 6. Countdowns ----------
+      // A countdown is a plain row with the same tombstone and stamp as a goal,
+      // so it merges the same way and needs no encryption of its own.
+      var countdownChanges = 0;
+      final remoteCountdownRows = await _fetchAllRows(
+        baseUrl,
+        'saaty_countdowns?user_id=eq.$userId&select=*',
+        headers,
+      );
+      if (remoteCountdownRows == null) {
+        skipped.add('العدادات التنازلية');
+      } else {
+        final localCountdowns =
+            await DatabaseService.instance.getAllCountdownsForSync();
+        final pulledCountdowns = planCountdownPull(
+          remoteRows: remoteCountdownRows,
+          localCountdowns: localCountdowns,
+        );
+        for (final countdown in pulledCountdowns) {
+          await DatabaseService.instance.upsertCountdown(countdown);
+        }
+        countdownChanges += pulledCountdowns.length;
+
+        final remoteCountdownById = <String, Map<String, dynamic>>{
+          for (final row in remoteCountdownRows) row['id'] as String: row,
+        };
+        final countdownsToPush = <Map<String, dynamic>>[];
+        for (final local in localCountdowns) {
+          final remoteUpdatedAt =
+              (remoteCountdownById[local.id]?['updated_at'] as num?)?.toInt();
+          if (localIsNewer(local.updatedAt, remoteUpdatedAt)) {
+            countdownsToPush.add(countdownToRemote(local, settings));
+          }
+        }
+        if (countdownsToPush.isNotEmpty) {
+          final res = await http.post(
+            Uri.parse('$baseUrl/rest/v1/saaty_countdowns'),
+            headers: headers,
+            body: jsonEncode(countdownsToPush),
+          ).timeout(const Duration(seconds: 15));
+          if (res.statusCode >= 300) {
+            logError('cloudSyncCountdownPush', '${res.statusCode}', null);
+            pushErrors.add('العدادات التنازلية (${res.statusCode})');
+          } else {
+            countdownChanges += countdownsToPush.length;
+          }
+        }
+      }
+
       if (pushErrors.isNotEmpty) {
         return CloudSyncResult(
           false,
@@ -948,7 +1050,8 @@ class CloudSyncService {
           goalChanges +
           healthChanges +
           prefsChanges +
-          pomodoroChanges;
+          pomodoroChanges +
+          countdownChanges;
       final pauseNote = needsPassphrase
           ? ' • رُفع الإيقاف عن السجلات وجلسات التركيز: أدخل كلمة مرور التشفير لقراءة ما في السحابة.'
           : '';
@@ -1009,6 +1112,7 @@ class CloudSyncService {
         'saaty_goals',
         'saaty_health_logs',
         'saaty_pomodoro_sessions',
+        'saaty_countdowns',
         'saaty_user_prefs',
       ]) {
         await http.delete(

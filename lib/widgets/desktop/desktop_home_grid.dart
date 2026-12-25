@@ -16,6 +16,7 @@ class DesktopHomeGrid extends StatelessWidget {
     required this.timelineCard,
     this.timerFlex = 7,
     this.timelineFlex = 5,
+    this.extraRows = const <Widget>[],
   });
 
   final Widget statRow;
@@ -23,6 +24,11 @@ class DesktopHomeGrid extends StatelessWidget {
   final Widget timelineCard;
   final int timerFlex;
   final int timelineFlex;
+
+  /// Rows the screen adds under the split, each already a grid row. They are
+  /// stacked at the grid gutter, so a card that sits beside empty columns keeps
+  /// its own width instead of being stretched into a band.
+  final List<Widget> extraRows;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +47,10 @@ class DesktopHomeGrid extends StatelessWidget {
             ],
           ),
         ),
+        for (final row in extraRows) ...[
+          const SizedBox(height: SaatyMetrics.gridGutter),
+          row,
+        ],
       ],
     );
   }

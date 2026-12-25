@@ -31,7 +31,7 @@ class DatabaseService implements AppDataStore {
     final fullPath = p.join(dbPath, 'saaty_v2.db');
     _db = await openDatabase(
       fullPath,
-      version: 10,
+      version: 11,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE journal_entries (
@@ -113,6 +113,9 @@ class DatabaseService implements AppDataStore {
         await db.execute(
           'CREATE INDEX idx_pomo_date ON pomodoro_sessions (date)',
         );
+        // A fresh install creates the countdown table from the same statement
+        // the upgrade path runs, so the two can never drift apart.
+        await applyV11Upgrade(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -278,6 +281,9 @@ class DatabaseService implements AppDataStore {
         if (oldVersion < 10) {
           await applyV10Upgrade(db);
         }
+        if (oldVersion < 11) {
+          await applyV11Upgrade(db);
+        }
       },
     );
     return _db!;
@@ -346,6 +352,29 @@ class DatabaseService implements AppDataStore {
     ''');
     await db.execute('DROP TABLE health_logs');
     await db.execute('ALTER TABLE health_logs_v10 RENAME TO health_logs');
+  }
+
+  /// Schema v11: the countdown table (#101).
+  ///
+  /// Additive only: an existing database keeps every row it had, and running
+  /// the step twice is a no-op, which is what makes the append-only ladder safe
+  /// to re-run. Kept as a named function taking a [DatabaseExecutor] so a test
+  /// can run it against a real SQLite database.
+  static Future<void> applyV11Upgrade(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS countdowns (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        date TEXT NOT NULL,
+        emoji TEXT,
+        position INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        deleted_at INTEGER
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_countdowns_date ON countdowns (date)',
+    );
   }
 
   Future<List<JournalEntry>> getAllEntries() async {
@@ -483,6 +512,11 @@ class DatabaseService implements AppDataStore {
         where: 'deleted_at IS NOT NULL AND deleted_at < ?',
         whereArgs: [cutoff],
       );
+      removed += await txn.delete(
+        'countdowns',
+        where: 'deleted_at IS NOT NULL AND deleted_at < ?',
+        whereArgs: [cutoff],
+      );
       final oldGoalIds = await txn.query(
         'goals',
         columns: ['id'],
@@ -556,6 +590,7 @@ class DatabaseService implements AppDataStore {
       await txn.delete('calendar_events');
       await txn.delete('health_logs');
       await txn.delete('pomodoro_sessions');
+      await txn.delete('countdowns');
     });
   }
 
@@ -592,6 +627,45 @@ class DatabaseService implements AppDataStore {
     final now = DateTime.now().millisecondsSinceEpoch;
     await db.update(
       'pomodoro_sessions',
+      {'deleted_at': now, 'updated_at': now},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  /// The countdowns the user sees: nearest date first, tombstones dropped.
+  Future<List<Countdown>> getAllCountdowns() async {
+    final db = await database;
+    final rows = await db.query(
+      'countdowns',
+      where: 'deleted_at IS NULL',
+      orderBy: 'date ASC, position ASC',
+    );
+    return rows.map(Countdown.fromDbMap).toList();
+  }
+
+  /// All countdowns, including tombstones. Used by cloud sync.
+  Future<List<Countdown>> getAllCountdownsForSync() async {
+    final db = await database;
+    final rows = await db.query('countdowns');
+    return rows.map(Countdown.fromDbMap).toList();
+  }
+
+  Future<void> upsertCountdown(Countdown countdown) async {
+    final db = await database;
+    await db.insert(
+      'countdowns',
+      countdown.toDbMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Soft delete. The row stays as a tombstone so other devices get the delete.
+  Future<void> deleteCountdown(String id) async {
+    final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.update(
+      'countdowns',
       {'deleted_at': now, 'updated_at': now},
       where: 'id = ?',
       whereArgs: [id],

@@ -30,6 +30,10 @@ abstract class AppDataStore {
   Future<void> insertPomodoroSession(PomodoroSession session);
   Future<void> deletePomodoroSession(String id);
 
+  Future<List<Countdown>> getAllCountdowns();
+  Future<void> upsertCountdown(Countdown countdown);
+  Future<void> deleteCountdown(String id);
+
   Future<void> clearAllData();
 }
 
@@ -43,6 +47,7 @@ class InMemoryAppDataStore implements AppDataStore {
   final Map<String, List<CalendarEventItem>> _calendar = {};
   final Map<String, HealthLog> _healthLogs = {}; // keyed by date
   final Map<String, PomodoroSession> _sessions = {};
+  final Map<String, Countdown> _countdowns = {};
 
   @override
   Future<int> purgeOldTombstones({DateTime? now}) async {
@@ -151,12 +156,36 @@ class InMemoryAppDataStore implements AppDataStore {
   }
 
   @override
+  Future<List<Countdown>> getAllCountdowns() async {
+    final rows = _countdowns.values.where((c) => !c.isDeleted).toList()
+      ..sort((a, b) {
+        final byDate = a.date.compareTo(b.date);
+        return byDate != 0 ? byDate : a.position.compareTo(b.position);
+      });
+    return rows;
+  }
+
+  @override
+  Future<void> upsertCountdown(Countdown countdown) async {
+    _countdowns[countdown.id] = countdown;
+  }
+
+  @override
+  Future<void> deleteCountdown(String id) async {
+    final existing = _countdowns[id];
+    if (existing == null) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _countdowns[id] = existing.copyWith(deletedAt: now, updatedAt: now);
+  }
+
+  @override
   Future<void> clearAllData() async {
     _entries.clear();
     _goals.clear();
     _calendar.clear();
     _healthLogs.clear();
     _sessions.clear();
+    _countdowns.clear();
   }
 }
 

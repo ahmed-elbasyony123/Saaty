@@ -11,6 +11,7 @@ import 'app_session_state.dart';
 import 'pomodoro_timer.dart';
 import 'coordinators/busy_hours.dart';
 import 'coordinators/calendar_controller.dart';
+import 'coordinators/countdown_controller.dart';
 import 'coordinators/journal_goals_controller.dart';
 import 'coordinators/reminder_coordinator.dart';
 import 'coordinators/desktop_shell_controller.dart';
@@ -54,6 +55,11 @@ class AppController extends ChangeNotifier {
       hooks: _hooks,
     );
     journal = JournalGoalsController(
+      dependencies: this.dependencies,
+      state: this.state,
+      hooks: _hooks,
+    );
+    countdown = CountdownController(
       dependencies: this.dependencies,
       state: this.state,
       hooks: _hooks,
@@ -104,6 +110,9 @@ class AppController extends ChangeNotifier {
   /// Journal entries, goals, streaks and the current selection.
   late final JournalGoalsController journal;
 
+  /// The countdown dates the home screen shows.
+  late final CountdownController countdown;
+
   /// Google Calendar connection and today's events cache.
   late final CalendarController calendar;
 
@@ -134,6 +143,8 @@ class AppController extends ChangeNotifier {
   List<HealthLog> get healthLogs => state.healthLogs;
 
   List<PomodoroSession> get pomodoroSessions => state.pomodoroSessions;
+
+  List<Countdown> get countdowns => state.countdowns;
 
   List<CalendarEventItem> get todayCalendarEvents => state.todayCalendarEvents;
 
@@ -681,6 +692,18 @@ class AppController extends ChangeNotifier {
       timer.deletePomodoroSession(session);
 
   Future<void> reloadFromDatabase() => journal.reloadFromDatabase();
+
+  /// Adds or edits a countdown date; false when the title or date is unusable.
+  Future<bool> saveCountdown(
+    Countdown? existing,
+    String title,
+    String date,
+    String? emoji,
+  ) =>
+      countdown.save(existing, title, date, emoji);
+
+  /// Tombstones a countdown so the delete reaches the other devices.
+  Future<void> deleteCountdown(String id) => countdown.delete(id);
 
   Future<void> saveEntry(
     JournalEntry saved, {

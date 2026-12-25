@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
 import '../theme/desktop_theme.dart';
 import '../theme/desktop_tokens.dart';
+import '../widgets/desktop/desktop_grid.dart';
 import '../widgets/desktop/desktop_home_grid.dart';
 import '../widgets/desktop/desktop_home_widgets.dart';
 import '../widgets/desktop/desktop_timer_card.dart';
@@ -20,6 +21,7 @@ import '../services/pomodoro_service.dart';
 import '../services/update_check_service.dart';
 import '../widgets/clock_pill.dart';
 import 'home/home_cinema_view.dart';
+import 'home/home_countdown_card.dart';
 import 'home/home_current_period_card.dart';
 import 'home/home_period_slots_list.dart';
 import 'home/goal_milestone_picker_modal.dart';
@@ -47,6 +49,16 @@ class HomeScreen extends StatefulWidget {
   final AppSettings settings;
   final List<JournalEntry> entries;
   final List<Goal> goals;
+
+  /// The dates the user is counting down to (#101).
+  final List<Countdown> countdowns;
+
+  /// Stores a countdown; null when the screen cannot write one.
+  final CountdownSaver? onSaveCountdown;
+
+  /// Tombstones a countdown.
+  final Future<void> Function(String id)? onDeleteCountdown;
+
   final List<CalendarEventItem> todayCalendarEvents;
   final String currentTask;
   final String? currentGoalId;
@@ -89,6 +101,9 @@ class HomeScreen extends StatefulWidget {
     required this.settings,
     required this.entries,
     required this.goals,
+    this.countdowns = const [],
+    this.onSaveCountdown,
+    this.onDeleteCountdown,
     required this.todayCalendarEvents,
     required this.currentTask,
     required this.currentGoalId,
@@ -703,8 +718,45 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           currentSlot: currentSlot,
           todayLogs: todayLogs,
         ),
+        extraRows: [
+          DesktopGridRow(
+            cells: [
+              DesktopCell(
+                4,
+                DesktopCountdownCard(
+                  countdowns: widget.countdowns,
+                  onAdd: widget.onSaveCountdown == null
+                      ? null
+                      : () => _openCountdownEditor(context, null),
+                  onEdit: widget.onSaveCountdown == null
+                      ? null
+                      : (countdown) => _openCountdownEditor(context, countdown),
+                ),
+              ),
+              // The remaining eight columns stay empty on purpose: the card
+              // keeps its own width instead of being stretched into a band.
+              const DesktopCell(8, SizedBox.shrink()),
+            ],
+          ),
+        ],
       ),
     );
+  }
+
+  /// Opens the countdown editor and hands what came back to the controller.
+  Future<void> _openCountdownEditor(
+    BuildContext context,
+    Countdown? existing,
+  ) async {
+    final save = widget.onSaveCountdown;
+    if (save == null) return;
+    final edit = await showCountdownEditor(context, existing: existing);
+    if (edit == null) return;
+    if (edit.delete) {
+      if (existing != null) await widget.onDeleteCountdown?.call(existing.id);
+      return;
+    }
+    await save(existing, edit.title, edit.date, edit.emoji);
   }
 
   static String _desktopClock(int seconds) {
@@ -1040,6 +1092,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           currentSpan: currentSpan,
           minutesLeftInSlot: slotMinutesLeft,
           currentEntry: currentEntry,
+        ),
+        // 3) Countdown dates, above the period list so a morning with nothing
+        // logged yet still has a reason to be here.
+        const SizedBox(height: 12),
+        HomeCountdownCard(
+          countdowns: widget.countdowns,
+          onAdd: widget.onSaveCountdown == null
+              ? null
+              : () => _openCountdownEditor(context, null),
+          onEdit: widget.onSaveCountdown == null
+              ? null
+              : (countdown) => _openCountdownEditor(context, countdown),
+          onDelete: widget.onDeleteCountdown == null
+              ? null
+              : (countdown) => widget.onDeleteCountdown!(countdown.id),
         ),
         if (widget.settings.journalEnabled) ...[
           const SizedBox(height: 16),

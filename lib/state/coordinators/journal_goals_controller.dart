@@ -69,6 +69,7 @@ class JournalGoalsController {
     state.goals = await dependencies.data.getAllGoals();
     state.healthLogs = await dependencies.data.getAllHealthLogs();
     state.pomodoroSessions = await dependencies.data.getAllPomodoroSessions();
+    state.countdowns = await dependencies.data.getAllCountdowns();
     state.claimedDailyQuestIds = await DailyQuestService.loadClaimedToday();
     hooks.onChanged();
     unawaited(hooks.refreshWidgets());
