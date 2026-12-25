@@ -133,12 +133,16 @@ void main() {
 
   testWidgets('the controls row follows the palette too', (tester) async {
     await pumpCinema(tester, Brightness.light);
-    final play = tester.widget<FilledButton>(
-      find.ancestor(
-        of: find.text('إيقاف مؤقت'),
-        matching: find.byType(FilledButton),
-      ),
+    // `FilledButton.icon` is a subclass of FilledButton on the 3.35 floor and
+    // a plain FilledButton on stable, so match the family rather than the exact
+    // runtime type: byType() compares runtime types and misses the subclass.
+    final buttons = find.byWidgetPredicate((w) => w is FilledButton);
+    expect(
+      buttons,
+      findsOneWidget,
+      reason: 'the session footer has exactly one filled control',
     );
+    final play = tester.widget<FilledButton>(buttons);
     final style = play.style!;
     expect(style.backgroundColor?.resolve({}), SaatyPalette.light.accent);
     // The label on the filled control is the accent's own on-ink, not the
