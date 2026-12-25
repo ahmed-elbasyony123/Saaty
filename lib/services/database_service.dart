@@ -31,7 +31,12 @@ class DatabaseService implements AppDataStore {
     final fullPath = p.join(dbPath, 'saaty_v2.db');
     _db = await openDatabase(
       fullPath,
-      version: 12,
+      // The ladder is append-only. v11 is the countdown table (#101), v12 is
+      // the planned length of a session (#98) and v13 is subtask priority
+      // (#100), in the order they merged. #92 takes v14 when it lands: sqflite
+      // never runs an upgrade for a version below the one already on disk, so a
+      // later step cannot reuse a number.
+      version: 13,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE journal_entries (
@@ -74,7 +79,8 @@ class DatabaseService implements AppDataStore {
             text TEXT NOT NULL,
             done INTEGER NOT NULL,
             spent_minutes INTEGER NOT NULL DEFAULT 0,
-            position INTEGER NOT NULL DEFAULT 0
+            position INTEGER NOT NULL DEFAULT 0,
+            priority INTEGER
           )
         ''');
         await db.execute('''
@@ -118,6 +124,7 @@ class DatabaseService implements AppDataStore {
         // the upgrade path runs, so the two can never drift apart.
         await applyV11Upgrade(db);
         await applyV12Upgrade(db);
+        await applyV13Upgrade(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -289,6 +296,9 @@ class DatabaseService implements AppDataStore {
         if (oldVersion < 12) {
           await applyV12Upgrade(db);
         }
+        if (oldVersion < 13) {
+          await applyV13Upgrade(db);
+        }
       },
     );
     return _db!;
@@ -397,6 +407,24 @@ class DatabaseService implements AppDataStore {
   static Future<void> applyV12Upgrade(DatabaseExecutor db) async {
     await db.execute(
       'ALTER TABLE pomodoro_sessions ADD COLUMN planned_minutes INTEGER',
+    );
+  }
+
+  /// Schema v13: a subtask can carry a P1–P4 priority (#100).
+  ///
+  /// The column is nullable and has no DEFAULT: null means «بدون أولوية», and
+  /// a default would rank every subtask that already exists as something
+  /// nobody chose. Running it twice is a no-op, so a half-applied upgrade can
+  /// be retried instead of leaving the table without the column.
+  ///
+  /// This is v13, not v12: the patch was written against v12, which #98 took
+  /// for `planned_minutes`. #92 takes v14.
+  static Future<void> applyV13Upgrade(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(goal_milestones)');
+    final alreadyThere = columns.any((c) => c['name'] == 'priority');
+    if (alreadyThere) return;
+    await db.execute(
+      'ALTER TABLE goal_milestones ADD COLUMN priority INTEGER',
     );
   }
 

@@ -162,12 +162,20 @@ class GoalMilestone {
   final bool done;
   final int spentMinutes;
 
+  /// P1..P4, or null for «بدون أولوية».
+  ///
+  /// Null is not P4. A subtask nobody ranked must not claim a rank, the same
+  /// way a missing mood is not a mediocre day (#48): defaulting here would
+  /// invent a priority the user never chose.
+  final int? priority;
+
   GoalMilestone({
     required this.id,
     required this.goalId,
     required this.text,
     this.done = false,
     this.spentMinutes = 0,
+    this.priority,
   });
 
   GoalMilestone copyWith({
@@ -176,6 +184,8 @@ class GoalMilestone {
     String? text,
     bool? done,
     int? spentMinutes,
+    int? priority,
+    bool clearPriority = false,
   }) {
     return GoalMilestone(
       id: id ?? this.id,
@@ -183,6 +193,7 @@ class GoalMilestone {
       text: text ?? this.text,
       done: done ?? this.done,
       spentMinutes: spentMinutes ?? this.spentMinutes,
+      priority: clearPriority ? null : (priority ?? this.priority),
     );
   }
 
@@ -192,6 +203,9 @@ class GoalMilestone {
         'text': text,
         'done': done ? 1 : 0,
         'spent_minutes': spentMinutes,
+        // Written even when null, so a re-save clears the old rank instead of
+        // leaving a stale one in the row.
+        'priority': priority,
       };
 
   factory GoalMilestone.fromDbMap(Map<String, dynamic> map) => GoalMilestone(
@@ -200,7 +214,43 @@ class GoalMilestone {
         text: map['text'] as String,
         done: (map['done'] as num? ?? 0) == 1,
         spentMinutes: (map['spent_minutes'] as num?)?.toInt() ?? 0,
+        // No `?? 3`: a row written before v12, or by an older client, has no
+        // priority, and that is «محددهاش» rather than a P3 nobody chose.
+        priority: (map['priority'] as num?)?.toInt(),
       );
+}
+
+/// The five states a subtask's priority can be in: P1, P2, P3, P4, or none.
+const List<int> milestonePriorities = [1, 2, 3, 4];
+
+/// The rank a priority sorts by. P1..P4 sort as 1..4; no priority sorts after
+/// all of them, so an unranked subtask can never jump ahead of a ranked one.
+int milestonePriorityRank(int? priority) =>
+    priority != null && priority >= 1 && priority <= 4 ? priority : 5;
+
+/// Arabic label for one priority state, used by the picker's menu.
+String milestonePriorityLabel(int? priority) =>
+    priority == null ? 'بدون أولوية' : 'أولوية $priority';
+
+/// The timer picker's order: priority first, then the list's own order.
+///
+/// The list arrives in stored `position` order, so falling back to the input
+/// index makes `position` the tie-break inside a priority group and keeps the
+/// sort stable. A subtask with no priority goes last.
+///
+/// This is the picker's rule only. The goals screen keeps the user's manual
+/// order untouched, because dragging is his own explicit ordering.
+List<GoalMilestone> sortMilestonesByPriority(List<GoalMilestone> milestones) {
+  final indexed = <(int, GoalMilestone)>[
+    for (var i = 0; i < milestones.length; i++) (i, milestones[i]),
+  ];
+  indexed.sort((a, b) {
+    final byRank = milestonePriorityRank(a.$2.priority)
+        .compareTo(milestonePriorityRank(b.$2.priority));
+    if (byRank != 0) return byRank;
+    return a.$1.compareTo(b.$1);
+  });
+  return [for (final entry in indexed) entry.$2];
 }
 
 class Goal {

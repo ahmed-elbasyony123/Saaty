@@ -303,6 +303,9 @@ class JournalGoalsController {
     hooks.scheduleCloudSync();
   }
 
+  /// Ticking a subtask done never touches its priority, and re-opening it
+  /// keeps the rank: the priority is the user's own ordering, not a property
+  /// of the work being finished (#100).
   Future<void> toggleMilestone(String goalId, String milestoneId, bool done) async {
     final idx = state.goals.indexWhere((g) => g.id == goalId);
     if (idx < 0) return;
@@ -316,6 +319,36 @@ class JournalGoalsController {
         lastWorkedDate: formatDateKey(DateTime.now()),
       ),
     );
+    state.goals = await dependencies.data.getAllGoals();
+    hooks.onChanged();
+    hooks.scheduleCloudSync();
+  }
+
+  /// Sets one subtask's priority, or clears it when [priority] is null.
+  ///
+  /// Clearing writes null, never P4: «بدون أولوية» is a state the user chose
+  /// and P4 would claim a ranking nobody picked. The stored order is left
+  /// alone here; only the timer's picker re-sorts by priority, and the goals
+  /// screen keeps the order the user dragged into place.
+  Future<void> setMilestonePriority(
+    String goalId,
+    String milestoneId,
+    int? priority,
+  ) async {
+    final idx = state.goals.indexWhere((g) => g.id == goalId);
+    if (idx < 0) return;
+    final goal = state.goals[idx];
+    final rank = priority == null ? null : priority.clamp(1, 4);
+    var found = false;
+    final updatedMs = goal.milestones.map((m) {
+      if (m.id != milestoneId) return m;
+      found = true;
+      return rank == null
+          ? m.copyWith(clearPriority: true)
+          : m.copyWith(priority: rank);
+    }).toList();
+    if (!found) return;
+    await dependencies.data.upsertGoal(goal.copyWith(milestones: updatedMs));
     state.goals = await dependencies.data.getAllGoals();
     hooks.onChanged();
     hooks.scheduleCloudSync();
