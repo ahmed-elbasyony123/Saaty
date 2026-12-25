@@ -378,6 +378,7 @@ class AppController extends ChangeNotifier {
     _shellBootstrapFuture = _bootstrapShell();
     await _shellBootstrapFuture;
     await _flushPendingClerkUser();
+    unawaited(timer.syncCrossDeviceConnection());
     desktopShell.setCloseToTray(state.settings.closeToTray);
     await desktopShell.initialize();
     dependencies.miniMode.onStateChanged(_onMiniModeChanged);
@@ -817,6 +818,7 @@ class AppController extends ChangeNotifier {
         e2eePassphrase: state.settings.e2eePassphrase,
       );
     }
+    final prevSettings = state.settings;
     state.settings = updated;
     // A tab can disappear two ways: the user hid it, or a feature toggle turned
     // its module off. Either way the shell must not keep it selected.
@@ -838,6 +840,13 @@ class AppController extends ChangeNotifier {
     }
     _notify();
     await dependencies.settings.saveSettings(updated);
+    if (updated.supabaseUrl != prevSettings.supabaseUrl ||
+        updated.supabaseAnonKey != prevSettings.supabaseAnonKey ||
+        updated.syncUserId != prevSettings.syncUserId ||
+        updated.e2eeEnabled != prevSettings.e2eeEnabled ||
+        updated.e2eePassphrase != prevSettings.e2eePassphrase) {
+      unawaited(timer.syncCrossDeviceConnection());
+    }
     unawaited(_refreshWidgets());
     await rescheduleRemindersNow();
   }
@@ -915,6 +924,7 @@ class AppController extends ChangeNotifier {
       return;
     }
     await sync.handleClerkUserChanged(clerkUserId);
+    unawaited(timer.syncCrossDeviceConnection());
   }
 
   Future<void> _flushPendingClerkUser() async {
@@ -923,6 +933,7 @@ class AppController extends ChangeNotifier {
     _hasPendingClerkUser = false;
     _pendingClerkUserId = null;
     await sync.handleClerkUserChanged(uid);
+    unawaited(timer.syncCrossDeviceConnection());
   }
 
   void showSnack(String msg) {

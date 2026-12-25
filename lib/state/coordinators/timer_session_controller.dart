@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/app_models.dart';
 import '../../platform/platform.dart';
+import '../../services/active_session_service.dart';
 import '../../services/app_log.dart';
 import '../../services/focus_telemetry.dart';
 import '../../services/hard_mode_service.dart';
@@ -243,6 +244,21 @@ class PomodoroCompletion {
   bool get finishedFocus => finishedPhase == PomodoroPhase.focus;
 }
 
+/// This device's role for the single account-wide active Pomodoro session.
+enum CrossDeviceSessionRole {
+  /// No published remote session is currently attached to this device.
+  local,
+
+  /// This device holds the server lease and is the sole writer/ticker.
+  owner,
+
+  /// Another device holds the lease; this device mirrors its deadline read-only.
+  follower,
+
+  /// This device previously owned the session and yielded it to another device.
+  yielded,
+}
+
 /// Owns the live focus session: the countdown and its tick, the phase
 /// completion, the session recording, and the floating timer.
 ///
@@ -257,9 +273,13 @@ class TimerSessionController extends ChangeNotifier {
     required this.hooks,
     DateTime Function()? clock,
     this.tickInterval = const Duration(seconds: 1),
+    this.heartbeatInterval = ActivePomodoroRecord.heartbeatInterval,
+    this.handoffTimeout = ActivePomodoroRecord.handoffTimeout,
+    ActiveSessionService? activeSession,
     TimerFeedback? feedback,
     PomodoroAlarm? alarm,
   }) : _clock = clock ?? DateTime.now,
+       _activeSession = activeSession ?? dependencies.activeSession,
        feedback = feedback ?? const SystemTimerFeedback(),
        alarm = alarm ?? const SystemPomodoroAlarm(),
        _keepAwake = KeepAwakeLease(dependencies.keepAwake);
@@ -284,6 +304,14 @@ class TimerSessionController extends ChangeNotifier {
   /// How often the running session re-reads the wall clock.
   final Duration tickInterval;
 
+  /// How often the owner refreshes its server lease heartbeat.
+  final Duration heartbeatInterval;
+
+  /// How long a hand-off request waits before automatically resuming locally.
+  final Duration handoffTimeout;
+
+  final ActiveSessionService? _activeSession;
+
   final KeepAwakeLease _keepAwake;
   final StreamController<PomodoroCompletion> _completions =
       StreamController<PomodoroCompletion>.broadcast();
@@ -292,6 +320,19 @@ class TimerSessionController extends ChangeNotifier {
   static const String _foregroundActionKey = 'saaty_fgs_timer_action';
 
   Timer? _ticker;
+  Timer? _heartbeatTimer;
+  Timer? _handoffTimeoutTimer;
+  Timer? _mirrorTimer;
+  StreamSubscription<ActivePomodoroRecord>? _remoteUpdateSub;
+  StreamSubscription<ActiveSessionConnectionState>? _remoteStateSub;
+  StreamSubscription<void>? _remoteReconnectSub;
+  bool _crossDeviceConnected = false;
+  String? _connectedUserKey;
+  String? _deviceId;
+  CrossDeviceSessionRole _crossDeviceRole = CrossDeviceSessionRole.local;
+  ActivePomodoroRecord? _remoteRecord;
+  String? _sessionId;
+  int _handoffCount = 0;
   bool _disposed = false;
   bool _completing = false;
 
@@ -372,6 +413,61 @@ class TimerSessionController extends ChangeNotifier {
 
   int get focusDoneInCycle => _focusDoneInCycle;
 
+  /// This device's role in the account-wide live Pomodoro session.
+  CrossDeviceSessionRole get crossDeviceRole => _crossDeviceRole;
+
+  /// True when another device currently owns the active session.
+  bool get isRemoteControlled =>
+      _crossDeviceRole == CrossDeviceSessionRole.follower ||
+      _crossDeviceRole == CrossDeviceSessionRole.yielded;
+
+  bool get isFollower => _crossDeviceRole == CrossDeviceSessionRole.follower;
+  bool get isYielded => _crossDeviceRole == CrossDeviceSessionRole.yielded;
+
+  bool get isHandoffRequestedByMe =>
+      _crossDeviceRole == CrossDeviceSessionRole.owner &&
+      (_remoteRecord?.isHandoffRequested ?? false);
+
+  bool get canAcceptRemoteHandoff =>
+      _crossDeviceRole == CrossDeviceSessionRole.follower &&
+      (_remoteRecord?.isHandoffRequested ?? false);
+
+  bool get isRemoteLeaseStale =>
+      isRemoteControlled &&
+      (_remoteRecord?.isLeaseStale(_clock().millisecondsSinceEpoch) ?? false);
+
+  String? get remoteOwnerPlatform => _remoteRecord?.ownerPlatform;
+  int? get remoteOwnerHeartbeatAt => _remoteRecord?.ownerHeartbeatAt;
+  ActivePomodoroRecord? get remoteActiveRecord => _remoteRecord;
+  int get handoffCount => _handoffCount;
+  String? get activeSessionId => _sessionId;
+
+  bool get _canUseCrossDevice {
+    if (_activeSession == null) return false;
+    final s = state.settings;
+    if (s.supabaseUrl.trim().isEmpty || s.supabaseAnonKey.trim().isEmpty) {
+      return false;
+    }
+    if (s.syncUserId.trim().isEmpty || s.syncUserId.startsWith('u_')) {
+      return false;
+    }
+    if (dependencies.clerk.isConfigured && !dependencies.clerk.isSignedIn) {
+      return false;
+    }
+    return true;
+  }
+
+  bool get canRequestHandoff =>
+      (_crossDeviceRole == CrossDeviceSessionRole.owner ||
+          (_crossDeviceRole == CrossDeviceSessionRole.local &&
+              _canUseCrossDevice)) &&
+      sessionInProgress &&
+      !isHandoffRequestedByMe;
+
+  ActiveSessionConnectionState get crossDeviceConnectionState =>
+      _activeSession?.realtime.connectionState ??
+      ActiveSessionConnectionState.disconnected;
+
   /// True while the ticker is scheduled. Never more than one.
   bool get isTicking => _ticker != null;
 
@@ -426,7 +522,7 @@ class TimerSessionController extends ChangeNotifier {
   /// Starts (or resumes) the countdown. Starting an already running session is
   /// a no-op: one ticker, one end time.
   void start() {
-    if (_disposed || timer.running) return;
+    if (_disposed || timer.running || isRemoteControlled) return;
     final nowMs = _clock().millisecondsSinceEpoch;
     feedback.tap();
     if (timer.phase == PomodoroPhase.focus) {
@@ -439,6 +535,8 @@ class TimerSessionController extends ChangeNotifier {
     // start, not when they came back to it.
     if (timer.phase == PomodoroPhase.focus && _sessionStartedAtMs == null) {
       _sessionStartedAtMs = nowMs;
+      _sessionId ??= PomodoroService.newSessionId();
+      _handoffCount = 0;
       _beginTelemetry(nowMs);
     } else if (timer.phase == PomodoroPhase.focus) {
       // Coming back from a pause: the pause it just left is now measured.
@@ -458,12 +556,15 @@ class TimerSessionController extends ChangeNotifier {
     _startForegroundTimer();
     _scheduleAlarm();
     _startTicker();
+    if (_canUseCrossDevice) {
+      unawaited(_publishOwnerStartOrUpdate(nowMs));
+    }
     _notify();
   }
 
   /// Pauses a running session where the wall clock says it is.
   void pause() {
-    if (!timer.running) return;
+    if (!timer.running || isRemoteControlled) return;
     feedback.tap();
     feedback.pauseSound();
     final pausedAtMs = _clock().millisecondsSinceEpoch;
@@ -477,10 +578,14 @@ class TimerSessionController extends ChangeNotifier {
     _syncKeepAwake();
     unawaited(_persist());
     _notifyFloatingTimer();
+    if (_canUseCrossDevice && _crossDeviceRole == CrossDeviceSessionRole.owner) {
+      unawaited(_publishOwnerUpdate(pausedAtMs));
+    }
     _notify();
   }
 
   void toggleStartPause() {
+    if (isRemoteControlled) return;
     if (timer.running) {
       pause();
     } else {
@@ -491,9 +596,12 @@ class TimerSessionController extends ChangeNotifier {
   /// Drops the current phase back to its full length and stops. The session is
   /// not recorded: cancelling is not completing.
   void resetCurrentPhase() {
+    if (isRemoteControlled) return;
     // Everything the cancelled row needs, read before the phase is reset.
     final endedAtMs = _clock().millisecondsSinceEpoch;
     final startedAtMs = _sessionStartedAtMs;
+    final sessionIdForRow = _sessionId;
+    final handoffCountForRow = _handoffCount;
     final elapsedSec = _elapsedFocusSec(endedAtMs);
     final signals = _telemetry.freeze(endedAtMs: endedAtMs);
     final plannedForRow = plannedMinutes;
@@ -501,12 +609,17 @@ class TimerSessionController extends ChangeNotifier {
     final milestoneId = state.currentMilestoneId;
     final taskText = state.currentTask.trim();
     final segments = sessionSegments();
+    final wasOwner = _crossDeviceRole == CrossDeviceSessionRole.owner;
 
     timer.stopAt();
     _stopTicker();
+    _stopHeartbeatTimer();
+    _cancelHandoffTimeoutTimer();
     resetSegments();
     _clearTelemetry();
     _sessionStartedAtMs = null;
+    _sessionId = null;
+    _handoffCount = 0;
     _hardModeBroken = false;
     _leftAppAtMs = null;
     unawaited(HardModeService.stopScreenPinning());
@@ -517,6 +630,9 @@ class TimerSessionController extends ChangeNotifier {
     timer.resetTo(phaseTotalSec());
     _syncKeepAwake();
     _notifyFloatingTimer();
+    if (wasOwner) {
+      unawaited(_tombstoneOwnedRemote(endedAtMs));
+    }
     _notify();
 
     // A cancellation is recorded only once it is worth recording: a press that
@@ -526,6 +642,8 @@ class TimerSessionController extends ChangeNotifier {
     if (startedAtMs != null && elapsedSec >= _minimumEndedSessionSec) {
       unawaited(
         recordPomodoroSession(
+          sessionId: sessionIdForRow,
+          handoffCount: handoffCountForRow,
           durationMinutes: (elapsedSec / 60).ceil().clamp(1, 360),
           plannedMinutes: plannedForRow,
           startedAt: DateTime.fromMillisecondsSinceEpoch(startedAtMs),
@@ -578,8 +696,11 @@ class TimerSessionController extends ChangeNotifier {
 
   /// One-tap start: a fresh focus Pomodoro, from the beginning, running.
   void startFocusSessionNow() {
+    if (isRemoteControlled) return;
     resetSegments();
     _sessionStartedAtMs = null;
+    _sessionId = null;
+    _handoffCount = 0;
     timer.advanceTo(
       PomodoroPhase.focus,
       state.settings.focusMinutes * 60,
@@ -592,7 +713,7 @@ class TimerSessionController extends ChangeNotifier {
   /// Starts the recorder and reads the session-start context a row needs and
   /// cannot reconstruct afterwards.
   void _beginTelemetry(int nowMs) {
-    _telemetry.begin(atMs: nowMs);
+    _telemetry.begin(atMs: nowMs, platform: _platformName());
     _sessionsTodayBefore = state.pomodorosToday;
     _focusMinutesTodayBefore = state.focusMinutesToday;
     final started = DateTime.fromMillisecondsSinceEpoch(nowMs);
@@ -712,21 +833,27 @@ class TimerSessionController extends ChangeNotifier {
   /// second time is a no-op: the first end already advanced the phase, so there
   /// is no session in progress left to record.
   Future<void> endSession() async {
-    if (!sessionInProgress) return;
+    if (isRemoteControlled || !sessionInProgress) return;
     await _finishPhase(endedByUser: true);
   }
 
   Future<void> _finishPhase({required bool endedByUser}) async {
-    if (_disposed || _completing) return;
+    if (_disposed || _completing || isRemoteControlled) return;
     if (endedByUser && timer.phase != PomodoroPhase.focus) return;
     _completing = true;
     try {
       // Read the split before the timer rolls over to the next phase: advancing
       // resets the logged focus minutes it is measured against.
       final splitSegments = sessionSegments();
+      final sessionIdForRow = _sessionId;
+      final handoffCountForRow = _handoffCount;
+      final wasOwner = _crossDeviceRole == CrossDeviceSessionRole.owner;
+      final finishMs = _clock().millisecondsSinceEpoch;
       resetSegments();
       timer.stopAt();
       _stopTicker();
+      _stopHeartbeatTimer();
+      _cancelHandoffTimeoutTimer();
 
       final finished = timer.phase;
       final effectiveHard = effectiveHardMode && !_hardModeBroken;
@@ -751,6 +878,8 @@ class TimerSessionController extends ChangeNotifier {
           sessionStartedAt ??
           _clock().subtract(Duration(minutes: completedMinutes));
       _sessionStartedAtMs = null;
+      _sessionId = null;
+      _handoffCount = 0;
       final goalId = state.currentGoalId;
       final milestoneId = state.currentMilestoneId;
       final rawTask = state.currentTask.trim();
@@ -775,11 +904,16 @@ class TimerSessionController extends ChangeNotifier {
       _syncKeepAwake();
       _notifyFloatingTimer();
       setCinemaMode(false);
+      if (wasOwner) {
+        unawaited(_tombstoneOwnedRemote(finishMs));
+      }
 
       var xpEarned = 0;
       if (finished == PomodoroPhase.focus) {
         feedback.success();
         xpEarned = await recordPomodoroSession(
+          sessionId: sessionIdForRow,
+          handoffCount: handoffCountForRow,
           durationMinutes: completedMinutes,
           plannedMinutes: planned,
           startedAt: beganAt,
@@ -792,7 +926,7 @@ class TimerSessionController extends ChangeNotifier {
           // What the session measured while it ran, closed at the instant it
           // ended so an open pause or absence cannot accrue past it (#92).
           signals: _telemetry.freeze(
-            endedAtMs: _clock().millisecondsSinceEpoch,
+            endedAtMs: finishMs,
           ),
           segments: splitSegments,
         );
@@ -851,6 +985,9 @@ class TimerSessionController extends ChangeNotifier {
       );
     }
     _segmentStartLoggedMinutes = timer.loggedFocusMinutes;
+    if (_canUseCrossDevice && _crossDeviceRole == CrossDeviceSessionRole.owner) {
+      unawaited(_publishOwnerUpdate(_clock().millisecondsSinceEpoch));
+    }
     _notify();
   }
 
@@ -949,8 +1086,47 @@ class TimerSessionController extends ChangeNotifier {
 
   // ---------- Persistence ----------
 
+  /// Builds the single in-flight session snapshot shared by local persistence
+  /// and `saaty_active_pomodoro.state`.
+  Map<String, dynamic> _buildSnapshotMap({
+    Map<String, dynamic>? telemetryOverride,
+    int? handoffCountOverride,
+  }) {
+    final telemetryJson = telemetryOverride ?? _telemetry.toJson();
+    return <String, dynamic>{
+      'running': timer.running,
+      'endTimeEpochMs': timer.endTimeEpochMs,
+      // Negative while the session runs past its end, so a restart during
+      // overtime resumes the count-up instead of inventing a fresh phase.
+      'remainingSec': timer.remainingSec,
+      'sessionTotalSec': timer.sessionTotalSec,
+      'loggedFocusMinutes': timer.loggedFocusMinutes,
+      // The instant the session began, so a session that outlives the
+      // process still carries its real start, plus what it was working on.
+      'sessionStartedAtMs': _sessionStartedAtMs,
+      'sessionId': _sessionId,
+      'handoffCount': handoffCountOverride ?? _handoffCount,
+      'goalId': state.currentGoalId,
+      'milestoneId': state.currentMilestoneId,
+      'taskText': state.currentTask.trim(),
+      'phaseIndex': timer.phase.index,
+      'focusDoneInCycle': _focusDoneInCycle,
+      'cycleDate': _cycleDateKey,
+      'hardMode': effectiveHardMode,
+      'hardModeBroken': _hardModeBroken,
+      'segments': _closedSegments.map((s) => s.toJson()).toList(),
+      'segmentStartLoggedMinutes': _segmentStartLoggedMinutes,
+      if (telemetryJson.isNotEmpty) 'telemetry': telemetryJson,
+      'sessionsTodayBefore': _sessionsTodayBefore,
+      'focusMinutesTodayBefore': _focusMinutesTodayBefore,
+      'utcOffsetMinAtStart': _utcOffsetMinAtStart,
+      'platformAtStart': _platformAtStart,
+    };
+  }
+
   /// Keeps the session across a restart, including the subtask split.
   Future<void> _persist() async {
+    if (isRemoteControlled) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       final isPausedMidSession = timer.isPausedMidSession;
@@ -960,28 +1136,7 @@ class TimerSessionController extends ChangeNotifier {
       }
       await prefs.setString(
         _activePomoKey,
-        jsonEncode({
-          'running': timer.running,
-          'endTimeEpochMs': timer.endTimeEpochMs,
-          // Negative while the session runs past its end, so a restart during
-          // overtime resumes the count-up instead of inventing a fresh phase.
-          'remainingSec': timer.remainingSec,
-          'sessionTotalSec': timer.sessionTotalSec,
-          'loggedFocusMinutes': timer.loggedFocusMinutes,
-          // The instant the session began, so a session that outlives the
-          // process still carries its real start, plus what it was working on.
-          'sessionStartedAtMs': _sessionStartedAtMs,
-          'goalId': state.currentGoalId,
-          'milestoneId': state.currentMilestoneId,
-          'taskText': state.currentTask.trim(),
-          'phaseIndex': timer.phase.index,
-          'focusDoneInCycle': _focusDoneInCycle,
-          'cycleDate': _cycleDateKey,
-          'hardMode': effectiveHardMode,
-          'hardModeBroken': _hardModeBroken,
-          'segments': _closedSegments.map((s) => s.toJson()).toList(),
-          'segmentStartLoggedMinutes': _segmentStartLoggedMinutes,
-        }),
+        jsonEncode(_buildSnapshotMap()),
       );
     } catch (_) {
       // Ignore persistence errors; the in-memory session still works.
@@ -1058,6 +1213,17 @@ class TimerSessionController extends ChangeNotifier {
       }
       _focusDoneInCycle = restoredCycle;
       _sessionStartedAtMs = restoredStartMs;
+      _sessionId = map['sessionId'] as String?;
+      _handoffCount = (map['handoffCount'] as num?)?.toInt() ?? 0;
+      _sessionsTodayBefore = (map['sessionsTodayBefore'] as num?)?.toInt();
+      _focusMinutesTodayBefore =
+          (map['focusMinutesTodayBefore'] as num?)?.toInt();
+      _utcOffsetMinAtStart = (map['utcOffsetMinAtStart'] as num?)?.toInt();
+      _platformAtStart = map['platformAtStart'] as String?;
+      final rawTelemetry = map['telemetry'];
+      if (rawTelemetry is Map) {
+        _telemetry.restoreFromJson(Map<String, dynamic>.from(rawTelemetry));
+      }
       _hardMode = dependencies.capabilities.effectiveHardMode(restoredHardMode);
       _hardModeBroken = restoredHardBroken;
       _closedSegments
@@ -1227,7 +1393,11 @@ class TimerSessionController extends ChangeNotifier {
   // ---------- Effects ----------
 
   void _syncKeepAwake() {
-    unawaited(_keepAwake.sync(shouldKeepAwake: timer.running || _aodActive));
+    unawaited(
+      _keepAwake.sync(
+        shouldKeepAwake: (!isRemoteControlled && timer.running) || _aodActive,
+      ),
+    );
   }
 
   /// The end-of-phase notification, so a phase that ends in the tray still
@@ -1317,11 +1487,693 @@ class TimerSessionController extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _stopTicker();
+    _stopHeartbeatTimer();
+    _cancelHandoffTimeoutTimer();
+    _stopMirrorTimer();
+    unawaited(_remoteUpdateSub?.cancel());
+    unawaited(_remoteStateSub?.cancel());
+    unawaited(_remoteReconnectSub?.cancel());
+    unawaited(_activeSession?.realtime.disconnect());
     unawaited(_keepAwake.release());
     unawaited(alarm.cancel());
-    if (timer.running) unawaited(HardModeService.stopForegroundTimer());
+    if (timer.running && !isRemoteControlled) {
+      unawaited(HardModeService.stopForegroundTimer());
+    }
     if (!_completions.isClosed) _completions.close();
     super.dispose();
+  }
+
+  // ---------- Cross-device live Pomodoro ----------
+
+  /// Connects or disconnects the Realtime active-session channel whenever the
+  /// signed-in account or Supabase/E2EE configuration changes.
+  Future<void> syncCrossDeviceConnection() async {
+    final service = _activeSession;
+    if (service == null || _disposed) return;
+    if (!_canUseCrossDevice) {
+      if (_crossDeviceConnected) {
+        await _disconnectCrossDevice();
+      }
+      return;
+    }
+    final key =
+        '${state.settings.supabaseUrl}|${state.settings.syncUserId}|'
+        '${state.settings.e2eeEnabled}|${state.settings.e2eePassphrase.hashCode}';
+    if (_crossDeviceConnected && _connectedUserKey == key) return;
+    if (_crossDeviceConnected) {
+      await _disconnectCrossDevice();
+    }
+    _deviceId ??= await service.identity.getOrCreateDeviceId();
+    _connectedUserKey = key;
+    _crossDeviceConnected = true;
+
+    _remoteUpdateSub = service.realtime.updates.listen(_handleRemoteRecord);
+    _remoteStateSub = service.realtime.connectionStates.listen((_) => _notify());
+    _remoteReconnectSub = service.realtime.reconnected.listen(
+      (_) => unawaited(_reconcileFromServer()),
+    );
+    await service.realtime.connect(state.settings);
+    await _reconcileFromServer();
+  }
+
+  Future<void> _disconnectCrossDevice() async {
+    _crossDeviceConnected = false;
+    _connectedUserKey = null;
+    _stopHeartbeatTimer();
+    _cancelHandoffTimeoutTimer();
+    _stopMirrorTimer();
+    await _remoteUpdateSub?.cancel();
+    _remoteUpdateSub = null;
+    await _remoteStateSub?.cancel();
+    _remoteStateSub = null;
+    await _remoteReconnectSub?.cancel();
+    _remoteReconnectSub = null;
+    await _activeSession?.realtime.disconnect();
+    _remoteRecord = null;
+    if (isRemoteControlled) {
+      _crossDeviceRole = CrossDeviceSessionRole.local;
+      _sessionId = null;
+      _handoffCount = 0;
+      _sessionStartedAtMs = null;
+      timer.resetTo(phaseTotalSec());
+      _syncKeepAwake();
+      _notifyFloatingTimer();
+    } else if (_crossDeviceRole == CrossDeviceSessionRole.owner) {
+      _crossDeviceRole = CrossDeviceSessionRole.local;
+    }
+    _notify();
+  }
+
+  void _startHeartbeatTimer() {
+    if (_disposed || _heartbeatTimer != null) return;
+    _heartbeatTimer = Timer.periodic(heartbeatInterval, (_) {
+      if (_disposed || _crossDeviceRole != CrossDeviceSessionRole.owner) {
+        _stopHeartbeatTimer();
+        return;
+      }
+      unawaited(_publishOwnerUpdate(_clock().millisecondsSinceEpoch));
+    });
+  }
+
+  void _stopHeartbeatTimer() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+  }
+
+  void _cancelHandoffTimeoutTimer() {
+    _handoffTimeoutTimer?.cancel();
+    _handoffTimeoutTimer = null;
+  }
+
+  void _startMirrorTimer() {
+    if (_disposed || _mirrorTimer != null) return;
+    _mirrorTimer = Timer.periodic(tickInterval, (_) => _onMirrorTick());
+  }
+
+  void _stopMirrorTimer() {
+    _mirrorTimer?.cancel();
+    _mirrorTimer = null;
+  }
+
+  /// Strictly read-only display update for followers and yielded devices.
+  /// Never credits minutes, never completes phases, and never fires alarms.
+  void _onMirrorTick() {
+    if (_disposed || !isRemoteControlled) {
+      _stopMirrorTimer();
+      return;
+    }
+    final endMs = timer.endTimeEpochMs;
+    if (!timer.running || endMs == null) return;
+    final nowMs = _clock().millisecondsSinceEpoch;
+    final nextRem = PomodoroService.computeLiveSeconds(
+      endTimeEpochMs: endMs,
+      nowEpochMs: nowMs,
+      overtime: overtimeApplies,
+    );
+    if (nextRem != timer.remainingSec) {
+      timer.setRemaining(nextRem);
+      _notify();
+    }
+  }
+
+  Map<String, dynamic> _prepareTransferState(
+    ActivePomodoroRecord source,
+    int nowMs,
+  ) {
+    final nextState = Map<String, dynamic>.from(source.state);
+    final prevHandoff = (nextState['handoffCount'] as num?)?.toInt() ?? 0;
+    nextState['handoffCount'] = prevHandoff + 1;
+    final wasRunning = nextState['running'] == true;
+    final endMs = (nextState['endTimeEpochMs'] as num?)?.toInt();
+    final phaseIdx = (nextState['phaseIndex'] as num?)?.toInt() ?? 0;
+    final phaseVal =
+        PomodoroPhase.values[phaseIdx.clamp(0, PomodoroPhase.values.length - 1)];
+    final allowOvertime =
+        state.settings.overtimeEnabled && phaseVal == PomodoroPhase.focus;
+    if (wasRunning && endMs != null) {
+      nextState['remainingSec'] = PomodoroService.computeLiveSeconds(
+        endTimeEpochMs: endMs,
+        nowEpochMs: nowMs,
+        overtime: allowOvertime,
+      );
+    }
+    final rawTelemetry = nextState['telemetry'];
+    final temp = FocusTelemetryRecorder(clock: _clock);
+    if (rawTelemetry is Map && rawTelemetry.isNotEmpty) {
+      temp.restoreFromJson(Map<String, dynamic>.from(rawTelemetry));
+    }
+    temp.transferOut(atMs: nowMs);
+    temp.recordPlatform(_platformName());
+    final updatedTelemetry = temp.toJson();
+    if (updatedTelemetry.isNotEmpty) {
+      nextState['telemetry'] = updatedTelemetry;
+    }
+    return nextState;
+  }
+
+  Future<void> _publishOwnerStartOrUpdate(int nowMs) async {
+    final service = _activeSession;
+    if (service == null || !_canUseCrossDevice || _disposed) return;
+    _deviceId ??= await service.identity.getOrCreateDeviceId();
+    final currentRemote = _remoteRecord;
+    if (_crossDeviceRole == CrossDeviceSessionRole.owner &&
+        currentRemote != null &&
+        !currentRemote.isDeleted &&
+        currentRemote.sessionId == _sessionId) {
+      await _publishOwnerUpdate(nowMs);
+      return;
+    }
+    final sessionId = _sessionId ??= PomodoroService.newSessionId();
+    try {
+      final created = await service.store.startOrReplaceActive(
+        settings: state.settings,
+        sessionId: sessionId,
+        ownerDevice: _deviceId!,
+        ownerPlatform: _platformName() ?? 'windows',
+        state: _buildSnapshotMap(),
+        nowMs: nowMs,
+      );
+      if (_disposed) return;
+      if (created != null) {
+        _remoteRecord = created;
+        _crossDeviceRole = CrossDeviceSessionRole.owner;
+        _startHeartbeatTimer();
+        _notify();
+      } else {
+        await _reconcileFromServer();
+      }
+    } catch (e, st) {
+      // Offline start must never stop the local timer.
+      logError('activeSessionStart', e, st);
+    }
+  }
+
+  Future<bool> _publishOwnerUpdate(
+    int nowMs, {
+    String? handoffState,
+    String? handoffByDevice,
+    int? handoffAt,
+    bool clearHandoff = false,
+  }) async {
+    final service = _activeSession;
+    final current = _remoteRecord;
+    if (service == null || !_canUseCrossDevice || _disposed) return false;
+    if (current == null || _crossDeviceRole != CrossDeviceSessionRole.owner) {
+      if (sessionInProgress || timer.running) {
+        await _publishOwnerStartOrUpdate(nowMs);
+        return _remoteRecord != null &&
+            _crossDeviceRole == CrossDeviceSessionRole.owner;
+      }
+      return false;
+    }
+    _deviceId ??= await service.identity.getOrCreateDeviceId();
+    try {
+      final updated = await service.store.patchAsOwner(
+        settings: state.settings,
+        expectedRev: current.rev,
+        ownerDevice: _deviceId!,
+        state: _buildSnapshotMap(),
+        nowMs: nowMs,
+        handoffState: handoffState,
+        handoffByDevice: handoffByDevice,
+        handoffAt: handoffAt,
+        clearHandoff: clearHandoff,
+      );
+      if (_disposed) return false;
+      if (updated != null) {
+        _remoteRecord = updated;
+        _notify();
+        return true;
+      }
+      // 0-row CAS loss: someone else claimed or tombstoned the lease.
+      await _reconcileFromServer();
+      return false;
+    } catch (e, st) {
+      // Network failure: stay owner locally and keep counting.
+      logError('activeSessionHeartbeat', e, st);
+      return false;
+    }
+  }
+
+  Future<void> _tombstoneOwnedRemote(int nowMs) async {
+    final service = _activeSession;
+    final current = _remoteRecord;
+    final deviceId = _deviceId;
+    _remoteRecord = null;
+    if (_crossDeviceRole == CrossDeviceSessionRole.owner) {
+      _crossDeviceRole = CrossDeviceSessionRole.local;
+    }
+    if (service == null ||
+        current == null ||
+        deviceId == null ||
+        current.isDeleted) {
+      return;
+    }
+    try {
+      await service.store.tombstoneActive(
+        settings: state.settings,
+        expectedRev: current.rev,
+        ownerDevice: deviceId,
+        nowMs: nowMs,
+      );
+    } catch (e, st) {
+      logError('activeSessionTombstone', e, st);
+    }
+  }
+
+  /// Reconciles local ownership against the live server row.
+  Future<void> _reconcileFromServer() async {
+    final service = _activeSession;
+    if (service == null || !_canUseCrossDevice || _disposed) return;
+    _deviceId ??= await service.identity.getOrCreateDeviceId();
+    try {
+      final remote = await service.store.fetchActive(settings: state.settings);
+      if (_disposed) return;
+      _handleRemoteRecord(remote);
+    } catch (e, st) {
+      logError('activeSessionReconcile', e, st);
+    }
+  }
+
+  void _handleRemoteRecord(ActivePomodoroRecord? remote) {
+    if (_disposed) return;
+    final deviceId = _deviceId;
+    if (remote == null || remote.isDeleted) {
+      final endedSameSession =
+          remote != null &&
+          remote.isDeleted &&
+          _sessionId != null &&
+          remote.sessionId == _sessionId;
+      if (_crossDeviceRole == CrossDeviceSessionRole.owner && endedSameSession) {
+        // Another device took over after a partition and already finished this
+        // session. Stop locally and NEVER write a colliding history row.
+        _stopForRemoteTakeoverEnd();
+        hooks.scheduleCloudSync();
+      } else if (isRemoteControlled) {
+        _stopMirrorTimer();
+        _remoteRecord = null;
+        _crossDeviceRole = CrossDeviceSessionRole.local;
+        _sessionId = null;
+        _handoffCount = 0;
+        _sessionStartedAtMs = null;
+        timer.resetTo(phaseTotalSec());
+        _syncKeepAwake();
+        _notifyFloatingTimer();
+        hooks.scheduleCloudSync();
+        _notify();
+      } else if (_crossDeviceRole == CrossDeviceSessionRole.owner &&
+          remote == null &&
+          (timer.running || sessionInProgress)) {
+        // Row was deleted server-side (e.g. account reset); keep local timer
+        // unlinked rather than crashing.
+        _remoteRecord = null;
+        _stopHeartbeatTimer();
+        _cancelHandoffTimeoutTimer();
+        _crossDeviceRole = CrossDeviceSessionRole.local;
+        _notify();
+      } else if (_crossDeviceRole == CrossDeviceSessionRole.local &&
+          (timer.running || sessionInProgress) &&
+          remote == null) {
+        // Started offline and now online with no server row: publish it.
+        unawaited(_publishOwnerStartOrUpdate(_clock().millisecondsSinceEpoch));
+      }
+      return;
+    }
+
+    // Ignore stale pushes behind a rev we already observed.
+    final prev = _remoteRecord;
+    if (prev != null &&
+        prev.sessionId == remote.sessionId &&
+        remote.rev < prev.rev) {
+      return;
+    }
+
+    if (deviceId != null && remote.ownerDevice == deviceId) {
+      _remoteRecord = remote;
+      _crossDeviceRole = CrossDeviceSessionRole.owner;
+      if (!remote.isHandoffRequested) _cancelHandoffTimeoutTimer();
+      _startHeartbeatTimer();
+      _notify();
+      return;
+    }
+
+    // Owned by another device.
+    final shouldYield =
+        _crossDeviceRole == CrossDeviceSessionRole.owner ||
+        (_sessionId != null && _sessionId == remote.sessionId && isTicking);
+    if (shouldYield) {
+      _yieldToRemote(remote);
+    } else {
+      _followRemote(remote);
+    }
+  }
+
+  void _stopForRemoteTakeoverEnd() {
+    _stopTicker();
+    _stopHeartbeatTimer();
+    _cancelHandoffTimeoutTimer();
+    _stopMirrorTimer();
+    resetSegments();
+    _clearTelemetry();
+    _sessionStartedAtMs = null;
+    _sessionId = null;
+    _handoffCount = 0;
+    _hardModeBroken = false;
+    _leftAppAtMs = null;
+    _remoteRecord = null;
+    _crossDeviceRole = CrossDeviceSessionRole.local;
+    unawaited(HardModeService.stopScreenPinning());
+    unawaited(HardModeService.stopForegroundTimer());
+    unawaited(alarm.cancel());
+    unawaited(_clearPersisted());
+    setCinemaMode(false);
+    timer.resetTo(phaseTotalSec());
+    _syncKeepAwake();
+    _notifyFloatingTimer();
+    _notify();
+  }
+
+  void _applyMirrorSnapshot(ActivePomodoroRecord record) {
+    final map = record.state;
+    final phaseIdx = (map['phaseIndex'] as num?)?.toInt() ?? 0;
+    final mirroredPhase =
+        PomodoroPhase.values[phaseIdx.clamp(0, PomodoroPhase.values.length - 1)];
+    final totalSec = (map['sessionTotalSec'] as num?)?.toInt() ?? phaseTotalSec();
+    final isRunning = map['running'] == true;
+    final endMs = (map['endTimeEpochMs'] as num?)?.toInt();
+    final savedRem = (map['remainingSec'] as num?)?.toInt() ?? totalSec;
+    final nowMs = _clock().millisecondsSinceEpoch;
+    final computedRem = isRunning && endMs != null
+        ? PomodoroService.computeLiveSeconds(
+            endTimeEpochMs: endMs,
+            nowEpochMs: nowMs,
+            overtime:
+                state.settings.overtimeEnabled &&
+                mirroredPhase == PomodoroPhase.focus,
+          )
+        : savedRem;
+    _sessionId = record.sessionId;
+    _handoffCount = (map['handoffCount'] as num?)?.toInt() ?? 0;
+    _sessionStartedAtMs = (map['sessionStartedAtMs'] as num?)?.toInt();
+    _focusDoneInCycle = (map['focusDoneInCycle'] as num?)?.toInt() ?? 0;
+    state.currentGoalId = map['goalId'] as String?;
+    state.currentMilestoneId = map['milestoneId'] as String?;
+    if (!record.needsPassphrase) {
+      state.currentTask = (map['taskText'] as String?) ?? '';
+    }
+    timer.restore(
+      phase: mirroredPhase,
+      sessionTotalSec: totalSec,
+      remainingSec: computedRem,
+      loggedFocusMinutes: (map['loggedFocusMinutes'] as num?)?.toInt() ?? 0,
+      endTimeEpochMs: isRunning ? endMs : null,
+    );
+  }
+
+  void _yieldToRemote(ActivePomodoroRecord record) {
+    _stopTicker();
+    _stopHeartbeatTimer();
+    _cancelHandoffTimeoutTimer();
+    unawaited(HardModeService.stopScreenPinning());
+    unawaited(HardModeService.stopForegroundTimer());
+    unawaited(alarm.cancel());
+    unawaited(_clearPersisted());
+    _clearTelemetry();
+    _hardModeBroken = false;
+    _leftAppAtMs = null;
+    _remoteRecord = record;
+    _crossDeviceRole = CrossDeviceSessionRole.yielded;
+    _applyMirrorSnapshot(record);
+    if (timer.running) {
+      _startMirrorTimer();
+    } else {
+      _stopMirrorTimer();
+    }
+    _syncKeepAwake();
+    _notifyFloatingTimer();
+    _notify();
+  }
+
+  void _followRemote(ActivePomodoroRecord record) {
+    final stayYielded =
+        _crossDeviceRole == CrossDeviceSessionRole.yielded &&
+        _remoteRecord?.sessionId == record.sessionId;
+    _remoteRecord = record;
+    _crossDeviceRole = stayYielded
+        ? CrossDeviceSessionRole.yielded
+        : CrossDeviceSessionRole.follower;
+    _applyMirrorSnapshot(record);
+    if (timer.running) {
+      _startMirrorTimer();
+    } else {
+      _stopMirrorTimer();
+    }
+    _syncKeepAwake();
+    _notifyFloatingTimer();
+    _notify();
+  }
+
+  void _adoptOwnedRecord(ActivePomodoroRecord record, int nowMs) {
+    _stopMirrorTimer();
+    _cancelHandoffTimeoutTimer();
+    final map = record.state;
+    final phaseIdx = (map['phaseIndex'] as num?)?.toInt() ?? 0;
+    final restoredPhase =
+        PomodoroPhase.values[phaseIdx.clamp(0, PomodoroPhase.values.length - 1)];
+    final totalSec = (map['sessionTotalSec'] as num?)?.toInt() ?? phaseTotalSec();
+    final isRunning = map['running'] == true;
+    final endMs = (map['endTimeEpochMs'] as num?)?.toInt();
+    final savedRem = (map['remainingSec'] as num?)?.toInt() ?? totalSec;
+    final allowOvertime =
+        state.settings.overtimeEnabled && restoredPhase == PomodoroPhase.focus;
+    final computedRem = isRunning && endMs != null
+        ? PomodoroService.computeLiveSeconds(
+            endTimeEpochMs: endMs,
+            nowEpochMs: nowMs,
+            overtime: allowOvertime,
+          )
+        : savedRem;
+
+    _remoteRecord = record;
+    _crossDeviceRole = CrossDeviceSessionRole.owner;
+    _sessionId = record.sessionId;
+    _handoffCount = (map['handoffCount'] as num?)?.toInt() ?? 0;
+    _sessionStartedAtMs = (map['sessionStartedAtMs'] as num?)?.toInt();
+    _focusDoneInCycle = (map['focusDoneInCycle'] as num?)?.toInt() ?? 0;
+    _cycleDateKey = (map['cycleDate'] as String?) ?? formatDateKey(_clock());
+    _hardMode = dependencies.capabilities.effectiveHardMode(
+      map['hardMode'] == true,
+    );
+    _hardModeBroken = false;
+    _leftAppAtMs = null;
+    _closedSegments
+      ..clear()
+      ..addAll(decodePomodoroSegments(map['segments']));
+    final restoredLogged = (map['loggedFocusMinutes'] as num?)?.toInt() ?? 0;
+    _segmentStartLoggedMinutes =
+        ((map['segmentStartLoggedMinutes'] as num?)?.toInt() ?? 0).clamp(
+          0,
+          restoredLogged,
+        );
+    _sessionsTodayBefore = (map['sessionsTodayBefore'] as num?)?.toInt();
+    _focusMinutesTodayBefore =
+        (map['focusMinutesTodayBefore'] as num?)?.toInt();
+    _utcOffsetMinAtStart = (map['utcOffsetMinAtStart'] as num?)?.toInt();
+    _platformAtStart = map['platformAtStart'] as String?;
+
+    final rawTelemetry = map['telemetry'];
+    if (rawTelemetry is Map && rawTelemetry.isNotEmpty) {
+      _telemetry.restoreFromJson(Map<String, dynamic>.from(rawTelemetry));
+    } else {
+      _telemetry.begin(
+        atMs: _sessionStartedAtMs ?? nowMs,
+        platform: _platformName(),
+      );
+    }
+    _telemetry.transferOut(atMs: nowMs);
+    _telemetry.recordPlatform(_platformName());
+
+    state.currentGoalId = map['goalId'] as String?;
+    state.currentMilestoneId = map['milestoneId'] as String?;
+    if (!record.needsPassphrase) {
+      state.currentTask = (map['taskText'] as String?) ?? '';
+    }
+
+    timer.restore(
+      phase: restoredPhase,
+      sessionTotalSec: totalSec,
+      remainingSec: computedRem,
+      loggedFocusMinutes: restoredLogged,
+      endTimeEpochMs: isRunning ? endMs : null,
+    );
+
+    if (isRunning) {
+      setCinemaMode(true);
+      _startForegroundTimer();
+      _scheduleAlarm();
+      _startTicker();
+    }
+    _syncKeepAwake();
+    _startHeartbeatTimer();
+    _notifyFloatingTimer();
+    unawaited(_persist());
+    _notify();
+  }
+
+  /// Marks the active session as awaiting another device to claim it.
+  /// This device keeps running locally until another device actually claims the
+  /// lease or [handoffTimeout] elapses.
+  Future<bool> requestHandoff() async {
+    if (!canRequestHandoff || _activeSession == null) return false;
+    final nowMs = _clock().millisecondsSinceEpoch;
+    _deviceId ??= await _activeSession.identity.getOrCreateDeviceId();
+    if (_remoteRecord == null ||
+        _crossDeviceRole != CrossDeviceSessionRole.owner) {
+      await _publishOwnerStartOrUpdate(nowMs);
+      if (_remoteRecord == null ||
+          _crossDeviceRole != CrossDeviceSessionRole.owner) {
+        return false;
+      }
+    }
+    final ok = await _publishOwnerUpdate(
+      nowMs,
+      handoffState: 'requested',
+      handoffByDevice: _deviceId,
+      handoffAt: nowMs,
+    );
+    if (!ok) return false;
+    _cancelHandoffTimeoutTimer();
+    _handoffTimeoutTimer = Timer(
+      handoffTimeout,
+      () => unawaited(_onHandoffTimeout()),
+    );
+    return true;
+  }
+
+  Future<void> _onHandoffTimeout() async {
+    _handoffTimeoutTimer = null;
+    if (_disposed ||
+        _crossDeviceRole != CrossDeviceSessionRole.owner ||
+        !(_remoteRecord?.isHandoffRequested ?? false)) {
+      return;
+    }
+    await _publishOwnerUpdate(
+      _clock().millisecondsSinceEpoch,
+      clearHandoff: true,
+    );
+    hooks.showSnack('لم يستلم أي جهاز آخر الجلسة — مستمر هنا');
+  }
+
+  Future<void> cancelHandoffRequest() async {
+    _cancelHandoffTimeoutTimer();
+    if (_crossDeviceRole != CrossDeviceSessionRole.owner) return;
+    await _publishOwnerUpdate(
+      _clock().millisecondsSinceEpoch,
+      clearHandoff: true,
+    );
+  }
+
+  /// Claims a session whose owner requested a hand-off to another device.
+  Future<bool> acceptHandoff() async {
+    final service = _activeSession;
+    final current = _remoteRecord;
+    if (service == null || current == null || !current.isHandoffRequested) {
+      return false;
+    }
+    final nowMs = _clock().millisecondsSinceEpoch;
+    _deviceId ??= await service.identity.getOrCreateDeviceId();
+    final nextState = _prepareTransferState(current, nowMs);
+    final won = await service.store.claimHandoff(
+      settings: state.settings,
+      expectedRev: current.rev,
+      newOwnerDevice: _deviceId!,
+      newOwnerPlatform: _platformName() ?? 'windows',
+      state: nextState,
+      nowMs: nowMs,
+    );
+    if (won == null) {
+      await _reconcileFromServer();
+      return false;
+    }
+    _adoptOwnedRecord(won, nowMs);
+    return true;
+  }
+
+  /// Claims a session whose owner heartbeat has gone stale (>= 90s).
+  Future<bool> takeOverStaleLease() async {
+    final service = _activeSession;
+    final current = _remoteRecord;
+    if (service == null || current == null || !isRemoteLeaseStale) {
+      return false;
+    }
+    final nowMs = _clock().millisecondsSinceEpoch;
+    _deviceId ??= await service.identity.getOrCreateDeviceId();
+    final nextState = _prepareTransferState(current, nowMs);
+    final won = await service.store.claimStaleLease(
+      settings: state.settings,
+      expectedRev: current.rev,
+      staleCutoffMs: nowMs - ActivePomodoroRecord.staleLeaseMs,
+      newOwnerDevice: _deviceId!,
+      newOwnerPlatform: _platformName() ?? 'windows',
+      state: nextState,
+      nowMs: nowMs,
+    );
+    if (won == null) {
+      await _reconcileFromServer();
+      return false;
+    }
+    _adoptOwnedRecord(won, nowMs);
+    return true;
+  }
+
+  /// Pulls ownership back to this device. UI callers must gate this behind an
+  /// explicit confirmation dialog so it cannot happen by accident.
+  Future<bool> takeBackYieldedSession() async {
+    final service = _activeSession;
+    final current = _remoteRecord;
+    if (service == null ||
+        current == null ||
+        current.isDeleted ||
+        !isRemoteControlled) {
+      return false;
+    }
+    final nowMs = _clock().millisecondsSinceEpoch;
+    _deviceId ??= await service.identity.getOrCreateDeviceId();
+    final nextState = _prepareTransferState(current, nowMs);
+    final won = await service.store.forceTakeover(
+      settings: state.settings,
+      expectedRev: current.rev,
+      newOwnerDevice: _deviceId!,
+      newOwnerPlatform: _platformName() ?? 'windows',
+      state: nextState,
+      nowMs: nowMs,
+    );
+    if (won == null) {
+      await _reconcileFromServer();
+      return false;
+    }
+    _adoptOwnedRecord(won, nowMs);
+    return true;
   }
   void setCinemaMode(bool active) {
     if (state.cinemaMode == active) return;
@@ -1430,6 +2282,8 @@ class TimerSessionController extends ChangeNotifier {
   /// of. The row then carries nulls, never zeros.
   Future<int> recordPomodoroSession({
     required int durationMinutes,
+    String? sessionId,
+    int? handoffCount,
     int? plannedMinutes,
     DateTime? startedAt,
     String? goalId,
@@ -1478,8 +2332,14 @@ class TimerSessionController extends ChangeNotifier {
           )
         : 0;
 
+    final hasAndroidTelemetry =
+        (signals?.measuredAway ?? false) || dependencies.capabilities.isAndroid;
+    final hasDesktopTelemetry =
+        (signals?.measuredUnfocused ?? false) ||
+        dependencies.capabilities.isDesktop;
+
     final session = PomodoroSession(
-      id: PomodoroService.newSessionId(),
+      id: sessionId ?? PomodoroService.newSessionId(),
       date: sessionDate,
       startedAt: beganAt.millisecondsSinceEpoch,
       durationMinutes: safeMin,
@@ -1494,16 +2354,11 @@ class TimerSessionController extends ChangeNotifier {
       isManual: isManual || !countsAsSession,
       pauseCount: signals?.pauseCount,
       totalPauseSec: signals?.totalPauseSec,
-      // Away is measured on Android only. On desktop the column stays null
-      // rather than 0, because "this platform cannot see it" and "the user was
-      // never away" are different facts and only `platform` tells them apart.
+      // Preserve Android's away measurements even if a Windows device finishes
+      // the session after a hand-off, and vice versa for desktop unfocused.
       awayCount:
-          signals == null || !dependencies.capabilities.isAndroid
-              ? null
-              : signals.awayCount,
-      awaySec: signals == null || !dependencies.capabilities.isAndroid
-          ? null
-          : signals.awaySec,
+          signals == null || !hasAndroidTelemetry ? null : signals.awayCount,
+      awaySec: signals == null || !hasAndroidTelemetry ? null : signals.awaySec,
       endedReason: reason,
       localHour: beganAt.hour,
       dayOfWeek: beganAt.weekday,
@@ -1516,13 +2371,10 @@ class TimerSessionController extends ChangeNotifier {
       focusMinutesTodayBefore: isManual ? null : _focusMinutesTodayBefore,
       utcOffsetMin: _utcOffsetMinAtStart ?? beganAt.timeZoneOffset.inMinutes,
       telemetryVersion: PomodoroSession.telemetryVersionCurrent,
-      // The mirror image: unfocused time exists only where a window can lose
-      // focus.
       unfocusedSec:
-          signals == null || !dependencies.capabilities.isDesktop
-              ? null
-              : signals.unfocusedSec,
+          signals == null || !hasDesktopTelemetry ? null : signals.unfocusedSec,
       platform: _platformAtStart ?? _platformName(),
+      handoffCount: isManual ? null : handoffCount,
       xpEarned: xpEarned,
       hardMode: effectiveHardMode,
       segments: segments.where((s) => s.minutes > 0).toList(),

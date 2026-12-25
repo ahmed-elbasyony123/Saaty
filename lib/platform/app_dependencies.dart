@@ -1,3 +1,4 @@
+import '../services/active_session_service.dart';
 import '../services/database_service.dart';
 import '../services/google_calendar_sync_service.dart';
 import '../services/settings_service.dart';
@@ -51,6 +52,10 @@ class AppDependencies {
   final CalendarGateway calendar;
   final ClerkSessionGateway clerk;
 
+  /// Cross-device live Pomodoro service. Null in pure-Dart unit test fakes
+  /// that do not exercise multi-device sync.
+  final ActiveSessionService? activeSession;
+
   const AppDependencies({
     required this.capabilities,
     required this.keepAwake,
@@ -70,6 +75,7 @@ class AppDependencies {
     required this.sound,
     required this.calendar,
     required this.clerk,
+    this.activeSession,
   });
 
   factory AppDependencies.forCapabilities(
@@ -91,6 +97,7 @@ class AppDependencies {
     SoundGateway? sound,
     CalendarGateway? calendar,
     ClerkSessionGateway? clerk,
+    ActiveSessionService? activeSession,
   }) {
     final dataStore = data ?? DatabaseService.instance;
     final settingsStore = settings ?? SettingsService();
@@ -100,6 +107,8 @@ class AppDependencies {
     final soundGateway = sound ?? const SystemSoundGateway();
     final calendarGateway = calendar ?? GoogleCalendarSyncService.instance;
     final clerkGateway = clerk ?? const SystemClerkSessionGateway();
+    final activeSessionService =
+        activeSession ?? ActiveSessionService.supabase(clerk: clerkGateway);
     if (capabilities.isAndroid) {
       return AppDependencies(
         capabilities: capabilities,
@@ -120,6 +129,7 @@ class AppDependencies {
         sound: soundGateway,
         calendar: calendarGateway,
         clerk: clerkGateway,
+        activeSession: activeSessionService,
       );
     }
 
@@ -145,6 +155,7 @@ class AppDependencies {
         sound: soundGateway,
         calendar: calendarGateway,
         clerk: clerkGateway,
+        activeSession: activeSessionService,
       );
     }
 
@@ -167,6 +178,7 @@ class AppDependencies {
       sound: sound,
       calendar: calendar,
       clerk: clerk,
+      activeSession: activeSession,
     );
   }
 
@@ -190,6 +202,7 @@ class AppDependencies {
     SoundGateway? sound,
     CalendarGateway? calendar,
     ClerkSessionGateway? clerk,
+    ActiveSessionService? activeSession,
   }) {
     return AppDependencies(
       capabilities: capabilities,
@@ -210,6 +223,7 @@ class AppDependencies {
       sound: sound ?? NoopSoundGateway(),
       calendar: calendar ?? FakeCalendarGateway(),
       clerk: clerk ?? const FakeClerkSessionGateway(),
+      activeSession: activeSession,
     );
   }
 
