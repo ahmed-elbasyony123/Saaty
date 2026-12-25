@@ -94,6 +94,19 @@ class DesktopTimerCard extends StatefulWidget {
   State<DesktopTimerCard> createState() => _DesktopTimerCardState();
 }
 
+/// One entry in the card's goal menu.
+///
+/// The menu needs a real value for «بدون هدف», and a null item value cannot do
+/// that job: [PopupMenuButton] reads a null value as a cancel, closes the menu
+/// and never calls `onSelected`, so the goal could not be cleared at all
+/// (#108). This wrapper owns a value for "no goal", and the boundary translates
+/// it back to the null the rest of the app speaks.
+class _GoalChoice {
+  const _GoalChoice(this.goalId);
+
+  final String? goalId;
+}
+
 class _DesktopTimerCardState extends State<DesktopTimerCard> {
   late final TextEditingController _task = TextEditingController(
     text: widget.taskName,
@@ -181,13 +194,19 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
         .where((g) => g.id == widget.currentGoalId)
         .map((g) => g.label)
         .firstOrNull;
-    return PopupMenuButton<String?>(
+    return PopupMenuButton<_GoalChoice>(
       tooltip: 'اختر الهدف',
-      onSelected: (id) => widget.onGoalChanged?.call(id),
+      onSelected: (choice) => widget.onGoalChanged?.call(choice.goalId),
       itemBuilder: (context) => [
         for (final goal in widget.goals)
-          PopupMenuItem<String?>(value: goal.id, child: Text(goal.label)),
-        const PopupMenuItem<String?>(value: null, child: Text('بدون هدف')),
+          PopupMenuItem<_GoalChoice>(
+            value: _GoalChoice(goal.id),
+            child: Text(goal.label),
+          ),
+        const PopupMenuItem<_GoalChoice>(
+          value: _GoalChoice(null),
+          child: Text('بدون هدف'),
+        ),
       ],
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

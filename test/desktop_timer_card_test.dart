@@ -174,6 +174,87 @@ void main() {
     expect(picked, ['g2']);
   });
 
+  testWidgets('«بدون هدف» clears the goal instead of doing nothing',
+      (tester) async {
+    final picked = <String?>[];
+
+    await tester.pumpWidget(_host(DesktopTimerCard(
+      phaseLabel: 'جلسة تركيز',
+      sessionLabel: null,
+      remaining: '08:12',
+      taskName: 'مهمة',
+      meta: '25 دقيقة',
+      progress: 0.5,
+      isRunning: true,
+      currentGoalId: 'g1',
+      goals: const [
+        DesktopTimerGoal(id: 'g1', label: 'هدف أول'),
+        DesktopTimerGoal(id: 'g2', label: 'هدف ثانٍ'),
+      ],
+      onGoalChanged: picked.add,
+    )));
+
+    expect(find.text('هدف أول'), findsOneWidget);
+
+    await tester.tap(find.text('هدف أول'));
+    await tester.pumpAndSettle();
+    // The chip and the menu item both read «بدون هدف»; the menu's is last.
+    await tester.tap(find.text('بدون هدف').last);
+    await tester.pumpAndSettle();
+
+    // Null reaches the caller: the menu value is a real one, not a cancel.
+    expect(picked, [null]);
+  });
+
+  testWidgets('the goal can be cleared and then picked again', (tester) async {
+    final picked = <String?>[];
+
+    await tester.pumpWidget(_host(DesktopTimerCard(
+      phaseLabel: 'جلسة تركيز',
+      sessionLabel: null,
+      remaining: '08:12',
+      taskName: 'مهمة',
+      meta: '25 دقيقة',
+      progress: 0.5,
+      isRunning: true,
+      currentGoalId: 'g1',
+      goals: const [
+        DesktopTimerGoal(id: 'g1', label: 'هدف أول'),
+      ],
+      onGoalChanged: picked.add,
+    )));
+
+    await tester.tap(find.text('هدف أول'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بدون هدف').last);
+    await tester.pumpAndSettle();
+    expect(picked, [null]);
+
+    // The host rebuilds the card with no goal; do the same here. The chip now
+    // reads «بدون هدف», and the menu can still pick a goal again.
+    await tester.pumpWidget(_host(DesktopTimerCard(
+      phaseLabel: 'جلسة تركيز',
+      sessionLabel: null,
+      remaining: '08:12',
+      taskName: 'مهمة',
+      meta: '25 دقيقة',
+      progress: 0.5,
+      isRunning: true,
+      goals: const [
+        DesktopTimerGoal(id: 'g1', label: 'هدف أول'),
+      ],
+      onGoalChanged: picked.add,
+    )));
+    expect(find.text('بدون هدف'), findsOneWidget);
+
+    await tester.tap(find.text('بدون هدف'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('هدف أول').last);
+    await tester.pumpAndSettle();
+
+    expect(picked, [null, 'g1']);
+  });
+
   testWidgets('the step dots mark where in the session we are', (tester) async {
     await tester.pumpWidget(_host(const DesktopTimerCard(
       phaseLabel: 'جلسة تركيز',
