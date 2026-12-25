@@ -1,4 +1,5 @@
 import '../models/app_models.dart';
+import '../models/date_keys.dart';
 import 'reminder_copy.dart';
 
 /// Goal deadlines as calendar dates, plus the one-off notifications Android
@@ -9,20 +10,40 @@ import 'reminder_copy.dart';
 /// calls a goal due *today* overdue from 00:01 (#99). Everything here works on
 /// whole days: a deadline is passed only once the next day starts.
 ///
+/// **The calendar rule itself lives in `models/date_keys.dart`**, not here.
+/// What "today" means, how many days apart two keys are, and why the count is
+/// taken on UTC midnights all belong to that one file, so the countdown (#101)
+/// and goal deadlines (#99) cannot drift into two answers. This file keeps only
+/// what is specific to goals: the permissive read of a stored deadline, the
+/// facts a reminder needs, and the notification plan.
+///
 /// Pure and plugin-free, so the goals screen, the reminder scheduler and the
 /// Android scheduler all read the same date the same way.
 
 /// Payload prefix for a goal-deadline notification: `goal_deadline:<id>:<date>`.
 const String kGoalDeadlinePayloadPrefix = 'goal_deadline:';
 
-/// The deadline of [goalKey] as a local midnight date, or `null` when the goal
-/// has no deadline or the stored key is not a date.
-DateTime? deadlineDate(String? goalKey) {
+/// The calendar key [goalKey] names, or `null` when it names no date.
+///
+/// A stored deadline is a `YYYY-MM-DD` key, but a full timestamp is read too so
+/// a row written by an older build still resolves: the key is taken from that
+/// value's own calendar date, never from its time of day.
+String? _deadlineKey(String? goalKey) {
   final raw = goalKey?.trim();
   if (raw == null || raw.isEmpty) return null;
   final parsed = DateTime.tryParse(raw);
   if (parsed == null) return null;
-  return DateTime(parsed.year, parsed.month, parsed.day);
+  return dateKeyOfLocalDay(DateTime(parsed.year, parsed.month, parsed.day));
+}
+
+/// The deadline of [goalKey] as a local midnight date, or `null` when the goal
+/// has no deadline or the stored key is not a date.
+DateTime? deadlineDate(String? goalKey) {
+  final key = _deadlineKey(goalKey);
+  if (key == null) return null;
+  final utc = dateKeyToUtc(key);
+  if (utc == null) return null;
+  return DateTime(utc.year, utc.month, utc.day);
 }
 
 /// [moment] truncated to the start of its own local day.
@@ -31,12 +52,12 @@ DateTime dayStart(DateTime moment) =>
 
 /// Whole days from the day of [from] to the day of [to].
 ///
-/// Counted in UTC so a DST change (Egypt moves its clocks twice a year) cannot
-/// turn "tomorrow" into "today" by making the local day 23 hours long.
+/// Delegates to [daysBetweenDateKeys]: both sides become calendar keys first,
+/// and the count is taken on UTC midnights so a DST change (Egypt moves its
+/// clocks twice a year) cannot turn "tomorrow" into "today" by making the local
+/// day 23 hours long.
 int daysBetweenDays(DateTime from, DateTime to) =>
-    DateTime.utc(to.year, to.month, to.day)
-        .difference(DateTime.utc(from.year, from.month, from.day))
-        .inDays;
+    daysBetweenDateKeys(dateKeyOfLocalDay(from), dateKeyOfLocalDay(to)) ?? 0;
 
 /// Whether the calendar date [goalKey] names is already behind the day of
 /// [now].
@@ -44,17 +65,19 @@ int daysBetweenDays(DateTime from, DateTime to) =>
 /// A goal due today is **not** passed: it is due until the day ends. This is
 /// the reading `goals_screen.dart` and the deadline reminder both use.
 bool isDeadlinePassed(String? goalKey, {required DateTime now}) {
-  final deadline = deadlineDate(goalKey);
-  if (deadline == null) return false;
-  return daysBetweenDays(now, deadline) < 0;
+  final days = daysUntilDeadline(goalKey, now: now);
+  return days != null && days < 0;
 }
 
 /// Days from the day of [now] to the deadline date: 0 on the deadline day,
 /// negative once the date is behind us, `null` when there is no deadline.
+///
+/// Delegates to [daysUntilDateKey], which is the shared answer to "what is
+/// today, and how far is that date from it".
 int? daysUntilDeadline(String? goalKey, {required DateTime now}) {
-  final deadline = deadlineDate(goalKey);
-  if (deadline == null) return null;
-  return daysBetweenDays(now, deadline);
+  final key = _deadlineKey(goalKey);
+  if (key == null) return null;
+  return daysUntilDateKey(key, now: now);
 }
 
 /// What a goal-deadline reminder needs to say, read from the live goal list.
