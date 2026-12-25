@@ -278,14 +278,15 @@ class TimerSessionController extends ChangeNotifier {
     ActiveSessionService? activeSession,
     TimerFeedback? feedback,
     PomodoroAlarm? alarm,
-  }) : _clock = clock ?? DateTime.now,
+  }) : timer = PomodoroTimer(remainingSec: state.settings.focusMinutes * 60),
+       _clock = clock ?? DateTime.now,
        _activeSession = activeSession ?? dependencies.activeSession,
        feedback = feedback ?? const SystemTimerFeedback(),
        alarm = alarm ?? const SystemPomodoroAlarm(),
        _keepAwake = KeepAwakeLease(dependencies.keepAwake);
 
   /// The live countdown shared by Full Mode, Mini Mode and the tray.
-  final PomodoroTimer timer = PomodoroTimer();
+  final PomodoroTimer timer;
 
   final AppDependencies dependencies;
   final AppSessionState state;

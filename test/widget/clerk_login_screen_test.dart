@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saaty_journal/widgets/clerk_account_card.dart';
@@ -99,24 +100,59 @@ void main() {
 
   testWidgets('a real hand-off still confirms when the user comes back',
       (tester) async {
-    final session = _FakeSession();
-    await pumpScreen(tester, session);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      final session = _FakeSession();
+      await pumpScreen(tester, session);
 
-    // The user clicks sign in, the browser opens and the app leaves the
-    // foreground. On Windows that is `inactive` (often `hidden`) and not
-    // necessarily `paused`, so every non-resumed state has to count.
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    await tester.pump();
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump();
+      // The user clicks sign in, the browser opens and the app leaves the
+      // foreground. On Windows that is `inactive` (often `hidden`) and not
+      // necessarily `paused`, so every non-resumed state has to count.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
 
-    expect(find.text('جاري تأكيد تسجيل الدخول...'), findsOneWidget);
-    expect(session.refreshes, 1);
+      expect(find.text('جاري تأكيد تسجيل الدخول...'), findsOneWidget);
+      expect(session.refreshes, 1);
 
-    // The retry timer would otherwise outlive the test.
-    await tester.tap(find.text('إلغاء'));
-    await tester.pump();
+      // The retry timer would otherwise outlive the test.
+      await tester.tap(find.text('إلغاء'));
+      await tester.pump();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('Android waits for the OAuth deep link before refreshing',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      final session = _FakeSession();
+      await pumpScreen(tester, session);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+      // Inside the deep-link head start window, do not race parseDeepLink.
+      await tester.pump(const Duration(milliseconds: 1000));
+      await tester.pump();
+      expect(session.refreshes, 0);
+      expect(find.text('جاري تأكيد تسجيل الدخول...'), findsNothing);
+
+      // After the head start expires, fall back to polling.
+      await tester.pump(const Duration(milliseconds: 2600));
+      await tester.pump();
+      expect(session.refreshes, 1);
+      expect(find.text('جاري تأكيد تسجيل الدخول...'), findsOneWidget);
+
+      await tester.tap(find.text('إلغاء'));
+      await tester.pump();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('a resumed session completes the login instead of spinning',

@@ -31,6 +31,7 @@ void main() {
     data = InMemoryAppDataStore();
     settingsStore = InMemorySettingsStore();
     state = AppSessionState();
+    state.settings = state.settings.copyWith(focusMinutes: 25);
     now = DateTime(2026, 12, 24, 23, 50);
   });
 
