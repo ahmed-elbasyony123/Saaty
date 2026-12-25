@@ -202,8 +202,39 @@ class ClerkAccountCard extends StatelessWidget {
 
 /// Sign-in page. Confirms the session as soon as the app returns from the
 /// browser OAuth flow, then closes automatically when the user is signed in.
+/// The part of the Clerk session this screen needs, so the resume gate can be
+/// exercised without a live Clerk instance. `ClerkAuthState` comes from the
+/// clerk_flutter package and cannot be constructed in a test.
+abstract class ClerkSignInSession {
+  bool get hasUser;
+
+  Future<void> refresh();
+}
+
+class _ClerkSignInSession implements ClerkSignInSession {
+  _ClerkSignInSession(this._auth);
+
+  final ClerkAuthState _auth;
+
+  @override
+  bool get hasUser => _auth.user != null;
+
+  @override
+  Future<void> refresh() => _auth.refreshClient();
+}
+
 class ClerkLoginScreen extends StatefulWidget {
-  const ClerkLoginScreen({super.key});
+  const ClerkLoginScreen({
+    super.key,
+    this.sessionOverride,
+    this.authContentOverride,
+  });
+
+  /// Test seams. The Clerk component needs a live Clerk instance to build and
+  /// `ClerkAuthState` cannot be made in a test, so both are injectable here.
+  /// Production passes neither.
+  final ClerkSignInSession? sessionOverride;
+  final Widget? authContentOverride;
 
   @override
   State<ClerkLoginScreen> createState() => _ClerkLoginScreenState();
@@ -212,8 +243,16 @@ class ClerkLoginScreen extends StatefulWidget {
 class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     with WidgetsBindingObserver {
   ClerkAuthState? _auth;
+  ClerkSignInSession? _session;
   bool _confirming = false;
   bool _finished = false;
+
+  /// Whether the app actually left the foreground. A resume is only a return
+  /// from the browser if it followed one; without this the first resume after
+  /// the screen opens (on Windows the window coming up and taking focus) was
+  /// read as a browser hand-off, and the screen opened into a confirmation
+  /// spinner nobody asked for.
+  bool _sawBackground = false;
   final ExternalBrowserFlow _flow = ExternalBrowserFlow();
   Timer? _retryTimer;
 
@@ -221,21 +260,23 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // The dialog only exists while a sign-in is in flight, so that is the
-    // window in which a refocus may refresh the session.
-    _flow.begin();
+    // No `_flow.begin()` here on purpose: on mount nobody has been sent to the
+    // browser, so claiming a hand-off is in flight is what made this screen
+    // open into "جاري تأكيد تسجيل الدخول" with nothing to confirm. The flow
+    // starts when the app actually leaves the foreground, below.
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final auth = ClerkAuthService.maybeOf(context);
-    if (auth == null) return;
     if (!identical(auth, _auth)) {
       _auth?.removeListener(_handleAuthChanged);
       _auth = auth;
-      auth.addListener(_handleAuthChanged);
+      _auth?.addListener(_handleAuthChanged);
     }
+    _session = widget.sessionOverride ??
+        (auth == null ? null : _ClerkSignInSession(auth));
     _handleAuthChanged();
   }
 
@@ -253,10 +294,19 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) return;
-    // Only a refocus that follows a browser hand-off may touch the session: an
-    // unconditional refresh on resume races the rotating token into a silent
-    // sign-out.
+    if (state != AppLifecycleState.resumed) {
+      // Leaving the foreground is the only in-process signal that the user may
+      // be in the browser: the package opens it, and this side gets no callback
+      // for that. So this is where a hand-off starts.
+      _sawBackground = true;
+      _flow.begin();
+      return;
+    }
+    // A resume with no background before it is the window regaining focus, not
+    // a return from the browser. Touching the session there races the rotating
+    // token into a silent sign-out.
+    if (!_sawBackground) return;
+    _sawBackground = false;
     if (!_flow.shouldRefreshOnResume) return;
     Future.delayed(const Duration(milliseconds: 400), () {
       if (mounted && !_finished) _confirmLogin();
@@ -264,9 +314,9 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   }
 
   Future<void> _confirmLogin() async {
-    final auth = _auth;
-    if (auth == null || _finished || _confirming) return;
-    if (auth.user != null) {
+    final session = _session;
+    if (session == null || _finished || _confirming) return;
+    if (session.hasUser) {
       _flow.succeed();
       _completeLogin();
       return;
@@ -276,13 +326,13 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   }
 
   Future<void> _tryRefresh() async {
-    final auth = _auth;
-    if (auth == null || _finished || !mounted) return;
+    final session = _session;
+    if (session == null || _finished || !mounted) return;
     try {
-      await auth.refreshClient();
+      await session.refresh();
     } catch (_) {}
     if (!mounted || _finished) return;
-    if (auth.user != null) {
+    if (session.hasUser) {
       _flow.succeed();
       _completeLogin();
       return;
@@ -310,7 +360,21 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
       body: SafeArea(
         child: Stack(
           children: [
-            ClerkErrorListener(child: ClerkAuthentication()),
+            // Bounded and centred: a non-positioned Stack child takes the whole
+            // window, so at 1280 the Clerk card stretched into a full-width bar.
+            // A narrow window still gets the full width, because the constraint
+            // is a maximum, not a fixed size.
+            Positioned.fill(
+              child: Center(
+                child: SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: widget.authContentOverride ??
+                        ClerkErrorListener(child: ClerkAuthentication()),
+                  ),
+                ),
+              ),
+            ),
             if (_flow.isCancelled)
               Positioned(
                 left: 16,

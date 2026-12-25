@@ -1,0 +1,136 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saaty_journal/widgets/clerk_account_card.dart';
+
+/// A stand-in for the Clerk component. It is deliberately greedy - it asks for
+/// every pixel it is offered, the way the real component did on a maximised
+/// window - so a container that does not bound it shows up as a 1280-wide bar.
+class _GreedyClerkCard extends StatelessWidget {
+  const _GreedyClerkCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: const Key('stub-clerk-card'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(
+          height: 44,
+          width: double.infinity,
+          child: ColoredBox(color: Color(0xFF6C47FF)),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(onPressed: () {}, child: const Text('Continue')),
+        ),
+      ],
+    );
+  }
+}
+
+class _FakeSession implements ClerkSignInSession {
+  _FakeSession({this.signedIn = false});
+
+  bool signedIn;
+  int refreshes = 0;
+
+  @override
+  bool get hasUser => signedIn;
+
+  @override
+  Future<void> refresh() async {
+    refreshes++;
+  }
+}
+
+void main() {
+  Future<void> pumpScreen(
+    WidgetTester tester,
+    _FakeSession session, {
+    Size size = const Size(1280, 800),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ClerkLoginScreen(
+          sessionOverride: session,
+          authContentOverride: const _GreedyClerkCard(),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  testWidgets('the sign-in card is bounded on a wide window', (tester) async {
+    await pumpScreen(tester, _FakeSession());
+
+    final width = tester.getSize(find.byKey(const Key('stub-clerk-card'))).width;
+    // The window is 1280 wide. The card has to stay a card, and the bound is a
+    // maximum, so it must also be given real width rather than collapsing.
+    expect(width, lessThanOrEqualTo(440));
+    expect(width, greaterThan(200));
+  });
+
+  testWidgets('a narrow window still gets the full width', (tester) async {
+    await pumpScreen(tester, _FakeSession(), size: const Size(390, 800));
+
+    final width = tester.getSize(find.byKey(const Key('stub-clerk-card'))).width;
+    expect(width, greaterThan(300));
+    expect(width, lessThanOrEqualTo(390));
+  });
+
+  testWidgets('a cold open does not enter the confirming state',
+      (tester) async {
+    final session = _FakeSession();
+    await pumpScreen(tester, session);
+
+    // The window comes up and takes focus: a resume with no foreground change
+    // before it. Nothing was sent to a browser, so nothing may be confirmed.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+
+    expect(find.text('جاري تأكيد تسجيل الدخول...'), findsNothing);
+    expect(session.refreshes, 0);
+  });
+
+  testWidgets('a real hand-off still confirms when the user comes back',
+      (tester) async {
+    final session = _FakeSession();
+    await pumpScreen(tester, session);
+
+    // The user clicks sign in, the browser opens and the app leaves the
+    // foreground. On Windows that is `inactive` (often `hidden`) and not
+    // necessarily `paused`, so every non-resumed state has to count.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+
+    expect(find.text('جاري تأكيد تسجيل الدخول...'), findsOneWidget);
+    expect(session.refreshes, 1);
+
+    // The retry timer would otherwise outlive the test.
+    await tester.tap(find.text('إلغاء'));
+    await tester.pump();
+  });
+
+  testWidgets('a resumed session completes the login instead of spinning',
+      (tester) async {
+    final session = _FakeSession(signedIn: true);
+    await pumpScreen(tester, session);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+
+    // Already signed in when the resume arrives: straight out, no spinner.
+    expect(find.text('جاري تأكيد تسجيل الدخول...'), findsNothing);
+  });
+}
