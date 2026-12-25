@@ -124,6 +124,11 @@ class NoopTimerFeedback implements TimerFeedback {
 }
 
 /// The end-of-phase alarm that outlives the app (Android's notification).
+///
+/// It fires at the phase's end either way: with overtime on that instant is
+/// still the cue the user hears, it just no longer means the session ended.
+/// [overtime] tells the alarm which copy to use and [plannedMinutes] is the
+/// length it names.
 abstract class PomodoroAlarm {
   Future<void> schedule({
     required DateTime endTime,
@@ -131,6 +136,8 @@ abstract class PomodoroAlarm {
     required String taskTitle,
     required bool showOngoing,
     required String soundKey,
+    int plannedMinutes = 0,
+    bool overtime = false,
   });
 
   Future<void> cancel();
@@ -147,6 +154,8 @@ class SystemPomodoroAlarm implements PomodoroAlarm {
     required String taskTitle,
     required bool showOngoing,
     required String soundKey,
+    int plannedMinutes = 0,
+    bool overtime = false,
   }) =>
       NotificationService.instance.schedulePomodoroEnd(
         endTime: endTime,
@@ -154,6 +163,8 @@ class SystemPomodoroAlarm implements PomodoroAlarm {
         taskTitle: taskTitle,
         showOngoing: showOngoing,
         soundKey: soundKey,
+        plannedMinutes: plannedMinutes,
+        overtime: overtime,
       );
 
   @override
@@ -165,6 +176,11 @@ class NoopPomodoroAlarm implements PomodoroAlarm {
   int scheduled = 0;
   int cancelled = 0;
 
+  /// The last copy the session asked the alarm for, so a test can read what
+  /// the user would have been told at the zero instant.
+  bool lastOvertime = false;
+  int lastPlannedMinutes = 0;
+
   @override
   Future<void> schedule({
     required DateTime endTime,
@@ -172,8 +188,12 @@ class NoopPomodoroAlarm implements PomodoroAlarm {
     required String taskTitle,
     required bool showOngoing,
     required String soundKey,
+    int plannedMinutes = 0,
+    bool overtime = false,
   }) async {
     scheduled++;
+    lastOvertime = overtime;
+    lastPlannedMinutes = plannedMinutes;
   }
 
   @override
@@ -336,6 +356,17 @@ class TimerSessionController extends ChangeNotifier {
       timer.phase == PomodoroPhase.focus &&
       (timer.running || timer.remainingSec < timer.sessionTotalSec);
 
+  /// Whether this phase runs past its end instead of stopping at zero.
+  ///
+  /// Overtime is the focus phase's behaviour only: a break that ran on would
+  /// need a decision about whether it counts against the session, and nothing
+  /// asks for one.
+  bool get overtimeApplies =>
+      state.settings.overtimeEnabled && timer.phase == PomodoroPhase.focus;
+
+  /// The planned length of the phase on screen, in whole minutes.
+  int get plannedMinutes => (timer.sessionTotalSec / 60).round().clamp(1, 360);
+
   /// Minutes this session has logged on the subtask that is on screen now.
   int get segmentMinutes {
     final spent = timer.loggedFocusMinutes - _segmentStartLoggedMinutes;
@@ -407,7 +438,7 @@ class TimerSessionController extends ChangeNotifier {
     if (!timer.running) return;
     feedback.tap();
     feedback.pauseSound();
-    timer.pauseAt(_clock().millisecondsSinceEpoch);
+    timer.pauseAt(_clock().millisecondsSinceEpoch, overtime: overtimeApplies);
     _stopTicker();
     _leftAppAtMs = null;
     unawaited(HardModeService.stopScreenPinning());
@@ -491,24 +522,39 @@ class TimerSessionController extends ChangeNotifier {
 
   /// Re-reads the wall clock: credits focus minutes, repaints, and finishes the
   /// phase when the clock reaches the end time.
+  ///
+  /// With overtime on, reaching the end does not finish anything: the number
+  /// keeps going past zero, the session keeps running, and the only thing that
+  /// happens at that instant is the cue the user hears.
   void _onTick() {
     if (_disposed) return;
     final endMs = timer.endTimeEpochMs;
     if (!timer.running || endMs == null) return;
     final nowMs = _clock().millisecondsSinceEpoch;
-    final newRemaining = PomodoroService.computeRemainingSeconds(
+    final overtime = overtimeApplies;
+    final wasCountingDown = timer.remainingSec > 0;
+    final newRemaining = PomodoroService.computeLiveSeconds(
       endTimeEpochMs: endMs,
       nowEpochMs: nowMs,
+      overtime: overtime,
     );
 
     if (timer.phase == PomodoroPhase.focus) {
-      final deltaMin = timer.creditFocusMinutes(newRemaining);
+      final deltaMin = timer.creditFocusMinutes(
+        newRemaining,
+        allowOvertime: overtime,
+      );
       if (deltaMin > 0) unawaited(addFocusStats(deltaMin, false));
     }
 
     if (newRemaining <= 0) {
-      unawaited(completeCurrentPhase());
-      return;
+      if (!overtime) {
+        unawaited(completeCurrentPhase());
+        return;
+      }
+      // The cue at zero, once: the sound and the haptic that used to announce
+      // the end of the session now only say the planned time is up.
+      if (wasCountingDown) feedback.success();
     }
     if (newRemaining == timer.remainingSec) return;
     if (newRemaining >= 1 && newRemaining <= 3) feedback.tick();
@@ -520,10 +566,28 @@ class TimerSessionController extends ChangeNotifier {
   /// Finishes the current phase: stops the clock, advances to the next phase,
   /// records the focus session and tells the surfaces what happened.
   ///
-  /// A second call while the first is still recording is ignored, so a late
-  /// tick and a surface's stop button cannot record one session twice.
-  Future<void> completeCurrentPhase() async {
+  /// This is the phase reaching its planned end, which with overtime off is the
+  /// only way a phase can end. A second call while the first is still recording
+  /// is ignored, so a late tick and a surface's stop button cannot record one
+  /// session twice.
+  Future<void> completeCurrentPhase() => _finishPhase(endedByUser: false);
+
+  /// Ends the focus session on the user's word and records it exactly once.
+  ///
+  /// With overtime on nothing else can end a focus phase, so this is where the
+  /// session's length becomes real: [PomodoroService.elapsedMinutes] counts the
+  /// minutes actually spent (rounded up, and including the overtime) while
+  /// `planned_minutes` keeps the length the phase was planned for. Ending a
+  /// second time is a no-op: the first end already advanced the phase, so there
+  /// is no session in progress left to record.
+  Future<void> endSession() async {
+    if (!sessionInProgress) return;
+    await _finishPhase(endedByUser: true);
+  }
+
+  Future<void> _finishPhase({required bool endedByUser}) async {
     if (_disposed || _completing) return;
+    if (endedByUser && timer.phase != PomodoroPhase.focus) return;
     _completing = true;
     try {
       // Read the split before the timer rolls over to the next phase: advancing
@@ -542,10 +606,13 @@ class TimerSessionController extends ChangeNotifier {
       unawaited(alarm.cancel());
       unawaited(_clearPersisted());
 
-      final completedMinutes = (timer.sessionTotalSec / 60).round().clamp(
-        1,
-        360,
-      );
+      final planned = plannedMinutes;
+      final completedMinutes = endedByUser
+          ? PomodoroService.elapsedMinutes(
+              sessionTotalSec: timer.sessionTotalSec,
+              remainingSec: timer.remainingSec,
+            ).clamp(1, 360)
+          : planned;
       // The instant the user started this focus phase. Null only when the
       // phase was never started through [start] (a snapshot written by a build
       // that did not record it), where the old subtraction is what is left.
@@ -583,6 +650,7 @@ class TimerSessionController extends ChangeNotifier {
         feedback.success();
         xpEarned = await recordPomodoroSession(
           durationMinutes: completedMinutes,
+          plannedMinutes: planned,
           startedAt: beganAt,
           goalId: goalId,
           milestoneId: milestoneId,
@@ -729,10 +797,7 @@ class TimerSessionController extends ChangeNotifier {
   Future<void> _persist() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final isPausedMidSession =
-          !timer.running &&
-          timer.remainingSec > 0 &&
-          timer.remainingSec < timer.sessionTotalSec;
+      final isPausedMidSession = timer.isPausedMidSession;
       if (!timer.running && timer.endTimeEpochMs == null && !isPausedMidSession) {
         await prefs.remove(_activePomoKey);
         return;
@@ -742,6 +807,8 @@ class TimerSessionController extends ChangeNotifier {
         jsonEncode({
           'running': timer.running,
           'endTimeEpochMs': timer.endTimeEpochMs,
+          // Negative while the session runs past its end, so a restart during
+          // overtime resumes the count-up instead of inventing a fresh phase.
           'remainingSec': timer.remainingSec,
           'sessionTotalSec': timer.sessionTotalSec,
           'loggedFocusMinutes': timer.loggedFocusMinutes,
@@ -786,7 +853,7 @@ class TimerSessionController extends ChangeNotifier {
       final restoredTotal =
           (map['sessionTotalSec'] as num?)?.toInt() ?? phaseTotalSec();
       final isPausedSaved =
-          !wasRunning && savedRemSec > 0 && savedRemSec < restoredTotal;
+          !wasRunning && savedRemSec != 0 && savedRemSec < restoredTotal;
       if ((!wasRunning || savedEndMs == null) && !isPausedSaved) return;
 
       final phaseIdx = (map['phaseIndex'] as num?)?.toInt() ?? 0;
@@ -807,7 +874,17 @@ class TimerSessionController extends ChangeNotifier {
       if (_disposed) return;
       final resumed = wasRunning && savedEndMs != null;
       final nowMs = _clock().millisecondsSinceEpoch;
-      if (wasRunning && savedEndMs != null && savedEndMs <= nowMs) {
+      // Overtime in flight is not an interrupted session. The end time went by
+      // while the app was away, but the phase was never meant to stop there, so
+      // the honest restore is to resume and let the count-up measure the gap
+      // (#92 §8.2 is the same trap one field over, for the start time).
+      final overtimeResumable =
+          state.settings.overtimeEnabled &&
+          restoredPhase == PomodoroPhase.focus;
+      if (wasRunning &&
+          savedEndMs != null &&
+          savedEndMs <= nowMs &&
+          !overtimeResumable) {
         // The snapshot says the phase was running and its end time is already
         // behind us: the app was not running when that end arrived, so it never
         // saw the session finish. Completing it here would stamp the row with a
@@ -815,6 +892,7 @@ class TimerSessionController extends ChangeNotifier {
         await _closeInterruptedSession(
           startedAtMs: restoredStartMs ?? savedEndMs - restoredTotal * 1000,
           focusedMinutes: restoredLogged,
+          plannedMinutes: (restoredTotal / 60).round().clamp(1, 360),
           goalId: map['goalId'] as String?,
           milestoneId: map['milestoneId'] as String?,
           taskText: (map['taskText'] as String?) ?? '',
@@ -836,7 +914,11 @@ class TimerSessionController extends ChangeNotifier {
       timer.restore(
         phase: restoredPhase,
         sessionTotalSec: restoredTotal,
-        remainingSec: resumed ? savedRemSec : savedRemSec.clamp(1, restoredTotal),
+        // A paused session keeps its own number, including a negative one: a
+        // session paused in overtime comes back paused in overtime.
+        remainingSec: resumed || savedRemSec < 0
+            ? savedRemSec
+            : savedRemSec.clamp(1, restoredTotal),
         loggedFocusMinutes: restoredLogged,
         endTimeEpochMs: resumed ? savedEndMs : null,
       );
@@ -867,6 +949,7 @@ class TimerSessionController extends ChangeNotifier {
   Future<void> _closeInterruptedSession({
     required int startedAtMs,
     required int focusedMinutes,
+    required int plannedMinutes,
     required String? goalId,
     required String? milestoneId,
     required String taskText,
@@ -885,6 +968,7 @@ class TimerSessionController extends ChangeNotifier {
     }
     await recordPomodoroSession(
       durationMinutes: focusedMinutes,
+      plannedMinutes: plannedMinutes,
       startedAt: DateTime.fromMillisecondsSinceEpoch(startedAtMs),
       goalId: goalId,
       milestoneId: milestoneId,
@@ -978,6 +1062,8 @@ class TimerSessionController extends ChangeNotifier {
         taskTitle: state.currentTask,
         showOngoing: !state.settings.foregroundTimerServiceEnabled,
         soundKey: state.settings.notificationSoundKey,
+        plannedMinutes: plannedMinutes,
+        overtime: overtimeApplies,
       ),
     );
   }
@@ -1146,10 +1232,13 @@ class TimerSessionController extends ChangeNotifier {
   /// [startedAt] is the instant the session really began. The live path passes
   /// the instant captured when the user pressed start; a caller that cannot
   /// know it (a manual log) falls back to "it ran [durationMinutes] up to now".
+  /// [plannedMinutes] is the length the phase was planned for, which a session
+  /// that ran past its end no longer equals; it is null for a hand-logged row.
   /// [interrupted] marks a session the app was killed in the middle of: it keeps
   /// its real start and its real minutes, but it is not a completed Pomodoro.
   Future<int> recordPomodoroSession({
     required int durationMinutes,
+    int? plannedMinutes,
     DateTime? startedAt,
     String? goalId,
     String? milestoneId,
@@ -1192,6 +1281,7 @@ class TimerSessionController extends ChangeNotifier {
       date: sessionDate,
       startedAt: beganAt.millisecondsSinceEpoch,
       durationMinutes: safeMin,
+      plannedMinutes: plannedMinutes?.clamp(1, 360),
       goalId: goalId,
       milestoneId: milestoneId,
       taskText: taskText.trim(),

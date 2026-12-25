@@ -30,6 +30,9 @@ class SettingsSyncCodec {
     'shortBreakMinutes',
     'longBreakMinutes',
     'pomodoroRounds',
+    // A timer that behaves differently per device would be a bug: the
+    // Pomodoro lengths are already synced beside it.
+    'overtimeEnabled',
     'startHour',
     'endHour',
     'checkinIntervalHours',

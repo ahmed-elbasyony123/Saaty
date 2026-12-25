@@ -396,6 +396,8 @@ class NotificationService {
     String taskTitle = '',
     bool showOngoing = true,
     String soundKey = 'saaty_chime',
+    int plannedMinutes = 0,
+    bool overtime = false,
   }) async {
     if (!AppDependencies.current.capabilities.isAndroid) return;
     if (!_initialized) {
@@ -438,14 +440,21 @@ class NotificationService {
 
       final isFocus = phase == PomodoroPhase.focus;
       final cleanTask = taskTitle.trim();
-      final title = isFocus
-          ? '🎉 انتهت جلسة التركيز!'
-          : '⏰ انتهت الاستراحة!';
-      final body = isFocus
-          ? (cleanTask.isNotEmpty
-              ? 'أحسنت في "$cleanTask" — افتح ساعتي لحفظ إنجازك وبدء الراحة.'
-              : 'أحسنت! افتح ساعتي لحفظ إنجازك وبدء الراحة.')
-          : 'جاهز لجلسة تركيز جديدة؟';
+      // With overtime on, this instant is only the planned time running out:
+      // the session is still going and there is nothing to save yet, so the
+      // copy must not say either of those things.
+      final planned = plannedMinutes > 0 ? plannedMinutes : 0;
+      final overtimeFocus = overtime && isFocus;
+      final title = overtimeFocus
+          ? '⏱ خلصت الـ $planned دقيقة — لسه مكمل؟'
+          : (isFocus ? '🎉 انتهت جلسة التركيز!' : '⏰ انتهت الاستراحة!');
+      final body = overtimeFocus
+          ? 'ساعتي بيكمّل معاك — الجلسة مش هتتسجل غير لما توقفها.'
+          : (isFocus
+              ? (cleanTask.isNotEmpty
+                  ? 'أحسنت في "$cleanTask" — افتح ساعتي لحفظ إنجازك وبدء الراحة.'
+                  : 'أحسنت! افتح ساعتي لحفظ إنجازك وبدء الراحة.')
+              : 'جاهز لجلسة تركيز جديدة؟');
 
       final scheduled = tz.TZDateTime.from(endTime, tz.UTC);
       await _plugin.zonedSchedule(

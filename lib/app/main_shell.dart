@@ -19,6 +19,7 @@ import '../screens/settings/settings_category.dart';
 import '../screens/settings_screen.dart';
 import '../screens/shop_screen.dart';
 import '../screens/streaks_screen.dart';
+import '../services/pomodoro_service.dart';
 import '../screens/summary_dashboard_screen.dart';
 import '../screens/watch_screen.dart';
 import '../screens/zen_timer_screen.dart';
@@ -854,7 +855,9 @@ class _FloatingTimerPill extends StatelessWidget {
                 child: ValueListenableBuilder<int>(
                   valueListenable: c.floatingTimerRemainingSec,
                   builder: (_, remSec, __) => Text(
-                    '${(remSec ~/ 60).toString().padLeft(2, '0')}:${(remSec % 60).toString().padLeft(2, '0')}',
+                    // The pill draws the same number every other surface does,
+                    // including the `+MM:SS` of a session in overtime.
+                    PomodoroService.formatClock(remSec),
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w900,

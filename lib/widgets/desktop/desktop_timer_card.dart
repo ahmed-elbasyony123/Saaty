@@ -23,6 +23,7 @@ class DesktopTimerCard extends StatefulWidget {
     required this.phaseLabel,
     required this.sessionLabel,
     required this.remaining,
+    this.clockLabel = 'متبقي',
     required this.taskName,
     required this.meta,
     required this.progress,
@@ -47,8 +48,13 @@ class DesktopTimerCard extends StatefulWidget {
   /// e.g. "جلسة 3 من 4"; hidden when null.
   final String? sessionLabel;
 
-  /// The countdown, already formatted: "08:12".
+  /// The countdown, already formatted: "08:12", or "+04:31" once the session
+  /// has run past its end.
   final String remaining;
+
+  /// What the clock is counting towards. Past zero the same number is time
+  /// added, so the caller passes 'إضافي' instead of 'متبقي'.
+  final String clockLabel;
 
   final String taskName;
 
@@ -409,7 +415,7 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
               ),
               const SizedBox(height: 2),
               Text(
-                'متبقي',
+                widget.clockLabel,
                 style: SaatyType.bodyStyle(palette.inkTertiary, size: 11),
               ),
             ],

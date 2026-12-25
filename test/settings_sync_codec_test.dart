@@ -243,4 +243,30 @@ void main() {
       expect(mergedNewer.streakFreezes, 1);
     });
   });
+
+  group('overtimeEnabled', () {
+    test('is a synced preference, beside the Pomodoro lengths', () {
+      expect(
+        SettingsSyncCodec.bucketOf('overtimeEnabled'),
+        SettingsSyncBucket.syncedPrefs,
+      );
+      final prefs = SettingsSyncCodec.toSyncedPrefsJson(
+        AppSettings(overtimeEnabled: false),
+      );
+      expect(prefs['overtimeEnabled'], isFalse);
+    });
+
+    test('defaults on, and survives a round trip both ways', () {
+      expect(AppSettings().overtimeEnabled, isTrue);
+
+      final off = AppSettings(overtimeEnabled: false);
+      expect(AppSettings.fromJson(off.toJson()).overtimeEnabled, isFalse);
+      expect(AppSettings.fromJson(AppSettings().toJson()).overtimeEnabled, isTrue);
+      // A settings blob written before the field existed keeps the default.
+      expect(
+        AppSettings.fromJson({'focusMinutes': 40}).overtimeEnabled,
+        isTrue,
+      );
+    });
+  });
 }

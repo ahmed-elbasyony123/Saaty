@@ -188,14 +188,16 @@ void main() {
       );
     });
 
-    test('a negative countdown never renders as negative time', () {
-      expect(
-        DesktopShellPolicy.trayTooltip(
-          timerRunning: true,
-          remainingSeconds: -5,
-        ),
-        contains('00:00'),
+    test('a session past its end shows the count-up, not 00:00', () {
+      final tooltip = DesktopShellPolicy.trayTooltip(
+        timerRunning: true,
+        remainingSeconds: -271,
       );
+
+      expect(tooltip, contains('+04:31'));
+      expect(tooltip, contains('إضافي'));
+      expect(tooltip, isNot(contains('00:00')));
+      expect(tooltip, isNot(contains('متبقي')));
     });
   });
 }

@@ -571,6 +571,12 @@ class PomodoroSession {
   final String date; // YYYY-MM-DD
   final int startedAt; // epoch ms
   final int durationMinutes;
+
+  /// The length the phase was planned for when it started, while
+  /// [durationMinutes] stays the time actually spent (#92 §8.4). Null for a
+  /// row written before the column existed and for a hand-logged session,
+  /// which never had a planned length to depart from.
+  final int? plannedMinutes;
   final String? goalId;
   final String? milestoneId;
   final String taskText;
@@ -593,6 +599,7 @@ class PomodoroSession {
     required this.date,
     required this.startedAt,
     required this.durationMinutes,
+    this.plannedMinutes,
     this.goalId,
     this.milestoneId,
     this.taskText = '',
@@ -609,6 +616,7 @@ class PomodoroSession {
         'date': date,
         'started_at': startedAt,
         'duration_minutes': durationMinutes,
+        'planned_minutes': plannedMinutes,
         'goal_id': goalId,
         'milestone_id': milestoneId,
         'task_text': taskText,
@@ -628,6 +636,9 @@ class PomodoroSession {
         date: map['date'] as String,
         startedAt: (map['started_at'] as num?)?.toInt() ?? 0,
         durationMinutes: (map['duration_minutes'] as num?)?.toInt() ?? 25,
+        // Null is not zero: a row that predates the column has no planned
+        // length, and a `?? 0` here would invent one.
+        plannedMinutes: (map['planned_minutes'] as num?)?.toInt(),
         goalId: map['goal_id'] as String?,
         milestoneId: map['milestone_id'] as String?,
         taskText: map['task_text'] as String? ?? '',
@@ -724,6 +735,13 @@ class AppSettings {
   final int shortBreakMinutes;
   final int longBreakMinutes;
   final int pomodoroRounds;
+
+  /// Overtime: a focus phase that reaches 00:00 keeps counting up instead of
+  /// ending the session and rolling to a break.
+  ///
+  /// On by default, because it is the behaviour that stops the app
+  /// interrupting real work; the off switch exists so nobody is trapped in it.
+  final bool overtimeEnabled;
   final bool darkMode;
   final bool hapticsEnabled;
   final bool soundsEnabled;
@@ -801,6 +819,7 @@ class AppSettings {
     this.shortBreakMinutes = 5,
     this.longBreakMinutes = 15,
     this.pomodoroRounds = 4,
+    this.overtimeEnabled = true,
     this.darkMode = false,
     this.hapticsEnabled = true,
     this.soundsEnabled = true,
@@ -883,6 +902,7 @@ class AppSettings {
     int? shortBreakMinutes,
     int? longBreakMinutes,
     int? pomodoroRounds,
+    bool? overtimeEnabled,
     bool? darkMode,
     bool? hapticsEnabled,
     bool? soundsEnabled,
@@ -944,6 +964,7 @@ class AppSettings {
       shortBreakMinutes: shortBreakMinutes ?? this.shortBreakMinutes,
       longBreakMinutes: longBreakMinutes ?? this.longBreakMinutes,
       pomodoroRounds: (pomodoroRounds ?? this.pomodoroRounds).clamp(1, 8),
+      overtimeEnabled: overtimeEnabled ?? this.overtimeEnabled,
       darkMode: darkMode ?? this.darkMode,
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       soundsEnabled: soundsEnabled ?? this.soundsEnabled,
@@ -1007,6 +1028,7 @@ class AppSettings {
         'shortBreakMinutes': shortBreakMinutes,
         'longBreakMinutes': longBreakMinutes,
         'pomodoroRounds': pomodoroRounds,
+        'overtimeEnabled': overtimeEnabled,
         'darkMode': darkMode,
         'hapticsEnabled': hapticsEnabled,
         'soundsEnabled': soundsEnabled,
@@ -1072,6 +1094,7 @@ class AppSettings {
         shortBreakMinutes: (json['shortBreakMinutes'] as num?)?.toInt() ?? 5,
         longBreakMinutes: (json['longBreakMinutes'] as num?)?.toInt() ?? 15,
         pomodoroRounds: ((json['pomodoroRounds'] as num?)?.toInt() ?? 4).clamp(1, 8),
+        overtimeEnabled: json['overtimeEnabled'] as bool? ?? true,
         darkMode: json['darkMode'] as bool? ?? false,
         hapticsEnabled: json['hapticsEnabled'] as bool? ?? true,
         soundsEnabled: json['soundsEnabled'] as bool? ?? true,
