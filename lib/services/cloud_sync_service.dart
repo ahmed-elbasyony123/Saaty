@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/app_models.dart';
 import 'app_log.dart';
@@ -273,26 +274,31 @@ class CloudSyncService {
     try {
       final headers = settings.supabaseHeaders(accessToken: accessToken);
       final userId = Uri.encodeComponent(settings.syncUserId);
-      final entryRows = await _fetchAllRows(
+      final entryFetch = await fetchAllRows(
         baseUrl,
         'saaty_entries?user_id=eq.$userId&select=id,text,updated_at',
         headers,
       );
+      final entryRows = entryFetch.rows;
       if (entryRows == null) {
-        return const RemoteEncryptionScan(
+        return RemoteEncryptionScan(
           ok: false,
-          message: 'تعذر قراءة السحابة. تأكد من الاتصال ومن تنفيذ ملفات مجلد supabase/migrations.',
+          message: entryFetch.missingTable
+              ? 'جدول saaty_entries غير موجود على Supabase — نفّذ ملفات SQL الموجودة في مجلد supabase/migrations.'
+              : 'تعذر قراءة السحابة. تأكد من الاتصال ومن تنفيذ ملفات مجلد supabase/migrations.',
         );
       }
       // A project that predates the sessions table has nothing to count there,
-      // which is not an error for this check.
-      final sessionRows = await _fetchAllRows(
-            baseUrl,
-            'saaty_pomodoro_sessions?user_id=eq.$userId'
-                '&select=id,task_text,updated_at',
-            headers,
-          ) ??
-          const <Map<String, dynamic>>[];
+      // which is not an error for this check: the scan is a pre-flight
+      // diagnostic and the sync's own step is what reports the table missing
+      // (#130).
+      final sessionFetch = await fetchAllRows(
+        baseUrl,
+        'saaty_pomodoro_sessions?user_id=eq.$userId'
+            '&select=id,task_text,updated_at',
+        headers,
+      );
+      final sessionRows = sessionFetch.rows ?? const <Map<String, dynamic>>[];
       return evaluateRemoteRows(
         entryRows: entryRows,
         sessionRows: sessionRows,
@@ -697,26 +703,36 @@ class CloudSyncService {
   }
 
   /// Reads every row of [pathAndQuery] in pages of [pageSize] using Range.
-  /// Returns null when the table is missing or the request fails.
-  static Future<List<Map<String, dynamic>>?> _fetchAllRows(
+  ///
+  /// The outcome is typed (#130). A table that is not on the project, a request
+  /// that failed, and a table with no rows used to collapse into `null`
+  /// together, so an absent table looked like an empty one and the sync called
+  /// itself healthy while a whole table was never pulled.
+  @visibleForTesting
+  static Future<RemoteFetch> fetchAllRows(
     String baseUrl,
     String pathAndQuery,
-    Map<String, String> headers,
-  ) async {
+    Map<String, String> headers, {
+    http.Client? client,
+  }) async {
     final rows = <Map<String, dynamic>>[];
     for (var pageIndex = 0; pageIndex < 2000; pageIndex++) {
       final start = pageOffset(pageIndex);
       final end = start + pageSize - 1;
-      final res = await http.get(
-        Uri.parse('$baseUrl/rest/v1/$pathAndQuery'),
-        headers: {
-          ...headers,
-          'Range-Unit': 'items',
-          'Range': '$start-$end',
-        },
-      ).timeout(const Duration(seconds: 15));
+      final uri = Uri.parse('$baseUrl/rest/v1/$pathAndQuery');
+      final pageHeaders = {
+        ...headers,
+        'Range-Unit': 'items',
+        'Range': '$start-$end',
+      };
+      final res = await (client == null
+              ? http.get(uri, headers: pageHeaders)
+              : client.get(uri, headers: pageHeaders))
+          .timeout(const Duration(seconds: 15));
       if (res.statusCode != 200 && res.statusCode != 206) {
-        return null;
+        return isMissingTableResponse(res.statusCode, res.body)
+            ? const RemoteFetch.missingTable()
+            : RemoteFetch.failed(res.statusCode);
       }
       final pageRows = (jsonDecode(res.body) as List<dynamic>)
           .whereType<Map<String, dynamic>>()
@@ -724,7 +740,53 @@ class CloudSyncService {
       rows.addAll(pageRows);
       if (!hasMoreRows(pageRows.length)) break;
     }
-    return rows;
+    return RemoteFetch.rows(rows);
+  }
+
+  /// PostgREST answers 404 for a table it cannot find, with `42P01` (Postgres
+  /// "undefined_table") or `PGRST205` (not in the schema cache) in the body.
+  /// Anything else - a 500, a rejected key, a timeout - is a failure, not an
+  /// absence, and the two get different messages.
+  @visibleForTesting
+  static bool isMissingTableResponse(int statusCode, String body) =>
+      statusCode == 404 ||
+      body.contains('42P01') ||
+      body.contains('PGRST205');
+
+  /// The message for a sync that pulled everything it could but not everything
+  /// the project has (#130): which tables are absent, which could not be read,
+  /// where the SQL lives, and that the rest did sync. A red state that reads as
+  /// "nothing went to the cloud" would be a worse lie than the green one this
+  /// replaces.
+  @visibleForTesting
+  static String syncGapMessage({
+    required List<String> missingTables,
+    required List<String> unreadableTables,
+  }) {
+    final parts = <String>[];
+    if (missingTables.isNotEmpty) {
+      parts.add(
+        'جداول غير موجودة على Supabase: ${missingTables.join(' و')} — نفّذ ملفات SQL الموجودة في مجلد supabase/migrations',
+      );
+    }
+    if (unreadableTables.isNotEmpty) {
+      parts.add('جداول تعذّرت قراءتها: ${unreadableTables.join(' و')}');
+    }
+    return 'المزامنة ناقصة: ${parts.join(' • ')}. باقي البيانات تمت مزامنتها.';
+  }
+
+  /// Keeps the two causes of a table that did not arrive apart (#130).
+  static void _notePullGap(
+    RemoteFetch fetch,
+    String table,
+    List<String> missingTables,
+    List<String> unreadableTables,
+  ) {
+    if (fetch.missingTable) {
+      missingTables.add(table);
+    } else {
+      unreadableTables.add(table);
+    }
   }
 
   static Future<CloudSyncResult> syncWithSupabase(
@@ -754,20 +816,33 @@ class CloudSyncService {
     try {
       final headers = settings.supabaseHeaders(accessToken: accessToken);
       final userId = Uri.encodeComponent(settings.syncUserId);
-      final skipped = <String>[];
+      // Tables this pull could not deliver, split by cause (#130): a table
+      // that is not on the project at all, and one that exists but could not
+      // be read.
+      final missingTables = <String>[];
+      final unreadableTables = <String>[];
       final pushErrors = <String>[];
       var needsPassphrase = false;
 
       // ---------- 1. Journal entries (paged) ----------
-      final remoteRows = await _fetchAllRows(
+      final entriesFetch = await fetchAllRows(
         baseUrl,
         'saaty_entries?user_id=eq.$userId&select=*',
         headers,
       );
+      final remoteRows = entriesFetch.rows;
       if (remoteRows == null) {
+        // Every later step merges against these rows, so a journal table that
+        // did not arrive stops the run here, and the message says which of the
+        // two causes it was (#130).
         return CloudSyncResult(
           false,
-          'فشل تنزيل البيانات. تأكد من تنفيذ ملفات مجلد supabase/migrations.',
+          entriesFetch.missingTable
+              ? syncGapMessage(
+                  missingTables: const ['saaty_entries'],
+                  unreadableTables: const [],
+                )
+              : 'فشل تنزيل البيانات. تأكد من تنفيذ ملفات مجلد supabase/migrations.',
         );
       }
       final remoteById = <String, Map<String, dynamic>>{
@@ -872,13 +947,19 @@ class CloudSyncService {
 
       // ---------- 2. Goals ----------
       var goalChanges = 0;
-      final remoteGoalRows = await _fetchAllRows(
+      final remoteGoalFetch = await fetchAllRows(
         baseUrl,
         'saaty_goals?user_id=eq.$userId&select=*',
         headers,
       );
+      final remoteGoalRows = remoteGoalFetch.rows;
       if (remoteGoalRows == null) {
-        skipped.add('الأهداف');
+        _notePullGap(
+          remoteGoalFetch,
+          'saaty_goals',
+          missingTables,
+          unreadableTables,
+        );
       } else {
         final remoteGoalsById = <String, Map<String, dynamic>>{
           for (final row in remoteGoalRows) row['id'] as String: row,
@@ -928,13 +1009,19 @@ class CloudSyncService {
 
       // ---------- 3. Health logs ----------
       var healthChanges = 0;
-      final remoteHealthRows = await _fetchAllRows(
+      final remoteHealthFetch = await fetchAllRows(
         baseUrl,
         'saaty_health_logs?user_id=eq.$userId&select=*',
         headers,
       );
+      final remoteHealthRows = remoteHealthFetch.rows;
       if (remoteHealthRows == null) {
-        skipped.add('سجلات الصحة');
+        _notePullGap(
+          remoteHealthFetch,
+          'saaty_health_logs',
+          missingTables,
+          unreadableTables,
+        );
       } else {
         final remoteHealthByDate = <String, Map<String, dynamic>>{
           for (final row in remoteHealthRows) row['date'] as String: row,
@@ -984,13 +1071,19 @@ class CloudSyncService {
       // wallet buckets travel: device-local settings and secrets stay here.
       var prefsChanges = 0;
       AppSettings? mergedSettings;
-      final remotePrefsRows = await _fetchAllRows(
+      final remotePrefsFetch = await fetchAllRows(
         baseUrl,
         'saaty_user_prefs?user_id=eq.$userId&select=*',
         headers,
       );
+      final remotePrefsRows = remotePrefsFetch.rows;
       if (remotePrefsRows == null) {
-        skipped.add('الإعدادات');
+        _notePullGap(
+          remotePrefsFetch,
+          'saaty_user_prefs',
+          missingTables,
+          unreadableTables,
+        );
       } else {
         final stamps = await stampStore.load();
         final plan = SettingsSyncPlan.plan(
@@ -1041,13 +1134,19 @@ class CloudSyncService {
       // Sessions carry the tombstone and the LWW stamp; their minutes reach
       // the goals through the goal rows, never through the session pull.
       var pomodoroChanges = 0;
-      final remotePomodoroRows = await _fetchAllRows(
+      final remotePomodoroFetch = await fetchAllRows(
         baseUrl,
         'saaty_pomodoro_sessions?user_id=eq.$userId&select=*',
         headers,
       );
+      final remotePomodoroRows = remotePomodoroFetch.rows;
       if (remotePomodoroRows == null) {
-        skipped.add('جلسات التركيز');
+        _notePullGap(
+          remotePomodoroFetch,
+          'saaty_pomodoro_sessions',
+          missingTables,
+          unreadableTables,
+        );
       } else {
         final localSessions = await DatabaseService.instance
             .getAllPomodoroSessionsForSync();
@@ -1100,13 +1199,19 @@ class CloudSyncService {
       // A countdown is a plain row with the same tombstone and stamp as a goal,
       // so it merges the same way and needs no encryption of its own.
       var countdownChanges = 0;
-      final remoteCountdownRows = await _fetchAllRows(
+      final remoteCountdownFetch = await fetchAllRows(
         baseUrl,
         'saaty_countdowns?user_id=eq.$userId&select=*',
         headers,
       );
+      final remoteCountdownRows = remoteCountdownFetch.rows;
       if (remoteCountdownRows == null) {
-        skipped.add('العدادات التنازلية');
+        _notePullGap(
+          remoteCountdownFetch,
+          'saaty_countdowns',
+          missingTables,
+          unreadableTables,
+        );
       } else {
         final localCountdowns =
             await DatabaseService.instance.getAllCountdownsForSync();
@@ -1148,13 +1253,19 @@ class CloudSyncService {
       // ---------- 7. Habits ----------
       // Same shape as a countdown: a plain row with a stamp and a tombstone.
       var habitChanges = 0;
-      final remoteHabitRows = await _fetchAllRows(
+      final remoteHabitFetch = await fetchAllRows(
         baseUrl,
         'saaty_habits?user_id=eq.$userId&select=*',
         headers,
       );
+      final remoteHabitRows = remoteHabitFetch.rows;
       if (remoteHabitRows == null) {
-        skipped.add('العادات');
+        _notePullGap(
+          remoteHabitFetch,
+          'saaty_habits',
+          missingTables,
+          unreadableTables,
+        );
       } else {
         final localHabits =
             await DatabaseService.instance.getAllHabitsForSync();
@@ -1196,13 +1307,19 @@ class CloudSyncService {
       // ---------- 8. Habit check-ins ----------
       // The tick itself, so a day ticked on the phone shows on the desktop.
       var habitCheckinChanges = 0;
-      final remoteCheckinRows = await _fetchAllRows(
+      final remoteCheckinFetch = await fetchAllRows(
         baseUrl,
         'saaty_habit_checkins?user_id=eq.$userId&select=*',
         headers,
       );
+      final remoteCheckinRows = remoteCheckinFetch.rows;
       if (remoteCheckinRows == null) {
-        skipped.add('تسجيلات العادات');
+        _notePullGap(
+          remoteCheckinFetch,
+          'saaty_habit_checkins',
+          missingTables,
+          unreadableTables,
+        );
       } else {
         final localCheckins = await DatabaseService.instance
             .getAllHabitCheckins(includeDeleted: true);
@@ -1251,6 +1368,23 @@ class CloudSyncService {
         );
       }
 
+      // A table that is not on the project, or one the pull could not read, is
+      // not a healthy sync (#130). Everything else did sync, and the message
+      // says so: a red state that reads as "nothing was backed up" would be a
+      // worse lie than the green one this replaces.
+      if (missingTables.isNotEmpty || unreadableTables.isNotEmpty) {
+        return CloudSyncResult(
+          false,
+          syncGapMessage(
+            missingTables: missingTables,
+            unreadableTables: unreadableTables,
+          ),
+          settings: mergedSettings,
+          needsPassphrase: needsPassphrase,
+          encryptionFailures: encryptionFailures,
+        );
+      }
+
       // A row that could not be encrypted was not uploaded. That is a failure
       // to report, not a quiet partial sync.
       final encryptionNote = encryptionFailures == 0
@@ -1278,20 +1412,17 @@ class CloudSyncService {
       final pauseNote = needsPassphrase
           ? ' • رُفع الإيقاف عن السجلات وجلسات التركيز: أدخل كلمة مرور التشفير لقراءة ما في السحابة.'
           : '';
-      final skippedNote = skipped.isEmpty
-          ? ''
-          : ' • لم تتم مزامنة ${skipped.join(' و')} — نفّذ سطور SQL الجديدة في Supabase.';
       if (changes == 0) {
         return CloudSyncResult(
           true,
-          'كل شيء متزامن بالفعل ✓$skippedNote$pauseNote',
+          'كل شيء متزامن بالفعل ✓$pauseNote',
           settings: mergedSettings,
           needsPassphrase: needsPassphrase,
         );
       }
       return CloudSyncResult(
         true,
-        'تمت المزامنة السحابية بنجاح (رفع ${toPush.length}، تنزيل $pulled سجل)$skippedNote$pauseNote',
+        'تمت المزامنة السحابية بنجاح (رفع ${toPush.length}، تنزيل $pulled سجل)$pauseNote',
         settings: mergedSettings,
         needsPassphrase: needsPassphrase,
       );
@@ -1362,4 +1493,34 @@ class CloudSyncService {
       return CloudSyncResult(false, 'تعذر الاتصال بالسحابة: $e');
     }
   }
+}
+
+/// What a paged table read came back with (#130).
+///
+/// A missing table is not an empty table: one means the project never ran the
+/// migration that creates it, the other means there is nothing to pull. The
+/// pull path used to answer `null` to both, which is how a table could be
+/// absent for months while the app reported a healthy sync.
+class RemoteFetch {
+  const RemoteFetch.rows(List<Map<String, dynamic>> this.rows)
+      : missingTable = false,
+        statusCode = null;
+
+  const RemoteFetch.missingTable()
+      : rows = null,
+        missingTable = true,
+        statusCode = null;
+
+  const RemoteFetch.failed(int this.statusCode)
+      : rows = null,
+        missingTable = false;
+
+  /// Every row of the table, or null when the read did not succeed.
+  final List<Map<String, dynamic>>? rows;
+
+  /// The table is not on the project at all.
+  final bool missingTable;
+
+  /// The status a failed read came back with.
+  final int? statusCode;
 }
