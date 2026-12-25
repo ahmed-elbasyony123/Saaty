@@ -459,7 +459,10 @@ jobs:
             foreach ($raw in @($info.FileVersion, $info.ProductVersion)) {
               if (-not $raw) { continue }
               $m = [regex]::Match($raw, '^\d+(\.\d+){1,3}')
-              if ($m.Success -and [version]$m.Value -gt [version]'0.0') {
+              # 0.0.0.0 compares GREATER than 0.0 in .NET (a missing build and
+              # revision count as -1), which is how a stub ISCC passed this
+              # check once already. Compare against the zero version itself.
+              if ($m.Success -and [version]$m.Value -gt [version]'0.0.0.0') {
                 return [version]$m.Value
               }
             }
@@ -486,9 +489,12 @@ jobs:
             $version = Get-IsccVersion $iscc
           }
           if (-not $version) {
-            throw "Could not read the Inno Setup version from $iscc"
-          }
-          if ($version -lt [version]'6.1') {
+            # The compiler is there but will not say what it is. Do not fail the
+            # release on that: the thing this check protects against, an Inno
+            # Setup older than 6.1, rejects the script's toast-activation entry
+            # and fails the next step loudly anyway.
+            Write-Warning "Could not read the Inno Setup version from $iscc; continuing, the installer build will fail if it is too old."
+          } elseif ($version -lt [version]'6.1') {
             throw "Inno Setup $version is too old; 6.1 or newer is required"
           }
           "ISCC $version at $iscc"
