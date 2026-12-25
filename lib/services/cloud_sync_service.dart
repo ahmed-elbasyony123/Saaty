@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/app_models.dart';
@@ -308,7 +309,7 @@ class CloudSyncService {
       logError('e2eeScan', e, st);
       return RemoteEncryptionScan(
         ok: false,
-        message: 'تعذر الاتصال بالسحابة: $e',
+        message: connectionFailureMessage(e),
       );
     }
   }
@@ -773,6 +774,29 @@ class CloudSyncService {
       parts.add('جداول تعذّرت قراءتها: ${unreadableTables.join(' و')}');
     }
     return 'المزامنة ناقصة: ${parts.join(' • ')}. باقي البيانات تمت مزامنتها.';
+  }
+
+  /// A transport failure, in words the user can act on.
+  ///
+  /// A DNS failure used to reach the screen as
+  /// `ClientException with SocketException: Failed host lookup: ... errno = 11001`,
+  /// pasted into the Arabic message. That is a stack trace in the user's face:
+  /// the cause is one sentence, and the exception itself belongs in the log,
+  /// where the caller already writes it.
+  @visibleForTesting
+  static String connectionFailureMessage(Object error) {
+    final detail = error.toString();
+    if (error is SocketException || error is http.ClientException) {
+      final unresolved = detail.contains('11001') ||
+          detail.contains('Failed host lookup') ||
+          detail.contains('No such host');
+      if (unresolved) {
+        return 'تعذر الوصول إلى Supabase: الجهاز مش قادر يلاقي اسم المضيف ده. '
+            'اتأكد من الرابط في الإعدادات ومن اتصال الإنترنت أو الـ DNS.';
+      }
+      return 'تعذر الاتصال بالسحابة. اتأكد من اتصال الإنترنت ومن الرابط في الإعدادات.';
+    }
+    return 'تعذر الاتصال بالسحابة: $error';
   }
 
   /// Keeps the two causes of a table that did not arrive apart (#130).
@@ -1427,8 +1451,9 @@ class CloudSyncService {
         needsPassphrase: needsPassphrase,
       );
     } catch (e, st) {
+      // The exception stays in the log; the user gets the cause.
       logError('cloudSync', e, st);
-      return CloudSyncResult(false, 'تعذر الاتصال بالسحابة: $e');
+      return CloudSyncResult(false, connectionFailureMessage(e));
     }
   }
 
@@ -1490,7 +1515,7 @@ class CloudSyncService {
       return CloudSyncResult(true, 'تم حذف بيانات السحابة بنجاح.');
     } catch (e, st) {
       logError('cloudDeleteAccount', e, st);
-      return CloudSyncResult(false, 'تعذر الاتصال بالسحابة: $e');
+      return CloudSyncResult(false, connectionFailureMessage(e));
     }
   }
 }
