@@ -4,23 +4,22 @@ import 'desktop_tokens.dart';
 
 /// Builds the shell [ThemeData] for one brightness.
 ///
-/// [accent] is the user's chosen accent from Settings. When it is null the
-/// palette's own accent is used, so an untouched install renders exactly the
-/// spec tokens.
-ThemeData buildDesktopTheme({required Brightness brightness, Color? accent}) {
+/// [accent] is the user's chosen accent from Settings, already resolved for
+/// this brightness. When it is null the palette's own accent is used, so an
+/// untouched install renders exactly the spec tokens.
+ThemeData buildDesktopTheme({
+  required Brightness brightness,
+  SaatyAccent? accent,
+}) {
   final base = SaatyPalette.of(brightness);
   final palette = accent == null ? base : base.withAccent(accent);
 
   final scheme = ColorScheme(
     brightness: brightness,
     primary: palette.accent,
-    onPrimary: brightness == Brightness.dark
-        ? const Color(0xFF06131A)
-        : Colors.white,
+    onPrimary: palette.accentOn,
     secondary: palette.accent,
-    onSecondary: brightness == Brightness.dark
-        ? const Color(0xFF06131A)
-        : Colors.white,
+    onSecondary: palette.accentOn,
     surface: palette.card,
     onSurface: palette.inkPrimary,
     surfaceContainerHighest: palette.sidebar,

@@ -55,12 +55,14 @@ DesktopSidebar _sidebar({
 }
 
 void main() {
-  testWidgets('expanded it is 224 px wide and shows every label',
+  testWidgets('expanded it is the 240 px panel and shows every label',
       (tester) async {
     await tester.pumpWidget(_host(_sidebar()));
 
     final box = tester.getSize(find.byType(DesktopSidebar));
-    expect(box.width, SaatyMetrics.sidebarExpandedWidth + SaatyMetrics.sidebarInset);
+    // The window inset belongs to the shell now, so this widget is exactly
+    // the panel the user sees.
+    expect(box.width, SaatyMetrics.sidebarExpandedWidth);
     for (final tab in _tabs) {
       expect(find.text(tab.label), findsOneWidget);
     }
@@ -73,7 +75,7 @@ void main() {
     await tester.pumpWidget(_host(_sidebar(width: 900), width: 900));
 
     expect(tester.getSize(find.byType(DesktopSidebar)).width,
-        SaatyMetrics.sidebarCollapsedWidth + SaatyMetrics.sidebarInset);
+        SaatyMetrics.sidebarCollapsedWidth);
     for (final tab in _tabs) {
       expect(find.text(tab.label), findsNothing);
       // The active destination draws its filled icon even in the icon rail.
@@ -90,7 +92,7 @@ void main() {
       (tester) async {
     await tester.pumpWidget(_host(_sidebar(width: 1280), width: 1280));
     expect(tester.getSize(find.byType(DesktopSidebar)).width,
-        SaatyMetrics.sidebarExpandedWidth + SaatyMetrics.sidebarInset);
+        SaatyMetrics.sidebarExpandedWidth);
     expect(find.text('الرئيسية'), findsOneWidget);
   });
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import '../platform/platform.dart';
 import '../theme/desktop_theme.dart';
+import '../theme/desktop_tokens.dart';
 import '../screens/focus_rooms_screen.dart';
 import '../screens/mini_mode/mini_mode_host.dart';
 import '../screens/onboarding_screen.dart';
@@ -63,19 +64,6 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
   late final AuthBootstrapController _authBootstrap;
   late final bool _ownsAuthBootstrap;
   VoidCallback? _registeredRetryCallback;
-
-  Color _seedColorForKey(String key) => switch (key) {
-        'indigo' => const Color(0xFF4F46E5),
-        'ocean' => const Color(0xFF0284C7),
-        'sunset' => const Color(0xFFEA580C),
-        'crimson' => const Color(0xFFDC2626),
-        'forest' => const Color(0xFF15803D),
-        'rose' => const Color(0xFFDB2777),
-        'amber' => const Color(0xFFD97706),
-        'midnight' => const Color(0xFF1E3A8A),
-        'royal' => const Color(0xFF7E22CE),
-        _ => const Color(0xFF0F766E),
-      };
 
   /// An installer or an upgrade asked a tray-hidden instance to leave.
   void _quitFromDeepLink() {
@@ -229,7 +217,7 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
         // active theme, so the theme itself has to come from the same tokens.
         // A seeded ColorScheme here would give the window two palettes, which
         // is how the chrome ended up dark on a light build.
-        final accent = _seedColorForKey(c.settings.themeColorKey);
+        final accentKey = c.settings.themeColorKey;
 
         final home = widget.homeOverride ??
             (c.loading
@@ -267,11 +255,11 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
             themeMode: c.settings.darkMode ? ThemeMode.dark : ThemeMode.light,
             theme: buildDesktopTheme(
               brightness: Brightness.light,
-              accent: accent,
+              accent: SaatyAccents.resolve(accentKey, Brightness.light),
             ),
             darkTheme: buildDesktopTheme(
               brightness: Brightness.dark,
-              accent: accent,
+              accent: SaatyAccents.resolve(accentKey, Brightness.dark),
             ),
             home: home,
           ),
