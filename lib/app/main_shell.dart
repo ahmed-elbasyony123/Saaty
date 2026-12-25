@@ -575,6 +575,7 @@ class _MainShellState extends State<MainShell> {
                               },
                               onFocusGoal: c.focusGoal,
                               onReorderMilestones: c.reorderMilestones,
+                              onSetMilestonePriority: c.setMilestonePriority,
                             ),
                           ],
                         )

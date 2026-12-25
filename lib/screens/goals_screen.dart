@@ -6,6 +6,7 @@ import '../widgets/desktop/desktop_grid.dart';
 import '../services/google_calendar_sync_service.dart';
 import '../services/haptic_service.dart';
 import '../services/sound_service.dart';
+import '../widgets/milestone_priority.dart';
 
 class GoalsScreen extends StatelessWidget {
   final List<Goal> goals;
@@ -23,6 +24,11 @@ class GoalsScreen extends StatelessWidget {
   final void Function(String goalId, int oldIndex, int newIndex)
   onReorderMilestones;
 
+  /// Sets or clears one subtask's priority. Optional so a host that only reads
+  /// goals can leave the chip read-only.
+  final void Function(String goalId, String milestoneId, int? priority)?
+  onSetMilestonePriority;
+
   const GoalsScreen({
     super.key,
     required this.goals,
@@ -34,6 +40,7 @@ class GoalsScreen extends StatelessWidget {
     required this.onAddHour,
     required this.onFocusGoal,
     required this.onReorderMilestones,
+    this.onSetMilestonePriority,
   });
 
   void _openGoalDialog(BuildContext context, {Goal? existing}) {
@@ -651,6 +658,21 @@ class GoalsScreen extends StatelessWidget {
                   secondary: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      // The rank rides on the row itself: one tap opens the
+                      // five options, and picking one is the write. The list
+                      // keeps the user's manual order here; only the timer's
+                      // picker sorts by priority (#100).
+                      MilestonePriorityChip(
+                        priority: m.priority,
+                        onChanged: onSetMilestonePriority == null
+                            ? null
+                            : (picked) => onSetMilestonePriority!(
+                                g.id,
+                                m.id,
+                                picked,
+                              ),
+                      ),
+                      const SizedBox(width: 4),
                       if (m.spentMinutes > 0)
                         Container(
                           padding: const EdgeInsets.symmetric(

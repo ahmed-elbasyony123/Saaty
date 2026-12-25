@@ -49,6 +49,7 @@ void main() {
               text: 'اختبار النسخ الاحتياطي',
               done: true,
               spentMinutes: 50,
+              priority: 2,
             ),
           ],
         ),
@@ -147,6 +148,8 @@ void main() {
     expect(restoredGoal.loggedMinutes, 145);
     expect(restoredGoal.deadline, isNull);
     expect(restoredGoal.milestones.first.spentMinutes, 50);
+    // A prioritised subtask keeps its rank through backup and restore.
+    expect(restoredGoal.milestones.first.priority, 2);
 
     final restoredHealth = HealthLog.fromDbMap(
       (json['health_logs'] as List).first as Map<String, dynamic>,

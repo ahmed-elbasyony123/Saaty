@@ -858,6 +858,13 @@ class AppController extends ChangeNotifier {
   Future<void> reorderMilestones(String goalId, int oldIndex, int newIndex) =>
       journal.reorderMilestones(goalId, oldIndex, newIndex);
 
+  Future<void> setMilestonePriority(
+    String goalId,
+    String milestoneId,
+    int? priority,
+  ) =>
+      journal.setMilestonePriority(goalId, milestoneId, priority);
+
   void focusGoal(Goal goal) => journal.focusGoal(goal);
 
   Future<void> saveHealthLog(HealthLog log) => journal.saveHealthLog(log);

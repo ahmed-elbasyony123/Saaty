@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
 import '../../services/haptic_service.dart';
 import '../../widgets/adaptive_modal.dart';
+import '../../widgets/milestone_priority.dart';
 
 /// Goal and milestone picker sheet for the current period card.
 Future<void> showGoalMilestonePicker({
@@ -104,12 +105,28 @@ Future<void> showGoalMilestonePicker({
                               setSheet(() => tempMsId = null);
                             },
                           ),
-                          ...selected.milestones.map(
+                          // This picker answers «أشتغل على إيه دلوقتي؟», so it
+                          // lists the highest priority first, keeps the stored
+                          // position as the tie-break inside a group, and puts
+                          // subtasks with no priority last. The goals screen
+                          // deliberately keeps the manual order instead:
+                          // re-sorting a list under the user's finger would
+                          // undo his own drag (#100).
+                          ...sortMilestonesByPriority(selected.milestones).map(
                             (m) => ChoiceChip(
-                              label: Text(
-                                m.spentMinutes > 0
-                                    ? '${m.text} (${formatDurationMinutesArabic(m.spentMinutes)})'
-                                    : m.text,
+                              label: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  MilestonePriorityBadge(priority: m.priority),
+                                  Flexible(
+                                    child: Text(
+                                      m.spentMinutes > 0
+                                          ? '${m.text} (${formatDurationMinutesArabic(m.spentMinutes)})'
+                                          : m.text,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
                               ),
                               selected: tempMsId == m.id,
                               avatar: m.done

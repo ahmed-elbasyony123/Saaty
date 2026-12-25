@@ -36,6 +36,33 @@ void main() {
     });
   });
 
+  group('goal rows keep subtask priorities', () {
+    test('a prioritised milestone survives push and pull', () {
+      final goal = Goal(
+        id: 'g1',
+        title: 'إطلاق التطبيق',
+        category: 'عمل',
+        targetHours: 10,
+        milestones: [
+          GoalMilestone(id: 'm1', goalId: 'g1', text: 'أ', priority: 1),
+          GoalMilestone(id: 'm2', goalId: 'g1', text: 'ب'),
+        ],
+      );
+
+      // The push writes the milestone's own db map into the goal's jsonb, so
+      // the key travels with the row and needs no server migration.
+      final pushed = goal.toCloudJson(userId: 'user-1');
+      final milestones = (pushed['milestones'] as List).cast<Map>();
+      expect(milestones.first['priority'], 1);
+      expect(milestones.last.containsKey('priority'), isTrue);
+      expect(milestones.last['priority'], isNull);
+
+      // The pull reads them back through GoalMilestone.fromDbMap.
+      final pulled = CloudSyncService.goalFromRemote(pushed);
+      expect(pulled.milestones.map((m) => m.priority), [1, null]);
+    });
+  });
+
   group('entryToRemote / entryFromRemote', () {
     test('round trip without encryption', () {
       final settings = AppSettings(syncUserId: 'user-1');

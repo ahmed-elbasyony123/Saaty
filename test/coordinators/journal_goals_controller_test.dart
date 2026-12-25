@@ -258,6 +258,121 @@ void main() {
     expect(await data.getAllGoals(), isEmpty);
   });
 
+  test('setting a subtask priority persists it and leaves the order alone',
+      () async {
+    final journal = build();
+    await data.upsertGoal(
+      Goal(
+        id: 'g1',
+        title: 'Ship',
+        category: 'work',
+        targetHours: 2,
+        milestones: [
+          GoalMilestone(id: 'mA', goalId: 'g1', text: 'A'),
+          GoalMilestone(id: 'mB', goalId: 'g1', text: 'B'),
+          GoalMilestone(id: 'mC', goalId: 'g1', text: 'C'),
+        ],
+      ),
+    );
+    state.goals = await data.getAllGoals();
+
+    await journal.setMilestonePriority('g1', 'mB', 2);
+
+    final reloaded = (await data.getAllGoals()).single;
+    expect(reloaded.milestones.map((m) => m.id), ['mA', 'mB', 'mC']);
+    expect(reloaded.milestones.map((m) => m.priority), [null, 2, null]);
+    expect(state.goals.single.milestones[1].priority, 2);
+  });
+
+  test('clearing a subtask priority writes null, never P4', () async {
+    final journal = build();
+    await data.upsertGoal(
+      Goal(
+        id: 'g1',
+        title: 'Ship',
+        category: 'work',
+        targetHours: 2,
+        milestones: [
+          GoalMilestone(id: 'mA', goalId: 'g1', text: 'A', priority: 1),
+        ],
+      ),
+    );
+    state.goals = await data.getAllGoals();
+
+    await journal.setMilestonePriority('g1', 'mA', null);
+
+    expect((await data.getAllGoals()).single.milestones.single.priority,
+        isNull);
+  });
+
+  test('a priority outside P1..P4 is clamped instead of stored', () async {
+    final journal = build();
+    await data.upsertGoal(
+      Goal(
+        id: 'g1',
+        title: 'Ship',
+        category: 'work',
+        targetHours: 2,
+        milestones: [
+          GoalMilestone(id: 'mA', goalId: 'g1', text: 'A'),
+        ],
+      ),
+    );
+    state.goals = await data.getAllGoals();
+
+    await journal.setMilestonePriority('g1', 'mA', 9);
+
+    expect((await data.getAllGoals()).single.milestones.single.priority, 4);
+  });
+
+  test('ticking a subtask done keeps its priority, and re-opening it too',
+      () async {
+    final journal = build();
+    await data.upsertGoal(
+      Goal(
+        id: 'g1',
+        title: 'Ship',
+        category: 'work',
+        targetHours: 2,
+        milestones: [
+          GoalMilestone(id: 'mA', goalId: 'g1', text: 'A', priority: 3),
+        ],
+      ),
+    );
+    state.goals = await data.getAllGoals();
+
+    await journal.toggleMilestone('g1', 'mA', true);
+    expect((await data.getAllGoals()).single.milestones.single.priority, 3);
+
+    await journal.toggleMilestone('g1', 'mA', false);
+    final reopened = (await data.getAllGoals()).single.milestones.single;
+    expect(reopened.done, isFalse);
+    expect(reopened.priority, 3);
+  });
+
+  test('setting a priority on an unknown subtask or goal is a no-op',
+      () async {
+    final journal = build();
+    await data.upsertGoal(
+      Goal(
+        id: 'g1',
+        title: 'Ship',
+        category: 'work',
+        targetHours: 2,
+        milestones: [
+          GoalMilestone(id: 'mA', goalId: 'g1', text: 'A'),
+        ],
+      ),
+    );
+    state.goals = await data.getAllGoals();
+
+    await journal.setMilestonePriority('g1', 'missing', 1);
+    await journal.setMilestonePriority('missing', 'mA', 1);
+
+    expect((await data.getAllGoals()).single.milestones.single.priority,
+        isNull);
+  });
+
   test('a failed write still surfaces the row the store holds', () async {
     final journal = build();
     await journal.saveEntry(_entry(hour: 9));
