@@ -13,6 +13,15 @@ class DatabaseService implements AppDataStore {
 
   static const int _msPerDay = 24 * 60 * 60 * 1000;
 
+  /// The schema version this build writes.
+  ///
+  /// #104 does not own a number: the ladder is append-only and numbers are
+  /// assigned when a patch is applied, so the number lives here and in the
+  /// ladder line below, and nowhere else. Bump this and both move together.
+  /// The quick-add step itself is idempotent, so it survives a re-run whatever
+  /// number it ends up with.
+  static const int schemaVersion = 14;
+
   /// True when a deleted row is older than the retention window.
   static bool isTombstoneExpired(int? deletedAtMs, int nowMs) {
     if (deletedAtMs == null) return false;
@@ -33,10 +42,10 @@ class DatabaseService implements AppDataStore {
       fullPath,
       // The ladder is append-only. v11 is the countdown table (#101), v12 is
       // the planned length of a session (#98) and v13 is subtask priority
-      // (#100), in the order they merged. #92 takes v14 when it lands: sqflite
-      // never runs an upgrade for a version below the one already on disk, so a
-      // later step cannot reuse a number.
-      version: 13,
+      // (#100), in the order they merged. sqflite never runs an upgrade for a
+      // version below the one already on disk, so a later step cannot reuse a
+      // number.
+      version: schemaVersion,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE journal_entries (
@@ -80,7 +89,10 @@ class DatabaseService implements AppDataStore {
             done INTEGER NOT NULL,
             spent_minutes INTEGER NOT NULL DEFAULT 0,
             position INTEGER NOT NULL DEFAULT 0,
-            priority INTEGER
+            priority INTEGER,
+            due_date TEXT,
+            due_time TEXT,
+            recurrence TEXT
           )
         ''');
         await db.execute('''
@@ -299,6 +311,9 @@ class DatabaseService implements AppDataStore {
         if (oldVersion < 13) {
           await applyV13Upgrade(db);
         }
+        if (oldVersion < schemaVersion) {
+          await applyQuickAddUpgrade(db);
+        }
       },
     );
     return _db!;
@@ -426,6 +441,30 @@ class DatabaseService implements AppDataStore {
     await db.execute(
       'ALTER TABLE goal_milestones ADD COLUMN priority INTEGER',
     );
+  }
+
+  /// The quick-add step (#104): a subtask can carry the day, the time and the
+  /// rule a quick-added line produced.
+  ///
+  /// All three columns are nullable and carry no DEFAULT, the only form of ADD
+  /// COLUMN that leaves existing rows alone: a subtask written before this
+  /// step reads back with no date, no time and no rule, which is exactly what
+  /// it had. Running the step twice is a no-op, so a half-applied upgrade can
+  /// be retried.
+  static Future<void> applyQuickAddUpgrade(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(goal_milestones)');
+    final present = columns.map((c) => c['name']).toSet();
+    if (!present.contains('due_date')) {
+      await db.execute('ALTER TABLE goal_milestones ADD COLUMN due_date TEXT');
+    }
+    if (!present.contains('due_time')) {
+      await db.execute('ALTER TABLE goal_milestones ADD COLUMN due_time TEXT');
+    }
+    if (!present.contains('recurrence')) {
+      await db.execute(
+        'ALTER TABLE goal_milestones ADD COLUMN recurrence TEXT',
+      );
+    }
   }
 
   Future<List<JournalEntry>> getAllEntries() async {

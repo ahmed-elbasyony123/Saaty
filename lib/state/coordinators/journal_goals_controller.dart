@@ -306,6 +306,74 @@ class JournalGoalsController {
     unawaited(hooks.syncGoalDeadlineReminders());
   }
 
+  /// The reserved goal a quick-added task lands in when the user picked none.
+  ///
+  /// One ordinary goal row, rather than a nullable `goal_id` plus a second
+  /// loader for unfiled subtasks: it behaves like every other goal, and the
+  /// user can rename it or move things out of it (#104, decision 1).
+  static const String inboxGoalId = 'g_inbox';
+  static const String inboxGoalTitle = 'بدون هدف';
+
+  Future<Goal> ensureInboxGoal() async {
+    for (final goal in state.goals) {
+      if (goal.id == inboxGoalId) return goal;
+    }
+    final inbox = Goal(
+      id: inboxGoalId,
+      title: inboxGoalTitle,
+      category: 'شخصي',
+      targetHours: 0,
+    );
+    await dependencies.data.upsertGoal(inbox);
+    state.goals = await dependencies.data.getAllGoals();
+    hooks.onChanged();
+    hooks.scheduleCloudSync();
+    return inbox;
+  }
+
+  /// Creates one subtask from a quick-add line (#104).
+  ///
+  /// The values are the chips' values; nothing is inferred here. A line with no
+  /// title left is refused before it reaches the store, so the app never
+  /// creates an unnamed subtask, and a line with no goal goes to the inbox goal
+  /// so it is still somewhere the user can see it.
+  Future<GoalMilestone?> quickAddTask({
+    required String title,
+    String? goalId,
+    String? dueDate,
+    String? dueTime,
+    TaskRecurrence? recurrence,
+  }) async {
+    final text = title.trim();
+    if (text.isEmpty) return null;
+
+    Goal? goal;
+    for (final candidate in state.goals) {
+      if (candidate.id == goalId) {
+        goal = candidate;
+        break;
+      }
+    }
+    goal ??= await ensureInboxGoal();
+
+    final milestone = GoalMilestone(
+      id: 'm_${DateTime.now().millisecondsSinceEpoch}_'
+          '${goal.milestones.length}',
+      goalId: goal.id,
+      text: text,
+      dueDate: dueDate,
+      dueTime: dueTime,
+      recurrence: recurrence,
+    );
+    await dependencies.data.upsertGoal(
+      goal.copyWith(milestones: [...goal.milestones, milestone]),
+    );
+    state.goals = await dependencies.data.getAllGoals();
+    hooks.onChanged();
+    hooks.scheduleCloudSync();
+    return milestone;
+  }
+
   /// Ticking a subtask done never touches its priority, and re-opening it
   /// keeps the rank: the priority is the user's own ordering, not a property
   /// of the work being finished (#100).

@@ -155,12 +155,147 @@ class JournalEntry {
       };
 }
 
+/// How often a quick-added task repeats (#104).
+///
+/// Stored as JSON in `goal_milestones.recurrence`. It carries only what the
+/// parser is certain about: a unit, how many of them, and for a weekly rule the
+/// weekday it lands on. Null weekday on a weekly rule means "the day it was
+/// created", which is what «كل أسبوع» says.
+class TaskRecurrence {
+  const TaskRecurrence({
+    required this.unit,
+    this.every = 1,
+    this.weekday,
+  });
+
+  /// 'day' | 'week' | 'month', as [RecurrenceUnit].
+  final RecurrenceUnit unit;
+
+  /// Every N units. 1 for «كل يوم», 2 for «كل أسبوعين».
+  final int every;
+
+  /// [DateTime.monday]..[DateTime.sunday] for a weekly rule that named a day.
+  final int? weekday;
+
+  bool get isValid =>
+      every >= 1 && (weekday == null || (weekday! >= 1 && weekday! <= 7));
+
+  Map<String, dynamic> toDbMap() => {
+        'unit': unit.name,
+        'every': every,
+        'weekday': weekday,
+      };
+
+  /// Reads a stored rule. A row with nothing in it, or with a unit this build
+  /// does not know, reads as no recurrence rather than a guessed one.
+  static TaskRecurrence? fromDbMap(Object? raw) {
+    if (raw is! Map) return null;
+    final unitName = raw['unit'];
+    RecurrenceUnit? unit;
+    for (final candidate in RecurrenceUnit.values) {
+      if (candidate.name == unitName) unit = candidate;
+    }
+    if (unit == null) return null;
+    final every = (raw['every'] as num?)?.toInt() ?? 1;
+    final weekday = (raw['weekday'] as num?)?.toInt();
+    final rule = TaskRecurrence(unit: unit, every: every, weekday: weekday);
+    return rule.isValid ? rule : null;
+  }
+
+  String toJsonString() => jsonEncode(toDbMap());
+
+  /// Reads the JSON string the database column holds. Malformed JSON reads as
+  /// no recurrence: a broken rule must not cost the task.
+  static TaskRecurrence? fromJsonString(Object? raw) {
+    if (raw == null) return null;
+    if (raw is Map) return fromDbMap(raw);
+    if (raw is! String || raw.isEmpty) return null;
+    try {
+      return fromDbMap(jsonDecode(raw));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// «كل يوم», «كل أسبوعين», «كل سبت», «كل 3 أيام».
+  String get label {
+    switch (unit) {
+      case RecurrenceUnit.day:
+        if (every == 1) return 'كل يوم';
+        if (every == 2) return 'كل يومين';
+        return 'كل $every أيام';
+      case RecurrenceUnit.week:
+        if (weekday != null) {
+          final name = _weekdayName(weekday!);
+          if (every == 1) return 'كل $name';
+          if (every == 2) return 'كل $name أسبوعين';
+          return 'كل $name كل $every أسابيع';
+        }
+        if (every == 1) return 'كل أسبوع';
+        if (every == 2) return 'كل أسبوعين';
+        return 'كل $every أسابيع';
+      case RecurrenceUnit.month:
+        if (every == 1) return 'كل شهر';
+        if (every == 2) return 'كل شهرين';
+        return 'كل $every شهور';
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is TaskRecurrence &&
+      other.unit == unit &&
+      other.every == every &&
+      other.weekday == weekday;
+
+  @override
+  int get hashCode => Object.hash(unit, every, weekday);
+
+  @override
+  String toString() => 'TaskRecurrence(${unit.name}, every: $every, '
+      'weekday: $weekday)';
+}
+
+/// Bare day names, because the label is «كل سبت» and not «كل السبت».
+String _weekdayName(int weekday) {
+  switch (weekday) {
+    case DateTime.monday:
+      return 'اتنين';
+    case DateTime.tuesday:
+      return 'تلات';
+    case DateTime.wednesday:
+      return 'أربع';
+    case DateTime.thursday:
+      return 'خميس';
+    case DateTime.friday:
+      return 'جمعة';
+    case DateTime.saturday:
+      return 'سبت';
+    case DateTime.sunday:
+      return 'حد';
+  }
+  return '';
+}
+
+/// The unit a [TaskRecurrence] counts in.
+enum RecurrenceUnit { day, week, month }
+
 class GoalMilestone {
   final String id;
   final String goalId;
   final String text;
   final bool done;
   final int spentMinutes;
+
+  /// The day the task is meant for, `YYYY-MM-DD`, or null when the user did
+  /// not say. Null is not today: a task with no date carries no date.
+  final String? dueDate;
+
+  /// The clock time the task is meant for, `HH:MM`, or null.
+  final String? dueTime;
+
+  /// The rule the task repeats on, or null when it does not repeat.
+  final TaskRecurrence? recurrence;
 
   /// P1..P4, or null for «بدون أولوية».
   ///
@@ -176,6 +311,9 @@ class GoalMilestone {
     this.done = false,
     this.spentMinutes = 0,
     this.priority,
+    this.dueDate,
+    this.dueTime,
+    this.recurrence,
   });
 
   GoalMilestone copyWith({
@@ -186,6 +324,12 @@ class GoalMilestone {
     int? spentMinutes,
     int? priority,
     bool clearPriority = false,
+    String? dueDate,
+    bool clearDueDate = false,
+    String? dueTime,
+    bool clearDueTime = false,
+    TaskRecurrence? recurrence,
+    bool clearRecurrence = false,
   }) {
     return GoalMilestone(
       id: id ?? this.id,
@@ -194,6 +338,9 @@ class GoalMilestone {
       done: done ?? this.done,
       spentMinutes: spentMinutes ?? this.spentMinutes,
       priority: clearPriority ? null : (priority ?? this.priority),
+      dueDate: clearDueDate ? null : (dueDate ?? this.dueDate),
+      dueTime: clearDueTime ? null : (dueTime ?? this.dueTime),
+      recurrence: clearRecurrence ? null : (recurrence ?? this.recurrence),
     );
   }
 
@@ -206,6 +353,11 @@ class GoalMilestone {
         // Written even when null, so a re-save clears the old rank instead of
         // leaving a stale one in the row.
         'priority': priority,
+        // Same rule for the quick-add fields (#104): the key is always there,
+        // so clearing a chip on the way back in really clears the column.
+        'due_date': dueDate,
+        'due_time': dueTime,
+        'recurrence': recurrence?.toJsonString(),
       };
 
   factory GoalMilestone.fromDbMap(Map<String, dynamic> map) => GoalMilestone(
@@ -217,6 +369,9 @@ class GoalMilestone {
         // No `?? 3`: a row written before v12, or by an older client, has no
         // priority, and that is «محددهاش» rather than a P3 nobody chose.
         priority: (map['priority'] as num?)?.toInt(),
+        dueDate: map['due_date'] as String?,
+        dueTime: map['due_time'] as String?,
+        recurrence: TaskRecurrence.fromJsonString(map['recurrence']),
       );
 }
 

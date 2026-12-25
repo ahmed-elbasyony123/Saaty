@@ -63,6 +63,40 @@ void main() {
     });
   });
 
+  group('goal rows keep a quick-added schedule', () {
+    test('date, time and rule survive push and pull', () {
+      const rule = TaskRecurrence(unit: RecurrenceUnit.week, every: 2);
+      final goal = Goal(
+        id: 'g1',
+        title: 'إطلاق التطبيق',
+        category: 'عمل',
+        targetHours: 10,
+        milestones: [
+          GoalMilestone(
+            id: 'm1',
+            goalId: 'g1',
+            text: 'مراجعة الفصل',
+            dueDate: '2026-12-26',
+            dueTime: '17:00',
+            recurrence: rule,
+          ),
+        ],
+      );
+
+      final pushed = goal.toCloudJson(userId: 'user-1');
+      final pushedMs = (pushed['milestones'] as List).cast<Map>();
+      expect(pushedMs.first['due_date'], '2026-12-26');
+      expect(pushedMs.first['due_time'], '17:00');
+      expect(pushedMs.first['recurrence'], isNotNull);
+
+      final pulled = CloudSyncService.goalFromRemote(pushed);
+      final milestone = pulled.milestones.single;
+      expect(milestone.dueDate, '2026-12-26');
+      expect(milestone.dueTime, '17:00');
+      expect(milestone.recurrence, rule);
+    });
+  });
+
   group('entryToRemote / entryFromRemote', () {
     test('round trip without encryption', () {
       final settings = AppSettings(syncUserId: 'user-1');
