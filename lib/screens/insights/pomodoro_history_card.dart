@@ -14,6 +14,21 @@ class PomodoroHistoryCard extends StatelessWidget {
     required this.onDeletePomodoroSession,
   });
 
+  /// What the badge says about this row. A cancelled or abandoned session is
+  /// `isManual` too, so the label has to come from the reason first: calling
+  /// one of them «يدوية» would say the user logged it by hand, which is the
+  /// opposite of what happened (#92).
+  static String _statusLabel(PomodoroSession session) {
+    switch (session.endedReason) {
+      case PomodoroSession.reasonCancelled:
+        return 'ملغية • 0 XP';
+      case PomodoroSession.reasonAbandoned:
+        return 'متقطعة • 0 XP';
+    }
+    if (session.isManual) return 'يدوية • 0 XP';
+    return '+${session.xpEarned} XP';
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -182,9 +197,7 @@ class PomodoroHistoryCard extends StatelessWidget {
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
-                              session.isManual
-                                  ? 'يدوية • 0 XP'
-                                  : '+${session.xpEarned} XP',
+                              _statusLabel(session),
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800,

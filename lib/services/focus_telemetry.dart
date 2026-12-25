@@ -91,7 +91,8 @@ class FocusTelemetryRecorder {
       _runStartMs ??= nowMs;
       return;
     }
-    _pauseMs += nowMs - pausedAt;
+    // Same guard as `freeze`: a backwards clock must not throw here either.
+    if (nowMs > pausedAt) _pauseMs += nowMs - pausedAt;
     _pausedAtMs = null;
     _runStartMs = nowMs;
   }
@@ -109,7 +110,7 @@ class FocusTelemetryRecorder {
     final awayAt = _awayAtMs;
     if (awayAt == null) return;
     final nowMs = atMs ?? _clock().millisecondsSinceEpoch;
-    _awayMs += nowMs - awayAt;
+    if (nowMs > awayAt) _awayMs += nowMs - awayAt;
     _awayAtMs = null;
   }
 
@@ -124,7 +125,7 @@ class FocusTelemetryRecorder {
     final startedAt = _unfocusedAtMs;
     if (startedAt == null) return;
     final nowMs = atMs ?? _clock().millisecondsSinceEpoch;
-    _unfocusedMs += nowMs - startedAt;
+    if (nowMs > startedAt) _unfocusedMs += nowMs - startedAt;
     _unfocusedAtMs = null;
   }
 
@@ -144,32 +145,40 @@ class FocusTelemetryRecorder {
     if (_sessionStartMs == null) return null;
     // Close what is still open, capped at the end of the session: a pause or
     // an absence that outlives the session cannot accrue past it.
+    // A device clock that moves backwards (an NTP correction, a manual clock,
+    // a DST jump) makes the stretch negative, and `clamp(0, negative)` throws
+    // an ArgumentError because the lower bound is above the upper one. That is
+    // a crash in the middle of writing a session, so each of these is a guard
+    // rather than a clamp: a stretch that did not happen adds nothing.
     final pausedAt = _pausedAtMs;
     if (pausedAt != null) {
-      _pauseMs += (endedAtMs - pausedAt).clamp(0, endedAtMs - pausedAt);
+      if (endedAtMs > pausedAt) _pauseMs += endedAtMs - pausedAt;
       _pausedAtMs = null;
     }
     final awayAt = _awayAtMs;
     if (awayAt != null) {
-      _awayMs += (endedAtMs - awayAt).clamp(0, endedAtMs - awayAt);
+      if (endedAtMs > awayAt) _awayMs += endedAtMs - awayAt;
       _awayAtMs = null;
     }
     final unfocusedAt = _unfocusedAtMs;
     if (unfocusedAt != null) {
-      _unfocusedMs += (endedAtMs - unfocusedAt).clamp(0, endedAtMs - unfocusedAt);
+      if (endedAtMs > unfocusedAt) _unfocusedMs += endedAtMs - unfocusedAt;
       _unfocusedAtMs = null;
     }
     _closeRun(endedAtMs);
 
     final firstPause = _firstPauseAtMs;
+    final firstPauseSec =
+        firstPause == null ? null : (firstPause - _sessionStartMs!) ~/ 1000;
     return SessionSignals(
       pauseCount: _pauses,
       totalPauseSec: _pauseMs ~/ 1000,
       // No pause is not a pause at zero seconds: only a real pause gets a
-      // number here.
-      timeToFirstPauseSec: firstPause == null
+      // number here. A negative one means the clock moved, which is not a
+      // measurement of anything, so it reads null too.
+      timeToFirstPauseSec: firstPauseSec == null || firstPauseSec < 0
           ? null
-          : ((firstPause - _sessionStartMs!) ~/ 1000).clamp(0, 24 * 3600),
+          : firstPauseSec.clamp(0, 24 * 3600),
       longestFocusSec: _longestRunMs ~/ 1000,
       awayCount: _aways,
       awaySec: _awayMs ~/ 1000,

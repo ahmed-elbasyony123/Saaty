@@ -107,6 +107,41 @@ void main() {
     expect(signals.awaySec, 0);
   });
 
+  test('a clock that moves backwards does not throw and adds no time', () {
+    recorder.begin();
+    advance(600);
+    recorder.pause();
+    recorder.awayStart();
+    recorder.unfocusedStart();
+    // The device clock is corrected backwards while all three stretches are
+    // open. `clamp(0, negative)` throws in Dart, so this used to be a crash in
+    // the middle of writing a session.
+    nowMs -= 300 * 1000;
+
+    final signals = recorder.freeze(endedAtMs: nowMs)!;
+    expect(signals.pauseCount, 1);
+    expect(signals.totalPauseSec, 0);
+    expect(signals.awayCount, 1);
+    expect(signals.awaySec, 0);
+    expect(signals.unfocusedSec, 0);
+    // The first pause did happen, and its time was measured before the clock
+    // moved.
+    expect(signals.timeToFirstPauseSec, 600);
+  });
+
+  test('a backwards clock between pause and resume adds no paused time', () {
+    recorder.begin();
+    advance(300);
+    recorder.pause();
+    nowMs -= 60 * 1000;
+    recorder.resume();
+    advance(60);
+
+    final signals = recorder.freeze(endedAtMs: nowMs)!;
+    expect(signals.totalPauseSec, 0);
+    expect(signals.pauseCount, 1);
+  });
+
   test('nothing measured returns null rather than zeros', () {
     // A session that never began has nothing to report, which is how a
     // hand-logged row ends up with nulls.

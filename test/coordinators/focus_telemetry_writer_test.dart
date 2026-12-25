@@ -88,6 +88,34 @@ void main() {
       expect(row.countsAsSession, isTrue);
     });
 
+    test('a second session carries the day so far, not the first zeros',
+        () async {
+      final timer = build();
+      timer.start();
+      advance(1500);
+      // The tick is what credits focus minutes to the day, and it only runs
+      // through the public resume path in a test.
+      await timer.handleAppResumed();
+      await timer.completeCurrentPhase();
+
+      timer.startFocusSessionNow();
+      advance(1500);
+      await timer.handleAppResumed();
+      await timer.completeCurrentPhase();
+
+      final rows = await data.getAllPomodoroSessions();
+      expect(rows, hasLength(2));
+      final byStart = rows.toList()
+        ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+      expect(byStart.first.sessionsTodayBefore, 0);
+      expect(byStart.first.focusMinutesTodayBefore, 0);
+      // The session-start context is cleared with the recorder, so the second
+      // session reads the day as it stands rather than inheriting the first
+      // one's zeros.
+      expect(byStart.last.sessionsTodayBefore, 1);
+      expect(byStart.last.focusMinutesTodayBefore, greaterThan(0));
+    });
+
     test('counts the pauses the user took', () async {
       final timer = build();
       timer.start();
@@ -126,6 +154,27 @@ void main() {
       expect(row.awayCount, 1);
       expect(row.awaySec, 120);
       expect(row.platform, 'android');
+    });
+
+    test('a quick return does not open an away stretch', () async {
+      final timer = build(
+        capabilities: const PlatformCapabilities.android(),
+      );
+      timer.start();
+      advance(60);
+      // The pause handler is still awaiting the screen check when the app comes
+      // back, so the resume lands first. Without the background flag the away
+      // stretch opened after the user had already returned and stayed open
+      // until the session ended.
+      final paused = timer.handleAppPaused();
+      await timer.handleAppResumed();
+      await paused;
+      advance(1200);
+      await timer.completeCurrentPhase();
+
+      final row = (await data.getAllPomodoroSessions()).single;
+      expect(row.awayCount, 0);
+      expect(row.awaySec, 0);
     });
 
     test('keeps away null on desktop', () async {

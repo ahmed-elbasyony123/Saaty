@@ -344,6 +344,10 @@ class TimerSessionController extends ChangeNotifier {
   int? _utcOffsetMinAtStart;
   String? _platformAtStart;
 
+  /// Whether the app is in the background right now. Guards the asynchronous
+  /// away check in [handleAppPaused] against a resume that lands first.
+  bool _appInBackground = false;
+
   // ---------- What every surface reads ----------
 
   PomodoroPhase get phase => timer.phase;
@@ -501,7 +505,7 @@ class TimerSessionController extends ChangeNotifier {
     timer.stopAt();
     _stopTicker();
     resetSegments();
-    _telemetry.clear();
+    _clearTelemetry();
     _sessionStartedAtMs = null;
     _hardModeBroken = false;
     _leftAppAtMs = null;
@@ -594,6 +598,17 @@ class TimerSessionController extends ChangeNotifier {
     final started = DateTime.fromMillisecondsSinceEpoch(nowMs);
     _utcOffsetMinAtStart = started.timeZoneOffset.inMinutes;
     _platformAtStart = _platformName();
+  }
+
+  /// Drops the recorder and the session-start context together, so a later
+  /// session cannot inherit the previous one's counters or its "before" values.
+  void _clearTelemetry() {
+    _telemetry.clear();
+    _sessionsTodayBefore = null;
+    _focusMinutesTodayBefore = null;
+    _utcOffsetMinAtStart = null;
+    _platformAtStart = null;
+    _appInBackground = false;
   }
 
   String? _platformName() {
@@ -781,7 +796,7 @@ class TimerSessionController extends ChangeNotifier {
           ),
           segments: splitSegments,
         );
-        _telemetry.clear();
+        _clearTelemetry();
       } else {
         feedback.success();
         feedback.breakEnd();
@@ -866,6 +881,11 @@ class TimerSessionController extends ChangeNotifier {
   /// running; this only makes sure the pieces that outlive the widget tree are
   /// in place.
   Future<void> handleAppPaused() async {
+    // Set before the first await: the screen check below is asynchronous, and
+    // a user who comes straight back runs `handleAppResumed` before this
+    // finishes. Without this flag the away stretch would open after the app
+    // was already back, and stay open until the session ended.
+    _appInBackground = true;
     if (timer.running) _startForegroundTimer();
     await _persist();
     await _noteLeftApp();
@@ -875,7 +895,8 @@ class TimerSessionController extends ChangeNotifier {
     if (dependencies.capabilities.isAndroid &&
         timer.running &&
         sessionInProgress) {
-      if (await HardModeService.isScreenInteractive()) {
+      final screenOn = await HardModeService.isScreenInteractive();
+      if (screenOn && _appInBackground) {
         _telemetry.awayStart(atMs: _clock().millisecondsSinceEpoch);
       }
     }
@@ -887,6 +908,7 @@ class TimerSessionController extends ChangeNotifier {
   ///
   /// Returns true when hard mode was broken, so the caller can say so.
   Future<bool> handleAppResumed() async {
+    _appInBackground = false;
     _telemetry.awayEnd();
     _telemetry.unfocusedEnd();
     _rollCycleDate();

@@ -34,6 +34,99 @@ void main() {
 
   setUp(() => deleted = []);
 
+  Future<void> pumpRows(WidgetTester tester, List<PomodoroSession> rows) async {
+    tester.view.physicalSize = const Size(1000, 3000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PomodoroHistoryCard(
+            goals: const [],
+            sessions: rows,
+            onDeletePomodoroSession: (s) async => deleted.add(s),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  testWidgets('a cancelled or abandoned row says so instead of «يدوية»',
+      (tester) async {
+    // Cancelled and abandoned rows are `isManual` too, so the badge has to
+    // read the reason first: calling one «يدوية» would say the user logged it
+    // by hand, which is the opposite of what happened (#92).
+    await pumpRows(tester, [
+      PomodoroSession(
+        id: 'p_done',
+        date: '2026-12-24',
+        startedAt: DateTime(2026, 12, 24, 9).millisecondsSinceEpoch,
+        durationMinutes: 25,
+        endedReason: PomodoroSession.reasonCompleted,
+        xpEarned: 40,
+        telemetrySource: PomodoroSession.sourceLive,
+      ),
+      PomodoroSession(
+        id: 'p_cancel',
+        date: '2026-12-24',
+        startedAt: DateTime(2026, 12, 24, 10).millisecondsSinceEpoch,
+        durationMinutes: 2,
+        isManual: true,
+        endedReason: PomodoroSession.reasonCancelled,
+        telemetrySource: PomodoroSession.sourceLive,
+      ),
+      PomodoroSession(
+        id: 'p_abandon',
+        date: '2026-12-24',
+        startedAt: DateTime(2026, 12, 24, 11).millisecondsSinceEpoch,
+        durationMinutes: 5,
+        isManual: true,
+        endedReason: PomodoroSession.reasonAbandoned,
+        telemetrySource: PomodoroSession.sourceLive,
+      ),
+      PomodoroSession(
+        id: 'p_manual',
+        date: '2026-12-24',
+        startedAt: DateTime(2026, 12, 24, 12).millisecondsSinceEpoch,
+        durationMinutes: 30,
+        isManual: true,
+        endedReason: PomodoroSession.reasonManual,
+        telemetrySource: PomodoroSession.sourceManual,
+      ),
+    ]);
+
+    expect(find.text('ملغية • 0 XP'), findsOneWidget);
+    expect(find.text('متقطعة • 0 XP'), findsOneWidget);
+    expect(find.text('يدوية • 0 XP'), findsOneWidget);
+    expect(find.text('+40 XP'), findsOneWidget);
+  });
+
+  testWidgets('the KPI counts only rows that are sessions', (tester) async {
+    await pumpRows(tester, [
+      PomodoroSession(
+        id: 'p_done',
+        date: '2026-12-24',
+        startedAt: DateTime(2026, 12, 24, 9).millisecondsSinceEpoch,
+        durationMinutes: 25,
+        endedReason: PomodoroSession.reasonCompleted,
+        telemetrySource: PomodoroSession.sourceLive,
+      ),
+      PomodoroSession(
+        id: 'p_cancel',
+        date: '2026-12-24',
+        startedAt: DateTime(2026, 12, 24, 10).millisecondsSinceEpoch,
+        durationMinutes: 10,
+        isManual: true,
+        endedReason: PomodoroSession.reasonCancelled,
+        telemetrySource: PomodoroSession.sourceLive,
+      ),
+    ]);
+
+    // One session of 25 minutes, not two of 35.
+    expect(find.textContaining('1 جلسة'), findsOneWidget);
+  });
+
   testWidgets('shows the session count and duration', (tester) async {
     await pumpCard(tester);
 
