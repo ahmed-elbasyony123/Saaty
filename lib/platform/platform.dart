@@ -11,6 +11,7 @@ export 'desktop_shell.dart';
 export 'desktop/desktop_database_initializer.dart';
 export 'file_transfer_adapter.dart';
 export 'google_calendar_auth_adapter.dart';
+export 'google_id_token_provider.dart';
 export 'keep_awake_adapter.dart';
 export 'notification_transport.dart';
 export 'platform_capabilities.dart';

@@ -21,4 +21,4 @@ __pycache__/
 *.pyc
 
 # Generated Android runner (rebuilt by scripts/prepare_android.sh)
-android/
+/android/

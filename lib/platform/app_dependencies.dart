@@ -4,6 +4,7 @@ import '../services/google_calendar_sync_service.dart';
 import '../services/settings_service.dart';
 import 'android/android_file_transfer_adapter.dart';
 import 'android/android_google_calendar_auth_adapter.dart';
+import 'android/android_google_id_token_provider.dart';
 import 'android/android_keep_awake_adapter.dart';
 import 'android/android_notification_transport.dart';
 import 'calendar_gateway.dart';
@@ -20,6 +21,7 @@ import 'feedback_gateway.dart';
 import 'file_transfer_adapter.dart';
 import 'flutter_secure_secret_store.dart';
 import 'google_calendar_auth_adapter.dart';
+import 'google_id_token_provider.dart';
 import 'keep_awake_adapter.dart';
 import 'notification_transport.dart';
 import 'platform_capabilities.dart';
@@ -39,6 +41,7 @@ class AppDependencies {
   final MiniModeController miniMode;
   final FileTransferAdapter files;
   final GoogleCalendarAuthAdapter calendarAuth;
+  final GoogleIdTokenProvider googleIdToken;
   final SecureSecretStore secrets;
 
   /// Data services. Coordinators take these from here instead of reaching for
@@ -66,6 +69,7 @@ class AppDependencies {
     required this.miniMode,
     required this.files,
     required this.calendarAuth,
+    this.googleIdToken = const NoopGoogleIdTokenProvider(),
     required this.secrets,
     required this.data,
     required this.settings,
@@ -88,6 +92,7 @@ class AppDependencies {
     MiniModeController? miniMode,
     FileTransferAdapter? files,
     GoogleCalendarAuthAdapter? calendarAuth,
+    GoogleIdTokenProvider? googleIdToken,
     SecureSecretStore? secrets,
     AppDataStore? data,
     SettingsStore? settings,
@@ -120,6 +125,7 @@ class AppDependencies {
         miniMode: miniMode ?? NoopMiniModeController(),
         files: files ?? AndroidFileTransferAdapter(),
         calendarAuth: calendarAuth ?? AndroidGoogleCalendarAuthAdapter(),
+        googleIdToken: googleIdToken ?? AndroidGoogleIdTokenProvider(),
         secrets: secrets ?? FlutterSecureSecretStore(),
         data: dataStore,
         settings: settingsStore,
@@ -149,6 +155,7 @@ class AppDependencies {
         calendarAuth:
             calendarAuth ??
             DesktopGoogleCalendarAuthAdapter(secrets: secretStore),
+        googleIdToken: googleIdToken ?? const NoopGoogleIdTokenProvider(),
         secrets: secretStore,
         data: dataStore,
         settings: settingsStore,
@@ -172,6 +179,7 @@ class AppDependencies {
       miniMode: miniMode,
       files: files,
       calendarAuth: calendarAuth,
+      googleIdToken: googleIdToken,
       secrets: secrets,
       data: data,
       settings: settings,
@@ -196,6 +204,7 @@ class AppDependencies {
     MiniModeController? miniMode,
     FileTransferAdapter? files,
     GoogleCalendarAuthAdapter? calendarAuth,
+    GoogleIdTokenProvider? googleIdToken,
     SecureSecretStore? secrets,
     AppDataStore? data,
     SettingsStore? settings,
@@ -217,6 +226,7 @@ class AppDependencies {
       miniMode: miniMode ?? NoopMiniModeController(),
       files: files ?? NoopFileTransferAdapter(),
       calendarAuth: calendarAuth ?? NoopGoogleCalendarAuthAdapter(),
+      googleIdToken: googleIdToken ?? const NoopGoogleIdTokenProvider(),
       secrets: secrets ?? InMemorySecretStore(),
       data: data ?? InMemoryAppDataStore(),
       settings: settings ?? InMemorySettingsStore(),

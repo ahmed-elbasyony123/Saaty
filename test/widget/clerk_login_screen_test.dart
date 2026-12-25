@@ -30,7 +30,7 @@ class _GreedyClerkCard extends StatelessWidget {
   }
 }
 
-class _FakeSession implements ClerkSignInSession {
+class _FakeSession extends ClerkSignInSession {
   _FakeSession({this.signedIn = false});
 
   bool signedIn;
