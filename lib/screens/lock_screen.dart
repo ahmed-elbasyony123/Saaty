@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../platform/platform.dart';
 import '../services/haptic_service.dart';
 import '../services/security_service.dart';
@@ -20,12 +21,25 @@ class LockScreen extends StatefulWidget {
 
 class _LockScreenState extends State<LockScreen>
     with SingleTickerProviderStateMixin {
+  /// Desktop keys are 68 px with a 10 px gap (#32): three keys and two gaps are
+  /// 224 px inside the 340 px card, so nothing clips at the 860x620 minimum
+  /// window, and the whole card fits without scrolling.
+  static const double desktopKeySize = 68;
+  static const double mobileKeySize = 72;
+  static const double rowGap = 10;
+
+  final FocusNode _keyboardFocus = FocusNode(debugLabel: 'lock-pin');
+
   String _entered = '';
   String? _error;
   late AnimationController _shakeCtrl;
 
   bool get _supportsBiometrics =>
       AppDependencies.current.capabilities.supportsBiometrics;
+
+  bool get _isDesktop => AppDependencies.current.capabilities.isDesktop;
+
+  double get _keySize => _isDesktop ? desktopKeySize : mobileKeySize;
 
   @override
   void initState() {
@@ -41,6 +55,7 @@ class _LockScreenState extends State<LockScreen>
 
   @override
   void dispose() {
+    _keyboardFocus.dispose();
     _shakeCtrl.dispose();
     super.dispose();
   }
@@ -51,6 +66,63 @@ class _LockScreenState extends State<LockScreen>
       HapticService.success();
       widget.onUnlocked();
     }
+  }
+
+  /// The digit a physical key stands for, from the top row or the Numpad.
+  static String? digitFor(LogicalKeyboardKey key) {
+    final topRow = <LogicalKeyboardKey, String>{
+      LogicalKeyboardKey.digit0: '0',
+      LogicalKeyboardKey.digit1: '1',
+      LogicalKeyboardKey.digit2: '2',
+      LogicalKeyboardKey.digit3: '3',
+      LogicalKeyboardKey.digit4: '4',
+      LogicalKeyboardKey.digit5: '5',
+      LogicalKeyboardKey.digit6: '6',
+      LogicalKeyboardKey.digit7: '7',
+      LogicalKeyboardKey.digit8: '8',
+      LogicalKeyboardKey.digit9: '9',
+    };
+    final numpad = <LogicalKeyboardKey, String>{
+      LogicalKeyboardKey.numpad0: '0',
+      LogicalKeyboardKey.numpad1: '1',
+      LogicalKeyboardKey.numpad2: '2',
+      LogicalKeyboardKey.numpad3: '3',
+      LogicalKeyboardKey.numpad4: '4',
+      LogicalKeyboardKey.numpad5: '5',
+      LogicalKeyboardKey.numpad6: '6',
+      LogicalKeyboardKey.numpad7: '7',
+      LogicalKeyboardKey.numpad8: '8',
+      LogicalKeyboardKey.numpad9: '9',
+    };
+    return topRow[key] ?? numpad[key];
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    // A held key must not type four digits and submit a wrong PIN.
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final digit = digitFor(event.logicalKey);
+    if (digit != null) {
+      _onDigit(digit);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.backspace) {
+      _onBackspace();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _clear();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _clear() {
+    if (_entered.isEmpty && _error == null) return;
+    HapticService.tap();
+    setState(() {
+      _entered = '';
+      _error = null;
+    });
   }
 
   void _onDigit(String d) {
@@ -95,18 +167,46 @@ class _LockScreenState extends State<LockScreen>
         customBorder: const CircleBorder(),
         onTap: onTap,
         child: SizedBox(
-          width: 72,
-          height: 72,
+          width: _keySize,
+          height: _keySize,
           child: Center(
             child: icon != null
-                ? Icon(icon, size: 26, color: cs.onSurface)
+                ? Icon(icon, size: _isDesktop ? 24 : 26, color: cs.onSurface)
                 : Text(
                     label,
-                    style: const TextStyle(
-                      fontSize: 26,
+                    style: TextStyle(
+                      fontSize: _isDesktop ? 22 : 26,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The Clear key. Desktop has no biometrics, so the slot the fingerprint key
+  /// would take says مسح instead of leaving a hole (#32).
+  Widget _clearKey() {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: Colors.transparent,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: _clear,
+        child: SizedBox(
+          width: _keySize,
+          height: _keySize,
+          child: Center(
+            child: Text(
+              'مسح',
+              style: TextStyle(
+                fontSize: _isDesktop ? 15 : 16,
+                fontWeight: FontWeight.w800,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
           ),
         ),
       ),
@@ -118,10 +218,14 @@ class _LockScreenState extends State<LockScreen>
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       body: SafeArea(
-        child: Center(
+        child: Focus(
+          focusNode: _keyboardFocus,
+          autofocus: true,
+          onKeyEvent: _onKey,
+          child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 340),
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -193,28 +297,32 @@ class _LockScreenState extends State<LockScreen>
                               .map((d) => _buildKey(d, onTap: () => _onDigit(d)))
                               .toList(),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: rowGap),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: ['4', '5', '6']
                               .map((d) => _buildKey(d, onTap: () => _onDigit(d)))
                               .toList(),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: rowGap),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: ['7', '8', '9']
                               .map((d) => _buildKey(d, onTap: () => _onDigit(d)))
                               .toList(),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: rowGap),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
                             if (_supportsBiometrics)
-                              _buildKey('', icon: Icons.fingerprint_rounded, onTap: _tryBiometric)
+                              _buildKey(
+                                '',
+                                icon: Icons.fingerprint_rounded,
+                                onTap: _tryBiometric,
+                              )
                             else
-                              const SizedBox(width: 72, height: 72),
+                              _clearKey(),
                             _buildKey('0', onTap: () => _onDigit('0')),
                             _buildKey('', icon: Icons.backspace_outlined, onTap: _onBackspace),
                           ],
@@ -222,10 +330,22 @@ class _LockScreenState extends State<LockScreen>
                       ],
                     ),
                   ),
+                  if (_isDesktop) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      'لوحة المفاتيح: الأرقام، Backspace للمسح، Esc لتفريغ الرمز',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
+        ),
         ),
       ),
     );
