@@ -139,7 +139,6 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
           GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
-          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
           CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -159,9 +158,6 @@ jobs:
           # still compiles and Google Calendar stays unconfigured by design.
           if [ -z "$GOOGLE_DESKTOP_CLIENT_ID" ]; then
             echo "::warning::GOOGLE_DESKTOP_CLIENT_ID is not set; desktop Google Calendar sign-in will be unavailable in this build."
-          fi
-          if [ -z "$GOOGLE_DESKTOP_CLIENT_SECRET" ]; then
-            echo "::warning::GOOGLE_DESKTOP_CLIENT_SECRET is not set; the desktop token exchange will send no client secret."
           fi
           echo "All required release secrets are set."
       - name: Prepare Android project files
@@ -215,7 +211,6 @@ jobs:
         env:
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
           GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
-          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
           CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -226,7 +221,6 @@ jobs:
           flutter build apk --release --split-per-abi
           --dart-define="GOOGLE_SERVER_CLIENT_ID=$GOOGLE_SERVER_CLIENT_ID"
           --dart-define="GOOGLE_DESKTOP_CLIENT_ID=$GOOGLE_DESKTOP_CLIENT_ID"
-          --dart-define="GOOGLE_DESKTOP_CLIENT_SECRET=$GOOGLE_DESKTOP_CLIENT_SECRET"
           --dart-define="CLERK_PUBLISHABLE_KEY=$CLERK_PUBLISHABLE_KEY"
           --dart-define="SUPABASE_URL=${SUPABASE_URL:-https://pwmbpzgxhdyupkntfzue.supabase.co}"
           --dart-define="SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-sb_publishable_mny6Sx7puhqBI9PoO-nt4g_z1SWuSug}"
@@ -328,7 +322,6 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
-          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: |
           missing=0
           if [ -z "$CLERK_PUBLISHABLE_KEY" ]; then
@@ -338,21 +331,18 @@ jobs:
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
             echo "::warning::SUPABASE_URL / SUPABASE_ANON_KEY secrets are not set; the app will use its built-in defaults."
           fi
-          # A release tag ships the desktop Google client, so the two desktop
-          # secrets are required there and only warn on a verification build.
+          # A release tag ships the desktop Google client, so its client id is
+          # required there and only warns on a verification build. There is no
+          # client secret: the desktop OAuth client is a public client, so
+          # nothing confidential is compiled into the app or its artifacts.
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            for name in GOOGLE_DESKTOP_CLIENT_ID GOOGLE_DESKTOP_CLIENT_SECRET; do
-              if [ -z "${!name}" ]; then
-                echo "::error::Missing GitHub secret on a release tag: $name"
-                missing=1
-              fi
-            done
+            if [ -z "$GOOGLE_DESKTOP_CLIENT_ID" ]; then
+              echo "::error::Missing GitHub secret on a release tag: GOOGLE_DESKTOP_CLIENT_ID"
+              missing=1
+            fi
           else
             if [ -z "$GOOGLE_DESKTOP_CLIENT_ID" ]; then
               echo "::warning::GOOGLE_DESKTOP_CLIENT_ID is not set; desktop Google Calendar sign-in will be unavailable in this build."
-            fi
-            if [ -z "$GOOGLE_DESKTOP_CLIENT_SECRET" ]; then
-              echo "::warning::GOOGLE_DESKTOP_CLIENT_SECRET is not set; the desktop token exchange will send no client secret."
             fi
           fi
           if [ "$missing" -ne 0 ]; then exit 1; fi
@@ -399,7 +389,6 @@ jobs:
           # setting this secret switches it (getsentry/sentry-dart#3103).
           SENTRY_NATIVE_BACKEND: ${{ secrets.SENTRY_NATIVE_BACKEND }}
           GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
-          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
           CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -409,9 +398,10 @@ jobs:
         run: |
           $supabaseUrl = if ($env:SUPABASE_URL) { $env:SUPABASE_URL } else { 'https://pwmbpzgxhdyupkntfzue.supabase.co' }
           $supabaseKey = if ($env:SUPABASE_ANON_KEY) { $env:SUPABASE_ANON_KEY } else { 'sb_publishable_mny6Sx7puhqBI9PoO-nt4g_z1SWuSug' }
+          # No client secret is passed on purpose: a secret compiled into a
+          # binary that anyone can download and unpack is not a secret.
           flutter build windows --release `
             --dart-define="GOOGLE_DESKTOP_CLIENT_ID=$env:GOOGLE_DESKTOP_CLIENT_ID" `
-            --dart-define="GOOGLE_DESKTOP_CLIENT_SECRET=$env:GOOGLE_DESKTOP_CLIENT_SECRET" `
             --dart-define="CLERK_PUBLISHABLE_KEY=$env:CLERK_PUBLISHABLE_KEY" `
             --dart-define="SUPABASE_URL=$supabaseUrl" `
             --dart-define="SUPABASE_ANON_KEY=$supabaseKey" `
