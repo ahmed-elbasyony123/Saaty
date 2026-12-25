@@ -40,7 +40,6 @@ DesktopSidebar _sidebar({
   VoidCallback? onCheckin,
   VoidCallback? onSettings,
   VoidCallback? onLock,
-  int? streakDays,
   String? syncLabel,
 }) {
   return DesktopSidebar(
@@ -51,7 +50,6 @@ DesktopSidebar _sidebar({
     onQuickCheckin: onCheckin,
     onOpenSettings: onSettings,
     onLock: onLock,
-    streakDays: streakDays,
     syncLabel: syncLabel,
   );
 }

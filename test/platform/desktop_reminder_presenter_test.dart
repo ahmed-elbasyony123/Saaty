@@ -163,7 +163,7 @@ void main() {
     expect(tray.fallbacks, 2);
   });
 
-  test('a throwing toast still reaches the fallback', () async {
+  test('a throwing toast falls back without blocking future toasts', () async {
     toasts.throwOnPresent = true;
     final presenter = build();
 
@@ -171,7 +171,7 @@ void main() {
 
     expect(tray.fallbacks, 1);
     expect(banners, hasLength(1));
-    expect(presenter.toastsBlocked, isTrue);
+    expect(presenter.toastsBlocked, isFalse);
   });
 
   test('an unregistered plugin blocks toasts before the first reminder', () async {

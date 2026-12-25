@@ -48,10 +48,8 @@ jobs:
         with:
           channel: 'stable'
           cache: true
-      # Nine pre-existing warnings (unused imports, an unused local) fail the
-      # default analyze gate; errors still fail it.
       - name: Analyze
-        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+        run: flutter analyze --no-fatal-infos
       # sqflite_common_ffi loads the system SQLite through libsqlite3.so, which
       # the Ubuntu image does not ship. Without it the migration tests cannot
       # run at all, and a migration test that skips is how a fresh install that
@@ -100,7 +98,7 @@ jobs:
           while IFS= read -r path; do
             [ -z "$path" ] && continue
             case "$path" in
-              windows/*|lib/*|.github/workflows/*|pubspec.yaml|pubspec.lock)
+              windows/*|lib/*|installer/*|scripts/package_windows.ps1|assets/*|.github/workflows/*|pubspec.yaml|pubspec.lock)
                 relevant=true
                 break
                 ;;

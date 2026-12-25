@@ -32,16 +32,16 @@ the user to connect again. Signing out revokes the token at
 
 ## Where the credentials come from
 
-The release workflow supplies both values from repository secrets, so a build
-from CI is configured without anyone passing flags by hand:
+The release workflow supplies the Desktop client id from repository secrets, so
+a CI build is configured without anyone passing flags by hand:
 
 - `secrets.GOOGLE_DESKTOP_CLIENT_ID` -> `--dart-define=GOOGLE_DESKTOP_CLIENT_ID`
-- `secrets.GOOGLE_DESKTOP_CLIENT_SECRET` -> `--dart-define=GOOGLE_DESKTOP_CLIENT_SECRET`
 
-Neither is echoed or logged. They are wired into every build step that produces
-a runnable app: the Android release build today, and the Windows job described
-at the foot of `.github/workflows/release.yml` once `windows/` lands. A local
-`flutter run` needs the same two `--dart-define`s passed explicitly.
+The Windows Desktop client is a public PKCE client, so CI intentionally omits
+`GOOGLE_DESKTOP_CLIENT_SECRET` (see `.github/workflows/release.yml`). It is not
+echoed or logged. A local `flutter run` needs `--dart-define=GOOGLE_DESKTOP_CLIENT_ID=...`
+passed explicitly (and may optionally pass `GOOGLE_DESKTOP_CLIENT_SECRET` if
+your OAuth client requires one).
 
 ## Empirical verification record
 

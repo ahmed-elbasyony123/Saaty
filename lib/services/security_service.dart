@@ -38,7 +38,6 @@ class SecurityService {
   static const _v3MinIterations = 1000;
   static const _v3MaxIterations = 1000000;
   static const failedDecryptMessage = '🔒 [نص مشفّر — تأكد من كلمة مرور التشفير]';
-  static const _failedDecryptMessage = failedDecryptMessage;
 
   static const _pinScheme = 'pbkdf2-sha256';
   static const _pinIterations = 12000;
@@ -157,12 +156,12 @@ class SecurityService {
     if (cipherOrPlain.startsWith(_v3Prefix)) {
       try {
         final parts = cipherOrPlain.substring(_v3Prefix.length).split(':');
-        if (parts.length != 5) return _failedDecryptMessage;
+        if (parts.length != 5) return failedDecryptMessage;
         final iterations = int.tryParse(parts[0]);
         if (iterations == null ||
             iterations < _v3MinIterations ||
             iterations > _v3MaxIterations) {
-          return _failedDecryptMessage;
+          return failedDecryptMessage;
         }
         final salt = base64.decode(parts[1]);
         final iv = base64.decode(parts[2]);
@@ -175,7 +174,7 @@ class SecurityService {
         )) {
           // A wrong passphrase and a tampered text are indistinguishable here
           // by design: both are a rejection, never a guess.
-          return _failedDecryptMessage;
+          return failedDecryptMessage;
         }
         final encrypter = enc.Encrypter(
           enc.AES(enc.Key(keys.encKey), mode: enc.AESMode.cbc, padding: 'PKCS7'),
@@ -186,14 +185,14 @@ class SecurityService {
         );
       } catch (e, st) {
         logError('decrypt', e, st);
-        return _failedDecryptMessage;
+        return failedDecryptMessage;
       }
     }
 
     if (cipherOrPlain.startsWith(_v2Prefix)) {
       try {
         final parts = cipherOrPlain.substring(_v2Prefix.length).split(':');
-        if (parts.length != 3) return _failedDecryptMessage;
+        if (parts.length != 3) return failedDecryptMessage;
         final salt = base64.decode(parts[0]);
         final iv = base64.decode(parts[1]);
         final keyBytes = _pbkdf2(
@@ -209,18 +208,18 @@ class SecurityService {
           iv: enc.IV(iv),
         );
         final unpadded = _stripPkcs7(bytes);
-        if (unpadded == null) return _failedDecryptMessage;
+        if (unpadded == null) return failedDecryptMessage;
         try {
           return utf8.decode(unpadded);
         } on FormatException {
           // v2 carries no MAC, so a wrong passphrase can still pass the padding
           // check. A text that is not valid UTF-8 was never written by
           // encryptText, so it is a rejection rather than a guess.
-          return _failedDecryptMessage;
+          return failedDecryptMessage;
         }
       } catch (e, st) {
         logError('decrypt', e, st);
-        return _failedDecryptMessage;
+        return failedDecryptMessage;
       }
     }
 
@@ -252,7 +251,7 @@ class SecurityService {
         return encrypter.decrypt64(b64, iv: iv);
       } catch (e, st) {
         logError('decrypt-legacy', e, st);
-        return _failedDecryptMessage;
+        return failedDecryptMessage;
       }
     }
 

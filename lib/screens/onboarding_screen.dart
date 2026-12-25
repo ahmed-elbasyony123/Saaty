@@ -162,7 +162,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                   if (_step == 2 || _step == 3)
                     TextButton(
-                      onPressed: _next,
+                      onPressed: () {
+                        if (_step == 3) _lockEnabled = false;
+                        _next();
+                      },
                       child: Text(_step == 2 ? 'تخطّي الآن' : 'تخطّي'),
                     ),
                   const Spacer(),

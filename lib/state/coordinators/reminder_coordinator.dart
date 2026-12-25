@@ -17,6 +17,7 @@ import '../../services/reminder_dedupe_store.dart';
 import '../../services/reminder_runner.dart';
 import '../../services/reminder_scheduler.dart';
 import '../../services/reminder_toast_plan.dart';
+import '../../services/streak_service.dart';
 import '../app_session_state.dart';
 import '../session_hooks.dart';
 import 'busy_hours.dart';
@@ -105,10 +106,12 @@ class ReminderCoordinator {
       // A cancelled session is not activity: suppressing the streak-risk
       // reminder because of one would hide the day the user actually skipped
       // (#92).
-      final hasActivityToday = state.entries.any((e) => e.date == todayKey) ||
-          state.pomodoroSessions.any(
-            (p) => p.countsAsSession && p.date == todayKey,
-          );
+      final hasActivityToday = StreakService.hasActivityOn(
+        dateKey: todayKey,
+        entries: state.entries,
+        pomodoroSessions: state.pomodoroSessions,
+        habitCheckins: state.habitCheckins,
+      );
       await dependencies.reminders.syncStreakRiskReminder(
         hasActivityToday: hasActivityToday,
         currentStreak: state.streakSummary.currentStreak,
@@ -205,6 +208,7 @@ class ReminderCoordinator {
       if (imported > 0) {
         state.entries = await dependencies.data.getAllEntries();
         hooks.onChanged();
+        hooks.scheduleCloudSync();
         unawaited(hooks.refreshWidgets());
         unawaited(syncStreakRiskReminder());
       }
@@ -282,10 +286,12 @@ class ReminderCoordinator {
   /// logged activity, even if the app has been open since the morning.
   StreakRiskSnapshot _readStreakRisk() {
     final todayKey = formatDateKey(DateTime.now());
-    final hasActivityToday = state.entries.any((e) => e.date == todayKey) ||
-        state.pomodoroSessions.any(
-          (p) => p.countsAsSession && p.date == todayKey,
-        );
+    final hasActivityToday = StreakService.hasActivityOn(
+      dateKey: todayKey,
+      entries: state.entries,
+      pomodoroSessions: state.pomodoroSessions,
+      habitCheckins: state.habitCheckins,
+    );
     return StreakRiskSnapshot(
       currentStreak: state.streakSummary.currentStreak,
       hasActivityToday: hasActivityToday,

@@ -164,8 +164,6 @@ class ReminderDecision {
 
   /// The one reminder to show now, or `null` when nothing is due.
   final ReminderFire? fire;
-
-  bool get hasFire => fire != null;
 }
 
 typedef ReminderClock = DateTime Function();
@@ -206,9 +204,6 @@ class ReminderScheduler {
 
   /// Local hour of the evening streak-risk reminder.
   final int streakRiskHour;
-
-  /// Current wall-clock time as the scheduler sees it.
-  DateTime now() => _clock();
 
   /// Decides what to fire at [at] (default: the injected clock).
   ///

@@ -55,9 +55,6 @@ class RemindersSectionState extends State<RemindersSection> {
     _loadQuietWindows();
   }
 
-  /// Reloads the stored quiet windows; used by the assembler after a data wipe.
-  Future<void> reloadQuietWindows() => _loadQuietWindows();
-
   Future<void> _loadQuietWindows() async {
     final list = await QuietWindowService.instance.load();
     if (!mounted) return;
@@ -85,131 +82,25 @@ class RemindersSectionState extends State<RemindersSection> {
   }
 
   Future<void> _addQuietWindow() async {
-    final nameCtrl = TextEditingController();
-    var start = 8 * 60;
-    var end = 14 * 60;
-    final days = <int>{};
-    final ok = await showDialog<bool>(
+    final result = await showDialog<({String name, int start, int end, List<int> days})>(
       context: context,
-      builder: (dCtx) => StatefulBuilder(
-        builder: (dCtx, setDlg) {
-          Future<void> pickTime(bool isStart) async {
-            final initial = isStart ? start : end;
-            final picked = await showTimePicker(
-              context: dCtx,
-              initialTime: TimeOfDay(
-                hour: (initial ~/ 60) % 24,
-                minute: initial % 60,
-              ),
-            );
-            if (picked == null) return;
-            setDlg(() {
-              final mins = picked.hour * 60 + picked.minute;
-              if (isStart) {
-                start = mins;
-              } else {
-                end = mins;
-              }
-            });
-          }
-
-          return AlertDialog(
-            title: const Text('إضافة وقت صمت'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: 'الاسم (مثلاً: الجامعة، الشغل)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => pickTime(true),
-                          icon: const Icon(Icons.schedule, size: 18),
-                          label: Text('من ${_fmtMinute(start)}'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => pickTime(false),
-                          icon: const Icon(Icons.schedule, size: 18),
-                          label: Text('إلى ${_fmtMinute(end)}'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'الأيام (بدون اختيار = كل الأيام)',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: _weekdayNames.entries.map((e) {
-                      final selected = days.contains(e.key);
-                      return FilterChip(
-                        label: Text(e.value),
-                        selected: selected,
-                        onSelected: (v) => setDlg(() {
-                          if (v) {
-                            days.add(e.key);
-                          } else {
-                            days.remove(e.key);
-                          }
-                        }),
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dCtx).pop(false),
-                child: const Text('إلغاء'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(dCtx).pop(true),
-                child: const Text('حفظ'),
-              ),
-            ],
-          );
-        },
-      ),
+      builder: (_) => const _AddQuietWindowDialog(),
     );
-    if (ok != true) return;
-    final name = nameCtrl.text.trim().isEmpty
-        ? 'وقت الصمت'
-        : nameCtrl.text.trim();
-    if (start == end) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('وقت البداية لازم يختلف عن وقت النهاية'),
-          ),
-        );
-      }
+    if (result == null || !mounted) return;
+    if (result.start == result.end) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('وقت البداية لازم يختلف عن وقت النهاية'),
+        ),
+      );
       return;
     }
     final w = QuietWindow(
       id: 'qw_${DateTime.now().millisecondsSinceEpoch}',
-      name: name,
-      startMinute: start,
-      endMinute: end,
-      weekdays: days.toList()..sort(),
+      name: result.name,
+      startMinute: result.start,
+      endMinute: result.end,
+      weekdays: result.days,
     );
     await _saveQuietWindows([..._quietWindows, w]);
   }
@@ -658,6 +549,138 @@ class RemindersSectionState extends State<RemindersSection> {
               ),
             ],
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddQuietWindowDialog extends StatefulWidget {
+  const _AddQuietWindowDialog();
+
+  @override
+  State<_AddQuietWindowDialog> createState() => _AddQuietWindowDialogState();
+}
+
+class _AddQuietWindowDialogState extends State<_AddQuietWindowDialog> {
+  final TextEditingController _nameCtrl = TextEditingController();
+  int _start = 8 * 60;
+  int _end = 14 * 60;
+  final Set<int> _days = <int>{};
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickTime(bool isStart) async {
+    final initial = isStart ? _start : _end;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: (initial ~/ 60) % 24,
+        minute: initial % 60,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      final mins = picked.hour * 60 + picked.minute;
+      if (isStart) {
+        _start = mins;
+      } else {
+        _end = mins;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('إضافة وقت صمت'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'الاسم (مثلاً: الجامعة، الشغل)',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _pickTime(true),
+                    icon: const Icon(Icons.schedule, size: 18),
+                    label: Text(
+                      'من ${RemindersSectionState._fmtMinute(_start)}',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _pickTime(false),
+                    icon: const Icon(Icons.schedule, size: 18),
+                    label: Text(
+                      'إلى ${RemindersSectionState._fmtMinute(_end)}',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'الأيام (بدون اختيار = كل الأيام)',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: RemindersSectionState._weekdayNames.entries.map((e) {
+                final selected = _days.contains(e.key);
+                return FilterChip(
+                  label: Text(e.value),
+                  selected: selected,
+                  onSelected: (v) => setState(() {
+                    if (v) {
+                      _days.add(e.key);
+                    } else {
+                      _days.remove(e.key);
+                    }
+                  }),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final name = _nameCtrl.text.trim().isEmpty
+                ? 'وقت الصمت'
+                : _nameCtrl.text.trim();
+            Navigator.of(context).pop((
+              name: name,
+              start: _start,
+              end: _end,
+              days: _days.toList()..sort(),
+            ));
+          },
+          child: const Text('حفظ'),
         ),
       ],
     );

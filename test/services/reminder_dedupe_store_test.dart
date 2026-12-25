@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saaty_journal/models/app_models.dart';
-import 'package:saaty_journal/services/goal_deadline.dart';
 import 'package:saaty_journal/services/reminder_dedupe_store.dart';
 import 'package:saaty_journal/services/reminder_scheduler.dart';
 import 'package:shared_preferences/shared_preferences.dart';

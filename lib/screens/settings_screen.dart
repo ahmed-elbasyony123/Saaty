@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/app_models.dart';
+import '../platform/platform.dart';
 import '../services/e2ee_passphrase_policy.dart';
 import '../services/haptic_service.dart';
 import '../services/sign_out_policy.dart';
@@ -179,15 +180,22 @@ class SettingsScreen extends StatelessWidget {
         return DataManagementSection(
           onClearLocalData: onClearLocalData,
           onResetCloudAccount: onResetCloudAccount,
-          // The reminders section lives on its own page now, so it reloads its
-          // quiet windows from storage the next time it is opened.
-          onQuietWindowsReload: () async {},
         );
     }
   }
 
   /// The width of the category rail in the desktop pane (#32).
   static const double categoryRailWidth = 262;
+
+  List<SettingsCategory> get _visibleCategories {
+    final isDesktop =
+        AppDependencies.currentOrNull?.capabilities.isDesktop ??
+        PlatformCapabilities.current().isDesktop;
+    return [
+      for (final category in SettingsCategory.values)
+        if (isDesktop || category != SettingsCategory.desktop) category,
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -196,7 +204,7 @@ class SettingsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        for (final category in SettingsCategory.values) ...[
+        for (final category in _visibleCategories) ...[
           _SettingsCategoryTile(
             category: category,
             onTap: () => _openCategory(context, category),
@@ -247,7 +255,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
         ),
-        for (final category in SettingsCategory.values)
+        for (final category in _visibleCategories)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Material(

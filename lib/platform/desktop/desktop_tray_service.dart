@@ -27,6 +27,7 @@ abstract class TrayDriver {
   Future<void> setIcon(String assetPath);
   Future<void> setTooltip(String tooltip);
   Future<void> setMenu(List<TrayMenuEntry> entries);
+  Future<void> popUpMenu() async {}
   void onLeftClick(void Function() handler);
   void onRightClick(void Function() handler);
   void onMenuClick(void Function(String id) handler);
@@ -35,6 +36,8 @@ abstract class TrayDriver {
 
 /// [TrayDriver] backed by `tray_manager`.
 class TrayManagerDriver implements TrayDriver {
+  final List<tray.TrayListener> _listeners = [];
+
   @override
   Future<void> setIcon(String assetPath) => tray.trayManager.setIcon(assetPath);
 
@@ -45,6 +48,9 @@ class TrayManagerDriver implements TrayDriver {
   @override
   Future<void> setMenu(List<TrayMenuEntry> entries) => tray.trayManager
       .setContextMenu(tray.Menu(items: _items(entries)));
+
+  @override
+  Future<void> popUpMenu() => tray.trayManager.popUpContextMenu();
 
   List<tray.MenuItem> _items(List<TrayMenuEntry> entries) {
     final items = <tray.MenuItem>[];
@@ -62,21 +68,33 @@ class TrayManagerDriver implements TrayDriver {
 
   @override
   void onLeftClick(void Function() handler) {
-    tray.trayManager.addListener(_LeftClickListener(handler));
+    final listener = _LeftClickListener(handler);
+    _listeners.add(listener);
+    tray.trayManager.addListener(listener);
   }
 
   @override
   void onRightClick(void Function() handler) {
-    tray.trayManager.addListener(_RightClickListener(handler));
+    final listener = _RightClickListener(handler);
+    _listeners.add(listener);
+    tray.trayManager.addListener(listener);
   }
 
   @override
   void onMenuClick(void Function(String id) handler) {
-    tray.trayManager.addListener(_MenuClickListener(handler));
+    final listener = _MenuClickListener(handler);
+    _listeners.add(listener);
+    tray.trayManager.addListener(listener);
   }
 
   @override
-  Future<void> dispose() => tray.trayManager.destroy();
+  Future<void> dispose() async {
+    for (final listener in _listeners) {
+      tray.trayManager.removeListener(listener);
+    }
+    _listeners.clear();
+    await tray.trayManager.destroy();
+  }
 }
 
 class _LeftClickListener with tray.TrayListener {
@@ -156,7 +174,10 @@ class DesktopTrayService implements TrayService {
     try {
       await _driver.setIcon(_iconAsset);
       _driver.onLeftClick(() => _onOpenApp?.call());
-      _driver.onRightClick(() => _pushMenu());
+      _driver.onRightClick(() async {
+        await _pushMenu();
+        await _driver.popUpMenu();
+      });
       _driver.onMenuClick(_handleMenuClick);
       await _pushMenu();
       _initialized = true;

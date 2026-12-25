@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 
+import '../../services/app_log.dart';
 import '../flutter_secure_secret_store.dart';
 import '../google_calendar_auth_adapter.dart';
 import '../secure_secret_store.dart';
@@ -12,10 +13,7 @@ import 'google_oauth_client.dart';
 import 'system_browser_launcher.dart';
 
 /// Scopes the desktop flow asks for: the account email plus calendar events.
-const List<String> desktopCalendarScopes = <String>[
-  'email',
-  'https://www.googleapis.com/auth/calendar.events',
-];
+const List<String> desktopCalendarScopes = kGoogleCalendarScopes;
 
 /// OAuth client id of the Google "Desktop app" client, injected at build time
 /// with `--dart-define=GOOGLE_DESKTOP_CLIENT_ID=...`.
@@ -196,22 +194,33 @@ class DesktopGoogleCalendarAuthAdapter extends GoogleCalendarAuthAdapter {
       final code = Completer<String?>();
       _pendingCode = code;
       server.listen((HttpRequest request) async {
-        if (request.uri.path != '/') {
-          request.response.statusCode = HttpStatus.notFound;
-          await request.response.close();
-          return;
+        bool handled = false;
+        bool accepted = false;
+        String received = '';
+        try {
+          if (request.uri.path != '/') {
+            request.response.statusCode = HttpStatus.notFound;
+            await request.response.close();
+            return;
+          }
+          handled = true;
+          // Google either returns a code or an error (`access_denied` when the
+          // user cancels). The state must match the one we sent, or the response
+          // did not come from our own authorization request.
+          final params = request.uri.queryParameters;
+          received = params['code'] ?? '';
+          final error = params['error'] ?? '';
+          accepted = error.isEmpty &&
+              received.isNotEmpty &&
+              params['state'] == state;
+          await _writeResultPage(request.response, ok: accepted);
+        } catch (e, st) {
+          logError('desktopCalendarOAuthCallback', e, st);
+        } finally {
+          if (handled && !code.isCompleted) {
+            code.complete(accepted ? received : null);
+          }
         }
-        // Google either returns a code or an error (`access_denied` when the
-        // user cancels). The state must match the one we sent, or the response
-        // did not come from our own authorization request.
-        final params = request.uri.queryParameters;
-        final received = params['code'] ?? '';
-        final error = params['error'] ?? '';
-        final accepted = error.isEmpty &&
-            received.isNotEmpty &&
-            params['state'] == state;
-        await _writeResultPage(request.response, ok: accepted);
-        if (!code.isCompleted) code.complete(accepted ? received : null);
       });
 
       final launched = await _launcher.open(

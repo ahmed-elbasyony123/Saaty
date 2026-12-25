@@ -50,6 +50,7 @@ class SoundService {
   AudioPlayer? _bigYahuPlayer;
   StreamSubscription<void>? _bigYahuCompleteSub;
   bool _bigYahuPlaying = false;
+  int _bigYahuGen = 0;
   bool get isBigYahuPlaying => _bigYahuPlaying;
 
   Future<void> load() async {
@@ -180,25 +181,34 @@ class SoundService {
 
   static Future<void> playBigYahuTheme() async {
     if (!instance._enabled) return;
+    final gen = ++instance._bigYahuGen;
     try {
-      await stopBigYahuThemeImmediate();
+      await _stopBigYahuInternal();
+      if (gen != instance._bigYahuGen) return;
       final p = instance._bigYahuPlayer ??= AudioPlayer();
       await p.setReleaseMode(ReleaseMode.stop);
+      if (gen != instance._bigYahuGen) return;
       instance._bigYahuPlaying = true;
       // Exactly one completion subscription per play: re-listening on every
       // call stacked a listener per playback and never released them (#28).
       await instance._cancelBigYahuComplete();
+      if (gen != instance._bigYahuGen) return;
       instance._bigYahuCompleteSub = p.onPlayerComplete.listen((_) {
-        instance._bigYahuPlaying = false;
+        if (gen == instance._bigYahuGen) instance._bigYahuPlaying = false;
       });
       await p.setVolume(1.0);
       await p.play(AssetSource('sounds/big_yahu.mp3'));
     } catch (_) {
-      instance._bigYahuPlaying = false;
+      if (gen == instance._bigYahuGen) instance._bigYahuPlaying = false;
     }
   }
 
   static Future<void> stopBigYahuThemeImmediate() async {
+    instance._bigYahuGen++;
+    await _stopBigYahuInternal();
+  }
+
+  static Future<void> _stopBigYahuInternal() async {
     instance._bigYahuPlaying = false;
     await instance._cancelBigYahuComplete();
     try {
@@ -217,14 +227,18 @@ class SoundService {
 
   static Future<void> stopBigYahuThemeFadeOut() async {
     if (!instance._bigYahuPlaying) return;
+    final gen = ++instance._bigYahuGen;
     instance._bigYahuPlaying = false;
+    await instance._cancelBigYahuComplete();
     final p = instance._bigYahuPlayer;
     if (p == null) return;
     try {
       for (double v = 0.8; v >= 0.0; v -= 0.2) {
+        if (gen != instance._bigYahuGen) return;
         await p.setVolume(v.clamp(0.0, 1.0));
         await Future<void>.delayed(const Duration(milliseconds: 55));
       }
+      if (gen != instance._bigYahuGen) return;
       await p.stop();
       await p.setVolume(1.0);
     } catch (_) {}

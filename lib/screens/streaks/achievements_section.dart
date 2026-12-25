@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/desktop_theme.dart';
-import '../../theme/desktop_tokens.dart';
 import '../../models/app_models.dart';
 import '../../theme/desktop_theme.dart';
 import '../../theme/desktop_tokens.dart';
@@ -399,7 +397,6 @@ class AchievementsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final totalTiers = achievements.fold<int>(0, (s, a) => s + a.tiers.length);
     final unlockedTiers = achievements.fold<int>(
       0,
@@ -427,7 +424,7 @@ class AchievementsSection extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-color: SaatyPaletteScope.paletteOf(context).card,
+            color: SaatyPaletteScope.paletteOf(context).card,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
               color: SaatyPaletteScope.paletteOf(context).border,
@@ -446,10 +443,10 @@ color: SaatyPaletteScope.paletteOf(context).card,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'لوحة الإنجازات والأوسمة 🏆',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: SaatyPaletteScope.paletteOf(context).inkPrimary,
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
                       ),
@@ -458,7 +455,7 @@ color: SaatyPaletteScope.paletteOf(context).card,
                     Text(
                       'فتحت $unlockedTiers من أصل $totalTiers شارة • ${claimableList.length} مكافأة جاهزة للاستلام',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.92),
+                        color: SaatyPaletteScope.paletteOf(context).inkSecondary,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -469,9 +466,10 @@ color: SaatyPaletteScope.paletteOf(context).card,
                       child: LinearProgressIndicator(
                         value: totalTiers == 0 ? 0 : unlockedTiers / totalTiers,
                         minHeight: 8,
-                        backgroundColor: Colors.white.withOpacity(0.22),
+                        backgroundColor: SaatyPaletteScope.paletteOf(context)
+                            .border,
                         valueColor: const AlwaysStoppedAnimation<Color>(
-                          Color(0xFFFFC800),
+                          StreaksPalette.duoGold,
                         ),
                       ),
                     ),

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:saaty_journal/models/app_models.dart';
 import 'package:saaty_journal/services/pomodoro_service.dart';
 import 'package:saaty_journal/screens/home/home_oled_aod_view.dart';
 

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
-import '../../platform/platform_capabilities.dart';
 import '../../services/haptic_service.dart';
 import '../../services/pomodoro_service.dart';
 import '../../services/sound_service.dart';
@@ -28,10 +27,8 @@ class HomeCinemaView extends StatelessWidget {
   final AppSettings settings;
   final bool showClockAndBattery;
   final bool doubleTapToAmoled;
-  final PlatformCapabilities caps;
   final Widget clockPill;
   final Widget aodView;
-  final VoidCallback onToggleClockAndBattery;
   final ValueChanged<bool> onSetOledAodMode;
   final VoidCallback onNotifyFloatingTimer;
   final VoidCallback onRequestStopOrPause;
@@ -69,10 +66,8 @@ class HomeCinemaView extends StatelessWidget {
     required this.settings,
     required this.showClockAndBattery,
     required this.doubleTapToAmoled,
-    required this.caps,
     required this.clockPill,
     required this.aodView,
-    required this.onToggleClockAndBattery,
     required this.onSetOledAodMode,
     required this.onNotifyFloatingTimer,
     required this.onRequestStopOrPause,

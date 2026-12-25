@@ -13,7 +13,6 @@ import '../../services/sign_out_policy.dart';
 import '../../services/sync_stamp_service.dart';
 import '../../services/sync_status.dart';
 import '../../services/sync_trigger_policy.dart';
-import '../../services/widget_service.dart';
 import '../app_session_state.dart';
 import '../session_hooks.dart';
 
@@ -147,10 +146,11 @@ class SyncCoordinator {
       _syncAgain = true;
       return;
     }
-    if (!await _ensureSignedInUserBound()) return;
     _syncing = true;
-    final previous = _beginAttempt();
     try {
+      if (!await _ensureSignedInUserBound()) return;
+      if (_disposed) return;
+      final previous = _beginAttempt();
       final res = await dependencies.cloudSync.sync(state.settings);
       await _applyOutcome(res, previousStatus: previous);
     } catch (e, st) {
@@ -169,10 +169,17 @@ class SyncCoordinator {
   }
 
   Future<void> handleCloudSyncNow() async {
-    if (!await _ensureSignedInUserBound()) return;
-    final previous = _beginAttempt();
+    if (_disposed) return;
+    if (_syncing) {
+      _syncAgain = true;
+      return;
+    }
+    _syncing = true;
     CloudSyncOutcome? res;
     try {
+      if (!await _ensureSignedInUserBound()) return;
+      if (_disposed) return;
+      final previous = _beginAttempt();
       res = await dependencies.cloudSync.sync(state.settings);
       await _applyOutcome(res, previousStatus: previous);
     } catch (e, st) {
@@ -181,8 +188,16 @@ class SyncCoordinator {
         state.consecutiveSyncFailures++;
         _setStatus(SyncStatus.error);
       }
+    } finally {
+      _syncing = false;
+      if (_syncAgain && !_disposed) {
+        _syncAgain = false;
+        unawaited(runAutoCloudSync());
+      }
     }
-    hooks.showSnack(res?.message ?? 'تعذر الاتصال بالسحابة.');
+    if (!_disposed) {
+      hooks.showSnack(res?.message ?? 'تعذر الاتصال بالسحابة.');
+    }
   }
 
   /// Applies one round-trip: rows, merged settings, sync time and status.
@@ -201,12 +216,18 @@ class SyncCoordinator {
     state.entries = await dependencies.data.getAllEntries();
     state.goals = await dependencies.data.getAllGoals();
     state.healthLogs = await dependencies.data.getAllHealthLogs();
+    state.pomodoroSessions = await dependencies.data.getAllPomodoroSessions();
+    state.countdowns = await dependencies.data.getAllCountdowns();
+    state.habits = await dependencies.data.getAllHabits();
+    state.habitCheckins = await dependencies.data.getAllHabitCheckins();
+    await hooks.reopenDueMilestones();
     // A pulled prefs/wallet row arrives merged; the settings that were sent up
     // are the ones it was merged into.
     state.settings = (res.settings ?? state.settings).copyWith(
       lastCloudSyncAt: DateTime.now().millisecondsSinceEpoch,
     );
     await dependencies.settings.saveSettings(state.settings);
+    unawaited(hooks.refreshWidgets());
     if (res.needsPassphrase) {
       // A condition the user has not dismissed yet re-opens the banner.
       if (previousStatus != SyncStatus.needsPassphrase) {
@@ -320,6 +341,7 @@ class SyncCoordinator {
     state.settings = updated;
     state.passphraseBannerDismissed = false;
     await hooks.updateSettings(updated);
+    unawaited(hooks.syncCrossDevice());
   }
 
   // ---------- Sign-in / sign-out ----------
@@ -435,6 +457,10 @@ class SyncCoordinator {
     state.goals = [];
     state.healthLogs = [];
     state.pomodoroSessions = [];
+    state.countdowns = [];
+    state.habits = [];
+    state.habitCheckins = [];
+    state.claimedDailyQuestIds = {};
     state.todayCalendarEvents = [];
     state.focusMinutesToday = 0;
     state.pomodorosToday = 0;
@@ -475,6 +501,10 @@ class SyncCoordinator {
     state.goals = [];
     state.healthLogs = [];
     state.pomodoroSessions = [];
+    state.countdowns = [];
+    state.habits = [];
+    state.habitCheckins = [];
+    state.claimedDailyQuestIds = {};
     state.todayCalendarEvents = [];
     state.focusMinutesToday = 0;
     state.pomodorosToday = 0;
@@ -486,20 +516,7 @@ class SyncCoordinator {
     state.unlocked = true;
     hooks.onChanged();
     await hooks.rescheduleReminders();
-    if (dependencies.capabilities.supportsHomeWidgets) {
-      try {
-        await WidgetService.updateHomeWidget(
-          entries: state.entries,
-          focusMinutesToday: 0,
-          streakDays: 0,
-          currentTask: state.currentTask,
-          startHour: state.settings.startHour,
-          checkinIntervalHours: state.settings.checkinIntervalHours,
-        );
-      } catch (e, st) {
-        logError('resetLocalDataWidget', e, st);
-      }
-    }
+    await hooks.refreshWidgets();
   }
 
   /// Deletes the signed-in user's cloud rows, then wipes local data.

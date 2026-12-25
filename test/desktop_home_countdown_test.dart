@@ -33,7 +33,6 @@ void main() {
 
   testWidgets('the countdown card takes four of the twelve columns',
       (tester) async {
-    const width = 1140.0;
     await tester.pumpWidget(host(
       DesktopHomeGrid(
         statRow: const SizedBox(height: 70),

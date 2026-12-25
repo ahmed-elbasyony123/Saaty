@@ -39,7 +39,6 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
   Timer? _ticker;
   Timer? _heartbeatTimer;
   Timer? _membersTimer;
-  final List<String> _cheers = [];
   final _joinCodeCtrl = TextEditingController();
   final _titleCtrl = TextEditingController();
 
@@ -155,6 +154,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
       }
       return;
     }
+    if (!mounted) return;
     HapticService.medium();
     _ticker?.cancel();
     _heartbeatTimer?.cancel();
@@ -166,7 +166,6 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
       _remainingSec = totalSec;
       _endTimeEpochMs = endMs;
       _running = true;
-      _cheers.clear();
       _latestCheer = null;
       _members = [];
     });
@@ -260,6 +259,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
         'انضم معي الآن في غرفة التركيز "${room.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/$code\nالكود: $code',
       );
     }
+    if (!mounted) return;
     await _enterRoom(room);
   }
 
@@ -273,12 +273,11 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
       return;
     }
     final res = await FocusRoomService.findRoomByCode(widget.settings, code);
+    if (!mounted) return;
     if (!res.ok || res.data == null) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(res.message.isEmpty ? 'تعذر العثور على الغرفة.' : res.message)),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.message.isEmpty ? 'تعذر العثور على الغرفة.' : res.message)),
+      );
       return;
     }
     await _enterRoom(res.data!);
@@ -289,6 +288,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
     final room = _activeRoom;
     if (room == null) return;
     await FocusRoomService.updateStatus(widget.settings, roomId: room.id, statusText: status);
+    if (!mounted) return;
     setState(() => _latestCheer = '$status — ${widget.userName}');
     await _refreshMembers();
   }

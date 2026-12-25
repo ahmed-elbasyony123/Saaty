@@ -1,5 +1,4 @@
 import '../models/app_models.dart';
-import 'recurrence_service.dart';
 import 'arabic_text_normalizer.dart';
 
 /// One thing the quick add understood, and the phrase it came from.
@@ -34,20 +33,6 @@ class QuickAddFact {
 
   /// The rule for a recurrence fact.
   final RecurrenceRule? recurrence;
-
-  /// What a chip shows once the user has edited it: the value, not the phrase
-  /// that produced it.
-  String get valueLabel {
-    switch (kind) {
-      case QuickAddFactKind.date:
-        return date ?? '';
-      case QuickAddFactKind.time:
-        return time ?? '';
-      case QuickAddFactKind.recurrence:
-        final rule = recurrence;
-        return rule == null ? '' : RecurrenceService.label(rule);
-    }
-  }
 }
 
 enum QuickAddFactKind { date, time, recurrence }
@@ -284,8 +269,7 @@ const String _periodWords =
 
 String _two(int value) => value.toString().padLeft(2, '0');
 
-String dateKey(DateTime day) =>
-    '${day.year.toString().padLeft(4, '0')}-${_two(day.month)}-${_two(day.day)}';
+String dateKey(DateTime day) => formatDateKey(day);
 
 String clockKey(int hour, int minute) => '${_two(hour)}:${_two(minute)}';
 
@@ -374,7 +358,7 @@ final List<_Rule> _dateRules = [
   _Rule(_rx('النهارده|النهاردة|اليوم'), (m, now) {
     return _FactValue(date: dateKey(_dayOnly(now)));
   }),
-  _Rule(_rx('بكره|بكره|غدا'), (m, now) => _FactValue(
+  _Rule(_rx('بكره|غدا'), (m, now) => _FactValue(
         date: dateKey(_dayOnly(now).add(const Duration(days: 1))),
       )),
   _Rule(_rx('امس|امبارح'), (m, now) => _FactValue(
@@ -415,7 +399,7 @@ final List<_Rule> _dateRules = [
 /// «5 العصر» is 17:00 because the word said so. «17» is 17:00 because it cannot
 /// be anything else. «5» alone is nothing, and stays in the title.
 (int, int)? _clockFromPeriod(int hour, int minute, String period) {
-  if (minute < 0 || minute > 59 || hour < 0 || hour > 23) return null;
+  if (minute < 0 || minute > 59 || hour < 1 || hour > 12) return null;
   final isMorning = const ['الصبح', 'صباحا', 'الصباح', 'صباح', 'الفجر', 'فجر']
       .contains(period);
   final isNoon = const ['الضهر', 'الظهر', 'ضهر', 'ظهر'].contains(period);
@@ -431,7 +415,7 @@ final List<_Rule> _dateRules = [
   }
   if (isNight) {
     // 11 بالليل is 23:00; 12 بالليل is midnight.
-    return (hour == 12 ? 0 : (hour < 12 ? hour + 12 : hour), minute);
+    return (hour == 12 ? 0 : hour + 12, minute);
   }
   return null;
 }

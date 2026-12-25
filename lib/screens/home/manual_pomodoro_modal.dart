@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
 import '../../services/haptic_service.dart';
-import '../../services/pomodoro_service.dart';
-import '../../services/sound_service.dart';
 import '../../widgets/adaptive_modal.dart';
 
 /// Manual Pomodoro entry sheet: log a session that was not timed in the app.
@@ -28,36 +26,109 @@ Future<void> showManualPomodoroSheet({
   required void Function(int addMinutes, bool completedPomodoro) onStatsUpdated,
 }) async {
   HapticService.tap();
-  int durationMin = settings.focusMinutes;
-  final customCtrl = TextEditingController(text: '$durationMin');
-  final noteCtrl = TextEditingController(text: taskController.text.trim());
-  String? goalId = currentGoalId;
-  String? milestoneId = currentMilestoneId;
-  String dateKey = formatDateKey(DateTime.now());
-
   await showAdaptiveModal<void>(
     context: context,
     desktopMaxWidth: SaatyDialogWidth.manualPomodoro,
-    builder: (sheetCtx) => StatefulBuilder(
-      builder: (sheetCtx, setSheet) {
-        Goal? selectedGoal;
-        for (final g in goals) {
-          if (g.id == goalId) {
-            selectedGoal = g;
-            break;
-          }
-        }
-        return SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              4,
-              20,
-              MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+    builder: (sheetCtx) => _ManualPomodoroSheet(
+      parentContext: context,
+      settings: settings,
+      goals: goals,
+      currentGoalId: currentGoalId,
+      currentMilestoneId: currentMilestoneId,
+      initialNote: taskController.text.trim(),
+      onRecordPomodoroSession: onRecordPomodoroSession,
+      onStatsUpdated: onStatsUpdated,
+    ),
+  );
+}
+
+class _ManualPomodoroSheet extends StatefulWidget {
+  const _ManualPomodoroSheet({
+    required this.parentContext,
+    required this.settings,
+    required this.goals,
+    required this.currentGoalId,
+    required this.currentMilestoneId,
+    required this.initialNote,
+    required this.onRecordPomodoroSession,
+    required this.onStatsUpdated,
+  });
+
+  final BuildContext parentContext;
+  final AppSettings settings;
+  final List<Goal> goals;
+  final String? currentGoalId;
+  final String? currentMilestoneId;
+  final String initialNote;
+  final Future<int> Function({
+    required int durationMinutes,
+    String? goalId,
+    String? milestoneId,
+    String taskText,
+    String? dateKey,
+    bool isManual,
+    bool hardMode,
+    bool alreadyCountedMinutesInTodayStats,
+    List<PomodoroSegment> segments,
+  })? onRecordPomodoroSession;
+  final void Function(int addMinutes, bool completedPomodoro) onStatsUpdated;
+
+  @override
+  State<_ManualPomodoroSheet> createState() => _ManualPomodoroSheetState();
+}
+
+class _ManualPomodoroSheetState extends State<_ManualPomodoroSheet> {
+  late int durationMin;
+  late final TextEditingController customCtrl;
+  late final TextEditingController noteCtrl;
+  String? goalId;
+  String? milestoneId;
+  late String dateKey;
+
+  @override
+  void initState() {
+    super.initState();
+    durationMin = widget.settings.focusMinutes;
+    customCtrl = TextEditingController(text: '$durationMin');
+    noteCtrl = TextEditingController(text: widget.initialNote);
+    goalId = widget.currentGoalId;
+    milestoneId = widget.currentMilestoneId;
+    dateKey = formatDateKey(DateTime.now());
+  }
+
+  @override
+  void dispose() {
+    customCtrl.dispose();
+    noteCtrl.dispose();
+    super.dispose();
+  }
+
+  void setSheet(VoidCallback fn) => setState(fn);
+
+  @override
+  Widget build(BuildContext sheetCtx) {
+    final goals = widget.goals;
+    final onRecordPomodoroSession = widget.onRecordPomodoroSession;
+    final onStatsUpdated = widget.onStatsUpdated;
+    final context = widget.parentContext;
+    Goal? selectedGoal;
+    for (final g in goals) {
+      if (g.id == goalId) {
+        selectedGoal = g;
+        break;
+      }
+    }
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          4,
+          20,
+          MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text(
@@ -218,7 +289,7 @@ Future<void> showManualPomodoroSheet({
                               .clamp(1, 360);
                       HapticService.success();
                       if (onRecordPomodoroSession != null) {
-                        await onRecordPomodoroSession!(
+                        await onRecordPomodoroSession(
                           durationMinutes: mins,
                           goalId: goalId,
                           milestoneId: milestoneId,
@@ -252,7 +323,5 @@ Future<void> showManualPomodoroSheet({
             ),
           ),
         );
-      },
-    ),
-  );
+  }
 }

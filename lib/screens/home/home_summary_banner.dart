@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
-import '../../services/update_check_service.dart';
 import '../../widgets/saaty_lottie.dart';
 
 /// Compact top summary: progress, streak and Saaty state.
 class HomeSummaryBanner extends StatelessWidget {
   final AppSettings settings;
-  final UpdateInfo? update;
-  final VoidCallback onDismissUpdate;
   final String mascotAsset;
   final int loggedSlots;
   final String moodText;
@@ -18,8 +15,6 @@ class HomeSummaryBanner extends StatelessWidget {
   const HomeSummaryBanner({
     super.key,
     required this.settings,
-    required this.update,
-    required this.onDismissUpdate,
     required this.mascotAsset,
     required this.loggedSlots,
     required this.moodText,

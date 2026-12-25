@@ -167,46 +167,12 @@ class AdvancedPreferencesSection extends StatelessWidget {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () {
-                        final ctrl = TextEditingController();
-                        showDialog(
+                        showDialog<void>(
                           context: context,
-                          builder: (dCtx) => AlertDialog(
-                            title: const Text('استرجاع نسخة احتياطية'),
-                            content: TextField(
-                              controller: ctrl,
-                              maxLines: 5,
-                              decoration: const InputDecoration(
-                                hintText: 'الصق كود JSON هنا...',
-                                border: OutlineInputBorder(),
-                              ),
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.of(dCtx).pop(),
-                                child: const Text('إلغاء'),
-                              ),
-                              FilledButton(
-                                onPressed: () async {
-                                  final res =
-                                      await BackupService.restoreFromJson(
-                                        ctrl.text,
-                                      );
-                                  if (res.settings != null) {
-                                    await onSettingsChanged(res.settings!);
-                                  }
-                                  if (res.ok) {
-                                    await onBackupRestored?.call();
-                                  }
-                                  if (dCtx.mounted) Navigator.of(dCtx).pop();
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(res.message)),
-                                    );
-                                  }
-                                },
-                                child: const Text('استرجاع'),
-                              ),
-                            ],
+                          builder: (_) => _RestoreJsonDialog(
+                            parentContext: context,
+                            onSettingsChanged: onSettingsChanged,
+                            onBackupRestored: onBackupRestored,
                           ),
                         );
                       },
@@ -381,6 +347,70 @@ class AdvancedPreferencesSection extends StatelessWidget {
               ],
             ],
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RestoreJsonDialog extends StatefulWidget {
+  const _RestoreJsonDialog({
+    required this.parentContext,
+    required this.onSettingsChanged,
+    this.onBackupRestored,
+  });
+
+  final BuildContext parentContext;
+  final Future<void> Function(AppSettings) onSettingsChanged;
+  final Future<void> Function()? onBackupRestored;
+
+  @override
+  State<_RestoreJsonDialog> createState() => _RestoreJsonDialogState();
+}
+
+class _RestoreJsonDialogState extends State<_RestoreJsonDialog> {
+  final TextEditingController _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('استرجاع نسخة احتياطية'),
+      content: TextField(
+        controller: _ctrl,
+        maxLines: 5,
+        decoration: const InputDecoration(
+          hintText: 'الصق كود JSON هنا...',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () async {
+            final res = await BackupService.restoreFromJson(_ctrl.text);
+            if (res.settings != null) {
+              await widget.onSettingsChanged(res.settings!);
+            }
+            if (res.ok) {
+              await widget.onBackupRestored?.call();
+            }
+            if (context.mounted) Navigator.of(context).pop();
+            if (widget.parentContext.mounted) {
+              ScaffoldMessenger.of(widget.parentContext).showSnackBar(
+                SnackBar(content: Text(res.message)),
+              );
+            }
+          },
+          child: const Text('استرجاع'),
         ),
       ],
     );

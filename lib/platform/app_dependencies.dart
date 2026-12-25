@@ -135,6 +135,7 @@ class AppDependencies {
 
     if (capabilities.isDesktop) {
       final windowService = window ?? DesktopWindowService();
+      final secretStore = secrets ?? FlutterSecureSecretStore();
       return AppDependencies(
         capabilities: capabilities,
         keepAwake: keepAwake ?? DesktopKeepAwakeAdapter(),
@@ -145,8 +146,10 @@ class AppDependencies {
         miniMode:
             miniMode ?? DesktopMiniModeController(window: windowService),
         files: files ?? DesktopFileTransferAdapter(),
-        calendarAuth: calendarAuth ?? DesktopGoogleCalendarAuthAdapter(),
-        secrets: secrets ?? FlutterSecureSecretStore(),
+        calendarAuth:
+            calendarAuth ??
+            DesktopGoogleCalendarAuthAdapter(secrets: secretStore),
+        secrets: secretStore,
         data: dataStore,
         settings: settingsStore,
         cloudSync: syncGateway,

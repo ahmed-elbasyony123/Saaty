@@ -1,5 +1,5 @@
 name: saaty_journal
-description: تطبيق ساعتي (الإصدار 1.5.2) — تصميم مطوّر بخط عربي احترافي، أنميشنات ساعو التفاعلية، أزرار ثلاثية الأبعاد، ونظام الإنجازات الأسطوري.
+description: تطبيق ساعتي — تصميم مطوّر بخط عربي احترافي، أنميشنات ساعو التفاعلية، أزرار ثلاثية الأبعاد، ونظام الإنجازات الأسطوري.
 publish_to: 'none'
 version: 1.7.1+13
 
@@ -35,7 +35,6 @@ dependencies:
   local_auth: ^2.3.0
   encrypt: ^5.0.3
   crypto: ^3.0.3
-  lottie: ^3.1.2
   app_links: ^6.3.2
   clerk_flutter: ^0.0.18-beta
   clerk_auth: ^0.0.18-beta
@@ -95,7 +94,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon/tray_icon.ico
-    - assets/lottie/
     - assets/sounds/
     - assets/fonts/OFL.txt
   fonts:

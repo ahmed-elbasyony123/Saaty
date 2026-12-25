@@ -57,353 +57,11 @@ class GoalsScreen extends StatelessWidget {
   });
 
   void _openGoalDialog(BuildContext context, {Goal? existing}) {
-    final goalId = existing?.id ?? 'g_${DateTime.now().millisecondsSinceEpoch}';
-    final titleCtrl = TextEditingController(text: existing?.title ?? '');
-    final hoursCtrl = TextEditingController(
-      text: (existing?.targetHours ?? 10).toString(),
-    );
-    final newSubtaskCtrl = TextEditingController();
-    // Enter adds the subtask and hands the same field straight back, so a list
-    // of five steps is five typed lines rather than five clicks.
-    final newSubtaskFocus = FocusNode();
-    final milestoneKeys = <GlobalKey>[];
-    String category = existing?.category ?? 'عمل';
-    String? deadline = existing?.deadline;
-    final editableMilestones = <GoalMilestone>[...(existing?.milestones ?? [])];
-
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) {
-          void addSubtask() {
-            final text = newSubtaskCtrl.text.trim();
-            if (text.isEmpty) {
-              // A rejected add must not steal the keyboard: the user is still
-              // typing, they just have not typed anything yet.
-              newSubtaskFocus.requestFocus();
-              return;
-            }
-            HapticService.tap();
-            setDlgState(() {
-              editableMilestones.add(
-                GoalMilestone(
-                  id: 'm_${DateTime.now().millisecondsSinceEpoch}_${editableMilestones.length}',
-                  goalId: goalId,
-                  text: text,
-                ),
-              );
-              milestoneKeys.add(GlobalKey());
-              newSubtaskCtrl.clear();
-            });
-            newSubtaskFocus.requestFocus();
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              final key = milestoneKeys.lastOrNull;
-              if (key?.currentContext == null) return;
-              Scrollable.ensureVisible(
-                key!.currentContext!,
-                duration: const Duration(milliseconds: 180),
-                alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-              );
-            });
-          }
-
-          Future<void> editSubtask(int index) async {
-            final ms = editableMilestones[index];
-            final editCtrl = TextEditingController(text: ms.text);
-            final updated = await showDialog<String>(
-              context: ctx,
-              builder: (eCtx) => AlertDialog(
-                title: const Text('تعديل الخطوة الفرعية'),
-                content: TextField(
-                  controller: editCtrl,
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'عنوان الخطوة',
-                    border: OutlineInputBorder(),
-                  ),
-                  onSubmitted: (v) => Navigator.of(eCtx).pop(v.trim()),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(eCtx).pop(),
-                    child: const Text('إلغاء'),
-                  ),
-                  FilledButton(
-                    onPressed: () =>
-                        Navigator.of(eCtx).pop(editCtrl.text.trim()),
-                    child: const Text('حفظ'),
-                  ),
-                ],
-              ),
-            );
-            if (updated != null && updated.isNotEmpty) {
-              setDlgState(() {
-                editableMilestones[index] = ms.copyWith(text: updated);
-              });
-            }
-          }
-
-          final cs = Theme.of(ctx).colorScheme;
-          return AlertDialog(
-            title: Text(existing != null ? 'تعديل الهدف' : 'هدف جديد'),
-            content: SizedBox(
-              width: 360,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      controller: titleCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'عنوان الهدف',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      value: category,
-                      decoration: const InputDecoration(
-                        labelText: 'التصنيف',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: const ['عمل', 'دراسة', 'شخصي', 'صحة']
-                          .map(
-                            (c) => DropdownMenuItem(value: c, child: Text(c)),
-                          )
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) setDlgState(() => category = v);
-                      },
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: hoursCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'الساعات المستهدفة',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () async {
-                        HapticService.tap();
-                        final initial =
-                            (deadline != null
-                                ? DateTime.tryParse(deadline!)
-                                : null) ??
-                            DateTime.now().add(const Duration(days: 7));
-                        final picked = await showDatePicker(
-                          context: ctx,
-                          initialDate: initial,
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime(2100),
-                          helpText: 'اختر الموعد النهائي (اختياري)',
-                          cancelText: 'إلغاء',
-                          confirmText: 'اختيار',
-                        );
-                        if (picked != null) {
-                          setDlgState(() => deadline = formatDateKey(picked));
-                        }
-                      },
-                      child: InputDecorator(
-                        decoration: InputDecoration(
-                          labelText: 'الموعد النهائي (اختياري)',
-                          border: const OutlineInputBorder(),
-                          prefixIcon: const Icon(Icons.event_outlined),
-                          suffixIcon: deadline != null
-                              ? IconButton(
-                                  tooltip: 'إزالة الموعد النهائي',
-                                  icon: const Icon(Icons.close, size: 18),
-                                  onPressed: () {
-                                    HapticService.tap();
-                                    setDlgState(() => deadline = null);
-                                  },
-                                )
-                              : null,
-                        ),
-                        child: Text(
-                          deadline ?? 'بدون موعد نهائي',
-                          style: TextStyle(
-                            color: deadline != null
-                                ? cs.onSurface
-                                : cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.checklist_rounded,
-                          size: 18,
-                          color: cs.primary,
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          'الخطوات الفرعية (Subtasks)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const Spacer(),
-                        if (editableMilestones.isNotEmpty)
-                          Text(
-                            '${editableMilestones.length}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: cs.primary,
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: newSubtaskCtrl,
-                            focusNode: newSubtaskFocus,
-                            textInputAction: TextInputAction.done,
-                            onSubmitted: (_) => addSubtask(),
-                            decoration: const InputDecoration(
-                              hintText: 'أضف خطوة فرعية...',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton.filled(
-                          tooltip: 'إضافة خطوة',
-                          onPressed: addSubtask,
-                          icon: const Icon(Icons.add_rounded),
-                        ),
-                      ],
-                    ),
-                    if (editableMilestones.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: cs.surfaceContainerHighest.withOpacity(0.4),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: cs.outlineVariant),
-                        ),
-                        child: Column(
-                          children: [
-                            for (int i = 0; i < editableMilestones.length; i++)
-                              Container(
-                                decoration: i < editableMilestones.length - 1
-                                    ? BoxDecoration(
-                                        border: Border(
-                                          bottom: BorderSide(
-                                            color: cs.outlineVariant
-                                                .withOpacity(0.5),
-                                          ),
-                                        ),
-                                      )
-                                    : null,
-                                child: ListTile(
-                                  dense: true,
-                                  visualDensity: VisualDensity.compact,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 0,
-                                  ),
-                                  leading: Icon(
-                                    editableMilestones[i].done
-                                        ? Icons.check_circle_rounded
-                                        : Icons.radio_button_unchecked,
-                                    size: 18,
-                                    color: editableMilestones[i].done
-                                        ? cs.primary
-                                        : cs.outline,
-                                  ),
-                                  title: Text(
-                                    editableMilestones[i].text,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      decoration: editableMilestones[i].done
-                                          ? TextDecoration.lineThrough
-                                          : null,
-                                    ),
-                                  ),
-                                  subtitle:
-                                      editableMilestones[i].spentMinutes > 0
-                                      ? Text(
-                                          '⏱ ${formatDurationMinutesArabic(editableMilestones[i].spentMinutes)}',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: cs.primary,
-                                          ),
-                                        )
-                                      : null,
-                                  onTap: () => editSubtask(i),
-                                  trailing: IconButton(
-                                    tooltip: 'حذف الخطوة',
-                                    icon: const Icon(Icons.close, size: 18),
-                                    onPressed: () {
-                                      HapticService.tap();
-                                      setDlgState(
-                                        () => editableMilestones.removeAt(i),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('إلغاء'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  final title = titleCtrl.text.trim();
-                  if (title.isEmpty) return;
-                  // Auto-add pending text in the subtask input if user typed one
-                  final pendingSub = newSubtaskCtrl.text.trim();
-                  if (pendingSub.isNotEmpty) {
-                    editableMilestones.add(
-                      GoalMilestone(
-                        id: 'm_${DateTime.now().millisecondsSinceEpoch}_${editableMilestones.length}',
-                        goalId: goalId,
-                        text: pendingSub,
-                      ),
-                    );
-                  }
-                  final targetH = int.tryParse(hoursCtrl.text.trim()) ?? 10;
-                  final goal = Goal(
-                    id: goalId,
-                    title: title,
-                    category: category,
-                    targetHours: targetH.clamp(1, 500),
-                    loggedHours: existing?.loggedHours ?? 0,
-                    loggedMinutes: existing?.totalLoggedMinutes ?? 0,
-                    deadline: deadline,
-                    lastWorkedDate: existing?.lastWorkedDate,
-                    milestones: editableMilestones,
-                  );
-                  onSaveGoal(goal);
-                  Navigator.of(ctx).pop();
-                },
-                child: const Text('حفظ'),
-              ),
-            ],
-          );
-        },
+      builder: (_) => _GoalEditorDialog(
+        existing: existing,
+        onSaveGoal: onSaveGoal,
       ),
     );
   }
@@ -441,12 +99,7 @@ class GoalsScreen extends StatelessWidget {
     return !dt.isBefore(DateTime.now().subtract(Duration(days: days)));
   }
 
-  String _dateLabel(DateTime d) {
-    final y = d.year.toString().padLeft(4, '0');
-    final m = d.month.toString().padLeft(2, '0');
-    final day = d.day.toString().padLeft(2, '0');
-    return '$y-$m-$day';
-  }
+  String _dateLabel(DateTime d) => formatDateKey(d);
 
   Widget _forecastLine(BuildContext context, Goal g) {
     final cs = Theme.of(context).colorScheme;
@@ -795,6 +448,409 @@ class GoalsScreen extends StatelessWidget {
               child: const Text('+1 ساعة'),
             ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+class _GoalEditorDialog extends StatefulWidget {
+  const _GoalEditorDialog({
+    required this.existing,
+    required this.onSaveGoal,
+  });
+
+  final Goal? existing;
+  final ValueChanged<Goal> onSaveGoal;
+
+  @override
+  State<_GoalEditorDialog> createState() => _GoalEditorDialogState();
+}
+
+class _GoalEditorDialogState extends State<_GoalEditorDialog> {
+  late final String _goalId;
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _hoursCtrl;
+  final TextEditingController _newSubtaskCtrl = TextEditingController();
+  final FocusNode _newSubtaskFocus = FocusNode();
+  late final List<GoalMilestone> _editableMilestones;
+  late final List<GlobalKey> _milestoneKeys;
+  late String _category;
+  String? _deadline;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    _goalId = existing?.id ?? 'g_${DateTime.now().millisecondsSinceEpoch}';
+    _titleCtrl = TextEditingController(text: existing?.title ?? '');
+    _hoursCtrl = TextEditingController(
+      text: (existing?.targetHours ?? 10).toString(),
+    );
+    _category = existing?.category ?? 'عمل';
+    _deadline = existing?.deadline;
+    _editableMilestones = <GoalMilestone>[...(existing?.milestones ?? [])];
+    _milestoneKeys = List<GlobalKey>.generate(
+      _editableMilestones.length,
+      (_) => GlobalKey(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _hoursCtrl.dispose();
+    _newSubtaskCtrl.dispose();
+    _newSubtaskFocus.dispose();
+    super.dispose();
+  }
+
+  void _addSubtask() {
+    final text = _newSubtaskCtrl.text.trim();
+    if (text.isEmpty) {
+      _newSubtaskFocus.requestFocus();
+      return;
+    }
+    HapticService.tap();
+    setState(() {
+      _editableMilestones.add(
+        GoalMilestone(
+          id: 'm_${DateTime.now().millisecondsSinceEpoch}_${_editableMilestones.length}',
+          goalId: _goalId,
+          text: text,
+        ),
+      );
+      _milestoneKeys.add(GlobalKey());
+      _newSubtaskCtrl.clear();
+    });
+    _newSubtaskFocus.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final key = _milestoneKeys.lastOrNull;
+      if (key?.currentContext == null) return;
+      Scrollable.ensureVisible(
+        key!.currentContext!,
+        duration: const Duration(milliseconds: 180),
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+  }
+
+  Future<void> _editSubtask(int index) async {
+    final ms = _editableMilestones[index];
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (_) => _EditSubtaskDialog(initialText: ms.text),
+    );
+    if (updated != null && updated.isNotEmpty && mounted) {
+      setState(() {
+        _editableMilestones[index] = ms.copyWith(text: updated);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final existing = widget.existing;
+    return AlertDialog(
+      title: Text(existing != null ? 'تعديل الهدف' : 'هدف جديد'),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _titleCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'عنوان الهدف',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _category,
+                decoration: const InputDecoration(
+                  labelText: 'التصنيف',
+                  border: OutlineInputBorder(),
+                ),
+                items: const ['عمل', 'دراسة', 'شخصي', 'صحة']
+                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _category = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _hoursCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'الساعات المستهدفة',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () async {
+                  HapticService.tap();
+                  final initial =
+                      (_deadline != null
+                          ? DateTime.tryParse(_deadline!)
+                          : null) ??
+                      DateTime.now().add(const Duration(days: 7));
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: initial,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime(2100),
+                    helpText: 'اختر الموعد النهائي (اختياري)',
+                    cancelText: 'إلغاء',
+                    confirmText: 'اختيار',
+                  );
+                  if (picked != null && mounted) {
+                    setState(() => _deadline = formatDateKey(picked));
+                  }
+                },
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: 'الموعد النهائي (اختياري)',
+                    border: const OutlineInputBorder(),
+                    prefixIcon: const Icon(Icons.event_outlined),
+                    suffixIcon: _deadline != null
+                        ? IconButton(
+                            tooltip: 'إزالة الموعد النهائي',
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: () {
+                              HapticService.tap();
+                              setState(() => _deadline = null);
+                            },
+                          )
+                        : null,
+                  ),
+                  child: Text(
+                    _deadline ?? 'بدون موعد نهائي',
+                    style: TextStyle(
+                      color: _deadline != null
+                          ? cs.onSurface
+                          : cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Icon(Icons.checklist_rounded, size: 18, color: cs.primary),
+                  const SizedBox(width: 6),
+                  const Text(
+                    'الخطوات الفرعية (Subtasks)',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  const Spacer(),
+                  if (_editableMilestones.isNotEmpty)
+                    Text(
+                      '${_editableMilestones.length}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: cs.primary,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _newSubtaskCtrl,
+                      focusNode: _newSubtaskFocus,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _addSubtask(),
+                      decoration: const InputDecoration(
+                        hintText: 'أضف خطوة فرعية...',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    tooltip: 'إضافة خطوة',
+                    onPressed: _addSubtask,
+                    icon: const Icon(Icons.add_rounded),
+                  ),
+                ],
+              ),
+              if (_editableMilestones.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Container(
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: cs.outlineVariant),
+                  ),
+                  child: Column(
+                    children: [
+                      for (int i = 0; i < _editableMilestones.length; i++)
+                        Container(
+                          key: _milestoneKeys[i],
+                          decoration: i < _editableMilestones.length - 1
+                              ? BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      color: cs.outlineVariant.withValues(
+                                        alpha: 0.5,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : null,
+                          child: ListTile(
+                            dense: true,
+                            visualDensity: VisualDensity.compact,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 0,
+                            ),
+                            leading: Icon(
+                              _editableMilestones[i].done
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked,
+                              size: 18,
+                              color: _editableMilestones[i].done
+                                  ? cs.primary
+                                  : cs.outline,
+                            ),
+                            title: Text(
+                              _editableMilestones[i].text,
+                              style: TextStyle(
+                                fontSize: 13,
+                                decoration: _editableMilestones[i].done
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                              ),
+                            ),
+                            subtitle: _editableMilestones[i].spentMinutes > 0
+                                ? Text(
+                                    '⏱ ${formatDurationMinutesArabic(_editableMilestones[i].spentMinutes)}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: cs.primary,
+                                    ),
+                                  )
+                                : null,
+                            onTap: () => _editSubtask(i),
+                            trailing: IconButton(
+                              tooltip: 'حذف الخطوة',
+                              icon: const Icon(Icons.close, size: 18),
+                              onPressed: () {
+                                HapticService.tap();
+                                setState(() {
+                                  _editableMilestones.removeAt(i);
+                                  _milestoneKeys.removeAt(i);
+                                });
+                              },
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final title = _titleCtrl.text.trim();
+            if (title.isEmpty) return;
+            final pendingSub = _newSubtaskCtrl.text.trim();
+            if (pendingSub.isNotEmpty) {
+              _editableMilestones.add(
+                GoalMilestone(
+                  id: 'm_${DateTime.now().millisecondsSinceEpoch}_${_editableMilestones.length}',
+                  goalId: _goalId,
+                  text: pendingSub,
+                ),
+              );
+            }
+            final targetH = int.tryParse(_hoursCtrl.text.trim()) ?? 10;
+            final goal = Goal(
+              id: _goalId,
+              title: title,
+              category: _category,
+              targetHours: targetH.clamp(1, 500),
+              loggedHours: existing?.loggedHours ?? 0,
+              loggedMinutes: existing?.totalLoggedMinutes ?? 0,
+              deadline: _deadline,
+              lastWorkedDate: existing?.lastWorkedDate,
+              milestones: _editableMilestones,
+            );
+            widget.onSaveGoal(goal);
+            Navigator.of(context).pop();
+          },
+          child: const Text('حفظ'),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditSubtaskDialog extends StatefulWidget {
+  const _EditSubtaskDialog({required this.initialText});
+
+  final String initialText;
+
+  @override
+  State<_EditSubtaskDialog> createState() => _EditSubtaskDialogState();
+}
+
+class _EditSubtaskDialogState extends State<_EditSubtaskDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('تعديل الخطوة الفرعية'),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'عنوان الخطوة',
+          border: OutlineInputBorder(),
+        ),
+        onSubmitted: (v) => Navigator.of(context).pop(v.trim()),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_ctrl.text.trim()),
+          child: const Text('حفظ'),
         ),
       ],
     );

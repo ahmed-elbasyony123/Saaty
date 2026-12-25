@@ -41,6 +41,7 @@ class JournalGoalsController {
   bool get canRepairStreakThisMonth => StreakService.canRepairStreak(
         entries: state.entries,
         pomodoroSessions: state.pomodoroSessions,
+        habitCheckins: state.habitCheckins,
         lastRepairMonth: state.lastStreakRepairMonth,
       );
 
@@ -276,6 +277,8 @@ class JournalGoalsController {
                     category: deleted.category,
                     mood: deleted.mood,
                     goalId: deleted.goalId,
+                    source: deleted.source,
+                    observedAt: deleted.observedAt,
                     syncedToCalendar: deleted.syncedToCalendar,
                     calendarEventId: deleted.calendarEventId,
                   );
@@ -548,22 +551,11 @@ class JournalGoalsController {
   }
 
   Future<void> addHourToGoal(String goalId) async {
-    final idx = state.goals.indexWhere((g) => g.id == goalId);
-    if (idx < 0) return;
-    final oldMin = state.goals[idx].totalLoggedMinutes;
-    final newMin = oldMin + 60;
-    final newHours = newMin ~/ 60;
-    final target = state.goals[idx].targetHours;
-    await dependencies.data.upsertGoal(
-      state.goals[idx].copyWith(
-        loggedMinutes: newMin,
-        loggedHours: newHours,
-        lastWorkedDate: formatDateKey(DateTime.now()),
-      ),
+    await _adjustGoalHours(
+      goalId,
+      1,
+      touchDate: formatDateKey(DateTime.now()),
     );
-    if (target > 0 && oldMin < target * 60 && newMin >= target * 60) {
-      dependencies.haptics.success();
-    }
     state.goals = await dependencies.data.getAllGoals();
     hooks.onChanged();
     hooks.scheduleCloudSync();

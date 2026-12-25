@@ -287,7 +287,6 @@ void main() {
     });
 
     test('a cancelled session cannot finish a daily quest', () {
-      final today = '2026-12-25';
       final a = DailyQuestService.buildTodayQuests(
         entries: const [],
         pomodoroSessions: withoutCancelled,

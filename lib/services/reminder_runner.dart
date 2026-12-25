@@ -62,8 +62,6 @@ class ReminderRunner {
   bool _ticking = false;
   bool _firstTick = true;
 
-  bool get isRunning => _running;
-
   /// Evaluates once and then keeps ticking until [stop].
   Future<void> start() async {
     if (_running) return;

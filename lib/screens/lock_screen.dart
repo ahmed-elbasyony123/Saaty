@@ -15,6 +15,36 @@ class LockScreen extends StatefulWidget {
     required this.onUnlocked,
   });
 
+  static final Map<LogicalKeyboardKey, String> _topRowDigits = {
+    LogicalKeyboardKey.digit0: '0',
+    LogicalKeyboardKey.digit1: '1',
+    LogicalKeyboardKey.digit2: '2',
+    LogicalKeyboardKey.digit3: '3',
+    LogicalKeyboardKey.digit4: '4',
+    LogicalKeyboardKey.digit5: '5',
+    LogicalKeyboardKey.digit6: '6',
+    LogicalKeyboardKey.digit7: '7',
+    LogicalKeyboardKey.digit8: '8',
+    LogicalKeyboardKey.digit9: '9',
+  };
+
+  static final Map<LogicalKeyboardKey, String> _numpadDigits = {
+    LogicalKeyboardKey.numpad0: '0',
+    LogicalKeyboardKey.numpad1: '1',
+    LogicalKeyboardKey.numpad2: '2',
+    LogicalKeyboardKey.numpad3: '3',
+    LogicalKeyboardKey.numpad4: '4',
+    LogicalKeyboardKey.numpad5: '5',
+    LogicalKeyboardKey.numpad6: '6',
+    LogicalKeyboardKey.numpad7: '7',
+    LogicalKeyboardKey.numpad8: '8',
+    LogicalKeyboardKey.numpad9: '9',
+  };
+
+  /// The digit a physical key stands for, from the top row or the Numpad.
+  static String? digitFor(LogicalKeyboardKey key) =>
+      _topRowDigits[key] ?? _numpadDigits[key];
+
   @override
   State<LockScreen> createState() => _LockScreenState();
 }
@@ -68,34 +98,7 @@ class _LockScreenState extends State<LockScreen>
     }
   }
 
-  /// The digit a physical key stands for, from the top row or the Numpad.
-  static String? digitFor(LogicalKeyboardKey key) {
-    final topRow = <LogicalKeyboardKey, String>{
-      LogicalKeyboardKey.digit0: '0',
-      LogicalKeyboardKey.digit1: '1',
-      LogicalKeyboardKey.digit2: '2',
-      LogicalKeyboardKey.digit3: '3',
-      LogicalKeyboardKey.digit4: '4',
-      LogicalKeyboardKey.digit5: '5',
-      LogicalKeyboardKey.digit6: '6',
-      LogicalKeyboardKey.digit7: '7',
-      LogicalKeyboardKey.digit8: '8',
-      LogicalKeyboardKey.digit9: '9',
-    };
-    final numpad = <LogicalKeyboardKey, String>{
-      LogicalKeyboardKey.numpad0: '0',
-      LogicalKeyboardKey.numpad1: '1',
-      LogicalKeyboardKey.numpad2: '2',
-      LogicalKeyboardKey.numpad3: '3',
-      LogicalKeyboardKey.numpad4: '4',
-      LogicalKeyboardKey.numpad5: '5',
-      LogicalKeyboardKey.numpad6: '6',
-      LogicalKeyboardKey.numpad7: '7',
-      LogicalKeyboardKey.numpad8: '8',
-      LogicalKeyboardKey.numpad9: '9',
-    };
-    return topRow[key] ?? numpad[key];
-  }
+  static String? digitFor(LogicalKeyboardKey key) => LockScreen.digitFor(key);
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     // A held key must not type four digits and submit a wrong PIN.

@@ -8,7 +8,6 @@ enum PomodoroPhase { focus, shortBreak, longBreak }
 /// finishes cleanly (`cycleCompleted: true`) and resets to Round 1.
 class PomodoroService {
   static const int defaultRoundsPerCycle = 4;
-  static const int longBreakEvery = 4;
 
   /// A session id that stays unique across devices.
   ///

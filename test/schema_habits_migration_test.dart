@@ -9,25 +9,16 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// number on this branch, assigned by the shipper at apply time, so the test
 /// reads the constant instead of hardcoding a version.
 void main() {
-  var ffiReady = false;
-
   setUpAll(() async {
-    try {
-      sqfliteFfiInit();
-      final probe = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
-      await probe.close();
-      ffiReady = true;
-    } catch (e) {
-      // ignore: avoid_print
-      print('habit schema migration tests skipped: FFI SQLite unavailable ($e)');
-    }
+    sqfliteFfiInit();
+    final probe = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    await probe.close();
   });
 
   Future<Database> openFresh() =>
       databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
 
   test('the step creates both tables and the one-a-day index', () async {
-    if (!ffiReady) return;
     final db = await openFresh();
 
     await DatabaseService.applyHabitsUpgrade(db);
@@ -56,7 +47,6 @@ void main() {
   });
 
   test('running the step twice is a no-op and keeps the rows', () async {
-    if (!ffiReady) return;
     final db = await openFresh();
 
     await DatabaseService.applyHabitsUpgrade(db);
@@ -86,7 +76,6 @@ void main() {
 
   test('the unique index refuses a second row for the same habit and day',
       () async {
-    if (!ffiReady) return;
     final db = await openFresh();
     await DatabaseService.applyHabitsUpgrade(db);
 
@@ -114,7 +103,6 @@ void main() {
   });
 
   test('a habit row survives a round trip through the real table', () async {
-    if (!ffiReady) return;
     final db = await openFresh();
     await DatabaseService.applyHabitsUpgrade(db);
 

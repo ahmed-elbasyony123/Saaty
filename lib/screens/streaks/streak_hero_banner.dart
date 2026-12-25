@@ -10,7 +10,6 @@ import '../../widgets/saaty_cutscene_overlay.dart';
 
 class StreakHeroBanner extends StatelessWidget {
   final StreakSummary summary;
-  final int totalLoggedHours;
   final Animation<double> flameAnimation;
   final AppSettings settings;
   final bool canRepairStreak;
@@ -19,7 +18,6 @@ class StreakHeroBanner extends StatelessWidget {
   const StreakHeroBanner({
     super.key,
     required this.summary,
-    required this.totalLoggedHours,
     required this.flameAnimation,
     required this.settings,
     required this.canRepairStreak,
@@ -28,17 +26,18 @@ class StreakHeroBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = SaatyPaletteScope.paletteOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Hero Animated Streak Banner (Duolingo Orange 3D Card)
+        // Hero Animated Streak Banner
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-color: SaatyPaletteScope.paletteOf(context).card,
+            color: palette.card,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: SaatyPaletteScope.paletteOf(context).border,
+              color: palette.border,
               width: SaatyShape.hairline,
             ),
           ),
@@ -54,12 +53,12 @@ color: SaatyPaletteScope.paletteOf(context).card,
                   width: 72,
                   height: 72,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.22),
+                    color: StreaksPalette.duoOrange.withValues(alpha: 0.14),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.local_fire_department_rounded,
-                    color: Colors.white,
+                    color: StreaksPalette.duoOrange,
                     size: 46,
                   ),
                 ),
@@ -71,8 +70,8 @@ color: SaatyPaletteScope.paletteOf(context).card,
                   children: [
                     Text(
                       '${summary.currentStreak} أيام متتالية',
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: palette.inkPrimary,
                         fontSize: 24,
                         fontWeight: FontWeight.w900,
                       ),
@@ -81,7 +80,7 @@ color: SaatyPaletteScope.paletteOf(context).card,
                     Text(
                       'أطول سلسلة: ${summary.longestStreak} أيام • ${summary.totalXp} XP ⚡',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.92),
+                        color: palette.inkSecondary,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),

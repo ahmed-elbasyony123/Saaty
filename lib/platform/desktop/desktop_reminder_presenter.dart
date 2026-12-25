@@ -52,11 +52,14 @@ class DesktopReminderPresenter {
       await _fallback(plan);
       return;
     }
-    var shown = false;
+    bool shown;
     try {
       shown = await _toasts.present(plan);
     } catch (e, st) {
       logError('windowsToastPresent', e, st);
+      // Transient failure: fall back for this reminder, keep trying next time.
+      await _fallback(plan);
+      return;
     }
     if (!shown) {
       // A refused toast is not going to start working mid-session, so this run

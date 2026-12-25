@@ -4,11 +4,9 @@ import 'package:saaty_journal/platform/desktop/desktop_shell_policy.dart';
 import 'package:saaty_journal/platform/desktop_shell.dart';
 
 class _FakeWindow implements WindowService {
-  _FakeWindow({
-    this.bounds = const WindowBounds(x: 100, y: 80, width: 1120, height: 760),
-  });
+  _FakeWindow();
 
-  WindowBounds? bounds;
+  WindowBounds? bounds = const WindowBounds(x: 100, y: 80, width: 1120, height: 760);
   List<DisplayWorkArea> areas = const [
     DisplayWorkArea(x: 0, y: 0, width: 1920, height: 1080),
   ];

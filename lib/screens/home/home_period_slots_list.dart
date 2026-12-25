@@ -4,7 +4,6 @@ import '../../services/haptic_service.dart';
 
 /// Today's period slots, the day's stat pills and the calendar preview.
 class HomePeriodSlotsList extends StatelessWidget {
-  final AppSettings settings;
   final List<int> displaySlots;
   final int currentSlot;
   final int interval;
@@ -18,7 +17,6 @@ class HomePeriodSlotsList extends StatelessWidget {
 
   const HomePeriodSlotsList({
     super.key,
-    required this.settings,
     required this.displaySlots,
     required this.currentSlot,
     required this.interval,

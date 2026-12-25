@@ -22,7 +22,6 @@ class DesktopSidebar extends StatelessWidget {
     this.onOpenSettings,
     this.onLock,
     this.settingsSelected = false,
-    this.streakDays,
     this.syncLabel,
     this.sectionLabel = 'الأقسام',
     this.showVersionFooter = true,
@@ -42,9 +41,6 @@ class DesktopSidebar extends StatelessWidget {
   /// Settings is not a tab, but the pane inside the shell is still a
   /// destination: the row shows itself as current while it is open (#32).
   final bool settingsSelected;
-
-  /// Shown in the brand header when there is a streak to show.
-  final int? streakDays;
 
   /// One line of cloud-sync state for the footer, or null to hide it.
   final String? syncLabel;

@@ -4,7 +4,6 @@ import 'package:saaty_journal/platform/platform.dart';
 import 'package:saaty_journal/state/app_session_state.dart';
 import 'package:saaty_journal/state/coordinators/timer_session_controller.dart';
 import 'package:saaty_journal/services/pomodoro_service.dart';
-import 'package:saaty_journal/state/pomodoro_timer.dart';
 import 'package:saaty_journal/state/session_hooks.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

@@ -8,13 +8,12 @@ import 'package:saaty_journal/platform/desktop/window_bounds_store.dart';
 class _FakeDriver implements WindowDriver {
   _FakeDriver({
     this.bounds = const Rect.fromLTWH(0, 0, 800, 600),
-    this.areas = const [
-      DisplayWorkArea(x: 0, y: 0, width: 1920, height: 1080),
-    ],
   });
 
   Rect bounds;
-  List<DisplayWorkArea> areas;
+  List<DisplayWorkArea> areas = const [
+    DisplayWorkArea(x: 0, y: 0, width: 1920, height: 1080),
+  ];
   void Function(bool focused)? focusHandler;
 
   @override
@@ -80,6 +79,9 @@ class _FakeDriver implements WindowDriver {
 
   @override
   Future<void> setAlwaysOnTop(bool value) async => alwaysOnTop = value;
+
+  @override
+  void clearListeners() {}
 
   bool preventClose = false;
   void Function()? closeRequested;

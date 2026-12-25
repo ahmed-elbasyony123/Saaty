@@ -316,8 +316,15 @@ class SupabaseActiveSessionStore implements ActiveSessionStore {
 
   final ClerkSessionGateway _clerk;
   final http.Client? _http;
+  http.Client? _ownedClient;
 
-  http.Client get _client => _http ?? http.Client();
+  http.Client get _client => _http ?? (_ownedClient ??= http.Client());
+
+  /// Closes the internally allocated HTTP client, if any.
+  void close() {
+    _ownedClient?.close();
+    _ownedClient = null;
+  }
 
   String _baseUrl(AppSettings settings) =>
       settings.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
@@ -632,6 +639,9 @@ abstract class ActiveSessionRealtimeClient {
 
   Future<void> connect(AppSettings settings);
   Future<void> disconnect();
+
+  /// Tears down the socket and closes all broadcast streams.
+  Future<void> dispose() => disconnect();
 }
 
 /// Production adapter around `realtime_client` (no `supabase_flutter`).
@@ -897,6 +907,14 @@ class SupabaseActiveSessionRealtime implements ActiveSessionRealtimeClient {
     await _teardownSocketOnly();
     _setState(ActiveSessionConnectionState.disconnected);
   }
+
+  @override
+  Future<void> dispose() async {
+    await disconnect();
+    if (!_updates.isClosed) await _updates.close();
+    if (!_states.isClosed) await _states.close();
+    if (!_reconnected.isClosed) await _reconnected.close();
+  }
 }
 
 /// Facade bundling the active-session CAS store, Realtime stream, and device
@@ -923,4 +941,13 @@ class ActiveSessionService {
   final ActiveSessionStore store;
   final ActiveSessionRealtimeClient realtime;
   final DeviceIdentityStore identity;
+
+  /// Disposes the realtime channel and closes any owned HTTP client.
+  Future<void> dispose() async {
+    await realtime.dispose();
+    final s = store;
+    if (s is SupabaseActiveSessionStore) {
+      s.close();
+    }
+  }
 }

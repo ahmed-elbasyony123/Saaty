@@ -8,12 +8,6 @@ class SignOutPlan {
     required this.unsyncedGoals,
   });
 
-  static const SignOutPlan empty = SignOutPlan(
-    unsyncedEntries: 0,
-    unsyncedSessions: 0,
-    unsyncedGoals: 0,
-  );
-
   final int unsyncedEntries;
   final int unsyncedSessions;
   final int unsyncedGoals;

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../desktop_shell.dart';
 import '../../services/pomodoro_service.dart';
 
@@ -80,17 +82,21 @@ class DesktopShellPolicy {
   ///
   /// Returns null when the window does not touch any connected display, which
   /// is what a disconnected monitor looks like.
-  static DisplayWorkArea? _bestArea(
-    WindowBounds saved,
+  /// Returns the display whose work area overlaps [bounds] most, or null when
+  /// [bounds] does not touch any connected display.
+  static DisplayWorkArea? bestOverlappingArea(
+    WindowBounds bounds,
     List<DisplayWorkArea> workAreas,
   ) {
     DisplayWorkArea? best;
     var bestOverlap = 0.0;
     for (final area in workAreas) {
       final overlapWidth =
-          _min(saved.x + saved.width, area.right) - _max(saved.x, area.x);
+          math.min(bounds.x + bounds.width, area.right) -
+          math.max(bounds.x, area.x);
       final overlapHeight =
-          _min(saved.y + saved.height, area.bottom) - _max(saved.y, area.y);
+          math.min(bounds.y + bounds.height, area.bottom) -
+          math.max(bounds.y, area.y);
       if (overlapWidth <= 0 || overlapHeight <= 0) continue;
       final overlap = overlapWidth * overlapHeight;
       if (overlap > bestOverlap) {
@@ -100,6 +106,12 @@ class DesktopShellPolicy {
     }
     return best;
   }
+
+  static DisplayWorkArea? _bestArea(
+    WindowBounds saved,
+    List<DisplayWorkArea> workAreas,
+  ) =>
+      bestOverlappingArea(saved, workAreas);
 
   static WindowBounds _centered(DisplayWorkArea area) {
     final width = defaultWidth.clamp(_minWidthFor(area), area.width).toDouble();
@@ -120,9 +132,6 @@ class DesktopShellPolicy {
 
   static double _minHeightFor(DisplayWorkArea area) =>
       minHeight < area.height ? minHeight : area.height;
-
-  static double _min(double a, double b) => a < b ? a : b;
-  static double _max(double a, double b) => a > b ? a : b;
 
   /// What the close button does.
   ///

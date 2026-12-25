@@ -14,10 +14,7 @@ class AndroidGoogleCalendarAuthAdapter extends GoogleCalendarAuthAdapter {
   CalendarAuthSession? _session;
 
   GoogleSignIn get _client => _googleSignIn ??= GoogleSignIn(
-        scopes: const [
-          'email',
-          'https://www.googleapis.com/auth/calendar.events',
-        ],
+        scopes: kGoogleCalendarScopes,
         serverClientId: _serverClientId.isEmpty ? null : _serverClientId,
       );
 

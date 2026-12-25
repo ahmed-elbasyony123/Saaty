@@ -116,21 +116,8 @@ class MiniModePolicy {
         return area;
       }
     }
-    DisplayWorkArea? best;
-    var bestOverlap = 0.0;
-    for (final area in workAreas) {
-      final overlapWidth =
-          _min(bounds.x + bounds.width, area.right) - _max(bounds.x, area.x);
-      final overlapHeight =
-          _min(bounds.y + bounds.height, area.bottom) - _max(bounds.y, area.y);
-      if (overlapWidth <= 0 || overlapHeight <= 0) continue;
-      final overlap = overlapWidth * overlapHeight;
-      if (overlap > bestOverlap) {
-        bestOverlap = overlap;
-        best = area;
-      }
-    }
-    return best ?? workAreas.first;
+    return DesktopShellPolicy.bestOverlappingArea(bounds, workAreas) ??
+        workAreas.first;
   }
 
   static double _clamp(double value, double low, double high) {
@@ -139,7 +126,4 @@ class MiniModePolicy {
     if (value > high) return high;
     return value;
   }
-
-  static double _min(double a, double b) => a < b ? a : b;
-  static double _max(double a, double b) => a > b ? a : b;
 }

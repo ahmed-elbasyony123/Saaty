@@ -327,63 +327,72 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
                 style: SaatyType.labelStyle(const Color(0xFF06131A), size: 14),
               ),
             ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: widget.onEnd,
-                    style: _secondary(palette),
-                    child: Text(
-                      'إنهاء الجلسة',
-                      style: SaatyType.labelStyle(palette.inkSecondary, size: 13),
+            if (widget.onEnd != null || widget.onShortBreak != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  if (widget.onEnd != null)
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: widget.onEnd,
+                        style: _secondary(palette),
+                        child: Text(
+                          'إنهاء الجلسة',
+                          style: SaatyType.labelStyle(
+                            palette.inkSecondary,
+                            size: 13,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: widget.onShortBreak,
-                    style: _secondary(palette),
-                    child: Text(
-                      'راحة قصيرة',
-                      style: SaatyType.labelStyle(palette.inkSecondary, size: 13),
+                  if (widget.onEnd != null && widget.onShortBreak != null)
+                    const SizedBox(width: 10),
+                  if (widget.onShortBreak != null)
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: widget.onShortBreak,
+                        style: _secondary(palette),
+                        child: Text(
+                          'راحة قصيرة',
+                          style: SaatyType.labelStyle(
+                            palette.inkSecondary,
+                            size: 13,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
             if (widget.crossDeviceBanner != null) ...[
               const SizedBox(height: 8),
               widget.crossDeviceBanner!,
             ],
           ],
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _roundAction(
-                palette,
-                icon: Icons.menu,
-                tooltip: 'المهمة الحالية',
-                onPressed: widget.onOpenTask,
-              ),
-              const SizedBox(width: 10),
-              _roundAction(
-                palette,
-                icon: Icons.open_in_full,
-                tooltip: 'تصغير النافذة',
-                onPressed: widget.onMinimize,
-              ),
-              const SizedBox(width: 10),
-              _roundAction(
-                palette,
-                icon: Icons.remove,
-                tooltip: 'أقل',
-                onPressed: widget.onMinimize,
-              ),
-            ],
-          ),
+          if (widget.onOpenTask != null || widget.onMinimize != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (widget.onOpenTask != null)
+                  _roundAction(
+                    palette,
+                    icon: Icons.menu,
+                    tooltip: 'المهمة الحالية',
+                    onPressed: widget.onOpenTask,
+                  ),
+                if (widget.onOpenTask != null && widget.onMinimize != null)
+                  const SizedBox(width: 10),
+                if (widget.onMinimize != null)
+                  _roundAction(
+                    palette,
+                    icon: Icons.picture_in_picture_alt_rounded,
+                    tooltip: 'الوضع المصغّر',
+                    onPressed: widget.onMinimize,
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

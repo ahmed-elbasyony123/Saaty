@@ -27,10 +27,6 @@ class PomodoroTimer {
       remainingSec != 0 &&
       remainingSec < sessionTotalSec;
 
-  /// True once the session has run past its planned end. The countdown's
-  /// number is negative there, which is the only place a negative is possible.
-  bool get isOvertime => remainingSec < 0;
-
   /// Starts (or resumes) the countdown from the current [remainingSec].
   void startAt(int nowMs) {
     running = true;

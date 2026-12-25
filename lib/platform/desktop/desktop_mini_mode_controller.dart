@@ -52,6 +52,9 @@ class DesktopMiniModeController implements MiniModeController {
   void onStateChanged(void Function() handler) => _onStateChanged = handler;
 
   @override
+  void clearStateChanged() => _onStateChanged = null;
+
+  @override
   Future<void> enterMiniMode() async {
     if (!isSupported || _isMiniMode) return;
     try {
@@ -71,6 +74,15 @@ class DesktopMiniModeController implements MiniModeController {
       await window.focus();
     } catch (e, st) {
       _isMiniMode = false;
+      _alwaysOnTop = false;
+      _fullBounds = null;
+      try {
+        await window.setAlwaysOnTop(false);
+        await window.setMinimumSize(
+          width: DesktopShellPolicy.minWidth,
+          height: DesktopShellPolicy.minHeight,
+        );
+      } catch (_) {}
       logError('miniModeEnter', e, st);
     }
     _notify();

@@ -242,7 +242,7 @@ class _CountdownEditorSheetState extends State<_CountdownEditorSheet> {
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() => _date = dateKeyOfLocalDay(picked));
   }
 

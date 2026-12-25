@@ -134,6 +134,9 @@ abstract class MiniModeController {
   /// Called when the controller changes state outside a call the app made, so
   /// the shell can repaint.
   void onStateChanged(void Function() handler);
+
+  /// Detaches the listener registered with [onStateChanged].
+  void clearStateChanged() {}
 }
 
 class NoopWindowService extends WindowService {

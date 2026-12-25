@@ -9,9 +9,10 @@ class DatabaseService implements AppDataStore {
   static final DatabaseService instance = DatabaseService._();
 
   /// Deleted rows (tombstones) older than this are removed on app start.
-  static const int tombstoneRetentionDays = 30;
+  static const int tombstoneRetentionDays =
+      DatabaseServiceTombstoneCutoff.retentionDays;
 
-  static const int _msPerDay = 24 * 60 * 60 * 1000;
+  static const int _msPerDay = DatabaseServiceTombstoneCutoff.msPerDay;
 
   /// The schema version this build writes.
   ///
@@ -32,7 +33,9 @@ class DatabaseService implements AppDataStore {
 
   /// Cutoff timestamp for purging tombstones at [nowMs].
   static int tombstoneCutoffMs(int nowMs) =>
-      nowMs - tombstoneRetentionDays * _msPerDay;
+      DatabaseServiceTombstoneCutoff.compute(
+        DateTime.fromMillisecondsSinceEpoch(nowMs),
+      );
 
   Database? _db;
 
@@ -766,6 +769,16 @@ class DatabaseService implements AppDataStore {
         where: 'deleted_at IS NOT NULL AND deleted_at < ?',
         whereArgs: [cutoff],
       );
+      removed += await txn.delete(
+        'habit_checkins',
+        where: 'deleted_at IS NOT NULL AND deleted_at < ?',
+        whereArgs: [cutoff],
+      );
+      removed += await txn.delete(
+        'habits',
+        where: 'deleted_at IS NOT NULL AND deleted_at < ?',
+        whereArgs: [cutoff],
+      );
       final oldGoalIds = await txn.query(
         'goals',
         columns: ['id'],
@@ -840,6 +853,8 @@ class DatabaseService implements AppDataStore {
       await txn.delete('health_logs');
       await txn.delete('pomodoro_sessions');
       await txn.delete('countdowns');
+      await txn.delete('habit_checkins');
+      await txn.delete('habits');
     });
   }
 
@@ -975,22 +990,6 @@ class DatabaseService implements AppDataStore {
     final rows = await db.query(
       'habit_checkins',
       where: includeDeleted ? null : 'deleted_at IS NULL',
-    );
-    return rows.map(HabitCheckin.fromDbMap).toList();
-  }
-
-  /// One habit's live check-ins between two date keys, both inclusive.
-  Future<List<HabitCheckin>> getHabitCheckinsBetween({
-    required String habitId,
-    required String fromDate,
-    required String toDate,
-  }) async {
-    final db = await database;
-    final rows = await db.query(
-      'habit_checkins',
-      where: 'habit_id = ? AND date >= ? AND date <= ? AND deleted_at IS NULL',
-      whereArgs: [habitId, fromDate, toDate],
-      orderBy: 'date ASC',
     );
     return rows.map(HabitCheckin.fromDbMap).toList();
   }

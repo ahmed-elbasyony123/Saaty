@@ -24,8 +24,10 @@ class DesktopDatabaseInitializer {
   static const String databaseFileName = 'saaty_v2.db';
 
   /// Folder names that make up `%APPDATA%\Saaty\Saaty\` (vendor, product).
-  static const String vendorFolderName = 'Saaty';
-  static const String productFolderName = 'Saaty';
+  static const String vendorFolderName =
+      AppSupportDirectory.defaultVendorFolderName;
+  static const String productFolderName =
+      AppSupportDirectory.defaultProductFolderName;
 
   static bool _initialized = false;
 
@@ -38,11 +40,7 @@ class DesktopDatabaseInitializer {
   /// The resolution itself lives in [AppSupportDirectory] so the procedural SFX
   /// cache (`<appSupport>/sfx_cache`, #28) shares the exact same folder.
   static Directory resolveDataDirectory({Map<String, String>? environment}) =>
-      AppSupportDirectory.resolve(
-        environment: environment,
-        vendor: vendorFolderName,
-        product: productFolderName,
-      );
+      AppSupportDirectory.resolve(environment: environment);
 
   /// Full path of the local database file inside [directory].
   static String databaseFilePath(Directory directory) =>

@@ -114,7 +114,6 @@ class _ShopScreenState extends State<ShopScreen> {
   }
 
   @override
-  @override
   Widget build(BuildContext context) {
     final desktop = SaatyPaletteScope.maybeMetricsOf(context);
     if (desktop != null) {

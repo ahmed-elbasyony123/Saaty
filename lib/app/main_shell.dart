@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../theme/desktop_theme.dart';
@@ -22,7 +24,6 @@ import '../screens/streaks_screen.dart';
 import '../services/pomodoro_service.dart';
 import '../screens/summary_dashboard_screen.dart';
 import '../screens/watch_screen.dart';
-import '../screens/zen_timer_screen.dart';
 import '../services/clerk_auth_service.dart';
 import '../services/export_service.dart';
 import '../services/haptic_service.dart';
@@ -168,7 +169,11 @@ class _MainShellState extends State<MainShell> {
           onCheckForUpdate: () => c.checkForAppUpdate(force: true),
           onRecenterWindow: c.resetWindowPosition,
           onReplayTour: () {
-            Navigator.of(ctx).pop();
+            if (embedded) {
+              _closeSettings();
+            } else {
+              Navigator.of(ctx).pop();
+            }
             c.updateSettings(c.settings.copyWith(tourDone: false));
           },
         embeddedCategory: embedded ? _settingsCategory : null,
@@ -324,124 +329,12 @@ class _MainShellState extends State<MainShell> {
                                     prefillText: prefillText,
                                     prefillGoalId: prefillGoalId,
                                   ),
-                              onTestReminder: () =>
-                                  NotificationService.instance.showTestReminder(
-                                    c.settings.reminderMode,
-                                    soundKey: c.settings.notificationSoundKey,
-                                  ),
-                              onOpenFocusRooms: () {
-                                Navigator.of(ctx).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => FocusRoomsScreen(
-                                      settings: c.settings,
-                                      userName: c.settings.displayName,
-                                      userAvatar: c.settings.avatarEmoji,
-                                      onCompleteRoomSessionXp: (xp) {
-                                        c.claimBonusXp(xp);
-                                      },
-                                    ),
-                                  ),
-                                );
-                              },
-                              onOpenHealthCoach: () {
-                                Navigator.of(ctx).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => HealthCoachScreen(
-                                      entries: c.entries,
-                                      goals: c.goals,
-                                      healthLogs: c.healthLogs,
-                                      onSaveHealthLog: (log) async {
-                                        await c.saveHealthLog(log);
-                                      },
-                                    ),
-                                  ),
-                                );
-                              },
-                              onOpenWatchMode: c.capabilities.supportsWatchMode
-                                  ? () {
-                                      Navigator.of(ctx).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => WatchScreen(
-                                            focusMinutes:
-                                                c.settings.focusMinutes,
-                                            streakDays:
-                                                streakSummary.currentStreak,
-                                            goals: c.goals,
-                                            onQuickLog: (entry) =>
-                                                c.saveEntry(entry),
-                                            onExitWatchPreview: () =>
-                                                Navigator.of(ctx).pop(),
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                  : null,
-                              onOpenSummary: () {
-                                Navigator.of(ctx).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => SummaryDashboardScreen(
-                                      entries: c.entries,
-                                      goals: c.goals,
-                                      streakDays: streakSummary.currentStreak,
-                                      focusMinutesToday: c.focusMinutesToday,
-                                      mascotAccessory:
-                                          c.settings.mascotAccessory,
-                                      startHour: c.settings.startHour,
-                                      endHour: c.settings.endHour,
-                                      checkinIntervalHours:
-                                          c.settings.checkinIntervalHours,
-                                    ),
-                                  ),
-                                );
-                              },
-                              onOpenShop: () {
-                                Navigator.of(ctx).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => ListenableBuilder(
-                                      listenable: c,
-                                      builder: (_, __) => ShopScreen(
-                                        availableXp:
-                                            (c.streakSummary.totalXp -
-                                                    c.settings.spentXp)
-                                                .clamp(0, 10000000),
-                                        settings: c.settings,
-                                        onUpdateSettings: c.updateSettings,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
                               autoStartPomodoroSignal:
                                   c.autoStartPomodoroSignal,
                               pomodoroControlSignal: c.pomodoroControlSignal,
                               pomodoroControlCommand: c.pomodoroControlCommand,
                               availableUpdate: c.availableUpdate,
                               onDismissUpdate: c.dismissUpdateBanner,
-                              onOpenZen: () {
-                                Navigator.of(ctx).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => ZenTimerScreen(
-                                      initialMinutes: c.settings.focusMinutes,
-                                      currentTask: c.currentTask,
-                                      mascotAccessory:
-                                          c.settings.mascotAccessory,
-                                      onSessionCompleted: () async {
-                                        await c.recordPomodoroSession(
-                                          durationMinutes:
-                                              c.settings.focusMinutes,
-                                          goalId: c.currentGoalId,
-                                          milestoneId: c.currentMilestoneId,
-                                          taskText: c.currentTask,
-                                          isManual: false,
-                                          hardMode: false,
-                                          alreadyCountedMinutesInTodayStats:
-                                              false,
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                );
-                              },
                             ),
                             JournalScreen(
                               settings: c.settings,
@@ -536,9 +429,7 @@ class _MainShellState extends State<MainShell> {
                                   MaterialPageRoute(
                                     builder: (_) => SummaryDashboardScreen(
                                       entries: c.entries,
-                                      goals: c.goals,
                                       streakDays: streakSummary.currentStreak,
-                                      focusMinutesToday: c.focusMinutesToday,
                                       mascotAccessory:
                                           c.settings.mascotAccessory,
                                       startHour: c.settings.startHour,
@@ -626,7 +517,8 @@ class _MainShellState extends State<MainShell> {
                           onMinimize: () => c.dependencies.window.minimize(),
                           onMaximizeToggle: () =>
                               c.dependencies.window.toggleMaximize(),
-                          onClose: () => c.dependencies.window.close(),
+                          onClose: () =>
+                              unawaited(c.desktopShell.handleCloseRequest()),
                           onDragStart: () =>
                               c.dependencies.window.startDragging(),
                         ),
@@ -639,6 +531,7 @@ class _MainShellState extends State<MainShell> {
                                 metrics: metrics,
                                 onSelectTab: (index) {
                                   HapticService.select();
+                                  _closeSettings();
                                   c.selectDestination(index);
                                 },
                                 onQuickCheckin: c.settings.journalEnabled
@@ -654,10 +547,6 @@ class _MainShellState extends State<MainShell> {
                                 onOpenSettings: () => _openSettings(ctx),
                                 settingsSelected: _settingsOpen,
                                 onLock: c.lockActive ? c.lockNow : null,
-                                streakDays:
-                                    c.settings.streaksEnabled && c.contentLoaded
-                                    ? streakSummary.currentStreak
-                                    : null,
                               ),
                               Expanded(
                                 child: Padding(
@@ -758,6 +647,7 @@ class _MainShellState extends State<MainShell> {
           onSelectTab: (index) {
             if (index < 0 || index >= bar.length) return;
             HapticService.select();
+            _closeSettings();
             c.selectDestination(bar[index].index);
           },
           onEscape: _settingsOpen
