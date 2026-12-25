@@ -11,6 +11,7 @@ import '../../services/daily_quest_service.dart';
 import '../../services/streak_service.dart';
 import '../../widgets/checkin_sheet.dart';
 import '../../widgets/saaty_cutscene_overlay.dart';
+import '../../services/recurrence_service.dart';
 import '../app_session_state.dart';
 import '../session_hooks.dart';
 
@@ -71,8 +72,46 @@ class JournalGoalsController {
     state.pomodoroSessions = await dependencies.data.getAllPomodoroSessions();
     state.countdowns = await dependencies.data.getAllCountdowns();
     state.claimedDailyQuestIds = await DailyQuestService.loadClaimedToday();
+    // Reading is when recurrence resolves (#102): a repeating subtask whose
+    // period has come round reopens here, so a user who was away for three
+    // weeks finds one open subtask rather than three. No timer, no service.
+    await reopenDueMilestones();
     hooks.onChanged();
     unawaited(hooks.refreshWidgets());
+  }
+
+  /// Reopens every repeating subtask whose next period has arrived, and returns
+  /// how many it reopened.
+  ///
+  /// The rule counts from the subtask's own [GoalMilestone.completedAt], so a
+  /// completion 40 days ago on a weekly rule reopens once, not five times: the
+  /// row is flipped back to open and keeps its last completion date. Running it
+  /// again in the same minute finds nothing done-but-due and writes nothing, so
+  /// it cannot bump a goal's `updated_at` a second time. A subtask with no rule
+  /// is never looked at.
+  Future<int> reopenDueMilestones({String? todayKey}) async {
+    final today = todayKey ?? formatDateKey(DateTime.now());
+    var reopened = 0;
+    for (final goal in [...state.goals]) {
+      var changed = false;
+      final milestones = goal.milestones.map((m) {
+        final rule = m.recurrence;
+        if (rule == null || !m.done) return m;
+        if (!RecurrenceService.isDue(rule, m.completedAt, today)) return m;
+        changed = true;
+        reopened++;
+        // `completed_at` stays: it is when the work was last finished, and the
+        // next period is measured from it.
+        return m.copyWith(done: false);
+      }).toList();
+      if (!changed) continue;
+      await dependencies.data.upsertGoal(goal.copyWith(milestones: milestones));
+    }
+    if (reopened == 0) return 0;
+    state.goals = await dependencies.data.getAllGoals();
+    hooks.onChanged();
+    hooks.scheduleCloudSync();
+    return reopened;
   }
 
 
@@ -342,7 +381,7 @@ class JournalGoalsController {
     String? goalId,
     String? dueDate,
     String? dueTime,
-    TaskRecurrence? recurrence,
+    RecurrenceRule? recurrence,
   }) async {
     final text = title.trim();
     if (text.isEmpty) return null;
@@ -380,14 +419,26 @@ class JournalGoalsController {
   Future<void> toggleMilestone(String goalId, String milestoneId, bool done) async {
     final idx = state.goals.indexWhere((g) => g.id == goalId);
     if (idx < 0) return;
+    final todayKey = formatDateKey(DateTime.now());
     final updatedMs = state.goals[idx]
         .milestones
-        .map((m) => m.id == milestoneId ? m.copyWith(done: done) : m)
+        .map(
+          (m) => m.id == milestoneId
+              // Ticking stamps the day the work closed, which is what a repeat
+              // rule counts from; unticking clears it, because the subtask has
+              // not been completed and there is nothing to count from (#102).
+              ? m.copyWith(
+                  done: done,
+                  completedAt: done ? todayKey : null,
+                  clearCompletedAt: !done,
+                )
+              : m,
+        )
         .toList();
     await dependencies.data.upsertGoal(
       state.goals[idx].copyWith(
         milestones: updatedMs,
-        lastWorkedDate: formatDateKey(DateTime.now()),
+        lastWorkedDate: todayKey,
       ),
     );
     state.goals = await dependencies.data.getAllGoals();
@@ -424,6 +475,38 @@ class JournalGoalsController {
     hooks.onChanged();
     hooks.scheduleCloudSync();
     unawaited(hooks.syncGoalDeadlineReminders());
+  }
+
+  /// Sets one subtask's repeat rule, or clears it when [rule] is null.
+  ///
+  /// Clearing writes null, never a daily rule: «مش متكررة» is a state the user
+  /// chose, and defaulting to daily would make a one-shot subtask come back
+  /// every morning. The completion date is left alone here — the rule only
+  /// decides when it is read.
+  Future<void> setMilestoneRecurrence(
+    String goalId,
+    String milestoneId,
+    RecurrenceRule? rule,
+  ) async {
+    final idx = state.goals.indexWhere((g) => g.id == goalId);
+    if (idx < 0) return;
+    final goal = state.goals[idx];
+    var found = false;
+    final updatedMs = goal.milestones.map((m) {
+      if (m.id != milestoneId) return m;
+      found = true;
+      return rule == null
+          ? m.copyWith(clearRecurrence: true)
+          : m.copyWith(recurrence: rule);
+    }).toList();
+    if (!found) return;
+    await dependencies.data.upsertGoal(goal.copyWith(milestones: updatedMs));
+    state.goals = await dependencies.data.getAllGoals();
+    hooks.onChanged();
+    hooks.scheduleCloudSync();
+    // A rule set on a subtask that is already done and already past its period
+    // takes effect now, not at the next read.
+    await reopenDueMilestones();
   }
 
   /// Moves one subtask inside its goal and stores the new order.

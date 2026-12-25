@@ -5,6 +5,7 @@ import '../models/app_models.dart';
 import '../platform/platform.dart';
 import '../services/arabic_quick_add_parser.dart';
 import '../services/haptic_service.dart';
+import '../services/recurrence_service.dart';
 import 'adaptive_modal.dart';
 
 /// What the quick add hands back: the title that is left, and the values the
@@ -22,7 +23,7 @@ class QuickAddDraft {
   final String? goalId;
   final String? date;
   final String? time;
-  final TaskRecurrence? recurrence;
+  final RecurrenceRule? recurrence;
 }
 
 /// One line in, a subtask with chips out (#104).
@@ -115,7 +116,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   /// A value the user set by hand. Present means edited (and a null value
   /// means cleared); absent means the parser's value, if it found one.
   final Map<QuickAddFactKind, String?> _edited = {};
-  TaskRecurrence? _editedRecurrence;
+  RecurrenceRule? _editedRecurrence;
   bool _recurrenceEdited = false;
 
   /// The phrase a dismissed chip was showing. Re-typing the phrase brings the
@@ -147,7 +148,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     return fact.time;
   }
 
-  TaskRecurrence? get _recurrenceValue {
+  RecurrenceRule? get _recurrenceValue {
     if (_recurrenceEdited) return _editedRecurrence;
     final fact = _parse.factOf(QuickAddFactKind.recurrence);
     if (fact == null ||
@@ -180,8 +181,9 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       case QuickAddFactKind.recurrence:
         final value = _recurrenceValue;
         if (value == null) return null;
-        if (_recurrenceEdited) return value.label;
-        return _parse.factOf(kind)?.sourceText ?? value.label;
+        if (_recurrenceEdited) return RecurrenceService.label(value);
+        return _parse.factOf(kind)?.sourceText ??
+            RecurrenceService.label(value);
     }
   }
 
@@ -251,7 +253,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
 
   Future<void> _editRecurrence() async {
     HapticService.tap();
-    final chosen = await showModalBottomSheet<TaskRecurrence?>(
+    final chosen = await showModalBottomSheet<RecurrenceRule?>(
       context: context,
       builder: (sheetCtx) => SafeArea(
         child: Column(
@@ -267,17 +269,16 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                 ),
               ),
             ),
-            for (final option in <TaskRecurrence>[
-              const TaskRecurrence(unit: RecurrenceUnit.day),
-              TaskRecurrence(
-                unit: RecurrenceUnit.week,
-                weekday: DateTime(_now.year, _now.month, _now.day).weekday,
-              ),
-              const TaskRecurrence(unit: RecurrenceUnit.week, every: 2),
-              const TaskRecurrence(unit: RecurrenceUnit.month),
+            for (final option in <RecurrenceRule>[
+              RecurrenceRule.daily,
+              RecurrenceRule.weekly([
+                DateTime(_now.year, _now.month, _now.day).weekday,
+              ]),
+              RecurrenceRule.everyNDays(14),
+              RecurrenceRule.monthly(DateTime(_now.year, _now.month, _now.day).day),
             ])
               ListTile(
-                title: Text(option.label),
+                title: Text(RecurrenceService.label(option)),
                 onTap: () => Navigator.of(sheetCtx).pop(option),
               ),
             ListTile(

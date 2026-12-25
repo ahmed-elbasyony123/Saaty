@@ -1,4 +1,5 @@
 import '../models/app_models.dart';
+import 'recurrence_service.dart';
 import 'arabic_text_normalizer.dart';
 
 /// One thing the quick add understood, and the phrase it came from.
@@ -32,7 +33,7 @@ class QuickAddFact {
   final String? time;
 
   /// The rule for a recurrence fact.
-  final TaskRecurrence? recurrence;
+  final RecurrenceRule? recurrence;
 
   /// What a chip shows once the user has edited it: the value, not the phrase
   /// that produced it.
@@ -43,7 +44,8 @@ class QuickAddFact {
       case QuickAddFactKind.time:
         return time ?? '';
       case QuickAddFactKind.recurrence:
-        return recurrence?.label ?? '';
+        final rule = recurrence;
+        return rule == null ? '' : RecurrenceService.label(rule);
     }
   }
 }
@@ -83,7 +85,7 @@ class QuickAddParse {
   String? get date =>
       factOf(QuickAddFactKind.date)?.date ?? factOf(QuickAddFactKind.time)?.date;
   String? get time => factOf(QuickAddFactKind.time)?.time;
-  TaskRecurrence? get recurrence =>
+  RecurrenceRule? get recurrence =>
       factOf(QuickAddFactKind.recurrence)?.recurrence;
 
   /// The title as it should be saved: trimmed, with the gaps the removed
@@ -240,7 +242,7 @@ class _FactValue {
 
   final String? date;
   final String? time;
-  final TaskRecurrence? recurrence;
+  final RecurrenceRule? recurrence;
 }
 
 // ---------------------------------------------------------------- vocabulary
@@ -528,10 +530,7 @@ final List<_Rule> _recurrenceRules = [
     return weekday == null
         ? null
         : _FactValue(
-            recurrence: TaskRecurrence(
-              unit: RecurrenceUnit.week,
-              weekday: weekday,
-            ),
+            recurrence: RecurrenceRule.weekly([weekday]),
           );
   }),
   _Rule(_rx('كل\\s+(?:$_weekdays)'), (m, now) {
@@ -539,54 +538,38 @@ final List<_Rule> _recurrenceRules = [
     return weekday == null
         ? null
         : _FactValue(
-            recurrence: TaskRecurrence(
-              unit: RecurrenceUnit.week,
-              weekday: weekday,
-            ),
+            recurrence: RecurrenceRule.weekly([weekday]),
           );
   }),
-  _Rule(_rx('كل\\s+يومين'), (m, now) => const _FactValue(
-        recurrence: TaskRecurrence(unit: RecurrenceUnit.day, every: 2),
+  _Rule(_rx('كل\\s+يومين'), (m, now) => _FactValue(
+        recurrence: RecurrenceRule.everyNDays(2),
       )),
   _Rule(_rx('كل\\s+(\\d+)\\s+(?:يوم|ايام)'), (m, now) {
     final n = int.tryParse(m.group(1)!);
     if (n == null || n < 1 || n > 365) return null;
     return _FactValue(
-      recurrence: TaskRecurrence(unit: RecurrenceUnit.day, every: n),
+      recurrence: RecurrenceRule.everyNDays(n),
     );
   }),
-  _Rule(_rx('كل\\s+اسبوعين'), (m, now) => const _FactValue(
-        recurrence: TaskRecurrence(unit: RecurrenceUnit.week, every: 2),
+  _Rule(_rx('كل\\s+اسبوعين'), (m, now) => _FactValue(
+        recurrence: RecurrenceRule.everyNDays(14),
       )),
   _Rule(_rx('كل\\s+(\\d+)\\s+(?:اسبوع|اسابيع)'), (m, now) {
     final n = int.tryParse(m.group(1)!);
     if (n == null || n < 1 || n > 52) return null;
     return _FactValue(
-      recurrence: TaskRecurrence(unit: RecurrenceUnit.week, every: n),
+      recurrence: RecurrenceRule.everyNDays(n * 7),
     );
   }),
   _Rule(_rx('كل\\s+اسبوع'), (m, now) => _FactValue(
         // «كل أسبوع» repeats on the day it was created, which is today.
-        recurrence: TaskRecurrence(
-          unit: RecurrenceUnit.week,
-          weekday: _dayOnly(now).weekday,
-        ),
+        recurrence: RecurrenceRule.weekly([_dayOnly(now).weekday]),
       )),
-  _Rule(_rx('كل\\s+يوم'), (m, now) => const _FactValue(
-        recurrence: TaskRecurrence(unit: RecurrenceUnit.day),
+  _Rule(_rx('كل\\s+يوم'), (m, now) => _FactValue(
+        recurrence: RecurrenceRule.daily,
       )),
-  _Rule(_rx('كل\\s+شهرين'), (m, now) => const _FactValue(
-        recurrence: TaskRecurrence(unit: RecurrenceUnit.month, every: 2),
-      )),
-  _Rule(_rx('كل\\s+(\\d+)\\s+(?:شهر|شهور|اشهر)'), (m, now) {
-    final n = int.tryParse(m.group(1)!);
-    if (n == null || n < 1 || n > 24) return null;
-    return _FactValue(
-      recurrence: TaskRecurrence(unit: RecurrenceUnit.month, every: n),
-    );
-  }),
-  _Rule(_rx('كل\\s+شهر'), (m, now) => const _FactValue(
-        recurrence: TaskRecurrence(unit: RecurrenceUnit.month),
+  _Rule(_rx('كل\\s+شهر'), (m, now) => _FactValue(
+        recurrence: RecurrenceRule.monthly(_dayOnly(now).day),
       )),
 ];
 

@@ -272,7 +272,7 @@ void main() {
     );
     state.goals = await data.getAllGoals();
 
-    const rule = TaskRecurrence(unit: RecurrenceUnit.week, every: 2);
+    final rule = RecurrenceRule.everyNDays(14);
     final created = await journal.quickAddTask(
       title: 'مراجعة الفصل',
       goalId: 'g1',
@@ -437,6 +437,207 @@ void main() {
 
     expect(state.entries.single.hour, 9);
     expect(changed, greaterThan(0));
+  });
+
+  // ---------- Recurrence (#102) ----------
+
+  Goal recurringGoal(GoalMilestone milestone) => Goal(
+        id: 'g1',
+        title: 'صيانة',
+        category: 'عمل',
+        targetHours: 10,
+        milestones: [milestone],
+      );
+
+  GoalMilestone subtask({
+    bool done = false,
+    RecurrenceRule? recurrence,
+    String? completedAt,
+  }) =>
+      GoalMilestone(
+        id: 'm1',
+        goalId: 'g1',
+        text: 'مراجعة أسبوعية',
+        done: done,
+        recurrence: recurrence,
+        completedAt: completedAt,
+      );
+
+  test('ticking a repeating subtask stamps the day it closed', () async {
+    final journal = build();
+    await data.upsertGoal(recurringGoal(subtask(recurrence: RecurrenceRule.daily)));
+    state.goals = await data.getAllGoals();
+
+    await journal.toggleMilestone('g1', 'm1', true);
+
+    final m = state.goals.single.milestones.single;
+    expect(m.done, isTrue);
+    expect(m.completedAt, today());
+    expect(m.recurrence, RecurrenceRule.daily);
+  });
+
+  test('unticking clears the completion date and keeps the rule', () async {
+    final journal = build();
+    await data.upsertGoal(
+      recurringGoal(
+        subtask(
+          done: true,
+          recurrence: RecurrenceRule.daily,
+          completedAt: '2026-12-20',
+        ),
+      ),
+    );
+    state.goals = await data.getAllGoals();
+
+    await journal.toggleMilestone('g1', 'm1', false);
+
+    final m = state.goals.single.milestones.single;
+    expect(m.done, isFalse);
+    expect(m.completedAt, isNull);
+    expect(m.recurrence, RecurrenceRule.daily);
+  });
+
+  test('the reopen pass runs on reload and reopens a due subtask once',
+      () async {
+    final yesterday = formatDateKey(
+      DateTime.now().subtract(const Duration(days: 1)),
+    );
+    final journal = build();
+    await data.upsertGoal(
+      recurringGoal(
+        subtask(
+          done: true,
+          recurrence: RecurrenceRule.daily,
+          completedAt: yesterday,
+        ),
+      ),
+    );
+
+    await journal.reloadFromDatabase();
+
+    final m = state.goals.single.milestones.single;
+    expect(m.done, isFalse);
+    expect(m.completedAt, yesterday,
+        reason: 'the last completion is kept: it is what the rule counts from');
+
+    // Idempotent: the second read finds nothing done-but-due, so it reports no
+    // reopen and writes no goal.
+    final storedBefore = (await data.getAllGoals()).single;
+    expect(await journal.reopenDueMilestones(), 0);
+    await journal.reloadFromDatabase();
+    final storedAfter = (await data.getAllGoals()).single;
+    expect(storedAfter.milestones.single.done, isFalse);
+    expect(storedAfter.updatedAt, storedBefore.updatedAt,
+        reason: 'an unchanged goal must not be written again');
+  });
+
+  test('a subtask that is not due yet stays done', () async {
+    final journal = build();
+    await data.upsertGoal(
+      recurringGoal(
+        subtask(
+          done: true,
+          recurrence: RecurrenceRule.monthly(1),
+          completedAt: today(),
+        ),
+      ),
+    );
+
+    await journal.reloadFromDatabase();
+
+    expect(state.goals.single.milestones.single.done, isTrue);
+  });
+
+  test('a non-repeating subtask is never touched by the pass', () async {
+    final journal = build();
+    await data.upsertGoal(
+      recurringGoal(subtask(done: true, completedAt: '2020-01-01')),
+    );
+
+    await journal.reloadFromDatabase();
+
+    final m = state.goals.single.milestones.single;
+    expect(m.done, isTrue);
+    expect(m.completedAt, '2020-01-01');
+  });
+
+  test('one open instance however many periods were missed', () async {
+    final longAgo = formatDateKey(
+      DateTime.now().subtract(const Duration(days: 40)),
+    );
+    final journal = build();
+    await data.upsertGoal(
+      recurringGoal(
+        subtask(
+          done: true,
+          recurrence: RecurrenceRule.weekly([1]),
+          completedAt: longAgo,
+        ),
+      ),
+    );
+
+    await journal.reloadFromDatabase();
+
+    final milestones = state.goals.single.milestones;
+    expect(milestones, hasLength(1), reason: 'one row, not five');
+    expect(milestones.single.done, isFalse);
+  });
+
+  test('setting and clearing a repeat rule persists it', () async {
+    final journal = build();
+    await data.upsertGoal(recurringGoal(subtask()));
+    state.goals = await data.getAllGoals();
+
+    await journal.setMilestoneRecurrence(
+      'g1',
+      'm1',
+      RecurrenceRule.weekly([1, 4]),
+    );
+    expect(
+      state.goals.single.milestones.single.recurrence,
+      RecurrenceRule.weekly([1, 4]),
+    );
+
+    await journal.setMilestoneRecurrence('g1', 'm1', null);
+    expect(state.goals.single.milestones.single.recurrence, isNull,
+        reason: 'clearing writes null, never a daily rule');
+  });
+
+  test('a reopen leaves spent minutes, priority and order alone', () async {
+    final yesterday = formatDateKey(
+      DateTime.now().subtract(const Duration(days: 1)),
+    );
+    final journal = build();
+    await data.upsertGoal(
+      Goal(
+        id: 'g1',
+        title: 'صيانة',
+        category: 'عمل',
+        targetHours: 10,
+        milestones: [
+          GoalMilestone(
+            id: 'm1',
+            goalId: 'g1',
+            text: 'مراجعة أسبوعية',
+            done: true,
+            spentMinutes: 95,
+            priority: 2,
+            recurrence: RecurrenceRule.daily,
+            completedAt: yesterday,
+          ),
+          GoalMilestone(id: 'm2', goalId: 'g1', text: 'تانية'),
+        ],
+      ),
+    );
+
+    await journal.reloadFromDatabase();
+
+    final milestones = state.goals.single.milestones;
+    expect(milestones.first.done, isFalse);
+    expect(milestones.first.spentMinutes, 95);
+    expect(milestones.first.priority, 2);
+    expect(milestones, hasLength(2));
+    expect(milestones.last.id, 'm2');
   });
 }
 

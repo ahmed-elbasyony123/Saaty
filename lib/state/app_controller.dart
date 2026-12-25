@@ -868,7 +868,7 @@ class AppController extends ChangeNotifier {
     String? goalId,
     String? dueDate,
     String? dueTime,
-    TaskRecurrence? recurrence,
+    RecurrenceRule? recurrence,
   }) =>
       journal.quickAddTask(
         title: title,
@@ -884,6 +884,17 @@ class AppController extends ChangeNotifier {
     int? priority,
   ) =>
       journal.setMilestonePriority(goalId, milestoneId, priority);
+
+  Future<void> setMilestoneRecurrence(
+    String goalId,
+    String milestoneId,
+    RecurrenceRule? rule,
+  ) =>
+      journal.setMilestoneRecurrence(goalId, milestoneId, rule);
+
+  /// Reopens the repeating subtasks whose period has arrived (#102). Called on
+  /// resume: the read-time pass otherwise only runs when goals are reloaded.
+  Future<int> reopenDueMilestones() => journal.reopenDueMilestones();
 
   void focusGoal(Goal goal) => journal.focusGoal(goal);
 

@@ -2,12 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saaty_journal/models/app_models.dart';
 
 /// The three fields a quick-add line can set on a subtask (#104), and the rule
-/// object they travel in.
+/// object they travel in. The rule itself is #102's RecurrenceRule; its own
+/// behaviour is covered by recurrence_service_test.dart, so the stand-in type
+/// #104 shipped no longer has a group here.
 void main() {
   GoalMilestone milestone({
     String? dueDate,
     String? dueTime,
-    TaskRecurrence? recurrence,
+    RecurrenceRule? recurrence,
   }) =>
       GoalMilestone(
         id: 'm1',
@@ -30,11 +32,7 @@ void main() {
     });
 
     test('date, time and rule survive a db map round trip', () {
-      const rule = TaskRecurrence(
-        unit: RecurrenceUnit.week,
-        every: 2,
-        weekday: DateTime.saturday,
-      );
+      final rule = RecurrenceRule.weekly([DateTime.saturday]);
       final stored = milestone(
         dueDate: '2026-12-26',
         dueTime: '17:00',
@@ -64,7 +62,7 @@ void main() {
       final base = milestone(
         dueDate: '2026-12-26',
         dueTime: '17:00',
-        recurrence: const TaskRecurrence(unit: RecurrenceUnit.day),
+        recurrence: RecurrenceRule.daily,
       );
 
       expect(base.copyWith(text: 'تاني').dueDate, '2026-12-26');
@@ -75,49 +73,4 @@ void main() {
     });
   });
 
-  group('TaskRecurrence', () {
-    test('labels read like the phrase that produced them', () {
-      expect(const TaskRecurrence(unit: RecurrenceUnit.day).label, 'كل يوم');
-      expect(
-        const TaskRecurrence(unit: RecurrenceUnit.day, every: 2).label,
-        'كل يومين',
-      );
-      expect(
-        const TaskRecurrence(unit: RecurrenceUnit.day, every: 3).label,
-        'كل 3 أيام',
-      );
-      expect(
-        const TaskRecurrence(unit: RecurrenceUnit.week).label,
-        'كل أسبوع',
-      );
-      expect(
-        const TaskRecurrence(unit: RecurrenceUnit.week, every: 2).label,
-        'كل أسبوعين',
-      );
-      expect(
-        const TaskRecurrence(
-          unit: RecurrenceUnit.week,
-          weekday: DateTime.saturday,
-        ).label,
-        'كل سبت',
-      );
-      expect(const TaskRecurrence(unit: RecurrenceUnit.month).label, 'كل شهر');
-    });
-
-    test('malformed JSON reads as no recurrence, never as a guessed one', () {
-      expect(TaskRecurrence.fromJsonString(null), isNull);
-      expect(TaskRecurrence.fromJsonString(''), isNull);
-      expect(TaskRecurrence.fromJsonString('{not json'), isNull);
-      expect(TaskRecurrence.fromJsonString('{"unit":"year"}'), isNull);
-      expect(TaskRecurrence.fromJsonString('{"unit":"day","every":0}'), isNull);
-    });
-
-    test('a stored rule reads back', () {
-      const rule = TaskRecurrence(
-        unit: RecurrenceUnit.month,
-        every: 3,
-      );
-      expect(TaskRecurrence.fromJsonString(rule.toJsonString()), rule);
-    });
-  });
 }

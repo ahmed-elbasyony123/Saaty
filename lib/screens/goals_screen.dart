@@ -8,6 +8,7 @@ import '../services/google_calendar_sync_service.dart';
 import '../services/haptic_service.dart';
 import '../services/sound_service.dart';
 import '../widgets/milestone_priority.dart';
+import '../widgets/milestone_recurrence.dart';
 
 class GoalsScreen extends StatelessWidget {
   final List<Goal> goals;
@@ -34,6 +35,11 @@ class GoalsScreen extends StatelessWidget {
   /// create subtasks simply does not show the button.
   final VoidCallback? onOpenQuickAdd;
 
+  /// Sets or clears one subtask's repeat rule (#102). Optional so a host that
+  /// only reads goals can leave the chip read-only.
+  final void Function(String goalId, String milestoneId, RecurrenceRule? rule)?
+  onSetMilestoneRecurrence;
+
   const GoalsScreen({
     super.key,
     required this.goals,
@@ -46,6 +52,7 @@ class GoalsScreen extends StatelessWidget {
     required this.onFocusGoal,
     required this.onReorderMilestones,
     this.onSetMilestonePriority,
+    this.onSetMilestoneRecurrence,
     this.onOpenQuickAdd,
   });
 
@@ -710,6 +717,18 @@ class GoalsScreen extends StatelessWidget {
                               ),
                       ),
                       const SizedBox(width: 4),
+                      // The repeat rule rides on the row too: a tap opens the
+                      // picker, and saving is the write (#102).
+                      MilestoneRecurrenceChip(
+                        recurrence: m.recurrence,
+                        onChanged: onSetMilestoneRecurrence == null
+                            ? null
+                            : (picked) => onSetMilestoneRecurrence!(
+                                g.id,
+                                m.id,
+                                picked,
+                              ),
+                      ),
                       if (m.spentMinutes > 0)
                         Container(
                           padding: const EdgeInsets.symmetric(

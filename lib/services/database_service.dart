@@ -20,7 +20,7 @@ class DatabaseService implements AppDataStore {
   /// ladder line below, and nowhere else. Bump this and both move together.
   /// The quick-add step itself is idempotent, so it survives a re-run whatever
   /// number it ends up with.
-  static const int schemaVersion = 14;
+  static const int schemaVersion = 15;
 
   /// True when a deleted row is older than the retention window.
   static bool isTombstoneExpired(int? deletedAtMs, int nowMs) {
@@ -41,10 +41,11 @@ class DatabaseService implements AppDataStore {
     _db = await openDatabase(
       fullPath,
       // The ladder is append-only. v11 is the countdown table (#101), v12 is
-      // the planned length of a session (#98) and v13 is subtask priority
-      // (#100), in the order they merged. sqflite never runs an upgrade for a
-      // version below the one already on disk, so a later step cannot reuse a
-      // number.
+      // the planned length of a session (#98), v13 is subtask priority (#100),
+      // v14 is quick add (#104) and v15 is the recurrence rule (#102), in the
+      // order they merged. sqflite never runs an upgrade for a version below
+      // the one already on disk, so a later step cannot reuse a number; #92
+      // takes v17.
       version: schemaVersion,
       onCreate: (db, version) async {
         await db.execute('''
@@ -92,7 +93,12 @@ class DatabaseService implements AppDataStore {
             priority INTEGER,
             due_date TEXT,
             due_time TEXT,
-            recurrence TEXT
+            -- The v14 quick-add column. Superseded by recurrence_rule below
+            -- when #102 landed; kept so the ladder stays append-only, and
+            -- nothing writes or reads it any more.
+            recurrence TEXT,
+            recurrence_rule TEXT,
+            completed_at TEXT
           )
         ''');
         await db.execute('''
@@ -145,6 +151,8 @@ class DatabaseService implements AppDataStore {
         await applyV11Upgrade(db);
         await applyV12Upgrade(db);
         await applyV13Upgrade(db);
+        await applyQuickAddUpgrade(db);
+        await applyV15Upgrade(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -319,8 +327,11 @@ class DatabaseService implements AppDataStore {
         if (oldVersion < 13) {
           await applyV13Upgrade(db);
         }
-        if (oldVersion < schemaVersion) {
+        if (oldVersion < 14) {
           await applyQuickAddUpgrade(db);
+        }
+        if (oldVersion < 15) {
+          await applyV15Upgrade(db);
         }
       },
     );
@@ -448,6 +459,31 @@ class DatabaseService implements AppDataStore {
   ///
   /// This is v13, not v12: the patch was written against v12, which #98 took
   /// for `planned_minutes`. #92 takes v14.
+  /// Schema v14: a subtask can repeat, and knows when it last closed (#102).
+  ///
+  /// Both columns are nullable and have no DEFAULT. Null means «مش متكررة» and
+  /// «عمرها ما اتقفلت», and a default would make every subtask that already
+  /// exists repeat daily the moment it was ticked. The step is guarded by a
+  /// PRAGMA, so running it twice is a no-op and a half-applied upgrade can be
+  /// retried.
+  ///
+  /// This is v15, not the v14 the patch was written against: #104 took v14
+  /// with the quick-add columns. #92 takes v17.
+  static Future<void> applyV15Upgrade(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(goal_milestones)');
+    final names = columns.map((c) => c['name']).toSet();
+    if (!names.contains('recurrence_rule')) {
+      await db.execute(
+        'ALTER TABLE goal_milestones ADD COLUMN recurrence_rule TEXT',
+      );
+    }
+    if (!names.contains('completed_at')) {
+      await db.execute(
+        'ALTER TABLE goal_milestones ADD COLUMN completed_at TEXT',
+      );
+    }
+  }
+
   static Future<void> applyV13Upgrade(DatabaseExecutor db) async {
     final columns = await db.rawQuery('PRAGMA table_info(goal_milestones)');
     final alreadyThere = columns.any((c) => c['name'] == 'priority');

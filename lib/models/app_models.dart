@@ -155,130 +155,158 @@ class JournalEntry {
       };
 }
 
-/// How often a quick-added task repeats (#104).
+/// How a repeating subtask comes back (#102).
+enum RecurrenceKind {
+  /// Every day.
+  daily,
+
+  /// On one or more weekdays.
+  weekly,
+
+  /// Every N days, counted from the last completion.
+  everyNDays,
+
+  /// On a day of the month, clamped to the last day of a shorter month.
+  monthly,
+}
+
+/// A subtask's repeat rule: one small object, stored as JSON in one column.
 ///
-/// Stored as JSON in `goal_milestones.recurrence`. It carries only what the
-/// parser is certain about: a unit, how many of them, and for a weekly rule the
-/// weekday it lands on. Null weekday on a weekly rule means "the day it was
-/// created", which is what «كل أسبوع» says.
-class TaskRecurrence {
-  const TaskRecurrence({
-    required this.unit,
-    this.every = 1,
-    this.weekday,
+/// It is deliberately a value type with no clock in it. Every date it produces
+/// comes from a completion date key the caller passes in, so the same rule
+/// answers the same way on any device and in any timezone the user is in.
+class RecurrenceRule {
+  const RecurrenceRule({
+    required this.kind,
+    this.weekdays = const [],
+    this.intervalDays = 0,
+    this.dayOfMonth = 0,
   });
 
-  /// 'day' | 'week' | 'month', as [RecurrenceUnit].
-  final RecurrenceUnit unit;
+  /// Every day.
+  static const RecurrenceRule daily = RecurrenceRule(kind: RecurrenceKind.daily);
 
-  /// Every N units. 1 for «كل يوم», 2 for «كل أسبوعين».
-  final int every;
+  /// On [days], ISO weekdays 1..7 (Monday..Sunday). Anything outside that
+  /// range is dropped; a rule left with no weekday is not a rule.
+  factory RecurrenceRule.weekly(Iterable<int> days) => RecurrenceRule(
+        kind: RecurrenceKind.weekly,
+        weekdays: days.where((d) => d >= 1 && d <= 7).toSet().toList()..sort(),
+      );
 
-  /// [DateTime.monday]..[DateTime.sunday] for a weekly rule that named a day.
-  final int? weekday;
+  /// Every [days] days, counted from the day the subtask was last completed.
+  factory RecurrenceRule.everyNDays(int days) => RecurrenceRule(
+        kind: RecurrenceKind.everyNDays,
+        intervalDays: days.clamp(1, 365),
+      );
 
-  bool get isValid =>
-      every >= 1 && (weekday == null || (weekday! >= 1 && weekday! <= 7));
+  /// On [day] of every month, 1..31.
+  factory RecurrenceRule.monthly(int day) => RecurrenceRule(
+        kind: RecurrenceKind.monthly,
+        dayOfMonth: day.clamp(1, 31),
+      );
 
-  Map<String, dynamic> toDbMap() => {
-        'unit': unit.name,
-        'every': every,
-        'weekday': weekday,
+  final RecurrenceKind kind;
+
+  /// ISO weekdays 1..7, for [RecurrenceKind.weekly].
+  final List<int> weekdays;
+
+  /// N, for [RecurrenceKind.everyNDays].
+  final int intervalDays;
+
+  /// Day of month 1..31, for [RecurrenceKind.monthly].
+  final int dayOfMonth;
+
+  /// True when the rule can actually produce a date.
+  bool get isValid {
+    switch (kind) {
+      case RecurrenceKind.weekly:
+        return weekdays.isNotEmpty;
+      case RecurrenceKind.everyNDays:
+        return intervalDays >= 1;
+      case RecurrenceKind.monthly:
+        return dayOfMonth >= 1 && dayOfMonth <= 31;
+      case RecurrenceKind.daily:
+        return true;
+    }
+  }
+
+  Map<String, dynamic> toJson() => {
+        'kind': kind.name,
+        if (kind == RecurrenceKind.weekly) 'weekdays': weekdays,
+        if (kind == RecurrenceKind.everyNDays) 'days': intervalDays,
+        if (kind == RecurrenceKind.monthly) 'day': dayOfMonth,
       };
 
-  /// Reads a stored rule. A row with nothing in it, or with a unit this build
-  /// does not know, reads as no recurrence rather than a guessed one.
-  static TaskRecurrence? fromDbMap(Object? raw) {
-    if (raw is! Map) return null;
-    final unitName = raw['unit'];
-    RecurrenceUnit? unit;
-    for (final candidate in RecurrenceUnit.values) {
-      if (candidate.name == unitName) unit = candidate;
+  /// Reads a stored rule, or null when there is nothing usable there.
+  ///
+  /// Null is not "daily": a subtask that never repeated must not start
+  /// repeating because its row predates the feature or a future build wrote a
+  /// kind this one does not know.
+  static RecurrenceRule? tryParse(Object? raw) {
+    Object? decoded = raw;
+    if (raw is String) {
+      if (raw.trim().isEmpty) return null;
+      try {
+        decoded = jsonDecode(raw);
+      } catch (_) {
+        return null;
+      }
     }
-    if (unit == null) return null;
-    final every = (raw['every'] as num?)?.toInt() ?? 1;
-    final weekday = (raw['weekday'] as num?)?.toInt();
-    final rule = TaskRecurrence(unit: unit, every: every, weekday: weekday);
+    if (decoded is! Map) return null;
+    final kindName = decoded['kind'];
+    RecurrenceKind? kind;
+    for (final k in RecurrenceKind.values) {
+      if (k.name == kindName) kind = k;
+    }
+    if (kind == null) return null;
+    final RecurrenceRule rule;
+    switch (kind) {
+      case RecurrenceKind.daily:
+        rule = RecurrenceRule.daily;
+      case RecurrenceKind.weekly:
+        final rawDays = decoded['weekdays'];
+        if (rawDays is! List) return null;
+        rule = RecurrenceRule.weekly(
+          rawDays.map((d) => d is num ? d.toInt() : 0),
+        );
+      case RecurrenceKind.everyNDays:
+        final days = decoded['days'];
+        if (days is! num) return null;
+        rule = RecurrenceRule.everyNDays(days.toInt());
+      case RecurrenceKind.monthly:
+        final day = decoded['day'];
+        if (day is! num) return null;
+        rule = RecurrenceRule.monthly(day.toInt());
+    }
     return rule.isValid ? rule : null;
   }
 
-  String toJsonString() => jsonEncode(toDbMap());
-
-  /// Reads the JSON string the database column holds. Malformed JSON reads as
-  /// no recurrence: a broken rule must not cost the task.
-  static TaskRecurrence? fromJsonString(Object? raw) {
-    if (raw == null) return null;
-    if (raw is Map) return fromDbMap(raw);
-    if (raw is! String || raw.isEmpty) return null;
-    try {
-      return fromDbMap(jsonDecode(raw));
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// «كل يوم», «كل أسبوعين», «كل سبت», «كل 3 أيام».
-  String get label {
-    switch (unit) {
-      case RecurrenceUnit.day:
-        if (every == 1) return 'كل يوم';
-        if (every == 2) return 'كل يومين';
-        return 'كل $every أيام';
-      case RecurrenceUnit.week:
-        if (weekday != null) {
-          final name = _weekdayName(weekday!);
-          if (every == 1) return 'كل $name';
-          if (every == 2) return 'كل $name أسبوعين';
-          return 'كل $name كل $every أسابيع';
-        }
-        if (every == 1) return 'كل أسبوع';
-        if (every == 2) return 'كل أسبوعين';
-        return 'كل $every أسابيع';
-      case RecurrenceUnit.month:
-        if (every == 1) return 'كل شهر';
-        if (every == 2) return 'كل شهرين';
-        return 'كل $every شهور';
-    }
-  }
+  /// The rule as the one TEXT column stores it.
+  String encode() => jsonEncode(toJson());
 
   @override
   bool operator ==(Object other) =>
-      other is TaskRecurrence &&
-      other.unit == unit &&
-      other.every == every &&
-      other.weekday == weekday;
+      other is RecurrenceRule &&
+      other.kind == kind &&
+      other.intervalDays == intervalDays &&
+      other.dayOfMonth == dayOfMonth &&
+      _sameDays(other.weekdays, weekdays);
 
   @override
-  int get hashCode => Object.hash(unit, every, weekday);
+  int get hashCode =>
+      Object.hash(kind, intervalDays, dayOfMonth, Object.hashAll(weekdays));
 
-  @override
-  String toString() => 'TaskRecurrence(${unit.name}, every: $every, '
-      'weekday: $weekday)';
-}
-
-/// Bare day names, because the label is «كل سبت» and not «كل السبت».
-String _weekdayName(int weekday) {
-  switch (weekday) {
-    case DateTime.monday:
-      return 'اتنين';
-    case DateTime.tuesday:
-      return 'تلات';
-    case DateTime.wednesday:
-      return 'أربع';
-    case DateTime.thursday:
-      return 'خميس';
-    case DateTime.friday:
-      return 'جمعة';
-    case DateTime.saturday:
-      return 'سبت';
-    case DateTime.sunday:
-      return 'حد';
+  static bool _sameDays(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
-  return '';
-}
 
-/// The unit a [TaskRecurrence] counts in.
-enum RecurrenceUnit { day, week, month }
+  @override
+  String toString() => 'RecurrenceRule(${encode()})';
+}
 
 class GoalMilestone {
   final String id;
@@ -294,8 +322,19 @@ class GoalMilestone {
   /// The clock time the task is meant for, `HH:MM`, or null.
   final String? dueTime;
 
-  /// The rule the task repeats on, or null when it does not repeat.
-  final TaskRecurrence? recurrence;
+  /// The repeat rule, or null for a one-shot subtask (#102).
+  ///
+  /// Null is not "daily": a subtask that never repeated must not start
+  /// repeating because a row predates the feature.
+  final RecurrenceRule? recurrence;
+
+  /// The date key (yyyy-MM-dd, local) the subtask was last ticked done, or
+  /// null when it has never been completed.
+  ///
+  /// A repeat rule counts from here, and a reopen keeps it: the subtask's next
+  /// period is measured from the day the work was actually finished, not from
+  /// the day the app noticed it.
+  final String? completedAt;
 
   /// P1..P4, or null for «بدون أولوية».
   ///
@@ -314,6 +353,7 @@ class GoalMilestone {
     this.dueDate,
     this.dueTime,
     this.recurrence,
+    this.completedAt,
   });
 
   GoalMilestone copyWith({
@@ -328,8 +368,10 @@ class GoalMilestone {
     bool clearDueDate = false,
     String? dueTime,
     bool clearDueTime = false,
-    TaskRecurrence? recurrence,
+    RecurrenceRule? recurrence,
     bool clearRecurrence = false,
+    String? completedAt,
+    bool clearCompletedAt = false,
   }) {
     return GoalMilestone(
       id: id ?? this.id,
@@ -341,6 +383,8 @@ class GoalMilestone {
       dueDate: clearDueDate ? null : (dueDate ?? this.dueDate),
       dueTime: clearDueTime ? null : (dueTime ?? this.dueTime),
       recurrence: clearRecurrence ? null : (recurrence ?? this.recurrence),
+      completedAt:
+          clearCompletedAt ? null : (completedAt ?? this.completedAt),
     );
   }
 
@@ -357,7 +401,13 @@ class GoalMilestone {
         // so clearing a chip on the way back in really clears the column.
         'due_date': dueDate,
         'due_time': dueTime,
-        'recurrence': recurrence?.toJsonString(),
+        // The v14 quick-add column is dead now that #102's rule is canonical:
+        // written as null so a re-save clears whatever the stand-in left there.
+        'recurrence': null,
+        // One TEXT column holding the rule's JSON. Written even when null, so
+        // clearing a rule clears the row rather than leaving the old one.
+        'recurrence_rule': recurrence?.encode(),
+        'completed_at': completedAt,
       };
 
   factory GoalMilestone.fromDbMap(Map<String, dynamic> map) => GoalMilestone(
@@ -371,7 +421,11 @@ class GoalMilestone {
         priority: (map['priority'] as num?)?.toInt(),
         dueDate: map['due_date'] as String?,
         dueTime: map['due_time'] as String?,
-        recurrence: TaskRecurrence.fromJsonString(map['recurrence']),
+        // The single reader of a stored rule. A missing, empty or unreadable
+        // value is "no rule", never a daily one. The v14 `recurrence` column
+        // is not read: #102's rule is canonical.
+        recurrence: RecurrenceRule.tryParse(map['recurrence_rule']),
+        completedAt: dateKeyOrNull(map['completed_at']),
       );
 }
 
@@ -1387,6 +1441,16 @@ class AppSettings {
       );
 
   String encode() => jsonEncode(toJson());
+}
+
+/// A stored date key, or null when there is nothing there.
+///
+/// An empty string is not a date: a completion the app never recorded must not
+/// read as "completed on the empty day" and start a repeat rule from it.
+String? dateKeyOrNull(Object? raw) {
+  if (raw is! String) return null;
+  final trimmed = raw.trim();
+  return trimmed.isEmpty ? null : trimmed;
 }
 
 String formatDateKey(DateTime dt) {

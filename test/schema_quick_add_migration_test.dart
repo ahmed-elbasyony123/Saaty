@@ -80,8 +80,12 @@ void main() {
     addTearDown(db.close);
 
     await DatabaseService.applyQuickAddUpgrade(db);
+    // The recurrence step follows this one in every real upgrade, and the row
+    // this test writes goes through toDbMap, which writes that step's columns
+    // too (#102).
+    await DatabaseService.applyV15Upgrade(db);
 
-    const rule = TaskRecurrence(unit: RecurrenceUnit.week, every: 2);
+    final rule = RecurrenceRule.everyNDays(14);
     final milestone = GoalMilestone(
       id: 'm2',
       goalId: 'g1',
@@ -101,7 +105,7 @@ void main() {
 
     await db.update(
       'goal_milestones',
-      {'due_date': null, 'due_time': null, 'recurrence': null},
+      {'due_date': null, 'due_time': null, 'recurrence_rule': null},
       where: 'id = ?',
       whereArgs: ['m2'],
     );
