@@ -17,6 +17,7 @@ import '../services/daily_quest_service.dart';
 import '../services/achievement_service.dart';
 import '../services/streak_service.dart';
 import '../widgets/saaty_cutscene_overlay.dart';
+import 'streaks/habits_section.dart';
 import '../widgets/big_yahu_cutscene.dart';
 
 class StreaksScreen extends StatefulWidget {
@@ -36,6 +37,20 @@ class StreaksScreen extends StatefulWidget {
   final bool canRepairStreak;
   final Future<void> Function()? onRepairStreak;
 
+  /// The habit tracker's data and actions (#103). Empty when the module is off
+  /// or nothing is stored, so the screen still builds on a fresh install.
+  final List<HabitWeek> habitWeeks;
+  final List<Habit> archivedHabits;
+  final void Function({
+    Habit? existing,
+    String? name,
+    String? emoji,
+    int? targetPerWeek,
+  })? onSaveHabit;
+  final ValueChanged<Habit>? onToggleHabitToday;
+  final ValueChanged<Habit>? onArchiveHabit;
+  final ValueChanged<Habit>? onDeleteHabit;
+
   const StreaksScreen({
     super.key,
     required this.summary,
@@ -53,6 +68,12 @@ class StreaksScreen extends StatefulWidget {
     this.onClaimDailyQuest,
     this.canRepairStreak = false,
     this.onRepairStreak,
+    this.habitWeeks = const [],
+    this.archivedHabits = const [],
+    this.onSaveHabit,
+    this.onToggleHabitToday,
+    this.onArchiveHabit,
+    this.onDeleteHabit,
   });
 
   @override
@@ -300,6 +321,12 @@ class _StreaksScreenState extends State<StreaksScreen>
               icon: Icon(Icons.emoji_events_rounded),
               label: Text('الدوري'),
             ),
+            if (widget.settings.habitsEnabled)
+              const ButtonSegment(
+                value: 3,
+                icon: Icon(Icons.repeat_rounded),
+                label: Text('العادات'),
+              ),
           ],
           selected: {_subTab},
           onSelectionChanged: (s) {
@@ -365,6 +392,8 @@ class _StreaksScreenState extends State<StreaksScreen>
             badgeKey: _bigYahuBadgeKey,
             settings: widget.settings,
           ),
+        ] else if (_subTab == 3) ...[
+          _habitsSection(),
         ] else ...[
           // Duolingo Weekly League Leaderboard
           Container(
@@ -561,6 +590,8 @@ color: SaatyPaletteScope.paletteOf(context).card,
               badgeKey: _bigYahuBadgeKey,
               settings: widget.settings,
             ),
+          ] else if (_subTab == 3) ...[
+            _habitsSection(),
           ] else ...[
             DesktopGridRow(
               cells: [
@@ -597,6 +628,124 @@ color: SaatyPaletteScope.paletteOf(context).card,
     );
   }
 
+  /// The habit tracker sub-tab, shared by the phone list and the desktop grid.
+  Widget _habitsSection() {
+    return HabitsSection(
+      weeks: widget.habitWeeks,
+      archived: widget.archivedHabits,
+      onToggleToday: (habit) {
+        HapticService.tap();
+        widget.onToggleHabitToday?.call(habit);
+      },
+      onCreate: () => _openHabitDialog(),
+      onEdit: (habit) => _openHabitDialog(existing: habit),
+      onArchive: (habit) {
+        HapticService.tap();
+        widget.onArchiveHabit?.call(habit);
+      },
+      onDelete: (habit) => _confirmDeleteHabit(habit),
+    );
+  }
+
+  /// Creates or edits a habit: a name, an optional emoji and a weekly target
+  /// of 1..7 days.
+  Future<void> _openHabitDialog({Habit? existing}) async {
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final emojiCtrl = TextEditingController(text: existing?.emoji ?? '');
+    var target = existing?.targetPerWeek ?? 7;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text(existing == null ? 'عادة جديدة' : 'تعديل العادة'),
+          content: SizedBox(
+            width: 340,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'اسم العادة',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: emojiCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'إيموجي (اختياري)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'الهدف الأسبوعي: $target من 7 أيام',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (var d = 1; d <= 7; d++)
+                      ChoiceChip(
+                        label: Text('$d'),
+                        selected: target == d,
+                        onSelected: (_) => setDlg(() => target = d),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result != true) return;
+    final emoji = emojiCtrl.text.trim();
+    widget.onSaveHabit?.call(
+      existing: existing,
+      name: nameCtrl.text.trim(),
+      emoji: emoji.isEmpty ? null : emoji,
+      targetPerWeek: target,
+    );
+  }
+
+  Future<void> _confirmDeleteHabit(Habit habit) async {
+    HapticService.tap();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف العادة'),
+        content: Text('هتحذف «${habit.name}» وكل أيامها المسجّلة؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) widget.onDeleteHabit?.call(habit);
+  }
+
   Widget _subTabSwitcher(int claimableAchCount) {
     return SegmentedButton<int>(
       segments: [
@@ -617,6 +766,12 @@ color: SaatyPaletteScope.paletteOf(context).card,
           icon: Icon(Icons.emoji_events_rounded),
           label: Text('الدوري'),
         ),
+        if (widget.settings.habitsEnabled)
+          const ButtonSegment(
+            value: 3,
+            icon: Icon(Icons.repeat_rounded),
+            label: Text('العادات'),
+          ),
       ],
       selected: {_subTab},
       onSelectionChanged: (s) {

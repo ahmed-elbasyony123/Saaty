@@ -1065,6 +1065,9 @@ class AppSettings {
   // Modular feature toggles: switching one off hides its tab and the widgets
   // that only exist to feed that module.
   final bool journalEnabled;
+
+  /// The habit tracker inside السلسلة (#103). Off hides the sub-tab.
+  final bool habitsEnabled;
   final bool insightsEnabled;
   final bool streaksEnabled;
   final bool goalsEnabled;
@@ -1132,6 +1135,7 @@ class AppSettings {
     this.mascotAccessory = '',
     this.lastCloudSyncAt = 0,
     this.journalEnabled = true,
+    this.habitsEnabled = true,
     this.insightsEnabled = true,
     this.streaksEnabled = true,
     this.goalsEnabled = true,
@@ -1218,6 +1222,7 @@ class AppSettings {
     String? mascotAccessory,
     int? lastCloudSyncAt,
     bool? journalEnabled,
+    bool? habitsEnabled,
     bool? insightsEnabled,
     bool? streaksEnabled,
     bool? goalsEnabled,
@@ -1287,6 +1292,7 @@ class AppSettings {
       mascotAccessory: mascotAccessory ?? this.mascotAccessory,
       lastCloudSyncAt: lastCloudSyncAt ?? this.lastCloudSyncAt,
       journalEnabled: journalEnabled ?? this.journalEnabled,
+      habitsEnabled: habitsEnabled ?? this.habitsEnabled,
       insightsEnabled: insightsEnabled ?? this.insightsEnabled,
       streaksEnabled: streaksEnabled ?? this.streaksEnabled,
       goalsEnabled: goalsEnabled ?? this.goalsEnabled,
@@ -1353,6 +1359,7 @@ class AppSettings {
         'mascotAccessory': mascotAccessory,
         'lastCloudSyncAt': lastCloudSyncAt,
         'journalEnabled': journalEnabled,
+        'habitsEnabled': habitsEnabled,
         'insightsEnabled': insightsEnabled,
         'streaksEnabled': streaksEnabled,
         'goalsEnabled': goalsEnabled,
@@ -1429,6 +1436,7 @@ class AppSettings {
         mascotAccessory: json['mascotAccessory'] as String? ?? '',
         lastCloudSyncAt: (json['lastCloudSyncAt'] as num?)?.toInt() ?? 0,
         journalEnabled: json['journalEnabled'] as bool? ?? true,
+        habitsEnabled: json['habitsEnabled'] as bool? ?? true,
         insightsEnabled: json['insightsEnabled'] as bool? ?? true,
         streaksEnabled: json['streaksEnabled'] as bool? ?? true,
         goalsEnabled: json['goalsEnabled'] as bool? ?? true,
@@ -1602,4 +1610,262 @@ class HealthLog {
         activityMinutes: (map['activity_minutes'] as num?)?.toInt() ?? 0,
         updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
       );
+}
+
+
+/// A habit the user defined and the app only witnesses: «رياضة 3 مرات في
+/// الأسبوع», «قراءة كل يوم».
+///
+/// It is not a goal (no hours, no deadline) and not a daily quest (the user
+/// writes it, the app does not). Ticking it is a real day of activity for
+/// السلسلة, and it earns a small fixed XP per habit per day (#103).
+class Habit {
+  final String id;
+  final String name;
+  final String? emoji;
+
+  /// How many days of the week count as done: 1..7.
+  final int targetPerWeek;
+
+  /// The order the user sees, lowest first.
+  final int position;
+
+  /// When the habit was archived: still stored, hidden from the week view.
+  final int? archivedAt;
+
+  /// Last-write-wins stamp for cloud sync, and the tombstone marker.
+  final int updatedAt;
+  final int? deletedAt;
+
+  Habit({
+    required this.id,
+    required this.name,
+    this.emoji,
+    int targetPerWeek = 7,
+    this.position = 0,
+    this.archivedAt,
+    int? updatedAt,
+    this.deletedAt,
+  })  : targetPerWeek = targetPerWeek.clamp(1, 7),
+        updatedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
+
+  bool get isDeleted => deletedAt != null;
+
+  bool get isArchived => archivedAt != null;
+
+  /// Visible in the tracker: not archived and not tombstoned.
+  bool get isActive => !isDeleted && !isArchived;
+
+  Habit copyWith({
+    String? id,
+    String? name,
+    String? emoji,
+    bool clearEmoji = false,
+    int? targetPerWeek,
+    int? position,
+    int? archivedAt,
+    bool clearArchivedAt = false,
+    int? updatedAt,
+    int? deletedAt,
+  }) {
+    return Habit(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      emoji: clearEmoji ? null : (emoji ?? this.emoji),
+      targetPerWeek: targetPerWeek ?? this.targetPerWeek,
+      position: position ?? this.position,
+      archivedAt:
+          clearArchivedAt ? null : (archivedAt ?? this.archivedAt),
+      updatedAt: updatedAt ?? DateTime.now().millisecondsSinceEpoch,
+      deletedAt: deletedAt ?? this.deletedAt,
+    );
+  }
+
+  Map<String, dynamic> toDbMap() => {
+        'id': id,
+        'name': name,
+        'emoji': emoji,
+        'target_per_week': targetPerWeek,
+        'position': position,
+        'archived_at': archivedAt,
+        'created_at': updatedAt,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+      };
+
+  Map<String, dynamic> toCloudJson({String? userId}) => {
+        ...toDbMap(),
+        if (userId != null) 'user_id': userId,
+      };
+
+  factory Habit.fromDbMap(Map<String, dynamic> map) => Habit(
+        id: map['id'] as String,
+        name: map['name'] as String? ?? '',
+        emoji: map['emoji'] as String?,
+        targetPerWeek: (map['target_per_week'] as num?)?.toInt() ?? 7,
+        position: (map['position'] as num?)?.toInt() ?? 0,
+        archivedAt: (map['archived_at'] as num?)?.toInt(),
+        updatedAt: (map['updated_at'] as num?)?.toInt() ??
+            (map['created_at'] as num?)?.toInt() ??
+            0,
+        deletedAt: (map['deleted_at'] as num?)?.toInt(),
+      );
+}
+
+/// One ticked day for one habit. The id is `<habitId>_<yyyy-mm-dd>`, so the
+/// primary key *is* the "one day cannot be ticked twice" rule and a re-tick is
+/// an upsert rather than a second row.
+class HabitCheckin {
+  final String id;
+  final String habitId;
+  final String date; // YYYY-MM-DD
+  final int updatedAt;
+  final int? deletedAt;
+
+  HabitCheckin({
+    required this.id,
+    required this.habitId,
+    required this.date,
+    int? updatedAt,
+    this.deletedAt,
+  }) : updatedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
+
+  /// The row a tick writes.
+  factory HabitCheckin.forDay({
+    required String habitId,
+    required String date,
+    int? updatedAt,
+  }) =>
+      HabitCheckin(
+        id: checkinIdFor(habitId, date),
+        habitId: habitId,
+        date: date,
+        updatedAt: updatedAt,
+      );
+
+  static String checkinIdFor(String habitId, String date) => '${habitId}_$date';
+
+  bool get isDeleted => deletedAt != null;
+
+  HabitCheckin copyWith({
+    String? id,
+    String? habitId,
+    String? date,
+    int? updatedAt,
+    int? deletedAt,
+  }) =>
+      HabitCheckin(
+        id: id ?? this.id,
+        habitId: habitId ?? this.habitId,
+        date: date ?? this.date,
+        updatedAt: updatedAt ?? DateTime.now().millisecondsSinceEpoch,
+        deletedAt: deletedAt ?? this.deletedAt,
+      );
+
+  Map<String, dynamic> toDbMap() => {
+        'id': id,
+        'habit_id': habitId,
+        'date': date,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+      };
+
+  Map<String, dynamic> toCloudJson({String? userId}) => {
+        ...toDbMap(),
+        if (userId != null) 'user_id': userId,
+      };
+
+  factory HabitCheckin.fromDbMap(Map<String, dynamic> map) => HabitCheckin(
+        id: map['id'] as String,
+        habitId: map['habit_id'] as String? ?? '',
+        date: map['date'] as String? ?? '',
+        updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
+        deletedAt: (map['deleted_at'] as num?)?.toInt(),
+      );
+}
+
+/// One habit's current week: the seven Monday-first days, which are ticked, and
+/// the progress against the weekly target.
+class HabitWeek {
+  final Habit habit;
+
+  /// Monday-first, exactly the way [StreakService] computes its week.
+  final List<HabitDay> days;
+
+  const HabitWeek({required this.habit, required this.days});
+
+  int get doneCount => days.where((d) => d.done).length;
+
+  int get target => habit.targetPerWeek;
+
+  /// Met at the target-th tick on any days of the week; a target is a weekly
+  /// goal, not a schedule, so there is no "required today" state.
+  bool get isMet => doneCount >= target;
+
+  /// «3 من 4» for the card's progress line.
+  String get progressLabel => '$doneCount من $target';
+
+  /// The remaining days of the week that could still be ticked.
+  int get remainingDays => days.where((d) => !d.done).length;
+
+  bool get isMetToday => isMet && days.any((d) => d.isToday && d.done);
+
+  static const List<String> weekdayShortLabels = [
+    'اثن',
+    'ثلا',
+    'أرب',
+    'خمي',
+    'جمع',
+    'سبت',
+    'أحد',
+  ];
+}
+
+/// One cell of a [HabitWeek].
+class HabitDay {
+  final String dateKey;
+  final bool done;
+  final bool isToday;
+  final bool isFuture;
+
+  const HabitDay({
+    required this.dateKey,
+    required this.done,
+    this.isToday = false,
+    this.isFuture = false,
+  });
+}
+
+/// Builds the Monday-first week of [habit] that contains [now], from the
+/// check-in rows this device holds.
+///
+/// Pure, so the tracker, the tests and any future widget read the week the same
+/// way. A ticked row whose date falls outside the week is ignored; a tombstoned
+/// row is not a tick.
+HabitWeek buildHabitWeek({
+  required Habit habit,
+  required List<HabitCheckin> checkins,
+  DateTime? now,
+}) {
+  final ref = now ?? DateTime.now();
+  final today = DateTime(ref.year, ref.month, ref.day);
+  final weekStart = today.subtract(Duration(days: today.weekday - 1));
+  final done = <String>{
+    for (final c in checkins)
+      if (c.habitId == habit.id && !c.isDeleted) c.date,
+  };
+  final days = <HabitDay>[];
+  for (var i = 0; i < 7; i++) {
+    final day = weekStart.add(Duration(days: i));
+    final key = formatDateKey(day);
+    days.add(
+      HabitDay(
+        dateKey: key,
+        done: done.contains(key),
+        isToday: key == formatDateKey(today),
+        isFuture: day.isAfter(today),
+      ),
+    );
+  }
+  return HabitWeek(habit: habit, days: days);
 }

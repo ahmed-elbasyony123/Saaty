@@ -34,6 +34,14 @@ abstract class AppDataStore {
   Future<void> upsertCountdown(Countdown countdown);
   Future<void> deleteCountdown(String id);
 
+  // Habits (#103).
+  Future<List<Habit>> getAllHabits();
+  Future<void> upsertHabit(Habit habit);
+  Future<void> deleteHabit(String habitId);
+  Future<List<HabitCheckin>> getAllHabitCheckins({bool includeDeleted});
+  Future<void> upsertHabitCheckin(HabitCheckin checkin);
+  Future<void> deleteHabitCheckin(String id);
+
   Future<void> clearAllData();
 }
 
@@ -48,6 +56,8 @@ class InMemoryAppDataStore implements AppDataStore {
   final Map<String, HealthLog> _healthLogs = {}; // keyed by date
   final Map<String, PomodoroSession> _sessions = {};
   final Map<String, Countdown> _countdowns = {};
+  final Map<String, Habit> _habits = {};
+  final Map<String, HabitCheckin> _habitCheckins = {};
 
   @override
   Future<int> purgeOldTombstones({DateTime? now}) async {
@@ -179,6 +189,52 @@ class InMemoryAppDataStore implements AppDataStore {
   }
 
   @override
+  Future<List<Habit>> getAllHabits() async {
+    final rows = _habits.values.where((h) => !h.isDeleted).toList()
+      ..sort((a, b) {
+        final byArchive = (a.isArchived ? 1 : 0).compareTo(b.isArchived ? 1 : 0);
+        return byArchive != 0 ? byArchive : a.position.compareTo(b.position);
+      });
+    return rows;
+  }
+
+  @override
+  Future<void> upsertHabit(Habit habit) async {
+    _habits[habit.id] = habit;
+  }
+
+  @override
+  Future<void> deleteHabit(String habitId) async {
+    final existing = _habits[habitId];
+    if (existing == null) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _habits[habitId] = existing.copyWith(deletedAt: now, updatedAt: now);
+  }
+
+  @override
+  Future<List<HabitCheckin>> getAllHabitCheckins({
+    bool includeDeleted = false,
+  }) async {
+    return _habitCheckins.values
+        .where((c) => includeDeleted || !c.isDeleted)
+        .toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+  }
+
+  @override
+  Future<void> upsertHabitCheckin(HabitCheckin checkin) async {
+    _habitCheckins[checkin.id] = checkin;
+  }
+
+  @override
+  Future<void> deleteHabitCheckin(String id) async {
+    final existing = _habitCheckins[id];
+    if (existing == null) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _habitCheckins[id] = existing.copyWith(deletedAt: now, updatedAt: now);
+  }
+
+  @override
   Future<void> clearAllData() async {
     _entries.clear();
     _goals.clear();
@@ -186,6 +242,8 @@ class InMemoryAppDataStore implements AppDataStore {
     _healthLogs.clear();
     _sessions.clear();
     _countdowns.clear();
+    _habits.clear();
+    _habitCheckins.clear();
   }
 }
 

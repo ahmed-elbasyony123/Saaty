@@ -167,24 +167,29 @@ class DesktopScreenHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (leading != null) ...[leading!, const SizedBox(width: 12)],
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: SaatyType.headingStyle(palette.inkPrimary, size: 18),
-            ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 2),
+        // Expanded, not a bare Column: the trailing slot grew to four sub-tabs
+        // on السلسلة (#103) and a natural-width title pushed the row over the
+        // edge. The title keeps its own size; it just absorbs the slack.
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                subtitle!,
-                style: SaatyType.bodyStyle(palette.inkTertiary, size: 12),
+                title,
+                style: SaatyType.headingStyle(palette.inkPrimary, size: 18),
               ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  subtitle!,
+                  style: SaatyType.bodyStyle(palette.inkTertiary, size: 12),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
-        const Spacer(),
+        const SizedBox(width: 12),
         if (trailing != null) trailing!,
       ],
     );

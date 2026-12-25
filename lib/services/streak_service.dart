@@ -52,6 +52,30 @@ class StreakService {
   static const String lastRepairMonthPrefsKey =
       'saaty_last_streak_repair_month_v1';
 
+  /// XP for one habit ticked on one day (#103).
+  ///
+  /// Small on purpose: a habit must be noticed without out-earning focus work
+  /// (a 50-minute session is around 100 XP), and it is computed from the
+  /// check-in rows rather than stored, so un-ticking removes it.
+  static const int habitCheckinXp = 5;
+
+  /// True when [dateKey] already carries activity from any source: a journal
+  /// entry, a finished focus session or a habit check-in.
+  ///
+  /// ساعو's flame fires once a day on the first of these, so every writer has
+  /// to ask the same question. Before habits this was `hadEntryTodayBefore`,
+  /// which counted entries only (#103).
+  static bool hasActivityOn({
+    required String dateKey,
+    required List<JournalEntry> entries,
+    List<PomodoroSession> pomodoroSessions = const [],
+    List<HabitCheckin> habitCheckins = const [],
+  }) {
+    if (entries.any((e) => e.date == dateKey)) return true;
+    if (pomodoroSessions.any((p) => p.date == dateKey)) return true;
+    return habitCheckins.any((c) => c.date == dateKey && !c.isDeleted);
+  }
+
   /// Returns `YYYY-MM` for the calendar month of [dt].
   static String monthKeyFor(DateTime dt) =>
       '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}';
@@ -62,6 +86,7 @@ class StreakService {
   static bool canRepairStreak({
     required List<JournalEntry> entries,
     List<PomodoroSession> pomodoroSessions = const [],
+    List<HabitCheckin> habitCheckins = const [],
     String? lastRepairMonth,
     DateTime? now,
   }) {
@@ -72,6 +97,8 @@ class StreakService {
     final activeDates = <String>{
       ...entries.map((e) => e.date),
       ...pomodoroSessions.map((p) => p.date),
+      for (final c in habitCheckins)
+        if (!c.isDeleted) c.date,
     };
     final yesterdayKey = formatDateKey(today.subtract(const Duration(days: 1)));
     final twoDaysAgoKey =
@@ -187,11 +214,22 @@ class StreakService {
     required int bonusXp,
     int streakFreezes = 0,
     List<PomodoroSession> pomodoroSessions = const [],
+    List<HabitCheckin> habitCheckins = const [],
   }) {
-    // Both journal entries and completed Pomodoro sessions keep the streak alive.
+    // Journal entries, completed Pomodoro sessions and habit check-ins all keep
+    // the streak alive: the streak is about the day, not about one habit, so a
+    // missed habit never breaks it (#103).
+    // XP is one award per habit per day, so it counts the rows; the streak is
+    // about the day, so it counts the distinct dates.
+    final habitRows = [
+      for (final c in habitCheckins)
+        if (!c.isDeleted) c,
+    ];
+    final habitDates = <String>{for (final c in habitRows) c.date};
     final activeDates = <String>{
       ...entries.map((e) => e.date),
       ...pomodoroSessions.map((p) => p.date),
+      ...habitDates,
     };
     final now = DateTime.now();
 
@@ -302,12 +340,21 @@ class StreakService {
                       hardMode: p.hardMode,
                     )),
         );
-    final weeklyXp = (weeklyEntries * 15) + weeklyPomoXp;
+    final weeklyHabitXp = habitRows
+            .where((c) => c.date.compareTo(weekStartKey) >= 0)
+            .length *
+        habitCheckinXp;
+    final weeklyXp = (weeklyEntries * 15) + weeklyPomoXp + weeklyHabitXp;
+
+    // One XP award per habit per day, read from the rows: a habit ticked on
+    // three days is three awards, and un-ticking a day removes one.
+    final habitXp = habitRows.length * habitCheckinXp;
 
     final totalXp = (entries.length * 15) +
         recordedPomoXp +
         legacyPomoXp +
         (completedMilestones * 50) +
+        habitXp +
         bonusXp;
 
     // Resolve current & next league from the 8-tier ladder
