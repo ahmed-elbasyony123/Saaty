@@ -423,6 +423,8 @@ class GoalsScreen extends StatelessWidget {
       if (dt != null && !dt.isBefore(cutoff)) minutes += 60;
     }
     for (final p in pomodoroSessions) {
+      // A cancelled row credited no goal, so it cannot add to its breakdown.
+      if (!p.countsAsSession) continue;
       if (p.goalId != goalId) continue;
       final started = DateTime.fromMillisecondsSinceEpoch(p.startedAt);
       if (!started.isBefore(cutoff)) minutes += p.durationMinutes;

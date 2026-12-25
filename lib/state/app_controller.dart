@@ -61,6 +61,17 @@ class AppController extends ChangeNotifier {
       state: this.state,
       hooks: _hooks,
     );
+    // Desktop only: a lost focus or a minimised window is evidence about
+    // attention, not absence, so it is measured into `unfocused_sec` on the
+    // session row and never into `away_sec` (#92).
+    final window = dependencies?.window;
+    if (window is DesktopWindowService) {
+      window.onFocusChanged(
+        (focused) => focused
+            ? timer.noteWindowFocused()
+            : timer.noteWindowUnfocused(),
+      );
+    }
     habits = HabitsController(
       dependencies: this.dependencies,
       state: this.state,

@@ -34,6 +34,11 @@ abstract class WindowDriver {
   /// Runs when the user asks to close the window.
   void onCloseRequested(void Function() handler);
 
+  /// Runs when the window gains or loses focus, including minimise and
+  /// restore. Default no-op so a driver that does not report focus still
+  /// satisfies the seam.
+  void onFocusChanged(void Function(bool focused) handler) {}
+
   /// Hides the OS frame so the app draws its own title bar. Platforms without
   /// a frame keep the default body.
   Future<void> useCustomTitleBar() async {}
@@ -124,6 +129,31 @@ class WindowManagerDriver implements WindowDriver {
   void onCloseRequested(void Function() handler) {
     windowManager.addListener(_CloseListener(handler));
   }
+
+  @override
+  void onFocusChanged(void Function(bool focused) handler) {
+    windowManager.addListener(_FocusListener(handler));
+  }
+}
+
+/// Reports focus loss and minimise as "not focused", and the way back as
+/// "focused". Desktop only: this is evidence about attention, not absence
+/// (#92), and it feeds `unfocused_sec` rather than `away_sec`.
+class _FocusListener with WindowListener {
+  _FocusListener(this.handler);
+  final void Function(bool focused) handler;
+
+  @override
+  void onWindowFocus() => handler(true);
+
+  @override
+  void onWindowRestore() => handler(true);
+
+  @override
+  void onWindowBlur() => handler(false);
+
+  @override
+  void onWindowMinimize() => handler(false);
 }
 
 class _CloseListener with WindowListener {
@@ -154,6 +184,16 @@ class DesktopWindowService implements WindowService {
   final bool? _isSupported;
 
   bool _initialized = false;
+
+  /// Forwards the window's focus changes to [handler]. Desktop only.
+  void onFocusChanged(void Function(bool focused) handler) {
+    if (!isSupported) return;
+    try {
+      _driver.onFocusChanged(handler);
+    } catch (e, st) {
+      logError('windowFocusListener', e, st);
+    }
+  }
 
   /// The tray and the window are Windows-only for now (#29); other desktops
   /// keep the no-op behaviour until their own ticket.

@@ -102,8 +102,13 @@ class ReminderCoordinator {
   Future<void> syncStreakRiskReminder() async {
     try {
       final todayKey = formatDateKey(DateTime.now());
+      // A cancelled session is not activity: suppressing the streak-risk
+      // reminder because of one would hide the day the user actually skipped
+      // (#92).
       final hasActivityToday = state.entries.any((e) => e.date == todayKey) ||
-          state.pomodoroSessions.any((p) => p.date == todayKey);
+          state.pomodoroSessions.any(
+            (p) => p.countsAsSession && p.date == todayKey,
+          );
       await dependencies.reminders.syncStreakRiskReminder(
         hasActivityToday: hasActivityToday,
         currentStreak: state.streakSummary.currentStreak,
@@ -278,7 +283,9 @@ class ReminderCoordinator {
   StreakRiskSnapshot _readStreakRisk() {
     final todayKey = formatDateKey(DateTime.now());
     final hasActivityToday = state.entries.any((e) => e.date == todayKey) ||
-        state.pomodoroSessions.any((p) => p.date == todayKey);
+        state.pomodoroSessions.any(
+          (p) => p.countsAsSession && p.date == todayKey,
+        );
     return StreakRiskSnapshot(
       currentStreak: state.streakSummary.currentStreak,
       hasActivityToday: hasActivityToday,

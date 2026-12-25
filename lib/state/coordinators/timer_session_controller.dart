@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/app_models.dart';
 import '../../platform/platform.dart';
 import '../../services/app_log.dart';
+import '../../services/focus_telemetry.dart';
 import '../../services/hard_mode_service.dart';
 import '../../services/haptic_service.dart';
 import '../../services/notification_service.dart';
@@ -324,6 +325,29 @@ class TimerSessionController extends ChangeNotifier {
   /// The timer's logged focus minutes when the subtask on screen took over.
   int _segmentStartLoggedMinutes = 0;
 
+  // ---------- Passive focus telemetry (#92) ----------
+
+  /// Counts what the running focus session does: pauses, away time on Android,
+  /// unfocused time on desktop. Measurements, not reconstructions.
+  late final FocusTelemetryRecorder _telemetry = FocusTelemetryRecorder(
+    clock: _clock,
+  );
+
+  /// The day's counters as they stood when this session began, read before the
+  /// session adds anything. Fatigue is cumulative, so a row that does not carry
+  /// them makes every later session look like the first one of the day.
+  int? _sessionsTodayBefore;
+  int? _focusMinutesTodayBefore;
+
+  /// The device's UTC offset when the session began, and the platform it ran
+  /// on. Stored because neither can be recovered later.
+  int? _utcOffsetMinAtStart;
+  String? _platformAtStart;
+
+  /// Whether the app is in the background right now. Guards the asynchronous
+  /// away check in [handleAppPaused] against a resume that lands first.
+  bool _appInBackground = false;
+
   // ---------- What every surface reads ----------
 
   PomodoroPhase get phase => timer.phase;
@@ -415,6 +439,10 @@ class TimerSessionController extends ChangeNotifier {
     // start, not when they came back to it.
     if (timer.phase == PomodoroPhase.focus && _sessionStartedAtMs == null) {
       _sessionStartedAtMs = nowMs;
+      _beginTelemetry(nowMs);
+    } else if (timer.phase == PomodoroPhase.focus) {
+      // Coming back from a pause: the pause it just left is now measured.
+      _telemetry.resume(atMs: nowMs);
     }
     _hardModeBroken = false;
     _leftAppAtMs = null;
@@ -438,7 +466,9 @@ class TimerSessionController extends ChangeNotifier {
     if (!timer.running) return;
     feedback.tap();
     feedback.pauseSound();
-    timer.pauseAt(_clock().millisecondsSinceEpoch, overtime: overtimeApplies);
+    final pausedAtMs = _clock().millisecondsSinceEpoch;
+    _telemetry.pause(atMs: pausedAtMs);
+    timer.pauseAt(pausedAtMs, overtime: overtimeApplies);
     _stopTicker();
     _leftAppAtMs = null;
     unawaited(HardModeService.stopScreenPinning());
@@ -461,9 +491,21 @@ class TimerSessionController extends ChangeNotifier {
   /// Drops the current phase back to its full length and stops. The session is
   /// not recorded: cancelling is not completing.
   void resetCurrentPhase() {
+    // Everything the cancelled row needs, read before the phase is reset.
+    final endedAtMs = _clock().millisecondsSinceEpoch;
+    final startedAtMs = _sessionStartedAtMs;
+    final elapsedSec = _elapsedFocusSec(endedAtMs);
+    final signals = _telemetry.freeze(endedAtMs: endedAtMs);
+    final plannedForRow = plannedMinutes;
+    final goalId = state.currentGoalId;
+    final milestoneId = state.currentMilestoneId;
+    final taskText = state.currentTask.trim();
+    final segments = sessionSegments();
+
     timer.stopAt();
     _stopTicker();
     resetSegments();
+    _clearTelemetry();
     _sessionStartedAtMs = null;
     _hardModeBroken = false;
     _leftAppAtMs = null;
@@ -476,6 +518,46 @@ class TimerSessionController extends ChangeNotifier {
     _syncKeepAwake();
     _notifyFloatingTimer();
     _notify();
+
+    // A cancellation is recorded only once it is worth recording: a press that
+    // was a mistake leaves nothing behind, and anything past a minute is a real
+    // signal that the user stopped. It is not a session: no XP, no goal
+    // credit, no counter, no streak (#92).
+    if (startedAtMs != null && elapsedSec >= _minimumEndedSessionSec) {
+      unawaited(
+        recordPomodoroSession(
+          durationMinutes: (elapsedSec / 60).ceil().clamp(1, 360),
+          plannedMinutes: plannedForRow,
+          startedAt: DateTime.fromMillisecondsSinceEpoch(startedAtMs),
+          goalId: goalId,
+          milestoneId: milestoneId,
+          taskText: taskText,
+          endedReason: PomodoroSession.reasonCancelled,
+          signals: signals,
+          alreadyCountedMinutesInTodayStats: true,
+          segments: segments,
+        ),
+      );
+    }
+  }
+
+  /// The shortest a cancelled or abandoned session can be and still be worth a
+  /// row: below this it is a mis-press, not behaviour.
+  static const int _minimumEndedSessionSec = 60;
+
+  /// Focus seconds this session has run, from the timer rather than from a
+  /// wall-clock subtraction, so a pause does not inflate it.
+  int _elapsedFocusSec(int nowMs) {
+    final plannedSec = timer.sessionTotalSec;
+    final endMs = timer.endTimeEpochMs;
+    final remaining = timer.running && endMs != null
+        ? PomodoroService.computeLiveSeconds(
+            endTimeEpochMs: endMs,
+            nowEpochMs: nowMs,
+            overtime: overtimeApplies,
+          )
+        : timer.remainingSec;
+    return (plannedSec - remaining).clamp(0, 24 * 3600);
   }
 
   /// The user chose to stop a hard-mode session, which forfeits its bonus.
@@ -503,6 +585,55 @@ class TimerSessionController extends ChangeNotifier {
       state.settings.focusMinutes * 60,
     );
     start();
+  }
+
+  // ---------- Telemetry ----------
+
+  /// Starts the recorder and reads the session-start context a row needs and
+  /// cannot reconstruct afterwards.
+  void _beginTelemetry(int nowMs) {
+    _telemetry.begin(atMs: nowMs);
+    _sessionsTodayBefore = state.pomodorosToday;
+    _focusMinutesTodayBefore = state.focusMinutesToday;
+    final started = DateTime.fromMillisecondsSinceEpoch(nowMs);
+    _utcOffsetMinAtStart = started.timeZoneOffset.inMinutes;
+    _platformAtStart = _platformName();
+  }
+
+  /// Drops the recorder and the session-start context together, so a later
+  /// session cannot inherit the previous one's counters or its "before" values.
+  void _clearTelemetry() {
+    _telemetry.clear();
+    _sessionsTodayBefore = null;
+    _focusMinutesTodayBefore = null;
+    _utcOffsetMinAtStart = null;
+    _platformAtStart = null;
+    _appInBackground = false;
+  }
+
+  String? _platformName() {
+    final caps = dependencies.capabilities;
+    if (caps.isAndroid) return 'android';
+    if (caps.isWindows) return 'windows';
+    if (caps.isIOS) return 'ios';
+    if (caps.isMacOS) return 'macos';
+    if (caps.isLinux) return 'linux';
+    return null;
+  }
+
+  /// The desktop window lost focus or was minimised.
+  ///
+  /// This is not away time: a desktop user studies in other windows with the
+  /// app behind them. It is still evidence, so it goes in its own column.
+  void noteWindowUnfocused({int? atMs}) {
+    if (!dependencies.capabilities.isDesktop) return;
+    _telemetry.unfocusedStart(atMs: atMs);
+  }
+
+  /// The desktop window is back in front.
+  void noteWindowFocused({int? atMs}) {
+    if (!dependencies.capabilities.isDesktop) return;
+    _telemetry.unfocusedEnd(atMs: atMs);
   }
 
   // ---------- The tick ----------
@@ -658,8 +789,14 @@ class TimerSessionController extends ChangeNotifier {
           isManual: false,
           hardMode: effectiveHard,
           alreadyCountedMinutesInTodayStats: true,
+          // What the session measured while it ran, closed at the instant it
+          // ended so an open pause or absence cannot accrue past it (#92).
+          signals: _telemetry.freeze(
+            endedAtMs: _clock().millisecondsSinceEpoch,
+          ),
           segments: splitSegments,
         );
+        _clearTelemetry();
       } else {
         feedback.success();
         feedback.breakEnd();
@@ -744,9 +881,25 @@ class TimerSessionController extends ChangeNotifier {
   /// running; this only makes sure the pieces that outlive the widget tree are
   /// in place.
   Future<void> handleAppPaused() async {
+    // Set before the first await: the screen check below is asynchronous, and
+    // a user who comes straight back runs `handleAppResumed` before this
+    // finishes. Without this flag the away stretch would open after the app
+    // was already back, and stay open until the session ended.
+    _appInBackground = true;
     if (timer.running) _startForegroundTimer();
     await _persist();
     await _noteLeftApp();
+    // Away is Android only: the app went to the background with the screen
+    // still on. A locked or sleeping device is not away, and desktop has no
+    // away at all, so those rows keep `away_count` and `away_sec` null (#92).
+    if (dependencies.capabilities.isAndroid &&
+        timer.running &&
+        sessionInProgress) {
+      final screenOn = await HardModeService.isScreenInteractive();
+      if (screenOn && _appInBackground) {
+        _telemetry.awayStart(atMs: _clock().millisecondsSinceEpoch);
+      }
+    }
   }
 
   /// The window is back. Rolls the cycle counter on a new day, notices a hard
@@ -755,6 +908,9 @@ class TimerSessionController extends ChangeNotifier {
   ///
   /// Returns true when hard mode was broken, so the caller can say so.
   Future<bool> handleAppResumed() async {
+    _appInBackground = false;
+    _telemetry.awayEnd();
+    _telemetry.unfocusedEnd();
     _rollCycleDate();
     final broke = _checkHardModeAway();
     final handled = await consumeForegroundTimerAction();
@@ -973,7 +1129,7 @@ class TimerSessionController extends ChangeNotifier {
       goalId: goalId,
       milestoneId: milestoneId,
       taskText: taskText,
-      interrupted: true,
+      endedReason: PomodoroSession.reasonAbandoned,
       // The ticks already credited these minutes to today's counters; crediting
       // them again here would count the same work twice.
       alreadyCountedMinutesInTodayStats: true,
@@ -1252,8 +1408,16 @@ class TimerSessionController extends ChangeNotifier {
   /// know it (a manual log) falls back to "it ran [durationMinutes] up to now".
   /// [plannedMinutes] is the length the phase was planned for, which a session
   /// that ran past its end no longer equals; it is null for a hand-logged row.
-  /// [interrupted] marks a session the app was killed in the middle of: it keeps
-  /// its real start and its real minutes, but it is not a completed Pomodoro.
+  /// [endedReason] says how the session ended, and it decides what the row is:
+  /// `completed` and `manual` are sessions the user actually has, while
+  /// `cancelled` and `abandoned` are recorded for the dataset and credited
+  /// nowhere (#92). It defaults to the honest reading of the other arguments
+  /// rather than to `completed`, so a hand-logged row cannot claim to be a
+  /// finished live phase by forgetting an argument.
+  ///
+  /// [signals] are what the running session measured. Null means nothing was
+  /// measured: a hand-logged row, or a session the process died in the middle
+  /// of. The row then carries nulls, never zeros.
   Future<int> recordPomodoroSession({
     required int durationMinutes,
     int? plannedMinutes,
@@ -1264,10 +1428,19 @@ class TimerSessionController extends ChangeNotifier {
     String? dateKey,
     bool isManual = false,
     bool hardMode = false,
-    bool interrupted = false,
+    String? endedReason,
+    SessionSignals? signals,
     bool alreadyCountedMinutesInTodayStats = false,
     List<PomodoroSegment> segments = const [],
   }) async {
+    final reason = endedReason ??
+        (isManual
+            ? PomodoroSession.reasonManual
+            : PomodoroSession.reasonCompleted);
+    // One question decides every credit below. A cancelled or abandoned row is
+    // not a session: it earns no XP, credits no goal and moves no counter.
+    final countsAsSession = reason == PomodoroSession.reasonCompleted ||
+        reason == PomodoroSession.reasonManual;
     final safeMin = durationMinutes.clamp(1, 360);
     final effectiveHardMode = dependencies.capabilities.effectiveHardMode(
       hardMode,
@@ -1283,9 +1456,10 @@ class TimerSessionController extends ChangeNotifier {
     // A session belongs to the day and hour it started in, so one that runs
     // past midnight is still filed under the day the user actually studied.
     final sessionDate = dateKey ?? formatDateKey(beganAt);
-    // A hand-logged session and one the app was killed in the middle of are not
-    // completed Pomodoros: they earn no XP and are not counted as one.
-    final completedPomodoro = !isManual && !interrupted;
+    // A hand-logged session, one the app was killed in the middle of and one
+    // the user stopped early are not completed Pomodoros: they earn no XP and
+    // are not counted as one.
+    final completedPomodoro = !isManual && countsAsSession;
     final xpEarned = completedPomodoro
         ? StreakService.calculatePomodoroXp(
             durationMinutes: safeMin,
@@ -1303,10 +1477,42 @@ class TimerSessionController extends ChangeNotifier {
       goalId: goalId,
       milestoneId: milestoneId,
       taskText: taskText.trim(),
-      // `is_manual` is the only column that says "this row is not a completed
-      // live phase" today; it keeps the interrupted row out of the XP, quest
-      // and achievement counts, which is exactly what it should not join.
-      isManual: isManual || interrupted,
+      // `is_manual` is the column every reader already understands as "this row
+      // is not a completed live phase". A cancelled or abandoned row sets it
+      // too, so a reader that has not been taught about `ended_reason` yet
+      // still leaves it out of the XP, quest and achievement counts.
+      isManual: isManual || !countsAsSession,
+      pauseCount: signals?.pauseCount,
+      totalPauseSec: signals?.totalPauseSec,
+      // Away is measured on Android only. On desktop the column stays null
+      // rather than 0, because "this platform cannot see it" and "the user was
+      // never away" are different facts and only `platform` tells them apart.
+      awayCount:
+          signals == null || !dependencies.capabilities.isAndroid
+              ? null
+              : signals.awayCount,
+      awaySec: signals == null || !dependencies.capabilities.isAndroid
+          ? null
+          : signals.awaySec,
+      endedReason: reason,
+      localHour: beganAt.hour,
+      dayOfWeek: beganAt.weekday,
+      telemetrySource: isManual
+          ? PomodoroSession.sourceManual
+          : PomodoroSession.sourceLive,
+      longestFocusSec: signals?.longestFocusSec,
+      timeToFirstPauseSec: signals?.timeToFirstPauseSec,
+      sessionsTodayBefore: isManual ? null : _sessionsTodayBefore,
+      focusMinutesTodayBefore: isManual ? null : _focusMinutesTodayBefore,
+      utcOffsetMin: _utcOffsetMinAtStart ?? beganAt.timeZoneOffset.inMinutes,
+      telemetryVersion: PomodoroSession.telemetryVersionCurrent,
+      // The mirror image: unfocused time exists only where a window can lose
+      // focus.
+      unfocusedSec:
+          signals == null || !dependencies.capabilities.isDesktop
+              ? null
+              : signals.unfocusedSec,
+      platform: _platformAtStart ?? _platformName(),
       xpEarned: xpEarned,
       hardMode: effectiveHardMode,
       segments: segments.where((s) => s.minutes > 0).toList(),
@@ -1315,13 +1521,16 @@ class TimerSessionController extends ChangeNotifier {
 
     // Credit the minutes to the goals and subtasks they were spent on. A
     // session that switched subtasks mid-way hands each stretch to the subtask
-    // that was on screen for it.
-    final attribution = pomodoroAttribution(
+    // that was on screen for it. A row that is not a session credits nothing:
+    // it never earned those minutes, so there is nothing to give.
+    final attribution = countsAsSession
+        ? pomodoroAttribution(
       totalMinutes: safeMin,
       segments: session.segments,
-      goalId: goalId,
-      milestoneId: milestoneId,
-    );
+            goalId: goalId,
+            milestoneId: milestoneId,
+          )
+        : (byGoal: <String, int>{}, byMilestone: <String, int>{});
     for (final entry in attribution.byGoal.entries) {
       final idx = state.goals.indexWhere((g) => g.id == entry.key);
       if (idx < 0) continue;
@@ -1347,13 +1556,13 @@ class TimerSessionController extends ChangeNotifier {
       );
     }
 
-    if (sessionDate == todayKey) {
+    if (sessionDate == todayKey && countsAsSession) {
       if (!alreadyCountedMinutesInTodayStats) {
         state.focusMinutesToday += safeMin;
       }
-      // An interrupted session credits the minutes it really held, but it is
-      // not one more Pomodoro.
-      if (!interrupted) state.pomodorosToday += 1;
+      // A cancelled or abandoned session is not one more Pomodoro, and it does
+      // not touch today's counters at all.
+      state.pomodorosToday += 1;
       await dependencies.settings.saveTodayStats(
         state.focusMinutesToday,
         state.pomodorosToday,
@@ -1383,6 +1592,18 @@ class TimerSessionController extends ChangeNotifier {
 
   Future<void> deletePomodoroSession(PomodoroSession session) async {
     await dependencies.data.deletePomodoroSession(session.id);
+
+    if (!session.countsAsSession) {
+      // A cancelled or abandoned row credited nothing when it was written, so
+      // deleting it must take nothing back: subtracting here would strip real
+      // minutes off a goal and off today's counters (#92).
+      state.goals = await dependencies.data.getAllGoals();
+      state.pomodoroSessions = await dependencies.data.getAllPomodoroSessions();
+      hooks.onChanged();
+      unawaited(hooks.refreshWidgets());
+      hooks.showSnack('تم حذف الجلسة من السجل');
+      return;
+    }
 
     // Take the minutes back off the same goals and subtasks they went to.
     final attribution = pomodoroAttribution(

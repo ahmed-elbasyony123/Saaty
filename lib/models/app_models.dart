@@ -869,6 +869,85 @@ class PomodoroSession {
   /// row written before the column existed and for a hand-logged session,
   /// which never had a planned length to depart from.
   final int? plannedMinutes;
+
+  // ---------- Passive focus telemetry (#92) ----------
+  //
+  // Every one of these is nullable and none has a default, because the rule
+  // the whole dataset rests on is that a zero is a measurement and a null is
+  // the absence of one. A row written before v17, a hand-logged session and a
+  // platform that cannot see a signal all read back null; a live session that
+  // finished without a pause reads back 0.
+
+  /// Pause presses during the session.
+  final int? pauseCount;
+
+  /// Total paused seconds, counted only while the session was running.
+  final int? totalPauseSec;
+
+  /// Android only: times the user left the app with the screen on. Always null
+  /// on desktop, where losing focus is not absence (see [unfocusedSec]).
+  final int? awayCount;
+
+  /// Android only, same rule as [awayCount].
+  final int? awaySec;
+
+  /// One of [reasonCompleted], [reasonCancelled], [reasonAbandoned],
+  /// [reasonManual]. Null on rows written before v17.
+  final String? endedReason;
+
+  /// Whether the break after this session was skipped. Null while the app has
+  /// no skip action to observe.
+  final bool? breakSkipped;
+
+  /// The real local hour (0-23) the session started in. Stored rather than
+  /// derived: the hour is a fact about the moment that a later timezone or DST
+  /// change cannot reproduce.
+  final int? localHour;
+
+  /// ISO weekday (1-7) of [date].
+  final int? dayOfWeek;
+
+  /// The user's own 1-4 rating of the session, one tap, completed sessions
+  /// only. Null when the user ignored or dismissed it.
+  final int? energyRating;
+
+  /// One of [sourceLive], [sourceManual], [sourceLegacy]. Set on every row
+  /// this build writes; `legacy` is stamped by the v17 migration.
+  final String? telemetrySource;
+
+  /// What the app proposed as the session length, when it actually put a
+  /// proposal in front of the user. Null means nothing was proposed, which is
+  /// not the same as proposing the length the settings already had.
+  final int? suggestedMinutes;
+
+  /// The longest unbroken stretch of running focus inside the session.
+  final int? longestFocusSec;
+
+  /// How long focus lasted before the first pause. Null when the session never
+  /// paused: no pause is not a pause at zero seconds.
+  final int? timeToFirstPauseSec;
+
+  /// Completed sessions already done on the day this one started, read before
+  /// this session added anything.
+  final int? sessionsTodayBefore;
+
+  /// Focus minutes already banked on the day this one started, same rule.
+  final int? focusMinutesTodayBefore;
+
+  /// The device's UTC offset, in minutes, at session start.
+  final int? utcOffsetMin;
+
+  /// Which signal definition wrote this row. [telemetryVersionCurrent] for
+  /// live rows, null for legacy ones, where no definition applied.
+  final int? telemetryVersion;
+
+  /// Desktop only: seconds the window was unfocused or minimised. Losing focus
+  /// is not absence, so it lives in its own column.
+  final int? unfocusedSec;
+
+  /// `android`, `windows`, `ios`, `macos` or `linux` at write time.
+  final String? platform;
+
   final String? goalId;
   final String? milestoneId;
   final String taskText;
@@ -886,12 +965,58 @@ class PomodoroSession {
 
   bool get isDeleted => deletedAt != null;
 
+  static const String reasonCompleted = 'completed';
+  static const String reasonCancelled = 'cancelled';
+  static const String reasonAbandoned = 'abandoned';
+  static const String reasonManual = 'manual';
+
+  static const String sourceLive = 'live';
+  static const String sourceManual = 'manual';
+  static const String sourceLegacy = 'legacy';
+
+  /// The signal definition this build writes. A future change to what a column
+  /// means bumps it, so training can exclude rows written under the old
+  /// definition instead of mixing two meanings in one column.
+  static const int telemetryVersionCurrent = 1;
+
+  /// True when this row is a session the user actually completed, logged by
+  /// hand, or wrote before telemetry existed (#92).
+  ///
+  /// A cancelled or abandoned row is recorded for the dataset and is not a
+  /// session: it earned no XP, credited no goal, and must not move any counter
+  /// the user sees. Every reader asks this one question rather than writing its
+  /// own filter, which is what keeps the streak, the achievements, the quests,
+  /// the insights card and the goal breakdown from drifting apart.
+  bool get countsAsSession =>
+      endedReason == null || // legacy rows, written before v17
+      endedReason == reasonCompleted ||
+      endedReason == reasonManual;
+
   PomodoroSession({
     required this.id,
     required this.date,
     required this.startedAt,
     required this.durationMinutes,
     this.plannedMinutes,
+    this.pauseCount,
+    this.totalPauseSec,
+    this.awayCount,
+    this.awaySec,
+    this.endedReason,
+    this.breakSkipped,
+    this.localHour,
+    this.dayOfWeek,
+    this.energyRating,
+    this.telemetrySource,
+    this.suggestedMinutes,
+    this.longestFocusSec,
+    this.timeToFirstPauseSec,
+    this.sessionsTodayBefore,
+    this.focusMinutesTodayBefore,
+    this.utcOffsetMin,
+    this.telemetryVersion,
+    this.unfocusedSec,
+    this.platform,
     this.goalId,
     this.milestoneId,
     this.taskText = '',
@@ -909,6 +1034,27 @@ class PomodoroSession {
         'started_at': startedAt,
         'duration_minutes': durationMinutes,
         'planned_minutes': plannedMinutes,
+        // Always written, even when null, so re-saving a row cannot resurrect
+        // a stale value from the row it replaced.
+        'pause_count': pauseCount,
+        'total_pause_sec': totalPauseSec,
+        'away_count': awayCount,
+        'away_sec': awaySec,
+        'ended_reason': endedReason,
+        'break_skipped': breakSkipped == null ? null : (breakSkipped! ? 1 : 0),
+        'local_hour': localHour,
+        'day_of_week': dayOfWeek,
+        'energy_rating': energyRating,
+        'telemetry_source': telemetrySource,
+        'suggested_minutes': suggestedMinutes,
+        'longest_focus_sec': longestFocusSec,
+        'time_to_first_pause_sec': timeToFirstPauseSec,
+        'sessions_today_before': sessionsTodayBefore,
+        'focus_minutes_today_before': focusMinutesTodayBefore,
+        'utc_offset_min': utcOffsetMin,
+        'telemetry_version': telemetryVersion,
+        'unfocused_sec': unfocusedSec,
+        'platform': platform,
         'goal_id': goalId,
         'milestone_id': milestoneId,
         'task_text': taskText,
@@ -931,6 +1077,31 @@ class PomodoroSession {
         // Null is not zero: a row that predates the column has no planned
         // length, and a `?? 0` here would invent one.
         plannedMinutes: (map['planned_minutes'] as num?)?.toInt(),
+        // No `?? 0` on any of these: every fallback would turn "not measured"
+        // into a measurement, which is the one thing this schema exists to
+        // avoid (#92).
+        pauseCount: (map['pause_count'] as num?)?.toInt(),
+        totalPauseSec: (map['total_pause_sec'] as num?)?.toInt(),
+        awayCount: (map['away_count'] as num?)?.toInt(),
+        awaySec: (map['away_sec'] as num?)?.toInt(),
+        endedReason: map['ended_reason'] as String?,
+        breakSkipped: (map['break_skipped'] as num?) == null
+            ? null
+            : (map['break_skipped'] as num).toInt() == 1,
+        localHour: (map['local_hour'] as num?)?.toInt(),
+        dayOfWeek: (map['day_of_week'] as num?)?.toInt(),
+        energyRating: (map['energy_rating'] as num?)?.toInt(),
+        telemetrySource: map['telemetry_source'] as String?,
+        suggestedMinutes: (map['suggested_minutes'] as num?)?.toInt(),
+        longestFocusSec: (map['longest_focus_sec'] as num?)?.toInt(),
+        timeToFirstPauseSec: (map['time_to_first_pause_sec'] as num?)?.toInt(),
+        sessionsTodayBefore: (map['sessions_today_before'] as num?)?.toInt(),
+        focusMinutesTodayBefore:
+            (map['focus_minutes_today_before'] as num?)?.toInt(),
+        utcOffsetMin: (map['utc_offset_min'] as num?)?.toInt(),
+        telemetryVersion: (map['telemetry_version'] as num?)?.toInt(),
+        unfocusedSec: (map['unfocused_sec'] as num?)?.toInt(),
+        platform: map['platform'] as String?,
         goalId: map['goal_id'] as String?,
         milestoneId: map['milestone_id'] as String?,
         taskText: map['task_text'] as String? ?? '',

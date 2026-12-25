@@ -330,9 +330,11 @@ class DailyQuestService {
     );
 
     final todayEntries = entries.where((e) => e.date == todayKey).toList();
-    // Only live (non-manual) Pomodoro sessions count toward daily XP quests.
+    // Only live (non-manual) Pomodoro sessions count toward daily XP quests,
+    // and only ones the user actually completed: a cancelled or abandoned row
+    // must not finish a "three pomodoros" quest (#92).
     final todayLivePomos = pomodoroSessions
-        .where((p) => p.date == todayKey && !p.isManual)
+        .where((p) => p.date == todayKey && p.countsAsSession && !p.isManual)
         .toList();
 
     final pomoCount = todayLivePomos.length;

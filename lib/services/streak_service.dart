@@ -72,7 +72,11 @@ class StreakService {
     List<HabitCheckin> habitCheckins = const [],
   }) {
     if (entries.any((e) => e.date == dateKey)) return true;
-    if (pomodoroSessions.any((p) => p.date == dateKey)) return true;
+    if (pomodoroSessions.any(
+      (p) => p.countsAsSession && p.date == dateKey,
+    )) {
+      return true;
+    }
     return habitCheckins.any((c) => c.date == dateKey && !c.isDeleted);
   }
 
@@ -96,7 +100,10 @@ class StreakService {
 
     final activeDates = <String>{
       ...entries.map((e) => e.date),
-      ...pomodoroSessions.map((p) => p.date),
+      // A cancelled or abandoned row is recorded for the dataset and is not a
+      // session: it must not keep a streak alive on a day nothing was finished
+      // (#92).
+      ...pomodoroSessions.where((p) => p.countsAsSession).map((p) => p.date),
       for (final c in habitCheckins)
         if (!c.isDeleted) c.date,
     };
@@ -228,7 +235,7 @@ class StreakService {
     final habitDates = <String>{for (final c in habitRows) c.date};
     final activeDates = <String>{
       ...entries.map((e) => e.date),
-      ...pomodoroSessions.map((p) => p.date),
+      ...pomodoroSessions.where((p) => p.countsAsSession).map((p) => p.date),
       ...habitDates,
     };
     final now = DateTime.now();
@@ -316,8 +323,11 @@ class StreakService {
                   ));
       },
     );
-    final liveSessionsCount =
-        pomodoroSessions.where((p) => !p.isManual).length;
+    // Live means a completed live phase: manual, cancelled and abandoned rows
+    // are all out, so the legacy XP maths does not shift (#92).
+    final liveSessionsCount = pomodoroSessions
+        .where((p) => p.countsAsSession && !p.isManual)
+        .length;
     final legacyPomoCount =
         (totalPomodoros - liveSessionsCount).clamp(0, 1000000);
     final legacyPomoXp = legacyPomoCount * 25;
