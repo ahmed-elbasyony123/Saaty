@@ -275,7 +275,7 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
                   ),
                   child: Text(
                     widget.sessionLabel!,
-                    style: SaatyType.bodyStyle(palette.accent, size: 11),
+                    style: SaatyType.bodyStyle(palette.accentText, size: 11),
                   ),
                 ),
             ],
@@ -316,7 +316,7 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
               onPressed: widget.onToggle,
               style: FilledButton.styleFrom(
                 backgroundColor: palette.accent,
-                foregroundColor: const Color(0xFF06131A),
+                foregroundColor: palette.accentOn,
                 minimumSize: const Size.fromHeight(42),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
@@ -324,7 +324,7 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
               ),
               child: Text(
                 widget.isRunning ? 'إيقاف مؤقت' : 'ابدأ بومودورو',
-                style: SaatyType.labelStyle(const Color(0xFF06131A), size: 14),
+                style: SaatyType.labelStyle(palette.accentOn, size: 14),
               ),
             ),
             if (widget.onEnd != null || widget.onShortBreak != null) ...[
@@ -444,7 +444,7 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
             child: CircularProgressIndicator(
               value: widget.progress.clamp(0, 1),
               strokeWidth: size >= 240 ? 7 : 6,
-              backgroundColor: palette.border,
+              backgroundColor: palette.track,
               valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
             ),
           ),

@@ -627,7 +627,7 @@ class HomeCinemaView extends StatelessWidget {
           CircularProgressIndicator(
             value: progress,
             strokeWidth: size >= 320 ? 14 : 10,
-            backgroundColor: palette.inkPrimary.withValues(alpha: 0.08),
+            backgroundColor: palette.track,
             valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
           ),
           Center(
@@ -695,10 +695,10 @@ class HomeCinemaControlsRow extends StatelessWidget {
               label: Text(running ? 'إيقاف مؤقت' : 'متابعة'),
               style: FilledButton.styleFrom(
                 backgroundColor: palette.accent,
-                // The canvas colour is the readable label in both palettes:
-                // dark ink on the bright dark-theme accent, paper on the deep
-                // light-theme one.
-                foregroundColor: palette.canvas,
+                // The label ink is part of the accent choice: dark ink on the
+                // bright dark-theme accents, white on the deep light-theme
+                // ones, each measured at 4.5:1 or better.
+                foregroundColor: palette.accentOn,
                 padding: EdgeInsets.symmetric(
                   horizontal: horizontalPadding,
                   vertical: 14,

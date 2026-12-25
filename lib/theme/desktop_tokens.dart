@@ -16,6 +16,9 @@ class SaatyPalette {
     required this.inkSecondary,
     required this.inkTertiary,
     required this.accent,
+    required this.accentOn,
+    required this.accentText,
+    required this.track,
     required this.border,
     required this.hover,
     required this.pressed,
@@ -39,8 +42,25 @@ class SaatyPalette {
   /// Muted labels, captions, disabled text.
   final Color inkTertiary;
 
-  /// Selection, active tab indicator, focus ring.
+  /// Selection, active tab indicator, focus ring, progress arc.
+  ///
+  /// This is the *graphical* accent: it is drawn, never written. It holds 3:1
+  /// against [canvas] in both themes for every one of the ten choices.
   final Color accent;
+
+  /// The ink that sits on a filled [accent] surface, such as a primary button
+  /// label. Holds 4.5:1 against [accent] in both themes for all ten choices.
+  final Color accentOn;
+
+  /// [accent] when it is used as text on [canvas], where 4.5:1 is required.
+  ///
+  /// For most choices this is the same hex as [accent]; for the brighter ones
+  /// it is a darker step that keeps the same hue.
+  final Color accentText;
+
+  /// The unfilled part of a progress ring. Holds 3:1 against [canvas] so the
+  /// remaining time is actually visible, unlike the 8 % ink wash it replaced.
+  final Color track;
 
   /// One-pixel hairline between surfaces.
   final Color border;
@@ -59,6 +79,9 @@ class SaatyPalette {
     inkSecondary: Color(0xFFCBD5E1),
     inkTertiary: Color(0xFF8FA0B8),
     accent: Color(0xFF14B8A6),
+    accentOn: Color(0xFF0B1220),
+    accentText: Color(0xFF14B8A6),
+    track: Color(0xFF516597),
     border: Color(0xFF23334F),
     hover: Color(0xFF1B2740),
     pressed: Color(0xFF22314D),
@@ -66,13 +89,16 @@ class SaatyPalette {
 
   static const SaatyPalette light = SaatyPalette(
     canvas: Color(0xFFF6F5F1),
-    sidebar: Color(0xFFF1EFE9),
+    sidebar: Color(0xFFEAE7DE),
     card: Color(0xFFFFFFFF),
     inkPrimary: Color(0xFF0B1220),
     inkSecondary: Color(0xFF263449),
     inkTertiary: Color(0xFF4B596E),
     accent: Color(0xFF0F766E),
-    border: Color(0xFFE2DED4),
+    accentOn: Color(0xFFFFFFFF),
+    accentText: Color(0xFF0F766E),
+    track: Color(0xFF918B7B),
+    border: Color(0xFFD8D3C6),
     hover: Color(0xFFEAE7DF),
     pressed: Color(0xFFE0DCD2),
   );
@@ -81,14 +107,20 @@ class SaatyPalette {
       brightness == Brightness.dark ? dark : light;
 
   /// Returns a copy with the accent replaced, keeping every other token.
-  SaatyPalette withAccent(Color value) => SaatyPalette(
+  ///
+  /// The three accent roles move together: the arc colour, the label that sits
+  /// on it, and the text step are one choice, resolved per brightness.
+  SaatyPalette withAccent(SaatyAccent value) => SaatyPalette(
         canvas: canvas,
         sidebar: sidebar,
         card: card,
         inkPrimary: inkPrimary,
         inkSecondary: inkSecondary,
         inkTertiary: inkTertiary,
-        accent: value,
+        accent: value.graphical,
+        accentOn: value.on,
+        accentText: value.text,
+        track: track,
         border: border,
         hover: hover,
         pressed: pressed,
@@ -104,13 +136,186 @@ class SaatyPalette {
       other.inkSecondary == inkSecondary &&
       other.inkTertiary == inkTertiary &&
       other.accent == accent &&
+      other.accentOn == accentOn &&
+      other.accentText == accentText &&
+      other.track == track &&
       other.border == border &&
       other.hover == hover &&
       other.pressed == pressed;
 
   @override
   int get hashCode => Object.hash(canvas, sidebar, card, inkPrimary,
-      inkSecondary, inkTertiary, accent, border, hover, pressed);
+      inkSecondary, inkTertiary, accent, accentOn, accentText, track, border,
+      hover, pressed);
+}
+
+/// One accent choice, resolved for one brightness.
+///
+/// Every accent carries three roles, because one hex cannot serve all three: a
+/// hex dark enough to read as text on a light canvas is too dark to read as an
+/// arc on a dark one. The ten keys are the stored `themeColorKey` values and
+/// never change; only the colours behind them do.
+@immutable
+class SaatyAccent {
+  const SaatyAccent({
+    required this.graphical,
+    required this.on,
+    required this.text,
+  });
+
+  /// Arc, active indicator, focus ring. At least 3:1 against the canvas.
+  final Color graphical;
+
+  /// Label ink on a filled [graphical] surface. At least 4.5:1 against it.
+  final Color on;
+
+  /// The accent as text on the canvas. At least 4.5:1 against it.
+  final Color text;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SaatyAccent &&
+      other.graphical == graphical &&
+      other.on == on &&
+      other.text == text;
+
+  @override
+  int get hashCode => Object.hash(graphical, on, text);
+}
+
+/// The ten stored accent keys, each with a light and a dark resolution.
+///
+/// The dark values are one step brighter than the light ones, which is what
+/// keeps midnight, royal and indigo from disappearing on the navy canvas: the
+/// light hexes were 1.72:1, 2.56:1 and 2.84:1 there, all below the 3:1 a
+/// graphical element needs.
+abstract final class SaatyAccents {
+  /// Stored `themeColorKey` values. Order is the Settings order.
+  static const List<String> keys = [
+    'teal',
+    'indigo',
+    'ocean',
+    'sunset',
+    'crimson',
+    'forest',
+    'rose',
+    'amber',
+    'midnight',
+    'royal',
+  ];
+
+  static const Map<String, SaatyAccent> light = {
+    'teal': SaatyAccent(
+      graphical: Color(0xFF0F766E),
+      on: Color(0xFFFFFFFF),
+      text: Color(0xFF0F766E),
+    ),
+    'indigo': SaatyAccent(
+      graphical: Color(0xFF4F46E5),
+      on: Color(0xFFFFFFFF),
+      text: Color(0xFF4F46E5),
+    ),
+    'ocean': SaatyAccent(
+      graphical: Color(0xFF0284C7),
+      on: Color(0xFF0B1220),
+      text: Color(0xFF0369A1),
+    ),
+    'sunset': SaatyAccent(
+      graphical: Color(0xFFEA580C),
+      on: Color(0xFF0B1220),
+      text: Color(0xFFC2410C),
+    ),
+    'crimson': SaatyAccent(
+      graphical: Color(0xFFDC2626),
+      on: Color(0xFFFFFFFF),
+      text: Color(0xFFB91C1C),
+    ),
+    'forest': SaatyAccent(
+      graphical: Color(0xFF15803D),
+      on: Color(0xFFFFFFFF),
+      text: Color(0xFF15803D),
+    ),
+    'rose': SaatyAccent(
+      graphical: Color(0xFFDB2777),
+      on: Color(0xFFFFFFFF),
+      text: Color(0xFFBE185D),
+    ),
+    'amber': SaatyAccent(
+      graphical: Color(0xFFB45309),
+      on: Color(0xFFFFFFFF),
+      text: Color(0xFFB45309),
+    ),
+    'midnight': SaatyAccent(
+      graphical: Color(0xFF1E3A8A),
+      on: Color(0xFFFFFFFF),
+      text: Color(0xFF1E3A8A),
+    ),
+    'royal': SaatyAccent(
+      graphical: Color(0xFF7E22CE),
+      on: Color(0xFFFFFFFF),
+      text: Color(0xFF7E22CE),
+    ),
+  };
+
+  static const Map<String, SaatyAccent> dark = {
+    'teal': SaatyAccent(
+      graphical: Color(0xFF14B8A6),
+      on: Color(0xFF0B1220),
+      text: Color(0xFF14B8A6),
+    ),
+    'indigo': SaatyAccent(
+      graphical: Color(0xFF818CF8),
+      on: Color(0xFF0B1220),
+      text: Color(0xFF818CF8),
+    ),
+    'ocean': SaatyAccent(
+      graphical: Color(0xFF38BDF8),
+      on: Color(0xFF0B1220),
+      text: Color(0xFF38BDF8),
+    ),
+    'sunset': SaatyAccent(
+      graphical: Color(0xFFFB923C),
+      on: Color(0xFF0B1220),
+      text: Color(0xFFFB923C),
+    ),
+    'crimson': SaatyAccent(
+      graphical: Color(0xFFF87171),
+      on: Color(0xFF0B1220),
+      text: Color(0xFFF87171),
+    ),
+    'forest': SaatyAccent(
+      graphical: Color(0xFF4ADE80),
+      on: Color(0xFF0B1220),
+      text: Color(0xFF4ADE80),
+    ),
+    'rose': SaatyAccent(
+      graphical: Color(0xFFF472B6),
+      on: Color(0xFF0B1220),
+      text: Color(0xFFF472B6),
+    ),
+    'amber': SaatyAccent(
+      graphical: Color(0xFFFBBF24),
+      on: Color(0xFF0B1220),
+      text: Color(0xFFFBBF24),
+    ),
+    'midnight': SaatyAccent(
+      graphical: Color(0xFF60A5FA),
+      on: Color(0xFF0B1220),
+      text: Color(0xFF60A5FA),
+    ),
+    'royal': SaatyAccent(
+      graphical: Color(0xFFC084FC),
+      on: Color(0xFF0B1220),
+      text: Color(0xFFC084FC),
+    ),
+  };
+
+  /// The accent for [key] on [brightness]. An unknown key falls back to teal,
+  /// which is the default an install starts on.
+  static SaatyAccent resolve(String key, Brightness brightness) {
+    final table = brightness == Brightness.dark ? dark : light;
+    return table[key] ?? table['teal']!;
+  }
 }
 
 /// Shared shape, density and motion tokens for the desktop shell.

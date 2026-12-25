@@ -141,7 +141,9 @@ void main() {
     );
     final style = play.style!;
     expect(style.backgroundColor?.resolve({}), SaatyPalette.light.accent);
-    expect(style.foregroundColor?.resolve({}), SaatyPalette.light.canvas);
+    // The label on the filled control is the accent's own on-ink, not the
+    // canvas: it is measured at 4.5:1 against the accent it sits on.
+    expect(style.foregroundColor?.resolve({}), SaatyPalette.light.accentOn);
   });
 
   // The banner used to be wrapped in ThemeData.dark, which is the same bug in

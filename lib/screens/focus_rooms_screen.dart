@@ -752,7 +752,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
                           const SizedBox(height: 10),
                           Text(
                             _latestCheer!,
-                            style: SaatyType.labelStyle(palette.accent),
+                            style: SaatyType.labelStyle(palette.accentText),
                           ),
                         ],
                       ],

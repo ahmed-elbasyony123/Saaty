@@ -20,7 +20,7 @@ void main() {
     test('light palette carries the spec tokens', () {
       const p = SaatyPalette.light;
       expect(p.canvas, const Color(0xFFF6F5F1));
-      expect(p.sidebar, const Color(0xFFF1EFE9));
+      expect(p.sidebar, const Color(0xFFEAE7DE));
       expect(p.card, const Color(0xFFFFFFFF));
       expect(p.inkPrimary, const Color(0xFF0B1220));
       expect(p.inkSecondary, const Color(0xFF263449));
@@ -49,8 +49,15 @@ void main() {
     });
 
     test('withAccent replaces only the accent', () {
-      final p = SaatyPalette.dark.withAccent(const Color(0xFFAA3355));
+      const accent = SaatyAccent(
+        graphical: Color(0xFFAA3355),
+        on: Color(0xFFFFFFFF),
+        text: Color(0xFFAA3355),
+      );
+      final p = SaatyPalette.dark.withAccent(accent);
       expect(p.accent, const Color(0xFFAA3355));
+      expect(p.accentOn, const Color(0xFFFFFFFF));
+      expect(p.accentText, const Color(0xFFAA3355));
       expect(p.canvas, SaatyPalette.dark.canvas);
       expect(p.card, SaatyPalette.dark.card);
       expect(p.border, SaatyPalette.dark.border);
@@ -148,9 +155,17 @@ void main() {
     });
 
     test('a user accent overrides the palette accent only', () {
-      const accent = Color(0xFF7C3AED);
-      final theme = buildDesktopTheme(brightness: Brightness.light, accent: accent);
-      expect(theme.colorScheme.primary, accent);
+      const accent = SaatyAccent(
+        graphical: Color(0xFF7C3AED),
+        on: Color(0xFFFFFFFF),
+        text: Color(0xFF6D28D9),
+      );
+      final theme = buildDesktopTheme(
+        brightness: Brightness.light,
+        accent: accent,
+      );
+      expect(theme.colorScheme.primary, accent.graphical);
+      expect(theme.colorScheme.onPrimary, accent.on);
       expect(theme.scaffoldBackgroundColor, SaatyPalette.light.canvas);
       expect(theme.colorScheme.surface, SaatyPalette.light.card);
     });
