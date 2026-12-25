@@ -46,6 +46,13 @@ class RecurrenceService {
         if (thisMonth.isAfter(from)) return formatDateKey(thisMonth);
         final nextMonth = DateTime(from.year, from.month + 1, 1);
         return formatDateKey(_clampedDay(nextMonth.year, nextMonth.month, day));
+      case RecurrenceKind.everyNMonths:
+        // A month interval is not 30 days: the day of the month has to survive
+        // the step, and a month too short for it clamps to its last day (the
+        // 31st into February is the 28th, or the 29th in a leap year).
+        final months = rule.intervalMonths.clamp(1, 120);
+        final target = DateTime(from.year, from.month + months, 1);
+        return formatDateKey(_clampedDay(target.year, target.month, from.day));
     }
   }
 
@@ -85,7 +92,16 @@ class RecurrenceService {
         return 'كل ${names.join(' و')}';
       case RecurrenceKind.monthly:
         return 'كل شهر يوم ${rule.dayOfMonth}';
+      case RecurrenceKind.everyNMonths:
+        return _monthsLabel(rule.intervalMonths);
     }
+  }
+
+  /// «كل شهرين» for two, «كل N شهور» for anything else.
+  static String _monthsLabel(int months) {
+    if (months <= 1) return 'كل شهر';
+    if (months == 2) return 'كل شهرين';
+    return 'كل $months شهور';
   }
 
   /// A short form for the chip on a dense row.
@@ -103,6 +119,8 @@ class RecurrenceService {
         return 'أسبوعي';
       case RecurrenceKind.monthly:
         return 'شهري ${rule.dayOfMonth}';
+      case RecurrenceKind.everyNMonths:
+        return _monthsLabel(rule.intervalMonths);
     }
   }
 
