@@ -592,32 +592,41 @@ jobs:
           merge-multiple: true
       - name: List the release assets
         run: ls -l dist
+      - name: Resolve the release notes for this tag
+        id: release_notes
+        # Fail closed, like the Supabase migration workflow: a release with the
+        # wrong changelog is worse than no release. Before this step the body
+        # was hardcoded in this file, and v1.8.0 shipped with v1.7.1's notes
+        # because nobody updated the block when the version changed.
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          file="docs/release-notes/${tag}.md"
+          if [ ! -f "$file" ]; then
+            echo "::error::No release notes at ${file}. Add that file before tagging: this step reads it and refuses to publish without it."
+            exit 1
+          fi
+          version="${tag#v}"
+          if ! grep -qE "^## .*v${version}( |\$)" "$file"; then
+            echo "::error::${file} has no '## ... v${version}' heading. The notes must name the version they ship."
+            exit 1
+          fi
+          named=$(grep -oE "الإصدار v[0-9]+\.[0-9]+\.[0-9]+" "$file" | grep -v "الإصدار v${version}" || true)
+          if [ -n "${named}" ]; then
+            echo "::error::${file} names another release (${named}). Copy the previous notes and rewrite them for this version."
+            exit 1
+          fi
+          app_version=$(grep -E '^version:' pubspec.yaml | head -n1 | sed -E 's/^version:[[:space:]]*//; s/[[:space:]]*$//' | cut -d+ -f1)
+          if [ "${app_version}" != "${version}" ]; then
+            echo "::error::pubspec.yaml says ${app_version} but the tag says ${version}. Bump pubspec.yaml in the release commit before tagging."
+            exit 1
+          fi
+          echo "path=${file}" >> "${GITHUB_OUTPUT}"
+          echo "Release notes for ${tag}: ${file}"
       - name: Create Official GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: "ساعتي ${{ github.ref_name }} 🚀"
-          body: |
-            ## ⏱️ تطبيق ساعتي (Saaty) — الإصدار v1.7.1
-
-            إصدار تصحيحي سريع لإصلاح المزامنة السحابية وشاشة تسجيل الدخول على ويندوز وأندرويد بعد v1.7.0.
-
-            ### 🛠️ إصلاحات
-            - **إصلاح رابط المزامنة السحابية (Supabase):** كان فيه خطأ إملائي في رابط المشروع الافتراضي في v1.7.0، اتصلح في الكود والـ build، والتطبيق بيصحّح الرابط المحفوظ تلقائياً على الأجهزة اللي ثبّتت v1.7.0 من غير ما تحتاج تمسح بياناتك.
-            - **إصلاح ربط حساب Clerk مع المزامنة عند التشغيل:** منع كتابة الإعدادات الافتراضية قبل تحميل الإعدادات المحفوظة، والتأكد من ربط الحساب المسجّل قبل إرسال أي طلب مزامنة (مع الحفاظ على حماية تعارض الحسابات).
-            - **شاشة تسجيل الدخول على ويندوز:** كارت تسجيل الدخول بقى بمقاس متوازن في النص (حتى 440 بكسل) ومبقاش بيظهر حالة «جاري التأكيد» في الفتح العادي قبل ما يحصل تحويل فعلي للمتصفح.
-            - **رسائل أخطاء أوضح عند فشل الاتصال:** لو فشل حل اسم السيرفر (DNS)، التطبيق بقى يقول «الجهاز مش عارف يوصل للاسم ده» بدل ما يطبع الـ exception الخام.
-
-            ### 🧱 تحت الغلاف
-            - تفعيل workflow تلقائي لترحيلات Supabase على `main` مع dry-run وحارس fail-closed يمنع تشغيل أي `DROP` أو `TRUNCATE` تلقائياً.
-
-            ### 📥 أي ملف تختار؟
-            - **`Saaty-Android-arm64.apk`** ← لمعظم موبايلات أندرويد الحديثة (الأخف والأسرع).
-            - **`Saaty-Android-armv7.apk`** ← للموبايلات القديمة (32-bit).
-            - **`Saaty-Windows-Setup.exe`** ← ويندوز 10/11.
-            - **`Saaty-Windows-Portable.zip`** ← لو مش عايز تثبيت.
-
-            > ⚠️ **تنبيه SmartScreen:** نسخة ويندوز مش موقّعة رقمياً لسه. أول ما تشغّل المثبّت، ويندوز هيظهر رسالة "Windows protected your PC". دوس **More info** وبعدها **Run anyway**. ده متوقع في نسخة غير موقّعة، ومش معناه إن الملف فيه مشكلة — البناء كله بيتم على GitHub Actions من كود الريبو نفسه.
-
-            <sub>PRs in this release: #138 · #139 · #142 · #143</sub>
+          body_path: ${{ steps.release_notes.outputs.path }}
           files: dist/*
           fail_on_unmatched_files: true
