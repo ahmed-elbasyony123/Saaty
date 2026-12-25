@@ -1,0 +1,53 @@
+name: Flutter floor
+
+# The pubspec declares `flutter: '>=3.35.0'`. The release workflow follows
+# `stable` and cannot pin (a 3.35 pin could not drive the Windows runner's
+# Visual Studio, #38), so nothing else in CI ever builds or tests at the floor
+# the app promises to support. This job is the only place the declared floor is
+# actually exercised: analyze and the full suite, not a smoke subset.
+#
+# It is its own workflow on purpose. It must never gate the release workflow's
+# jobs or a merge: if 3.35 cannot resolve packages, or the runner is too slow,
+# that is a finding to report, not a reason to hold other work.
+
+on:
+  pull_request:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: floor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  floor:
+    name: Flutter 3.35 analyze and tests
+    runs-on: ubuntu-latest
+    # Generous on purpose: the first run downloads the SDK cold. A timeout here
+    # is a finding about the floor, not a flake to retry blindly.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.0'
+          channel: stable
+          cache: true
+      - name: Flutter version at the floor
+        run: flutter --version
+      - name: Resolve packages at the floor
+        run: flutter pub get
+      # sqflite_common_ffi needs libsqlite3.so, and the migration tests fail
+      # rather than skip when it is missing (#118).
+      - name: Install SQLite for the FFI database tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libsqlite3-dev
+      - name: Analyze at the floor
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+      - name: Run Flutter tests at the floor
+        run: flutter test
