@@ -4,6 +4,7 @@ import 'package:saaty_journal/platform/platform.dart';
 import 'package:saaty_journal/state/app_session_state.dart';
 import 'package:saaty_journal/state/coordinators/journal_goals_controller.dart';
 import 'package:saaty_journal/state/coordinators/reminder_coordinator.dart';
+import 'package:saaty_journal/services/reminder_scheduler.dart';
 import 'package:saaty_journal/state/session_hooks.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,6 +19,7 @@ void main() {
   late int changed;
   late List<({int? hour, String? dateKey})> openedCheckins;
   late int recapRequests;
+  late ReminderCoordinator coordinator;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -38,6 +40,8 @@ void main() {
       showSnackBar: (_) {},
       scheduleCloudSync: () {},
       syncStreakRiskReminder: () async {},
+      syncGoalDeadlineReminders: () async =>
+          coordinator.syncGoalDeadlineReminders(),
       navigatorContext: () => null,
       updateSettings: (updated) async {
         state.settings = updated;
@@ -53,7 +57,7 @@ void main() {
       state: state,
       hooks: hooks,
     );
-    return ReminderCoordinator(
+    coordinator = ReminderCoordinator(
       dependencies: AppDependencies.fake(
         capabilities: const PlatformCapabilities.windows(),
         data: data,
@@ -67,6 +71,7 @@ void main() {
           openedCheckins.add((hour: hour, dateKey: dateKey)),
       onOpenRecap: () => recapRequests++,
     );
+    return coordinator;
   }
 
   test('starting background reminders wires the callbacks once', () async {
@@ -131,5 +136,75 @@ void main() {
 
     expect(reminders.scheduleCount, 1);
     expect(reminders.streakRiskCount, 1);
+    expect(reminders.goalDeadlineCount, 1);
+  });
+
+  test('the deadline reminder reads the goal list live on every tick', () async {
+    final coordinator = build();
+    final today = formatDateKey(DateTime.now());
+    final at = DateTime(
+      DateTime.now().year,
+      DateTime.now().month,
+      DateTime.now().day,
+      9,
+      5,
+    );
+    state.goals = [
+      Goal(
+        id: 'g1',
+        title: 'هدف',
+        category: 'عمل',
+        targetHours: 10,
+        loggedMinutes: 120,
+        deadline: today,
+      ),
+    ];
+    final scheduler = ReminderScheduler();
+
+    final before = scheduler.evaluate(
+      await coordinator.readReminderInputs(),
+      at: at,
+    );
+    expect(before.fire?.kind, ReminderKind.goalDeadline);
+
+    // The goal is finished between two ticks: the 09:00 reminder must not fire.
+    state.goals = [
+      Goal(
+        id: 'g1',
+        title: 'هدف',
+        category: 'عمل',
+        targetHours: 10,
+        loggedMinutes: 600,
+        deadline: today,
+      ),
+    ];
+    final after = scheduler.evaluate(
+      await coordinator.readReminderInputs(),
+      at: at.add(const Duration(seconds: 30)),
+    );
+    expect(after.fire?.kind, isNot(ReminderKind.goalDeadline));
+  });
+
+  test('saving a goal re-syncs the Android deadline schedule', () async {
+    final coordinator = build();
+    final today = formatDateKey(DateTime.now());
+
+    await coordinator.startBackgroundReminders();
+    expect(reminders.goalDeadlineCount, 1);
+    expect(reminders.lastGoalDeadlineEnabled, isTrue);
+
+    await coordinator.journal.saveGoal(
+      Goal(
+        id: 'g1',
+        title: 'هدف',
+        category: 'عمل',
+        targetHours: 10,
+        deadline: today,
+      ),
+    );
+
+    expect(reminders.goalDeadlineCount, 2);
+    expect(reminders.lastGoalDeadlines.single.goalId, 'g1');
+    expect(reminders.lastGoalDeadlineHour, 9);
   });
 }

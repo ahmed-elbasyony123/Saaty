@@ -1,4 +1,5 @@
 import '../models/app_models.dart';
+import 'goal_deadline.dart';
 import 'quiet_window_service.dart';
 
 /// The kinds of reminder the [ReminderScheduler] decides about.
@@ -14,7 +15,12 @@ enum ReminderKind {
   eveningRecap('recap'),
 
   /// The 9:00 PM "your streak is at risk" prompt.
-  streakRisk('streak');
+  streakRisk('streak'),
+
+  /// A goal's deadline day (and, when a lead is configured, the days before
+  /// it). One reminder per goal per date, so the dedupe key is per goal rather
+  /// than per kind (#99).
+  goalDeadline('goal');
 
   const ReminderKind(this.id);
 
@@ -42,6 +48,12 @@ class ReminderFire {
     required this.hour,
     this.intervalHours = 1,
     this.streakDays = 0,
+    this.goalId,
+    this.goalTitle = '',
+    this.goalPercentDone = 0,
+    this.goalHoursLeft = 0,
+    this.goalDeadlineKey,
+    this.goalDaysLeft = 0,
   });
 
   final ReminderKind kind;
@@ -64,6 +76,28 @@ class ReminderFire {
 
   /// Streak length; only set for [ReminderKind.streakRisk].
   final int streakDays;
+
+  /// Goal the deadline belongs to; only set for [ReminderKind.goalDeadline].
+  final String? goalId;
+
+  /// Goal title, progress and hours still needed, carried on the fire so the
+  /// copy never has to look the goal up again.
+  final String goalTitle;
+  final int goalPercentDone;
+  final int goalHoursLeft;
+
+  /// The deadline as a `yyyy-mm-dd` calendar date.
+  final String? goalDeadlineKey;
+
+  /// 0 on the deadline day, greater for a lead reminder.
+  final int goalDaysLeft;
+
+  /// Dedupe key of this goal reminder: `<goalId>:<yyyy-mm-dd>`.
+  ///
+  /// Keyed by goal and date rather than by kind, so two goals due the same day
+  /// both fire and editing a deadline cannot be silenced by the old date.
+  String get goalDeadlineKeyOfFire =>
+      '${goalId ?? ''}:${formatDateKey(slotStart)}';
 }
 
 /// Everything the scheduler reads for one evaluation.
@@ -74,10 +108,12 @@ class ReminderInputs {
   const ReminderInputs({
     required this.settings,
     required this.readStreakRisk,
+    this.readGoalDeadlines = _noGoalDeadlines,
     this.busyHours = const {},
     this.quietWindows = const [],
     this.muteUntil,
     this.lastFiredSlotKeys = const {},
+    this.lastFiredGoalDeadlineKeys = const {},
   });
 
   final AppSettings settings;
@@ -85,6 +121,10 @@ class ReminderInputs {
   /// Read live at evaluation time, never from a snapshot taken at launch: the
   /// 9:00 PM warning must not fire after the user has logged activity.
   final StreakRiskSnapshot Function() readStreakRisk;
+
+  /// The goals still owed a deadline reminder, read live on every tick for the
+  /// same reason: finishing a goal at 08:59 must mean no 09:00 reminder.
+  final List<GoalDeadlineFacts> Function() readGoalDeadlines;
 
   /// Hours covered by today's calendar events.
   final Set<int> busyHours;
@@ -96,15 +136,31 @@ class ReminderInputs {
 
   /// Last slot key fired per kind, as persisted on this device.
   final Map<ReminderKind, String> lastFiredSlotKeys;
+
+  /// Goal-deadline keys (`<goalId>:<yyyy-mm-dd>`) already fired on this
+  /// device. A separate set because one key per kind cannot say *which* goal
+  /// fired, and two goals due the same day must both fire.
+  final Set<String> lastFiredGoalDeadlineKeys;
 }
+
+/// The default goal reader: no goals, so the kind never fires.
+List<GoalDeadlineFacts> _noGoalDeadlines() => const [];
 
 /// What the scheduler decided, and the dedupe state to persist.
 class ReminderDecision {
-  const ReminderDecision({required this.lastFiredSlotKeys, this.fire});
+  const ReminderDecision({
+    required this.lastFiredSlotKeys,
+    this.lastFiredGoalDeadlineKeys = const {},
+    this.fire,
+  });
 
   /// The full dedupe state after this evaluation. Persist it whenever it
   /// differs from the state that went in.
   final Map<ReminderKind, String> lastFiredSlotKeys;
+
+  /// The full goal-deadline dedupe state after this evaluation, already pruned
+  /// to dates that are not behind today.
+  final Set<String> lastFiredGoalDeadlineKeys;
 
   /// The one reminder to show now, or `null` when nothing is due.
   final ReminderFire? fire;
@@ -131,8 +187,11 @@ typedef ReminderClock = DateTime Function();
 /// * Suppressed and dropped slots are marked fired without being shown, so they
 ///   can never arrive late after the mute or the quiet window ends.
 /// * At most one reminder is shown per evaluation; the others due in the same
-///   instant are consumed. Streak risk outranks the recap, which outranks the
-///   hourly check-in.
+///   instant are consumed. Streak risk outranks a goal deadline, which
+///   outranks the recap, which outranks the hourly check-in.
+/// * A goal deadline is one reminder per goal per date, so two goals due the
+///   same day are two reminders: the second one fires on the next evaluation
+///   instead of being swallowed by the first.
 class ReminderScheduler {
   ReminderScheduler({
     ReminderClock? clock,
@@ -164,6 +223,7 @@ class ReminderScheduler {
     final moment = at ?? _clock();
     final effectiveGrace = grace ?? catchUpGrace;
     final keys = Map<ReminderKind, String>.from(inputs.lastFiredSlotKeys);
+    final goalKeys = <String>{...inputs.lastFiredGoalDeadlineKeys};
     final ready = <ReminderFire>[];
 
     void consider(ReminderFire? candidate) {
@@ -189,16 +249,124 @@ class ReminderScheduler {
       consider(_dailySlot(moment, settings.recapHour, ReminderKind.eveningRecap));
     }
     consider(_streakRiskSlot(moment, inputs));
+    if (settings.goalDeadlineReminderEnabled) {
+      _considerGoalDeadlines(
+        moment,
+        inputs,
+        grace: effectiveGrace,
+        hardGrace: grace != null,
+        ready: ready,
+        goalKeys: goalKeys,
+      );
+    }
 
-    if (ready.isEmpty) return ReminderDecision(lastFiredSlotKeys: keys);
+    if (ready.isEmpty) {
+      return ReminderDecision(
+        lastFiredSlotKeys: keys,
+        lastFiredGoalDeadlineKeys: _pruneGoalKeys(goalKeys, moment),
+      );
+    }
 
     ready.sort((a, b) => _priority(a.kind).compareTo(_priority(b.kind)));
     final fire = ready.first;
     for (final other in ready.skip(1)) {
+      // Other goals due at the same instant are *not* consumed: each goal gets
+      // its own reminder, and the next tick picks up the one after this. Only
+      // one reminder is ever shown per evaluation.
+      if (other.kind == ReminderKind.goalDeadline) continue;
       keys[other.kind] = other.slotKey;
     }
     keys[fire.kind] = fire.slotKey;
-    return ReminderDecision(lastFiredSlotKeys: keys, fire: fire);
+    if (fire.kind == ReminderKind.goalDeadline) {
+      goalKeys.add(fire.goalDeadlineKeyOfFire);
+    }
+    return ReminderDecision(
+      lastFiredSlotKeys: keys,
+      lastFiredGoalDeadlineKeys: _pruneGoalKeys(goalKeys, moment),
+      fire: fire,
+    );
+  }
+
+  // --- Goal deadlines -------------------------------------------------------
+
+  /// Collects the deadline reminder of every goal that is due at [moment].
+  ///
+  /// The goal list is read live through [ReminderInputs.readGoalDeadlines], and
+  /// the deadline is a calendar date: the slot is that date at
+  /// `AppSettings.goalDeadlineHour`, and a goal due today is due all day, not
+  /// overdue from 00:01 (#99).
+  void _considerGoalDeadlines(
+    DateTime moment,
+    ReminderInputs inputs, {
+    required Duration grace,
+    required bool hardGrace,
+    required List<ReminderFire> ready,
+    required Set<String> goalKeys,
+  }) {
+    final settings = inputs.settings;
+    final hour = settings.goalDeadlineHour.clamp(0, 23);
+    final leadDays = settings.goalDeadlineLeadDays.clamp(0, 30);
+    for (final goal in inputs.readGoalDeadlines()) {
+      final deadline = deadlineDate(goal.deadlineKey);
+      if (deadline == null) continue;
+      final slots = <({DateTime slotStart, int daysLeft})>[
+        if (leadDays > 0)
+          (
+            slotStart: DateTime(
+              deadline.year,
+              deadline.month,
+              deadline.day - leadDays,
+              hour,
+            ),
+            daysLeft: leadDays,
+          ),
+        (
+          slotStart: DateTime(deadline.year, deadline.month, deadline.day, hour),
+          daysLeft: 0,
+        ),
+      ];
+      for (final slot in slots) {
+        final key = '${goal.goalId}:${formatDateKey(slot.slotStart)}';
+        if (goalKeys.contains(key)) continue;
+        if (moment.isBefore(slot.slotStart)) continue;
+        final candidate = ReminderFire(
+          kind: ReminderKind.goalDeadline,
+          slotStart: slot.slotStart,
+          slotKey: '${ReminderKind.goalDeadline.id}:${goal.goalId}:'
+              '${formatDateKey(slot.slotStart)}T'
+              '${slot.slotStart.hour.toString().padLeft(2, '0')}',
+          hour: slot.slotStart.hour,
+          goalId: goal.goalId,
+          goalTitle: goal.title,
+          goalPercentDone: goal.percentDone,
+          goalHoursLeft: goal.hoursLeft,
+          goalDeadlineKey: goal.deadlineKey,
+          goalDaysLeft: slot.daysLeft,
+        );
+        if (_isStale(candidate, moment, grace, hardGrace: hardGrace) ||
+            _isSuppressed(candidate, inputs, moment)) {
+          // Consumed without showing: a missed or muted deadline reminder is
+          // never replayed hours later.
+          goalKeys.add(key);
+          continue;
+        }
+        ready.add(candidate);
+      }
+    }
+  }
+
+  /// Drops goal keys whose date is behind the day of [moment], so the
+  /// persisted set cannot grow without bound.
+  Set<String> _pruneGoalKeys(Set<String> goalKeys, DateTime moment) {
+    if (goalKeys.isEmpty) return goalKeys;
+    final today = formatDateKey(moment);
+    final kept = <String>{};
+    for (final key in goalKeys) {
+      final separator = key.lastIndexOf(':');
+      final date = separator < 0 ? '' : key.substring(separator + 1);
+      if (date.compareTo(today) >= 0) kept.add(key);
+    }
+    return kept;
   }
 
   // --- Slot calculation -----------------------------------------------------
@@ -324,7 +492,8 @@ class ReminderScheduler {
 
   int _priority(ReminderKind kind) => switch (kind) {
         ReminderKind.streakRisk => 0,
-        ReminderKind.eveningRecap => 1,
-        ReminderKind.hourlyCheckin => 2,
+        ReminderKind.goalDeadline => 1,
+        ReminderKind.eveningRecap => 2,
+        ReminderKind.hourlyCheckin => 3,
       };
 }

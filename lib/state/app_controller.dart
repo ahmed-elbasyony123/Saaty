@@ -40,6 +40,7 @@ class AppController extends ChangeNotifier {
       showSnackBar: (bar) => messengerKey.currentState?.showSnackBar(bar),
       scheduleCloudSync: () => sync.scheduleAutoCloudSync(),
       syncStreakRiskReminder: _syncStreakRiskReminder,
+      syncGoalDeadlineReminders: _syncGoalDeadlineReminders,
       navigatorContext: () => navigatorKey.currentContext,
       updateSettings: updateSettings,
       rescheduleReminders: rescheduleRemindersNow,
@@ -820,6 +821,9 @@ class AppController extends ChangeNotifier {
       reminders.importPendingOverlayEntries();
 
   Future<void> _syncStreakRiskReminder() => reminders.syncStreakRiskReminder();
+
+  Future<void> _syncGoalDeadlineReminders() =>
+      reminders.syncGoalDeadlineReminders();
 
   /// Wipes all local data and returns the app to a fresh session.
   Future<void> resetLocalData({

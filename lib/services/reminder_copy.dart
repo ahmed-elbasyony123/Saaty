@@ -118,3 +118,29 @@ const List<({String title, String body})> _eveningMessages = [
       title: '🔥 سلسلتك ($streakDays أيام) في خطر!',
       body: 'ساعو قلقان عليك! سجّل ساعة واحدة قبل منتصف الليل للحفاظ على سلسلتك.',
     );
+
+/// The copy for a goal whose deadline is today ([daysLeft] == 0) or coming up.
+///
+/// The body always says how much is left in hours and how far the goal got, so
+/// the reminder is actionable without opening the app: a deadline the user has
+/// to go and look up is a date, not a commitment (#99).
+({String title, String body}) goalDeadlineMessage({
+  required String goalTitle,
+  required int percentDone,
+  required int hoursLeft,
+  int daysLeft = 0,
+}) {
+  final percent = percentDone.clamp(0, 100);
+  final hours = hoursLeft <= 0 ? 'أقل من ساعة' : '$hoursLeft ساعة';
+  if (daysLeft <= 0) {
+    return (
+      title: '⏳ النهاردة آخر يوم في «$goalTitle»',
+      body: 'خلصت $percent% وفاضل $hours. اقفل الهدف قبل ما اليوم يخلص.',
+    );
+  }
+  final left = daysLeft == 1 ? 'باقي يوم واحد' : 'باقي $daysLeft أيام';
+  return (
+    title: '📅 $left على «$goalTitle»',
+    body: 'خلصت $percent% وفاضل $hours على الموعد النهائي.',
+  );
+}

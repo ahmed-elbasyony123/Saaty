@@ -135,6 +135,7 @@ class JournalGoalsController {
     hooks.onChanged();
     hooks.scheduleCloudSync();
     unawaited(hooks.syncStreakRiskReminder());
+    unawaited(hooks.syncGoalDeadlineReminders());
 
     // Celebrate the first logged hour of the day.
     if (celebrateIfFirstToday &&
@@ -290,6 +291,7 @@ class JournalGoalsController {
     state.goals = await dependencies.data.getAllGoals();
     hooks.onChanged();
     hooks.scheduleCloudSync();
+    unawaited(hooks.syncGoalDeadlineReminders());
   }
 
   Future<void> deleteGoal(String id) async {
@@ -301,6 +303,7 @@ class JournalGoalsController {
     }
     hooks.onChanged();
     hooks.scheduleCloudSync();
+    unawaited(hooks.syncGoalDeadlineReminders());
   }
 
   /// Ticking a subtask done never touches its priority, and re-opening it
@@ -352,6 +355,7 @@ class JournalGoalsController {
     state.goals = await dependencies.data.getAllGoals();
     hooks.onChanged();
     hooks.scheduleCloudSync();
+    unawaited(hooks.syncGoalDeadlineReminders());
   }
 
   /// Moves one subtask inside its goal and stores the new order.
@@ -401,6 +405,7 @@ class JournalGoalsController {
     state.goals = await dependencies.data.getAllGoals();
     hooks.onChanged();
     hooks.scheduleCloudSync();
+    unawaited(hooks.syncGoalDeadlineReminders());
   }
 
   void focusGoal(Goal goal) {

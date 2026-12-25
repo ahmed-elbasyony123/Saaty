@@ -1,4 +1,5 @@
 import '../models/app_models.dart';
+import 'goal_deadline.dart';
 import 'reminder_scheduler.dart';
 import 'reminder_sound.dart';
 
@@ -209,6 +210,7 @@ const Map<ReminderKind, int> _toastIds = {
   ReminderKind.hourlyCheckin: 1100,
   ReminderKind.eveningRecap: 1101,
   ReminderKind.streakRisk: 1102,
+  ReminderKind.goalDeadline: 1103,
 };
 
 /// Builds the toast plan for [fire].
@@ -238,8 +240,12 @@ ReminderToastPlan buildReminderToastPlan({
     scenario: alarm ? ReminderToastScenario.alarm : ReminderToastScenario.standard,
     persistent: alarm,
     ringCount: alarm ? 2 : 1,
-    quickReplyHour:
-        fire.kind == ReminderKind.eveningRecap ? null : fire.hour.clamp(0, 23),
+    // A goal reminder is about a goal, not about the hour it arrives in: an
+    // inline reply would log a journal hour the user did not ask for.
+    quickReplyHour: fire.kind == ReminderKind.eveningRecap ||
+            fire.kind == ReminderKind.goalDeadline
+        ? null
+        : fire.hour.clamp(0, 23),
     quickReplyInputId: kQuickReplyActionId,
     quickReplyButtonLabel: 'سجّل بسرعة',
     quickReplyPlaceholder: 'ماذا عملت في الساعة الماضية؟',
@@ -253,4 +259,7 @@ String _payloadFor(ReminderFire fire) => switch (fire.kind) {
         hourlyCheckinPayload(fire.hour, formatDateKey(fire.slotStart)),
       ReminderKind.streakRisk => kStreakRiskPayload,
       ReminderKind.eveningRecap => kDailyRecapPayload,
+      ReminderKind.goalDeadline =>
+        '$kGoalDeadlinePayloadPrefix${fire.goalId ?? ''}:'
+            '${fire.goalDeadlineKey ?? formatDateKey(fire.slotStart)}',
     };

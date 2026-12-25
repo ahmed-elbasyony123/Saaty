@@ -502,6 +502,60 @@ class RemindersSectionState extends State<RemindersSection> {
                   ),
                 ),
               ],
+              const Divider(),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('تذكير الموعد النهائي للأهداف'),
+                subtitle: const Text(
+                  'تنبيه يوم تسليم الهدف باسمه ونسبة إنجازه والساعات الباقية',
+                ),
+                value: s.goalDeadlineReminderEnabled,
+                onChanged: (v) => onSettingsChanged(
+                  s.copyWith(goalDeadlineReminderEnabled: v),
+                ),
+              ),
+              if (s.goalDeadlineReminderEnabled) ...[
+                DropdownButtonFormField<int>(
+                  value: s.goalDeadlineHour.clamp(0, 23),
+                  decoration: const InputDecoration(
+                    labelText: 'وقت تذكير الموعد النهائي',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: List.generate(
+                    24,
+                    (h) => DropdownMenuItem(
+                      value: h,
+                      child: Text(formatHourArabic(h)),
+                    ),
+                  ),
+                  onChanged: (v) {
+                    if (v != null) {
+                      onSettingsChanged(s.copyWith(goalDeadlineHour: v));
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'تذكير مسبق قبل الموعد',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [0, 1, 3, 7].map((d) {
+                    final label = d == 0 ? 'يوم التسليم فقط' : 'قبلها بـ $d أيام';
+                    return ChoiceChip(
+                      label: Text(label),
+                      selected: s.goalDeadlineLeadDays == d,
+                      onSelected: (_) => onSettingsChanged(
+                        s.copyWith(goalDeadlineLeadDays: d),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
             ],
           ),
         ),

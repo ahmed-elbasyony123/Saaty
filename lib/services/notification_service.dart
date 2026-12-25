@@ -7,6 +7,7 @@ import '../platform/platform.dart';
 import 'ai_autopilot_service.dart';
 import 'app_log.dart';
 import 'database_service.dart';
+import 'goal_deadline.dart';
 import 'pomodoro_service.dart';
 import 'quiet_window_service.dart';
 import 'recap_service.dart';
@@ -185,7 +186,10 @@ class NotificationService {
       for (final p in pending) {
         if (p.id != _pomodoroDoneNotifId &&
             p.id != _pomodoroOngoingNotifId &&
-            p.id != _streakRiskNotifId) {
+            p.id != _streakRiskNotifId &&
+            // The per-goal deadline notifications own their own ids and are
+            // rescheduled by syncGoalDeadlineReminders, not here.
+            !isGoalDeadlineNotificationId(p.id)) {
           await _plugin.cancel(p.id);
         }
       }
@@ -552,6 +556,77 @@ class NotificationService {
       await _plugin.cancel(_pomodoroOngoingNotifId);
     } catch (e, st) {
       logError('cancelPomodoroEnd', e, st);
+    }
+  }
+
+  /// Cancels every per-goal deadline notification and re-schedules the ones
+  /// still ahead, the same shape as [syncStreakRiskReminder]: a fixed block of
+  /// ids, cancelled as a block first so a deleted or completed goal cannot
+  /// leave a zombie notification behind.
+  Future<void> syncGoalDeadlineReminders({
+    required List<GoalDeadlineFacts> goals,
+    required int hour,
+    required int leadDays,
+    required bool enabled,
+    String soundKey = 'saaty_bell',
+  }) async {
+    if (!AppDependencies.current.capabilities.isAndroid) return;
+    if (!_initialized) return;
+    try {
+      for (var id = kGoalDeadlineNotificationIdBase;
+          id < kGoalDeadlineNotificationIdBase + kGoalDeadlineNotificationIdCount;
+          id++) {
+        await _plugin.cancel(id);
+      }
+      if (!enabled) return;
+      final plan = planGoalDeadlineNotifications(
+        goals: goals,
+        hour: hour,
+        leadDays: leadDays,
+        now: DateTime.now(),
+      );
+      if (plan.isEmpty) return;
+
+      AndroidScheduleMode scheduleMode = AndroidScheduleMode.inexactAllowWhileIdle;
+      try {
+        final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        final canExact = await androidImpl?.canScheduleExactNotifications();
+        if (canExact == true) {
+          scheduleMode = AndroidScheduleMode.exactAllowWhileIdle;
+        }
+      } catch (e, st) {
+        logError('canScheduleExactGoalDeadline', e, st);
+      }
+
+      final cleanSound = normalizeNotificationSoundKey(soundKey);
+      final customSound = cleanSound == 'default'
+          ? null
+          : RawResourceAndroidNotificationSound(cleanSound);
+      final androidDetails = AndroidNotificationDetails(
+        'saaty_goal_deadline_${cleanSound}_v1',
+        'الموعد النهائي للأهداف',
+        channelDescription: 'تذكير يوم تسليم الهدف وقبل الموعد بعدة أيام',
+        importance: Importance.high,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.reminder,
+        playSound: true,
+        sound: customSound,
+        enableVibration: true,
+      );
+      for (final item in plan) {
+        await _plugin.zonedSchedule(
+          item.id,
+          item.title,
+          item.body,
+          tz.TZDateTime.from(item.at, tz.UTC),
+          NotificationDetails(android: androidDetails),
+          androidScheduleMode: scheduleMode,
+          payload: item.payload,
+        );
+      }
+    } catch (e, st) {
+      logError('syncGoalDeadlineReminders', e, st);
     }
   }
 
