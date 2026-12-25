@@ -56,7 +56,10 @@ jobs:
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
 
       - name: Show the history on both sides
-        run: supabase migration list
+        # `--linked` is load-bearing: without it `migration list` reads the
+        # LOCAL database (127.0.0.1:54322), which no runner has, and the job
+        # fails before it can show the remote history at all.
+        run: supabase migration list --linked
 
       - name: Dry run
         run: |
