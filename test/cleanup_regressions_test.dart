@@ -40,6 +40,17 @@ class _ThrowingToastPresenter implements WindowsToastPresenter {
 }
 
 void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await (FontLoader('Cairo')
+          ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
+          ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf')))
+        .load();
+    // Drain the engine's async fontsChange system message before any widget
+    // tree mounts RelayoutWhenSystemFontsChangeMixin listeners.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  });
+
   test('cancelled and abandoned Pomodoros earn zero total and weekly XP', () {
     final now = DateTime.now();
     final today = formatDateKey(now);
@@ -193,10 +204,6 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
-    await (FontLoader('Cairo')
-          ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
-          ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf')))
-        .load();
     final summary = StreakService.compute(
       entries: const [],
       goals: const [],
@@ -240,6 +247,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull);
     }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 
   testWidgets('SaatyCutsceneOverlay renders all 4 celebration cutscenes cleanly',
@@ -247,10 +256,6 @@ void main() {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    await (FontLoader('Cairo')
-          ..addFont(rootBundle.load('assets/fonts/Cairo-Regular.ttf'))
-          ..addFont(rootBundle.load('assets/fonts/Cairo-Bold.ttf')))
-        .load();
     for (final type in SaatyCutsceneType.values) {
       await tester.pumpWidget(
         MaterialApp(
