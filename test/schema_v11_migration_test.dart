@@ -5,17 +5,14 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// The v11 step, run against a real SQLite database shaped like v10 (#101).
 void main() {
-  var ffiReady = false;
+  // No skip path on purpose. When the FFI SQLite library is missing this file
+  // has to FAIL, not print a line and pass: a migration test that quietly skips
+  // is how a fresh install that could not open its database reached main
+  // (#118). CI installs libsqlite3-dev so this always runs there.
   setUpAll(() async {
-    try {
-      sqfliteFfiInit();
-      final probe = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
-      await probe.close();
-      ffiReady = true;
-    } catch (e) {
-      // ignore: avoid_print
-      print('schema v11 migration tests skipped: FFI SQLite unavailable ($e)');
-    }
+    sqfliteFfiInit();
+    final probe = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    await probe.close();
   });
 
   /// A v10 database: every table it had, and no countdowns.
@@ -64,7 +61,6 @@ void main() {
   }
 
   test('an older database upgrades with the countdown table created', () async {
-    if (!ffiReady) return;
     final db = await openV10();
     addTearDown(db.close);
 
@@ -96,7 +92,6 @@ void main() {
   });
 
   test('the step is safe twice', () async {
-    if (!ffiReady) return;
     final db = await openV10();
     addTearDown(db.close);
 

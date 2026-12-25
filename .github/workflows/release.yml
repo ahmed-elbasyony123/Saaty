@@ -52,6 +52,15 @@ jobs:
       # default analyze gate; errors still fail it.
       - name: Analyze
         run: flutter analyze --no-fatal-warnings --no-fatal-infos
+      # sqflite_common_ffi loads the system SQLite through libsqlite3.so, which
+      # the Ubuntu image does not ship. Without it the migration tests cannot
+      # run at all, and a migration test that skips is how a fresh install that
+      # could not open its database reached main (#118). These tests no longer
+      # skip: they fail. So the library is installed, not optional.
+      - name: Install SQLite for the FFI database tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libsqlite3-dev
       - name: Run Flutter tests
         run: flutter test
 
@@ -205,6 +214,15 @@ jobs:
             echo "::warning::SENTRY_AUTH_TOKEN secret is not set; Sentry release & symbol upload will be skipped."
           fi
           echo "Parsed app version: ${app_version}+${app_build}"
+      # sqflite_common_ffi loads the system SQLite through libsqlite3.so, which
+      # the Ubuntu image does not ship. Without it the migration tests cannot
+      # run at all, and a migration test that skips is how a fresh install that
+      # could not open its database reached main (#118). These tests no longer
+      # skip: they fail. So the library is installed, not optional.
+      - name: Install SQLite for the FFI database tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libsqlite3-dev
       - name: Run Flutter tests
         run: flutter test
       - name: Build Lightweight Split-ABI Release APKs

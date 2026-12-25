@@ -17,23 +17,17 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// and reads from it. It is the one shape the ladder has to get right and the
 /// one no upgrade test can see.
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  var ffiReady = false;
+  // No skip path on purpose. When the FFI SQLite library is missing this file
+  // has to FAIL, not print a line and pass: a migration test that quietly skips
+  // is how a fresh install that could not open its database reached main
+  // (#118). CI installs libsqlite3-dev so this always runs there.
   setUpAll(() async {
-    try {
-      sqfliteFfiInit();
-      final probe = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
-      await probe.close();
-      ffiReady = true;
-    } catch (e) {
-      // ignore: avoid_print
-      print('fresh database tests skipped: FFI SQLite unavailable ($e)');
-    }
+    sqfliteFfiInit();
+    final probe = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    await probe.close();
   });
 
   test('a fresh database opens at the current schema and can be read', () async {
-    if (!ffiReady) return;
     databaseFactory = databaseFactoryFfi;
     final dir = await getDatabasesPath();
     for (final suffix in ['', '-journal', '-wal', '-shm']) {

@@ -5,20 +5,14 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// The v10 rebuild, run against a real SQLite database shaped like v9.
 void main() {
-  // The FFI SQLite library is not on every machine that runs the suite (it is
-  // missing on a bare Linux container). When it is absent the tests say so and
-  // pass rather than failing for a reason unrelated to the migration.
-  var ffiReady = false;
+  // No skip path on purpose. When the FFI SQLite library is missing this file
+  // has to FAIL, not print a line and pass: a migration test that quietly skips
+  // is how a fresh install that could not open its database reached main
+  // (#118). CI installs libsqlite3-dev so this always runs there.
   setUpAll(() async {
-    try {
-      sqfliteFfiInit();
-      final probe = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
-      await probe.close();
-      ffiReady = true;
-    } catch (e) {
-      // ignore: avoid_print
-      print('schema v10 migration tests skipped: FFI SQLite unavailable ($e)');
-    }
+    sqfliteFfiInit();
+    final probe = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    await probe.close();
   });
 
   Future<Database> openV9() async {
@@ -70,7 +64,6 @@ void main() {
   }
 
   test('an existing entry and health row survive the rebuild', () async {
-    if (!ffiReady) return;
     final db = await openV9();
     addTearDown(db.close);
 
@@ -90,7 +83,6 @@ void main() {
   });
 
   test('the rebuilt tables accept a missing mood and a missing sleep', () async {
-    if (!ffiReady) return;
     final db = await openV9();
     addTearDown(db.close);
 
@@ -129,7 +121,6 @@ void main() {
   });
 
   test('the (date, hour) index is rebuilt, so a slot lookup still works', () async {
-    if (!ffiReady) return;
     final db = await openV9();
     addTearDown(db.close);
 

@@ -7,17 +7,14 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// like the version before it: a goal_milestones table with priority but with
 /// no due_date, due_time or recurrence.
 void main() {
-  var ffiReady = false;
+  // No skip path on purpose. When the FFI SQLite library is missing this file
+  // has to FAIL, not print a line and pass: a migration test that quietly skips
+  // is how a fresh install that could not open its database reached main
+  // (#118). CI installs libsqlite3-dev so this always runs there.
   setUpAll(() async {
-    try {
-      sqfliteFfiInit();
-      final probe = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
-      await probe.close();
-      ffiReady = true;
-    } catch (e) {
-      // ignore: avoid_print
-      print('quick-add migration tests skipped: FFI SQLite unavailable ($e)');
-    }
+    sqfliteFfiInit();
+    final probe = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    await probe.close();
   });
 
   Future<Database> openBeforeQuickAdd() async {
@@ -46,7 +43,6 @@ void main() {
   }
 
   test('an existing subtask upgrades with no date, time or rule', () async {
-    if (!ffiReady) return;
     final db = await openBeforeQuickAdd();
     addTearDown(db.close);
 
@@ -65,7 +61,6 @@ void main() {
   });
 
   test('running the step twice is safe', () async {
-    if (!ffiReady) return;
     final db = await openBeforeQuickAdd();
     addTearDown(db.close);
 
@@ -81,7 +76,6 @@ void main() {
   });
 
   test('the new columns store a schedule and clear back to null', () async {
-    if (!ffiReady) return;
     final db = await openBeforeQuickAdd();
     addTearDown(db.close);
 
