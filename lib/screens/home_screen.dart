@@ -337,8 +337,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ? '${done.taskText} (${done.durationMinutes} دقيقة)'
           : 'جلسة تركيز لمدة ${done.durationMinutes} دقيقة';
       final target = sessionCheckinTarget(
-        endedAt: DateTime.now(),
-        minutes: done.durationMinutes,
+        startedAt: done.startedAt,
         startHour: widget.settings.startHour,
         interval: widget.settings.checkinIntervalHours,
       );
@@ -811,9 +810,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final text = task.isNotEmpty
         ? '$task ($workedMin دقيقة)'
         : 'جلسة تركيز لمدة $workedMin دقيقة';
+    final startedAt =
+        _session.sessionStartedAt ??
+        DateTime.now().subtract(Duration(minutes: workedMin));
     final target = sessionCheckinTarget(
-      endedAt: DateTime.now(),
-      minutes: workedMin,
+      startedAt: startedAt,
       startHour: widget.settings.startHour,
       interval: widget.settings.checkinIntervalHours,
     );

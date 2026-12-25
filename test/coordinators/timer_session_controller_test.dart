@@ -157,8 +157,7 @@ void main() {
       'slot it started in', () {
     // 23:40 to 00:05: the start hour is still 23, but the day has rolled over.
     final target = sessionCheckinTarget(
-      endedAt: DateTime(2026, 12, 25, 0, 5),
-      minutes: 25,
+      startedAt: DateTime(2026, 12, 24, 23, 40),
       startHour: 8,
       interval: 1,
     );
@@ -169,8 +168,7 @@ void main() {
 
   test('a check-in for a session inside one day stays on that day', () {
     final target = sessionCheckinTarget(
-      endedAt: DateTime(2026, 12, 24, 21, 30),
-      minutes: 25,
+      startedAt: DateTime(2026, 12, 24, 21, 5),
       startHour: 8,
       interval: 1,
     );
@@ -182,8 +180,7 @@ void main() {
   test('a check-in for a session before the day window keeps its real hour',
       () {
     final target = sessionCheckinTarget(
-      endedAt: DateTime(2026, 12, 24, 7, 55),
-      minutes: 25,
+      startedAt: DateTime(2026, 12, 24, 7, 30),
       startHour: 8,
       interval: 1,
     );
@@ -194,8 +191,7 @@ void main() {
 
   test('a two hour slot that crosses midnight keeps the day it started', () {
     final target = sessionCheckinTarget(
-      endedAt: DateTime(2026, 12, 25, 0, 10),
-      minutes: 30,
+      startedAt: DateTime(2026, 12, 24, 23, 40),
       startHour: 8,
       interval: 2,
     );
