@@ -64,10 +64,21 @@ jobs:
           # CLI v3.8.0 prints "Would push these migrations:" to stderr; merge
           # stderr into stdout so dry-run.txt always captures pending versions.
           supabase db push --remote --dry-run 2>&1 | tee dry-run.txt
+          # Fail closed if the dry run produced no recognised CLI status line
+          # (e.g. an empty file or a changed output format), so the destructive
+          # guard never silently passes on an empty list.
+          if [ ! -s dry-run.txt ] || ! grep -qE 'Would push these migrations:|is up to date\.|Schema migrations are up to date\.' dry-run.txt; then
+            echo "::error::dry-run.txt is empty or missing a recognised Supabase CLI status line; refusing to run an unverified guard"
+            exit 1
+          fi
           # The versions the dry run says it would apply. A line the parse does
           # not understand is fatal on purpose: the guard below must never be
           # skipped because the output changed shape.
           grep -oE '[0-9]{14}' dry-run.txt | sort -u > pending-versions.txt || true
+          if grep -q 'Would push these migrations:' dry-run.txt && [ ! -s pending-versions.txt ]; then
+            echo "::error::dry-run reported pending migrations but no 14-digit version numbers were parsed from dry-run.txt"
+            exit 1
+          fi
           echo "Pending versions: $(tr '\n' ' ' < pending-versions.txt)"
 
       - name: Refuse a destructive pending migration
