@@ -67,7 +67,16 @@ class HomeCinemaView extends StatelessWidget {
   /// Above this content width the timer owns the window: a large ring beside
   /// the mascot, the goal line above it, the controls pinned to the bottom.
   /// Below it the established single column stays exactly as it was.
-  static const double wideBreakpoint = 900;
+  ///
+  /// 720 rather than 900 so a 1024 tablet actually reaches it. The arithmetic
+  /// for a 1024-wide window in the desktop shell: 1024 - 12 (left inset) - 12
+  /// (right inset) - 240 (sidebar) - 24 (gutter) = 736 px of content, which is
+  /// 16 px clear of the threshold. The wide body needs 150 (mascot) + 56 (gap)
+  /// + 420 (largest ring) = 626 px inside its own 40 px horizontal padding, so
+  /// 720 - 80 = 640 px clears that by 14. A Windows window stays single column
+  /// until 720 + 300 = 1020, and the 800 px shell flip still lands at 512 px of
+  /// content: unchanged, still compact, not cramped.
+  static const double wideBreakpoint = 720;
 
   const HomeCinemaView({
     super.key,
@@ -533,7 +542,18 @@ class HomeCinemaView extends StatelessWidget {
             onTap: canSplitSession
                 ? onSwitchSubtask
                 : onOpenGoalMilestonePicker,
-            child: Container(
+            // The chip is 34 px tall, which is fine to look at and poor to hit
+            // with a finger. The tap target is raised to the 48 px minimum
+            // around it rather than by growing the chip: the pill keeps its
+            // size and position at 1.0 text scale, and the InkWell that
+            // receives the tap fills the extra height.
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: kMinInteractiveDimension,
+              ),
+              child: Center(
+                widthFactor: 1,
+                child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
               decoration: BoxDecoration(
                 color: palette.inkPrimary.withValues(alpha: 0.08),
@@ -566,6 +586,8 @@ class HomeCinemaView extends StatelessWidget {
                     size: 16,
                   ),
                 ],
+              ),
+            ),
               ),
             ),
           ),

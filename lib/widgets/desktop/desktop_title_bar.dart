@@ -19,6 +19,7 @@ class DesktopTitleBar extends StatefulWidget {
     this.onClose,
     this.onDragStart,
     this.isMaximized = false,
+    this.showWindowControls = true,
   });
 
   /// Title of the active screen, centred in the bar.
@@ -38,6 +39,15 @@ class DesktopTitleBar extends StatefulWidget {
   final VoidCallback? onDragStart;
 
   final bool isMaximized;
+
+  /// Whether this device has a window manager behind the bar.
+  ///
+  /// A phone or tablet in the wide shell gets the bar's title, brand and
+  /// streak, but there is nothing for minimise, maximise, close or a drag to
+  /// act on, so those are not drawn at all. It is decided by capability, not
+  /// by width: a narrow Windows window keeps its caption and a wide tablet
+  /// never gets one.
+  final bool showWindowControls;
 
   static const String minimizeTooltip = 'تصغير';
   static const String maximizeTooltip = 'تكبير';
@@ -70,7 +80,9 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onPanStart: (_) => widget.onDragStart?.call(),
+              onPanStart: widget.onDragStart == null
+                  ? null
+                  : (_) => widget.onDragStart!.call(),
               onDoubleTap: widget.onMaximizeToggle,
               child: Center(
                 child: Text(
@@ -90,6 +102,7 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
             children: [
               // Caption controls: far left, in the same order every Windows
               // window uses, whatever the app's own direction is.
+              if (widget.showWindowControls)
               Directionality(
                 textDirection: TextDirection.ltr,
                 child: Row(

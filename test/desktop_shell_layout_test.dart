@@ -57,6 +57,50 @@ void main() {
   Rect contentRect(WidgetTester tester) =>
       tester.getRect(find.byType(StartupSkeleton));
 
+  /// A shell on a device with no window manager, with system insets the way a
+  /// tablet reports them.
+  Future<void> pumpTablet(
+    WidgetTester tester,
+    Size size, {
+    required EdgeInsets insets,
+    PlatformCapabilities capabilities = const PlatformCapabilities.android(),
+  }) async {
+    final tablet = AppController(
+      dependencies: AppDependencies.fake(
+        capabilities: capabilities,
+        data: InMemoryAppDataStore(),
+        settings: InMemorySettingsStore(),
+        reminders: RecordingReminderGateway(),
+        haptics: NoopHapticsGateway(),
+        sound: NoopSoundGateway(),
+      ),
+    );
+    addTearDown(tablet.dispose);
+    // The settings write awaits real I/O, and a testWidgets body runs in fake
+    // time, so it has to go through runAsync or it never completes.
+    await tester.runAsync(
+      () => tablet.updateSettings(tablet.settings.copyWith(tourDone: true)),
+    );
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(padding: insets, viewPadding: insets),
+          child: child!,
+        ),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: MainShell(controller: tablet),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
   testWidgets('a desktop window draws the title bar and no mobile AppBar',
       (tester) async {
     await pumpAt(tester, const Size(1400, 900));
@@ -162,5 +206,104 @@ void main() {
         reason: 'tapping a destination must leave settings, not sit behind it');
     expect(find.byType(StartupSkeleton), findsOneWidget,
         reason: 'and the destination it tapped is what renders');
+  });
+
+  testWidgets('a tablet keeps the title bar and sidebar clear of the system '
+      'insets', (tester) async {
+    await pumpTablet(
+      tester,
+      const Size(1024, 1366),
+      insets: const EdgeInsets.only(top: 24, bottom: 20),
+    );
+
+    // The status bar sits above the title bar, not on top of it.
+    expect(tester.getRect(find.byType(DesktopTitleBar)).top, 24);
+    expect(tester.getRect(find.byType(DesktopTitleBar)).height,
+        SaatyShape.titleBarHeight);
+    // The gesture bar sits below the shell's own 12 px inset.
+    final sidebar = tester.getRect(find.byType(DesktopSidebar));
+    expect(sidebar.bottom, 1366 - 20 - SaatyMetrics.sidebarInset);
+    // RTL: the sidebar is the right-hand panel, inset 12 px from the edge.
+    expect(sidebar.right, 1024 - SaatyMetrics.sidebarInset);
+  });
+
+  testWidgets('a Windows window keeps zero insets even when the platform '
+      'reports some', (tester) async {
+    await pumpTablet(
+      tester,
+      const Size(1024, 1366),
+      insets: const EdgeInsets.only(top: 24, bottom: 20),
+      capabilities: const PlatformCapabilities.windows(),
+    );
+
+    expect(
+      tester.getRect(find.byType(DesktopTitleBar)).top,
+      0,
+      reason: 'Windows has no insets and must stay pixel-identical',
+    );
+    expect(
+      tester.getRect(find.byType(DesktopSidebar)).bottom,
+      1366 - SaatyMetrics.sidebarInset,
+    );
+  });
+
+  testWidgets('a tablet draws no window caption buttons and no drag strip', (
+    tester,
+  ) async {
+    await pumpTablet(
+      tester,
+      const Size(1024, 1366),
+      insets: const EdgeInsets.only(top: 24, bottom: 20),
+    );
+
+    expect(find.byTooltip(DesktopTitleBar.minimizeTooltip), findsNothing);
+    expect(find.byTooltip(DesktopTitleBar.maximizeTooltip), findsNothing);
+    expect(find.byTooltip(DesktopTitleBar.closeTooltip), findsNothing);
+    expect(find.byIcon(Icons.minimize), findsNothing);
+    expect(find.byIcon(Icons.close), findsNothing);
+    // The bar itself stays: the title and the streak still have a home.
+    expect(find.byType(DesktopTitleBar), findsOneWidget);
+  });
+
+  testWidgets('a narrow Windows window keeps its caption buttons', (
+    tester,
+  ) async {
+    await pumpAt(tester, const Size(820, 700));
+
+    expect(find.byTooltip(DesktopTitleBar.minimizeTooltip), findsOneWidget);
+    expect(find.byTooltip(DesktopTitleBar.maximizeTooltip), findsOneWidget);
+    expect(find.byTooltip(DesktopTitleBar.closeTooltip), findsOneWidget);
+  });
+
+  testWidgets('a Windows sidebar row keeps its 40 px height', (tester) async {
+    await pumpAt(tester, const Size(1400, 900));
+
+    final row = tester.getSize(
+      find
+          .descendant(
+            of: find.byType(DesktopSidebar),
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    expect(row.height, 40, reason: 'the desktop row height is untouched');
+  });
+
+  testWidgets('a tablet sidebar row is 48 dp', (tester) async {
+    await pumpTablet(tester, const Size(1024, 1366), insets: EdgeInsets.zero);
+
+    final row = tester.getSize(
+      find
+          .descendant(
+            of: find.byType(DesktopSidebar),
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    expect(
+      row.height,
+      greaterThanOrEqualTo(kMinInteractiveDimension),
+      reason: '48 dp is the minimum comfortable finger target',
+    );
   });
 }

@@ -127,4 +127,67 @@ void main() {
       reason: 'on a phone the mascot still stacks above the ring',
     );
   });
+
+  testWidgets('a 1024 tablet reaches the wide composition at 736 px of '
+      'content', (tester) async {
+    // 1024 - 12 - 12 (shell insets) - 240 (sidebar) - 24 (gutter) = 736.
+    await pumpCinema(tester, const Size(736, 1260));
+
+    expect(tester.takeException(), isNull);
+    final mascot = tester.getRect(find.byType(SaatyLottie));
+    final ring = tester.getRect(find.byType(CircularProgressIndicator));
+    expect(
+      (mascot.center.dx - ring.center.dx).abs(),
+      greaterThan(100),
+      reason: 'the tablet gets the same row as the desktop',
+    );
+    // Height-driven: 1260 - 420 = 840, capped at the 420 maximum.
+    expect(ringWidth(tester), 420);
+  });
+
+  testWidgets('an 834 tablet stays in the phone column at 546 px of content', (
+    tester,
+  ) async {
+    // 834 - 12 - 12 - 240 - 24 = 546, below the 720 threshold.
+    await pumpCinema(tester, const Size(546, 900));
+
+    expect(tester.takeException(), isNull);
+    expect(ringWidth(tester), 240);
+    final mascot = tester.getRect(find.byType(SaatyLottie));
+    final ring = tester.getRect(find.byType(CircularProgressIndicator));
+    expect(mascot.bottom, lessThanOrEqualTo(ring.top));
+  });
+
+  testWidgets('the narrowest wide content area does not overflow', (
+    tester,
+  ) async {
+    // 720 px of content leaves 640 px inside the body's 40 px padding, against
+    // the 626 px the mascot, the gap and the largest ring need.
+    await pumpCinema(tester, const Size(720, 1000));
+
+    expect(tester.takeException(), isNull);
+    expect(ringWidth(tester), 420);
+  });
+
+  testWidgets('the subtask chip has a 48 dp tap target without growing', (
+    tester,
+  ) async {
+    await pumpCinema(tester, const Size(420, 900));
+
+    final chip = find.text('ربط بهدف وخطوة فرعية');
+    expect(chip, findsOneWidget);
+    final tapTarget = tester.getSize(
+      find.ancestor(of: chip, matching: find.byType(InkWell)).first,
+    );
+    expect(
+      tapTarget.height,
+      greaterThanOrEqualTo(48),
+      reason: 'a 34 px pill is a poor finger target',
+    );
+    // The pill itself is unchanged: the extra height is padding around it.
+    final pill = tester.getSize(
+      find.ancestor(of: chip, matching: find.byType(Row)).first,
+    );
+    expect(pill.height, lessThan(24), reason: 'the chip must look the same');
+  });
 }

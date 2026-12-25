@@ -25,6 +25,7 @@ class DesktopSidebar extends StatelessWidget {
     this.syncLabel,
     this.sectionLabel = 'الأقسام',
     this.showVersionFooter = true,
+    this.touchOptimized = false,
   });
 
   /// Destinations in the order they should appear, already filtered by the
@@ -50,6 +51,14 @@ class DesktopSidebar extends StatelessWidget {
 
   /// Shows the desktop build line at the very bottom, as the mockups do.
   final bool showVersionFooter;
+
+  /// Grows every row to a finger-sized target.
+  ///
+  /// The desktop rows are 40 px (destinations) and 38 px (utilities), which is
+  /// right under a mouse and under the 48 dp guidance on a touch screen. The
+  /// shell sets this on a device with no window manager, so a tablet gets 48 px
+  /// rows and Windows keeps the heights it has today.
+  final bool touchOptimized;
 
   bool get _iconOnly => metrics.sidebarIconOnly;
 
@@ -98,6 +107,7 @@ class DesktopSidebar extends StatelessWidget {
             selected: tab == activeTab,
             iconOnly: _iconOnly,
             palette: palette,
+            touchOptimized: touchOptimized,
             onTap: () => onSelectTab(tab.index),
           ),
         const Spacer(),
@@ -113,6 +123,7 @@ class DesktopSidebar extends StatelessWidget {
             shortcut: 'Ctrl + N',
             iconOnly: _iconOnly,
             palette: palette,
+            touchOptimized: touchOptimized,
             onTap: onQuickCheckin!,
           ),
         if (onLock != null)
@@ -122,6 +133,7 @@ class DesktopSidebar extends StatelessWidget {
             shortcut: 'Ctrl + L',
             iconOnly: _iconOnly,
             palette: palette,
+            touchOptimized: touchOptimized,
             onTap: onLock!,
           ),
         // Settings is a destination, not a utility: it is pinned above the
@@ -204,6 +216,7 @@ class _SidebarDestination extends StatefulWidget {
     required this.iconOnly,
     required this.palette,
     required this.onTap,
+    this.touchOptimized = false,
   }) : assert(tab != null || (icon != null && label != null));
 
   final SaatyTab? tab;
@@ -216,6 +229,7 @@ class _SidebarDestination extends StatefulWidget {
   final bool iconOnly;
   final SaatyPalette palette;
   final VoidCallback onTap;
+  final bool touchOptimized;
 
   @override
   State<_SidebarDestination> createState() => _SidebarDestinationState();
@@ -247,7 +261,7 @@ class _SidebarDestinationState extends State<_SidebarDestination> {
             borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
             onTap: widget.onTap,
             child: Container(
-              height: 40,
+              height: widget.touchOptimized ? 48 : 40,
               padding: EdgeInsets.symmetric(
                 horizontal: widget.iconOnly ? 0 : 12,
               ),
@@ -296,6 +310,7 @@ class _SidebarAction extends StatelessWidget {
     required this.palette,
     required this.onTap,
     this.shortcut,
+    this.touchOptimized = false,
   });
 
   final IconData icon;
@@ -307,6 +322,7 @@ class _SidebarAction extends StatelessWidget {
   final bool iconOnly;
   final SaatyPalette palette;
   final VoidCallback onTap;
+  final bool touchOptimized;
 
   @override
   Widget build(BuildContext context) {
@@ -322,7 +338,7 @@ class _SidebarAction extends StatelessWidget {
             hoverColor: palette.hover,
             onTap: onTap,
             child: Container(
-              height: 38,
+              height: touchOptimized ? 48 : 38,
               padding: EdgeInsets.symmetric(horizontal: iconOnly ? 0 : 12),
               alignment: iconOnly
                   ? Alignment.center
