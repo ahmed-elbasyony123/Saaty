@@ -127,7 +127,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(saved!.title, 'تمرين الصبح');
-    expect(saved!.recurrence, const TaskRecurrence(unit: RecurrenceUnit.day));
+    expect(saved!.recurrence, RecurrenceRule.daily);
     expect(saved!.time, isNull);
   });
 

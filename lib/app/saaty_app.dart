@@ -182,6 +182,9 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
       // coordinator decides whether it is worth a round-trip (#35).
       unawaited(_controller.notifyWindowFocused());
       unawaited(_controller.importPendingOverlayEntries());
+      // Coming back is a read: a repeating subtask whose period came round
+      // while the app was in the background reopens here (#102).
+      unawaited(_controller.reopenDueMilestones());
       if (!_authBootstrap.isOnline) {
         unawaited(_authBootstrap.probeConnectivity());
       }

@@ -577,6 +577,8 @@ class _MainShellState extends State<MainShell> {
                               onFocusGoal: c.focusGoal,
                               onReorderMilestones: c.reorderMilestones,
                               onSetMilestonePriority: c.setMilestonePriority,
+                              onSetMilestoneRecurrence:
+                                  c.setMilestoneRecurrence,
                               onOpenQuickAdd: () => showQuickAddSheet(
                                 context: ctx,
                                 goals: c.goals,

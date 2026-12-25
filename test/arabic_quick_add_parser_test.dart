@@ -171,65 +171,65 @@ void main() {
   });
 
   group('recurrence', () {
-    void expectRule(String phrase, TaskRecurrence expected) {
+    void expectRule(String phrase, RecurrenceRule expected) {
       final r = parse('مهمة $phrase');
       expect(r.recurrence, expected, reason: phrase);
       expect(r.cleanTitle, 'مهمة', reason: phrase);
     }
 
     test('كل يوم is daily', () {
-      expectRule('كل يوم', const TaskRecurrence(unit: RecurrenceUnit.day));
+      expectRule('كل يوم', RecurrenceRule.daily);
     });
 
     test('كل أسبوع is weekly on the day it was created', () {
       expectRule(
         'كل أسبوع',
-        const TaskRecurrence(unit: RecurrenceUnit.week, weekday: DateTime.thursday),
+        RecurrenceRule.weekly([DateTime.thursday]),
       );
     });
 
     test('كل سبت is weekly on Saturday', () {
       expectRule(
         'كل سبت',
-        const TaskRecurrence(unit: RecurrenceUnit.week, weekday: DateTime.saturday),
+        RecurrenceRule.weekly([DateTime.saturday]),
       );
     });
 
     test('كل يوم سبت is the same rule', () {
       expectRule(
         'كل يوم سبت',
-        const TaskRecurrence(unit: RecurrenceUnit.week, weekday: DateTime.saturday),
+        RecurrenceRule.weekly([DateTime.saturday]),
       );
     });
 
     test('كل أسبوعين is every other week', () {
       expectRule(
         'كل أسبوعين',
-        const TaskRecurrence(unit: RecurrenceUnit.week, every: 2),
+        RecurrenceRule.everyNDays(14),
       );
     });
 
     test('كل شهر is monthly', () {
-      expectRule('كل شهر', const TaskRecurrence(unit: RecurrenceUnit.month));
+      expectRule('كل شهر', RecurrenceRule.monthly(24));
     });
 
     test('كل 3 أيام is every three days', () {
       expectRule(
         'كل 3 أيام',
-        const TaskRecurrence(unit: RecurrenceUnit.day, every: 3),
+        RecurrenceRule.everyNDays(3),
       );
     });
 
     test('كل ٣ أيام reads the Arabic-Indic digit', () {
       expectRule(
         'كل ٣ أيام',
-        const TaskRecurrence(unit: RecurrenceUnit.day, every: 3),
+        RecurrenceRule.everyNDays(3),
       );
     });
 
     test('كل يوم الساعة 5 العصر is a daily rule and a time', () {
       final r = parse('مهمة كل يوم الساعة 5 العصر');
-      expect(r.recurrence, const TaskRecurrence(unit: RecurrenceUnit.day));
+      expect(r.recurrence, RecurrenceRule.daily);
       expect(r.time, '17:00');
       expect(r.cleanTitle, 'مهمة');
     });
@@ -259,7 +259,7 @@ void main() {
       // Decision 4: «الصبح» with no number is not a time. A default hour would
       // be invented, so the word stays in the title and no chip appears.
       final r = parse('تمرين كل يوم الصبح');
-      expect(r.recurrence, const TaskRecurrence(unit: RecurrenceUnit.day));
+      expect(r.recurrence, RecurrenceRule.daily);
       expect(r.time, isNull);
       expect(r.cleanTitle, 'تمرين الصبح');
     });

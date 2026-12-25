@@ -3,6 +3,7 @@ import '../../models/app_models.dart';
 import '../../services/haptic_service.dart';
 import '../../widgets/adaptive_modal.dart';
 import '../../widgets/milestone_priority.dart';
+import '../../widgets/milestone_recurrence.dart';
 
 /// Goal and milestone picker sheet for the current period card.
 Future<void> showGoalMilestonePicker({
@@ -118,6 +119,11 @@ Future<void> showGoalMilestonePicker({
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   MilestonePriorityBadge(priority: m.priority),
+                                  // A repeating subtask says so here too, or the
+                                  // picker is a list of identical rows (#102).
+                                  MilestoneRecurrenceBadge(
+                                    recurrence: m.recurrence,
+                                  ),
                                   Flexible(
                                     child: Text(
                                       m.spentMinutes > 0
