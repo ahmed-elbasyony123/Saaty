@@ -5,7 +5,7 @@ name: Supabase migrations
 # Never on pull_request: a review branch must not touch the live database.
 #
 # The project's migration history was baselined by hand once, before this job
-# existed (supabase/migrations/README.md has the commands). After that baseline
+# existed (supabase/README.md has the commands). After that baseline
 # every run here applies only what is genuinely new, and the destructive guard
 # below fails the job rather than letting a DROP run unattended.
 on:
@@ -61,28 +61,43 @@ jobs:
       - name: Dry run
         run: |
           set -o pipefail
+          rm -f dry-run.txt pending-versions.txt dry-run-noop.marker
           # CLI v3.8.0 prints "Would push these migrations:" to stderr; merge
           # stderr into stdout so dry-run.txt always captures pending versions.
           supabase db push --remote --dry-run 2>&1 | tee dry-run.txt
-          # Fail closed if the dry run produced no recognised CLI status line
-          # (e.g. an empty file or a changed output format), so the destructive
-          # guard never silently passes on an empty list.
-          if [ ! -s dry-run.txt ] || ! grep -qE 'Would push these migrations:|is up to date\.|Schema migrations are up to date\.' dry-run.txt; then
-            echo "::error::dry-run.txt is empty or missing a recognised Supabase CLI status line; refusing to run an unverified guard"
+          : > pending-versions.txt
+          if [ ! -s dry-run.txt ]; then
+            echo "::error::dry-run.txt is empty; refusing to run an unverified guard"
             exit 1
-          fi
-          # The versions the dry run says it would apply. A line the parse does
-          # not understand is fatal on purpose: the guard below must never be
-          # skipped because the output changed shape.
-          grep -oE '[0-9]{14}' dry-run.txt | sort -u > pending-versions.txt || true
-          if grep -q 'Would push these migrations:' dry-run.txt && [ ! -s pending-versions.txt ]; then
-            echo "::error::dry-run reported pending migrations but no 14-digit version numbers were parsed from dry-run.txt"
+          elif grep -q 'Would push these migrations:' dry-run.txt; then
+            # The versions the dry run says it would apply. A line the parse
+            # does not understand is fatal on purpose: the guard below must
+            # never be skipped because the output changed shape.
+            grep -oE '[0-9]{14}' dry-run.txt | sort -u > pending-versions.txt || true
+            if [ ! -s pending-versions.txt ]; then
+              echo "::error::dry-run reported pending migrations but no 14-digit version numbers were parsed from dry-run.txt"
+              exit 1
+            fi
+          elif grep -qE 'is up to date\.|Schema migrations are up to date\.' dry-run.txt; then
+            # Explicit no-op marker so the guard step verifies this wasn't a
+            # silent/empty dry run on its own.
+            : > dry-run-noop.marker
+          else
+            echo "::error::dry-run.txt is missing a recognised Supabase CLI status line; refusing to run an unverified guard"
             exit 1
           fi
           echo "Pending versions: $(tr '\n' ' ' < pending-versions.txt)"
 
       - name: Refuse a destructive pending migration
         run: |
+          if [ ! -s pending-versions.txt ]; then
+            if [ ! -f dry-run-noop.marker ]; then
+              echo "::error::destructive guard saw no pending versions and no dry-run-noop.marker; refusing to pass blindly"
+              exit 1
+            fi
+            echo "Confirmed no-op from dry-run-noop.marker; nothing to inspect."
+            exit 0
+          fi
           status=0
           while read -r version; do
             [ -z "$version" ] && continue

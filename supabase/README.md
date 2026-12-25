@@ -1,6 +1,6 @@
 # Supabase migrations
 
-Every schema change lives here as a file named `<version>_<name>.sql`, and the
+Every schema change lives in `supabase/migrations/` as a file named `<version>_<name>.sql`, and the
 version is the whole identity of the migration: the CLI records applied versions
 in `supabase_migrations.schema_migrations` and never looks at the filename
 again. Two files on the same version means one of them is never applied and
