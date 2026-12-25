@@ -126,14 +126,22 @@ class DatabaseService implements AppDataStore {
             is_manual INTEGER NOT NULL DEFAULT 0,
             xp_earned INTEGER NOT NULL DEFAULT 0,
             hard_mode INTEGER NOT NULL DEFAULT 0,
-            segments_json TEXT
+            segments_json TEXT,
+            -- The v8 and v9 steps add these two on the upgrade path, so a fresh
+            -- install has to start with them: getAllPomodoroSessions filters on
+            -- deleted_at and deletePomodoroSession writes both (#118).
+            updated_at INTEGER,
+            deleted_at INTEGER
           )
         ''');
         await db.execute(
           'CREATE INDEX idx_pomo_date ON pomodoro_sessions (date)',
         );
-        // A fresh install creates the countdown table from the same statement
-        // the upgrade path runs, so the two can never drift apart.
+        // A fresh install runs the same steps the upgrade path runs, so the two
+        // can never drift apart. Every step has to be safe on a table that
+        // already has what it adds, because onCreate has just built the current
+        // shape: that is what #118 was, and what the guard in each step and
+        // test/fresh_database_open_test.dart now protect.
         await applyV11Upgrade(db);
         await applyV12Upgrade(db);
         await applyV13Upgrade(db);
@@ -420,6 +428,12 @@ class DatabaseService implements AppDataStore {
   /// ladder is append-only, so this step moved up one. #92 takes v14 when it is
   /// built.
   static Future<void> applyV12Upgrade(DatabaseExecutor db) async {
+    // The guard is load-bearing, not defensive: onCreate builds the table with
+    // this column and then calls this step, so without the check a fresh
+    // install dies with `duplicate column name: planned_minutes` before it can
+    // open at all (#118). v13 and the quick-add step already work this way.
+    final columns = await db.rawQuery('PRAGMA table_info(pomodoro_sessions)');
+    if (columns.any((c) => c['name'] == 'planned_minutes')) return;
     await db.execute(
       'ALTER TABLE pomodoro_sessions ADD COLUMN planned_minutes INTEGER',
     );

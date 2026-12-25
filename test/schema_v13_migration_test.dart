@@ -10,20 +10,14 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// the step is `if (oldVersion < 13) await applyV13Upgrade(db)`, which also
 /// covers a v10 or v11 database that skipped straight to 13.
 void main() {
-  // The FFI SQLite library is not on every machine that runs the suite (it is
-  // missing on a bare Linux container). When it is absent the tests say so and
-  // pass rather than failing for a reason unrelated to the migration.
-  var ffiReady = false;
+  // No skip path on purpose. When the FFI SQLite library is missing this file
+  // has to FAIL, not print a line and pass: a migration test that quietly skips
+  // is how a fresh install that could not open its database reached main
+  // (#118). CI installs libsqlite3-dev so this always runs there.
   setUpAll(() async {
-    try {
-      sqfliteFfiInit();
-      final probe = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
-      await probe.close();
-      ffiReady = true;
-    } catch (e) {
-      // ignore: avoid_print
-      print('schema v13 migration tests skipped: FFI SQLite unavailable ($e)');
-    }
+    sqfliteFfiInit();
+    final probe = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    await probe.close();
   });
 
   Future<Database> openV11() async {
@@ -82,7 +76,6 @@ void main() {
   }
 
   test('every existing subtask upgrades with no priority', () async {
-    if (!ffiReady) return;
     final db = await openV11();
     addTearDown(db.close);
 
@@ -101,7 +94,6 @@ void main() {
   });
 
   test('running the upgrade twice is safe', () async {
-    if (!ffiReady) return;
     final db = await openV11();
     addTearDown(db.close);
 
@@ -116,7 +108,6 @@ void main() {
   });
 
   test('the upgraded column stores P1..P4 and clears back to null', () async {
-    if (!ffiReady) return;
     final db = await openV11();
     addTearDown(db.close);
 
