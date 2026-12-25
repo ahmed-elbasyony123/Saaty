@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/app_models.dart';
 import '../../platform/platform.dart';
 import '../../services/app_log.dart';
+import '../../widgets/adaptive_modal.dart';
 import '../../services/daily_quest_service.dart';
 import '../../services/streak_service.dart';
 import '../../widgets/checkin_sheet.dart';
@@ -399,13 +400,12 @@ class JournalGoalsController {
     String? prefillText,
     String? prefillGoalId,
   }) {
-    showModalBottomSheet(
+    showAdaptiveModal<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      desktopMaxWidth: SaatyDialogWidth.checkin,
+      // A stray click outside a half-written entry would throw it away, so on
+      // desktop only Esc and the sheet's own close button end it (#40).
+      barrierDismissible: !dependencies.capabilities.isDesktop,
       builder: (ctx) => CheckinSheet(
         initialHour: hour ??
             slotStartForHour(

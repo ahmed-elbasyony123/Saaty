@@ -167,10 +167,14 @@ class DesktopShellPolicy {
     required bool timerRunning,
     required int remainingSeconds,
     String? taskText,
+    bool countdownEnabled = true,
   }) {
     final task = (taskText ?? '').trim();
     final taskPart = task.isEmpty ? '' : ' • $task';
     if (!timerRunning) return 'ساعتي • جاهز$taskPart';
+    // The countdown is a preference, not a fact of the tray (#32): a user who
+    // turned it off still gets a live tooltip, just without the clock.
+    if (!countdownEnabled) return 'ساعتي • جاري التركيز$taskPart';
     final safe = remainingSeconds < 0 ? 0 : remainingSeconds;
     final minutes = (safe ~/ 60).toString().padLeft(2, '0');
     final seconds = (safe % 60).toString().padLeft(2, '0');

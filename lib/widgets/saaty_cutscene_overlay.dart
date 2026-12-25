@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../platform/platform_capabilities.dart';
 import '../services/haptic_service.dart';
 import '../services/sound_service.dart';
 import 'pomodoro_complete_dialog.dart';
+import 'adaptive_modal.dart';
 import 'saaty_lottie.dart';
 import 'tactile_button.dart';
 
@@ -153,19 +155,26 @@ class SaatyCutsceneOverlay extends StatefulWidget {
     BuildContext context, {
     int currentStreak = 14,
     String accessoryKey = '',
+    PlatformCapabilities? capabilities,
   }) {
-    return showModalBottomSheet<void>(
+    final caps = capabilities ?? PlatformCapabilities.current();
+    return showAdaptiveModal<void>(
       context: context,
-      showDragHandle: true,
+      capabilities: caps,
+      desktopMaxWidth: SaatyDialogWidth.showcase,
       builder: (sheetCtx) {
         final cs = Theme.of(sheetCtx).colorScheme;
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+            // A desktop dialog caps its height at 85% of the window, so the
+            // scenes scroll inside it instead of overflowing (#32). On mobile
+            // the sheet simply sizes to the same column.
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                 const Text(
                   '🎬 معاينة مشاهد ساعو التفاعلية',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
@@ -252,10 +261,12 @@ class SaatyCutsceneOverlay extends StatefulWidget {
                     showMoodGallerySheet(
                       context,
                       accessoryKey: accessoryKey,
+                      capabilities: caps,
                     );
                   },
                 ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -264,88 +275,49 @@ class SaatyCutsceneOverlay extends StatefulWidget {
   }
 
 
-  /// Opens a 2-column live 60fps animated gallery showcasing all 14 Saaty moods.
+  /// Opens the live 60fps gallery of all 14 Saaty moods.
+  ///
+  /// Two columns in the mobile sheet, three in the 680 px desktop dialog
+  /// (#32): the gallery is a grid, and a 680 px column holds three tiles
+  /// without the tiles shrinking below the mascot's size.
   static Future<void> showMoodGallerySheet(
     BuildContext context, {
     String accessoryKey = '',
+    PlatformCapabilities? capabilities,
   }) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetCtx) {
-        final cs = Theme.of(sheetCtx).colorScheme;
-        return DraggableScrollableSheet(
+    final caps = capabilities ?? PlatformCapabilities.current();
+    if (caps.isMobile) {
+      return showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (sheetCtx) => DraggableScrollableSheet(
           expand: false,
           initialChildSize: 0.78,
           minChildSize: 0.5,
           maxChildSize: 0.92,
           builder: (_, scrollCtrl) => Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '🎭 معرض حركات ساعو (14 حركة)',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'اضغط على أي شخصية عشان ساعو يقفز ويرنّ الجرسين!',
-                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: GridView.builder(
-                    controller: scrollCtrl,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 10,
-                      childAspectRatio: 0.95,
-                    ),
-                    itemCount: SaatyMood.values.length,
-                    itemBuilder: (_, idx) {
-                      final mood = SaatyMood.values[idx];
-                      return Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: cs.surfaceContainerHighest.withOpacity(0.45),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: cs.outlineVariant),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            SaatyLottie(
-                              assetName: 'mascot_welcome.json',
-                              size: 96,
-                              moodOverride: mood,
-                              accessoryKey: accessoryKey,
-                              interactive: true,
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              mood.arabicLabel,
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
+            child: _MoodGalleryBody(
+              accessoryKey: accessoryKey,
+              columns: 2,
+              scrollController: scrollCtrl,
             ),
           ),
-        );
-      },
+        ),
+      );
+    }
+    return showAdaptiveModal<void>(
+      context: context,
+      capabilities: caps,
+      desktopMaxWidth: SaatyDialogWidth.moodGallery,
+      builder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+        child: _MoodGalleryBody(
+          accessoryKey: accessoryKey,
+          columns: 3,
+        ),
+      ),
     );
   }
 
@@ -1135,4 +1107,85 @@ class _CutsceneStagePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CutsceneStagePainter oldDelegate) => true;
+}
+
+
+/// The gallery's header and grid, shared by the mobile sheet and the desktop
+/// dialog so the two never drift apart.
+class _MoodGalleryBody extends StatelessWidget {
+  const _MoodGalleryBody({
+    required this.accessoryKey,
+    required this.columns,
+    this.scrollController,
+  });
+
+  final String accessoryKey;
+  final int columns;
+  final ScrollController? scrollController;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          '🎭 معرض حركات ساعو (14 حركة)',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'اضغط على أي شخصية عشان ساعو يقفز ويرنّ الجرسين!',
+          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: GridView.builder(
+            controller: scrollController,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 0.95,
+            ),
+            itemCount: SaatyMood.values.length,
+            itemBuilder: (_, idx) {
+              final mood = SaatyMood.values[idx];
+              return Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest.withOpacity(0.45),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: cs.outlineVariant),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SaatyLottie(
+                      assetName: 'mascot_welcome.json',
+                      size: 96,
+                      moodOverride: mood,
+                      accessoryKey: accessoryKey,
+                      interactive: true,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      mood.arabicLabel,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
 }

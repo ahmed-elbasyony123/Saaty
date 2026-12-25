@@ -11,6 +11,7 @@ enum SettingsCategory {
   privacy,
   advanced,
   integrations,
+  desktop,
   data,
 }
 
@@ -22,6 +23,7 @@ extension SettingsCategoryInfo on SettingsCategory {
     SettingsCategory.privacy => 'الخصوصية والأمان',
     SettingsCategory.advanced => 'المظهر والمتقدم',
     SettingsCategory.integrations => 'التكاملات',
+    SettingsCategory.desktop => 'سطح المكتب وشريط النظام',
     SettingsCategory.data => 'إدارة البيانات',
   };
 
@@ -32,6 +34,7 @@ extension SettingsCategoryInfo on SettingsCategory {
     SettingsCategory.privacy => 'قفل التطبيق والتشفير',
     SettingsCategory.advanced => 'البومودورو والأصوات والنسخ الاحتياطي',
     SettingsCategory.integrations => 'إرسال اليوم إلى Notion',
+    SettingsCategory.desktop => 'النافذة والتشغيل التلقائي والاختصارات',
     SettingsCategory.data => 'مسح البيانات وإعادة ضبط الحساب',
   };
 
@@ -42,6 +45,7 @@ extension SettingsCategoryInfo on SettingsCategory {
     SettingsCategory.privacy => Icons.lock_outline_rounded,
     SettingsCategory.advanced => Icons.tune_rounded,
     SettingsCategory.integrations => Icons.note_alt_outlined,
+    SettingsCategory.desktop => Icons.desktop_windows_outlined,
     SettingsCategory.data => Icons.warning_amber_rounded,
   };
 }

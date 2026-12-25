@@ -599,6 +599,11 @@ class AppSettings {
 
   /// Desktop: launch at login, silently in the tray.
   final bool launchAtStartup;
+
+  /// Desktop: keep the running countdown in the tray tooltip. Off means the
+  /// tooltip only says the app is there, for a user who does not want the
+  /// remaining time on screen while sharing it.
+  final bool trayCountdown;
   final bool hardModeDefault;
   final bool foregroundTimerServiceEnabled;
   final bool tourDone;
@@ -663,6 +668,7 @@ class AppSettings {
     this.doubleTapToAmoled = true,
     this.closeToTray = true,
     this.launchAtStartup = false,
+    this.trayCountdown = true,
     this.hardModeDefault = false,
     this.foregroundTimerServiceEnabled = false,
     this.tourDone = false,
@@ -743,6 +749,7 @@ class AppSettings {
     bool? doubleTapToAmoled,
     bool? closeToTray,
     bool? launchAtStartup,
+    bool? trayCountdown,
     bool? hardModeDefault,
     bool? foregroundTimerServiceEnabled,
     bool? tourDone,
@@ -802,6 +809,7 @@ class AppSettings {
       doubleTapToAmoled: doubleTapToAmoled ?? this.doubleTapToAmoled,
       closeToTray: closeToTray ?? this.closeToTray,
       launchAtStartup: launchAtStartup ?? this.launchAtStartup,
+      trayCountdown: trayCountdown ?? this.trayCountdown,
       hardModeDefault: hardModeDefault ?? this.hardModeDefault,
       foregroundTimerServiceEnabled:
           foregroundTimerServiceEnabled ?? this.foregroundTimerServiceEnabled,
@@ -863,6 +871,7 @@ class AppSettings {
         'doubleTapToAmoled': doubleTapToAmoled,
         'closeToTray': closeToTray,
         'launchAtStartup': launchAtStartup,
+        'trayCountdown': trayCountdown,
         'hardModeDefault': hardModeDefault,
         'foregroundTimerServiceEnabled': foregroundTimerServiceEnabled,
         'tourDone': tourDone,
@@ -926,6 +935,7 @@ class AppSettings {
         doubleTapToAmoled: json['doubleTapToAmoled'] as bool? ?? true,
         closeToTray: json['closeToTray'] as bool? ?? true,
         launchAtStartup: json['launchAtStartup'] as bool? ?? false,
+        trayCountdown: json['trayCountdown'] as bool? ?? true,
         hardModeDefault: json['hardModeDefault'] as bool? ?? false,
         foregroundTimerServiceEnabled:
             json['foregroundTimerServiceEnabled'] as bool? ?? false,

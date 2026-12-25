@@ -3,6 +3,18 @@ import 'package:flutter/services.dart';
 
 import '../platform/platform_capabilities.dart';
 
+/// The desktop width each converted sheet opens at (#32).
+///
+/// The numbers live here so a call site cannot drift from the spec, and so a
+/// test can assert the same constants the sheets actually use.
+abstract final class SaatyDialogWidth {
+  static const double checkin = 540;
+  static const double goalPicker = 480;
+  static const double manualPomodoro = 540;
+  static const double showcase = 480;
+  static const double moodGallery = 680;
+}
+
 /// Shows [builder] as a bottom sheet on mobile and as a centered dialog on
 /// desktop, so screens never branch on platform themselves.
 ///
@@ -52,8 +64,9 @@ Future<T?> showAdaptiveModal<T>({
           child: builder(dialogContext),
         ),
       );
-      if (!barrierDismissible) return content;
-      // Esc closes it, as it closes every other dialog on the platform.
+      // Esc closes it, as it closes every other dialog on the platform. It
+      // stays bound even when the barrier is guarded: a click outside is an
+      // accident, Esc is a decision (#40).
       return CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.escape): () {

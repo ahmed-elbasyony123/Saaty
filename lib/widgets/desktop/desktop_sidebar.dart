@@ -21,6 +21,7 @@ class DesktopSidebar extends StatelessWidget {
     this.onQuickCheckin,
     this.onOpenSettings,
     this.onLock,
+    this.settingsSelected = false,
     this.streakDays,
     this.syncLabel,
     this.sectionLabel = 'الأقسام',
@@ -37,6 +38,10 @@ class DesktopSidebar extends StatelessWidget {
   final VoidCallback? onQuickCheckin;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onLock;
+
+  /// Settings is not a tab, but the pane inside the shell is still a
+  /// destination: the row shows itself as current while it is open (#32).
+  final bool settingsSelected;
 
   /// Shown in the brand header when there is a streak to show.
   final int? streakDays;
@@ -114,6 +119,7 @@ class DesktopSidebar extends StatelessWidget {
           _SidebarAction(
             icon: Icons.add_circle_outline,
             label: 'تسجيل سريع',
+            shortcut: 'Ctrl + N',
             iconOnly: _iconOnly,
             palette: palette,
             onTap: onQuickCheckin!,
@@ -122,6 +128,7 @@ class DesktopSidebar extends StatelessWidget {
           _SidebarAction(
             icon: Icons.lock_outline,
             label: 'قفل الآن',
+            shortcut: 'Ctrl + L',
             iconOnly: _iconOnly,
             palette: palette,
             onTap: onLock!,
@@ -129,14 +136,17 @@ class DesktopSidebar extends StatelessWidget {
         // Settings is a destination, not a utility: it is pinned above the
         // version line so it is always reachable from anywhere in the shell.
         if (onOpenSettings != null)
-          _SidebarDestination(
-            icon: Icons.settings_outlined,
-            selectedIcon: Icons.settings,
-            label: 'الإعدادات',
-            selected: false,
-            iconOnly: _iconOnly,
-            palette: palette,
-            onTap: onOpenSettings!,
+          Tooltip(
+            message: 'الإعدادات — Ctrl + ,',
+            child: _SidebarDestination(
+              icon: Icons.settings_outlined,
+              selectedIcon: Icons.settings,
+              label: 'الإعدادات',
+              selected: settingsSelected,
+              iconOnly: _iconOnly,
+              palette: palette,
+              onTap: onOpenSettings!,
+            ),
           ),
         if (syncLabel != null) _syncFooter(palette),
         if (showVersionFooter && !_iconOnly)
@@ -294,10 +304,15 @@ class _SidebarAction extends StatelessWidget {
     required this.iconOnly,
     required this.palette,
     required this.onTap,
+    this.shortcut,
   });
 
   final IconData icon;
   final String label;
+
+  /// The in-window shortcut that does the same thing, shown in the tooltip so
+  /// the keys are discoverable where the button is (#32).
+  final String? shortcut;
   final bool iconOnly;
   final SaatyPalette palette;
   final VoidCallback onTap;
@@ -307,7 +322,7 @@ class _SidebarAction extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       child: Tooltip(
-        message: label,
+        message: shortcut == null ? label : '$label — $shortcut',
         child: Material(
           color: Colors.transparent,
           borderRadius: BorderRadius.circular(SaatyShape.rowRadius),

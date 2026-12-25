@@ -23,6 +23,7 @@ class DesktopShellController {
     required this.readTaskText,
     required this.readRemainingSeconds,
     required this.saveCloseToTrayChoice,
+    this.isCountdownEnabled,
   });
 
   final AppDependencies dependencies;
@@ -38,6 +39,9 @@ class DesktopShellController {
 
   /// Persists "do not show the close-to-tray notice again".
   final Future<void> Function() saveCloseToTrayChoice;
+
+  /// Whether the tray tooltip carries the countdown (#32). Absent means yes.
+  final bool Function()? isCountdownEnabled;
 
   Timer? _tooltipTicker;
   bool _closeToTray = true;
@@ -98,6 +102,7 @@ class DesktopShellController {
           timerRunning: isTimerRunning(),
           remainingSeconds: readRemainingSeconds(),
           taskText: readTaskText(),
+          countdownEnabled: isCountdownEnabled?.call() ?? true,
         ),
       );
     } catch (e, st) {
@@ -124,6 +129,7 @@ class DesktopShellController {
           timerRunning: isTimerRunning(),
           remainingSeconds: readRemainingSeconds(),
           taskText: readTaskText(),
+          countdownEnabled: isCountdownEnabled?.call() ?? true,
         ),
       );
     } catch (e, st) {
