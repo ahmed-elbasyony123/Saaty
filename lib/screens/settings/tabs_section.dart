@@ -31,13 +31,22 @@ class TabsSection extends StatelessWidget {
     );
   }
 
-  /// [newIndex] already accounts for the item being lifted out, so it is used
-  /// as given: `onReorderItem` replaced the deprecated `onReorder`.
-  Future<void> _reorder(int oldIndex, int newIndex) async {
+  /// The list reports raw indices: `onReorder`, not `onReorderItem`.
+  ///
+  /// `onReorderItem` is the newer callback and it adjusts the drop index for
+  /// the row being lifted out; it also does not exist at the Flutter floor
+  /// pubspec declares, which broke this file for anyone building on that floor
+  /// (#109). So the older callback is used and
+  /// [BottomTabLayout.movedFromReorder] does the adjustment.
+  Future<void> _reorder(int oldIndex, int rawNewIndex) async {
     HapticService.select();
     await onSettingsChanged(
       settings.copyWith(
-        bottomTabOrder: BottomTabLayout.moved(settings, oldIndex, newIndex),
+        bottomTabOrder: BottomTabLayout.movedFromReorder(
+          settings,
+          oldIndex,
+          rawNewIndex,
+        ),
       ),
     );
   }
@@ -97,7 +106,7 @@ class TabsSection extends StatelessWidget {
                   physics: const NeverScrollableScrollPhysics(),
                   buildDefaultDragHandles: false,
                   itemCount: movable.length,
-                  onReorderItem: _reorder,
+                  onReorder: _reorder,
                   itemBuilder: (context, index) {
                     final tab = movable[index];
                     final hidden = settings.hiddenBottomTabs.contains(tab.id);
