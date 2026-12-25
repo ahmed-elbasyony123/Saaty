@@ -862,6 +862,22 @@ class AppController extends ChangeNotifier {
   Future<void> reorderMilestones(String goalId, int oldIndex, int newIndex) =>
       journal.reorderMilestones(goalId, oldIndex, newIndex);
 
+  /// Creates one subtask from a quick-add line (#104).
+  Future<GoalMilestone?> quickAddTask({
+    required String title,
+    String? goalId,
+    String? dueDate,
+    String? dueTime,
+    TaskRecurrence? recurrence,
+  }) =>
+      journal.quickAddTask(
+        title: title,
+        goalId: goalId,
+        dueDate: dueDate,
+        dueTime: dueTime,
+        recurrence: recurrence,
+      );
+
   Future<void> setMilestonePriority(
     String goalId,
     String milestoneId,

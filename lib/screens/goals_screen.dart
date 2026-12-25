@@ -30,6 +30,10 @@ class GoalsScreen extends StatelessWidget {
   final void Function(String goalId, String milestoneId, int? priority)?
   onSetMilestonePriority;
 
+  /// Opens the natural-language quick add (#104). Optional: a host that cannot
+  /// create subtasks simply does not show the button.
+  final VoidCallback? onOpenQuickAdd;
+
   const GoalsScreen({
     super.key,
     required this.goals,
@@ -42,6 +46,7 @@ class GoalsScreen extends StatelessWidget {
     required this.onFocusGoal,
     required this.onReorderMilestones,
     this.onSetMilestonePriority,
+    this.onOpenQuickAdd,
   });
 
   void _openGoalDialog(BuildContext context, {Goal? existing}) {
@@ -499,10 +504,25 @@ class GoalsScreen extends StatelessWidget {
     final desktop = SaatyPaletteScope.maybeMetricsOf(context);
     if (desktop != null) return _buildDesktop(context);
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openGoalDialog(context),
-        icon: const Icon(Icons.add),
-        label: const Text('هدف جديد'),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (onOpenQuickAdd != null) ...[
+            FloatingActionButton.small(
+              heroTag: 'quick-add',
+              tooltip: 'إضافة سريعة',
+              onPressed: onOpenQuickAdd,
+              child: const Icon(Icons.bolt_rounded),
+            ),
+            const SizedBox(height: 10),
+          ],
+          FloatingActionButton.extended(
+            onPressed: () => _openGoalDialog(context),
+            icon: const Icon(Icons.add),
+            label: const Text('هدف جديد'),
+          ),
+        ],
       ),
       body: goals.isEmpty
           ? const Center(child: Text('أضف أول هدف لك للبدء 🎯'))
@@ -542,10 +562,23 @@ class GoalsScreen extends StatelessWidget {
             subtitle: goals.isEmpty
                 ? null
                 : '${goals.length} هدف • ${formatDurationMinutesArabic(_totalMinutes())} مسجّلة',
-            trailing: FilledButton.icon(
-              onPressed: () => _openGoalDialog(context),
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('هدف جديد'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (onOpenQuickAdd != null) ...[
+                  OutlinedButton.icon(
+                    onPressed: onOpenQuickAdd,
+                    icon: const Icon(Icons.bolt_rounded, size: 18),
+                    label: const Text('إضافة سريعة'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                FilledButton.icon(
+                  onPressed: () => _openGoalDialog(context),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('هدف جديد'),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: SaatyMetrics.gridGutter),

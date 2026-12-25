@@ -31,6 +31,7 @@ import '../services/notion_service.dart';
 import '../state/app_controller.dart';
 import '../widgets/app_tour_overlay.dart';
 import '../widgets/e2ee_passphrase_banner.dart';
+import '../widgets/quick_add_sheet.dart';
 import '../widgets/e2ee_passphrase_dialog.dart';
 import '../widgets/startup_skeleton.dart';
 
@@ -576,6 +577,17 @@ class _MainShellState extends State<MainShell> {
                               onFocusGoal: c.focusGoal,
                               onReorderMilestones: c.reorderMilestones,
                               onSetMilestonePriority: c.setMilestonePriority,
+                              onOpenQuickAdd: () => showQuickAddSheet(
+                                context: ctx,
+                                goals: c.goals,
+                                onSave: (draft) => c.quickAddTask(
+                                  title: draft.title,
+                                  goalId: draft.goalId,
+                                  dueDate: draft.date,
+                                  dueTime: draft.time,
+                                  recurrence: draft.recurrence,
+                                ),
+                              ),
                             ),
                           ],
                         )

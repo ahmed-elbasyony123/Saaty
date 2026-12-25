@@ -258,6 +258,64 @@ void main() {
     expect(await data.getAllGoals(), isEmpty);
   });
 
+  test('a quick-added task lands in the chosen goal with the chips values',
+      () async {
+    final journal = build();
+    await data.upsertGoal(
+      Goal(
+        id: 'g1',
+        title: 'Ship',
+        category: 'work',
+        targetHours: 2,
+        milestones: [GoalMilestone(id: 'mA', goalId: 'g1', text: 'A')],
+      ),
+    );
+    state.goals = await data.getAllGoals();
+
+    const rule = TaskRecurrence(unit: RecurrenceUnit.week, every: 2);
+    final created = await journal.quickAddTask(
+      title: 'مراجعة الفصل',
+      goalId: 'g1',
+      dueDate: '2026-12-26',
+      dueTime: '17:00',
+      recurrence: rule,
+    );
+
+    expect(created, isNotNull);
+    final goal = (await data.getAllGoals()).single;
+    expect(goal.milestones.map((m) => m.text), ['A', 'مراجعة الفصل']);
+    final added = goal.milestones.last;
+    expect(added.dueDate, '2026-12-26');
+    expect(added.dueTime, '17:00');
+    expect(added.recurrence, rule);
+    // A quick add never invents a priority or minutes.
+    expect(added.priority, isNull);
+    expect(added.spentMinutes, 0);
+    expect(state.goals.single.milestones, hasLength(2));
+  });
+
+  test('a quick add with no goal lands in the inbox goal', () async {
+    final journal = build();
+    state.goals = const [];
+
+    final created = await journal.quickAddTask(title: 'حاجة سريعة');
+
+    expect(created, isNotNull);
+    final goals = await data.getAllGoals();
+    final inbox = goals.firstWhere(
+      (g) => g.id == JournalGoalsController.inboxGoalId,
+    );
+    expect(inbox.title, JournalGoalsController.inboxGoalTitle);
+    expect(inbox.milestones.single.text, 'حاجة سريعة');
+  });
+
+  test('a quick add with no title left is refused', () async {
+    final journal = build();
+
+    expect(await journal.quickAddTask(title: '   '), isNull);
+    expect(await data.getAllGoals(), isEmpty);
+  });
+
   test('setting a subtask priority persists it and leaves the order alone',
       () async {
     final journal = build();
