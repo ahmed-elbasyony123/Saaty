@@ -12,6 +12,7 @@ import 'pomodoro_timer.dart';
 import 'coordinators/busy_hours.dart';
 import 'coordinators/calendar_controller.dart';
 import 'coordinators/countdown_controller.dart';
+import 'coordinators/habits_controller.dart';
 import 'coordinators/journal_goals_controller.dart';
 import 'coordinators/reminder_coordinator.dart';
 import 'coordinators/desktop_shell_controller.dart';
@@ -56,6 +57,11 @@ class AppController extends ChangeNotifier {
       hooks: _hooks,
     );
     journal = JournalGoalsController(
+      dependencies: this.dependencies,
+      state: this.state,
+      hooks: _hooks,
+    );
+    habits = HabitsController(
       dependencies: this.dependencies,
       state: this.state,
       hooks: _hooks,
@@ -111,6 +117,9 @@ class AppController extends ChangeNotifier {
   /// Journal entries, goals, streaks and the current selection.
   late final JournalGoalsController journal;
 
+  /// The habit tracker: create, rename, archive, tick (#103).
+  late final HabitsController habits;
+
   /// The countdown dates the home screen shows.
   late final CountdownController countdown;
 
@@ -146,6 +155,42 @@ class AppController extends ChangeNotifier {
   List<PomodoroSession> get pomodoroSessions => state.pomodoroSessions;
 
   List<Countdown> get countdowns => state.countdowns;
+
+  List<HabitWeek> get habitWeeks => habits.weeks();
+
+  List<Habit> get archivedHabits => habits.archived;
+
+  void toggleHabitToday(Habit habit) => unawaited(habits.toggleToday(habit));
+
+  void saveHabit({
+    Habit? existing,
+    String? name,
+    String? emoji,
+    int? targetPerWeek,
+  }) {
+    if (existing == null) {
+      unawaited(
+        habits.createHabit(
+          name: name ?? '',
+          emoji: emoji,
+          targetPerWeek: targetPerWeek ?? 7,
+        ),
+      );
+    } else {
+      unawaited(
+        habits.updateHabit(
+          existing,
+          name: name,
+          emoji: emoji,
+          targetPerWeek: targetPerWeek,
+        ),
+      );
+    }
+  }
+
+  void archiveHabit(Habit habit) => unawaited(habits.archiveHabit(habit));
+
+  void deleteHabit(Habit habit) => unawaited(habits.deleteHabit(habit));
 
   List<CalendarEventItem> get todayCalendarEvents => state.todayCalendarEvents;
 

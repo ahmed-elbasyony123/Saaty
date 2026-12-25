@@ -47,6 +47,7 @@ class SettingsSyncCodec {
     'friendQuestPartner',
     'friendQuestTargetHours',
     'journalEnabled',
+    'habitsEnabled',
     'insightsEnabled',
     'streaksEnabled',
     'goalsEnabled',

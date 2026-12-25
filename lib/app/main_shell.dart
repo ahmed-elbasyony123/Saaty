@@ -471,6 +471,12 @@ class _MainShellState extends State<MainShell> {
                               entries: c.entries,
                               goals: c.goals,
                               pomodoroSessions: c.pomodoroSessions,
+                              habitWeeks: c.habitWeeks,
+                              archivedHabits: c.archivedHabits,
+                              onSaveHabit: c.saveHabit,
+                              onToggleHabitToday: c.toggleHabitToday,
+                              onArchiveHabit: c.archiveHabit,
+                              onDeleteHabit: c.deleteHabit,
                               isActive: c.tabIndex == SaatyTab.streaks.index,
                               onClaimChestXp: (xp) {
                                 c.claimBonusXp(xp);

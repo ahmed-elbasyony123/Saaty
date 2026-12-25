@@ -568,6 +568,102 @@ class CloudSyncService {
     return toWrite;
   }
 
+  /// Converts one local habit into a server row.
+  ///
+  /// A tombstone keeps no name on the server, the same way a deleted entry
+  /// keeps no text: the row exists to carry the delete, not the words (#103).
+  static Map<String, dynamic> habitToRemote(Habit habit, AppSettings settings) {
+    final row = habit.toDbMap();
+    row['user_id'] = settings.syncUserId;
+    if (habit.isDeleted) row['name'] = '';
+    return row;
+  }
+
+  /// Converts one server habit row into a local [Habit].
+  static Habit habitFromRemote(Map<String, dynamic> row) => Habit(
+        id: row['id'] as String,
+        name: (row['name'] as String?) ?? '',
+        emoji: row['emoji'] as String?,
+        targetPerWeek: (row['target_per_week'] as num?)?.toInt() ?? 7,
+        position: (row['position'] as num?)?.toInt() ?? 0,
+        archivedAt: (row['archived_at'] as num?)?.toInt(),
+        updatedAt: (row['updated_at'] as num?)?.toInt() ?? 0,
+        deletedAt: (row['deleted_at'] as num?)?.toInt(),
+      );
+
+  /// The habits a pull should write, given what this device already holds.
+  static List<Habit> planHabitPull({
+    required List<Map<String, dynamic>> remoteRows,
+    required List<Habit> localHabits,
+  }) {
+    final localById = <String, Habit>{
+      for (final habit in localHabits) habit.id: habit,
+    };
+    final toWrite = <Habit>[];
+    for (final row in remoteRows) {
+      final id = row['id'] as String?;
+      if (id == null) continue;
+      final remoteUpdatedAt = (row['updated_at'] as num?)?.toInt() ?? 0;
+      if (!shouldApplyRemote(
+        remoteUpdatedAt: remoteUpdatedAt,
+        localUpdatedAt: localById[id]?.updatedAt,
+        localId: id,
+        remoteId: id,
+      )) {
+        continue;
+      }
+      toWrite.add(habitFromRemote(row));
+    }
+    return toWrite;
+  }
+
+  /// Converts one local habit check-in into a server row.
+  static Map<String, dynamic> habitCheckinToRemote(
+    HabitCheckin checkin,
+    AppSettings settings,
+  ) {
+    final row = checkin.toDbMap();
+    row['user_id'] = settings.syncUserId;
+    return row;
+  }
+
+  /// Converts one server check-in row into a local [HabitCheckin].
+  static HabitCheckin habitCheckinFromRemote(Map<String, dynamic> row) =>
+      HabitCheckin(
+        id: row['id'] as String,
+        habitId: (row['habit_id'] as String?) ?? '',
+        date: (row['date'] as String?) ?? '',
+        updatedAt: (row['updated_at'] as num?)?.toInt() ?? 0,
+        deletedAt: (row['deleted_at'] as num?)?.toInt(),
+      );
+
+  /// The check-ins a pull should write. Same last-write-wins rule as every
+  /// other row, so an un-tick travels as a tombstone in both directions.
+  static List<HabitCheckin> planHabitCheckinPull({
+    required List<Map<String, dynamic>> remoteRows,
+    required List<HabitCheckin> localCheckins,
+  }) {
+    final localById = <String, HabitCheckin>{
+      for (final checkin in localCheckins) checkin.id: checkin,
+    };
+    final toWrite = <HabitCheckin>[];
+    for (final row in remoteRows) {
+      final id = row['id'] as String?;
+      if (id == null) continue;
+      final remoteUpdatedAt = (row['updated_at'] as num?)?.toInt() ?? 0;
+      if (!shouldApplyRemote(
+        remoteUpdatedAt: remoteUpdatedAt,
+        localUpdatedAt: localById[id]?.updatedAt,
+        localId: id,
+        remoteId: id,
+      )) {
+        continue;
+      }
+      toWrite.add(habitCheckinFromRemote(row));
+    }
+    return toWrite;
+  }
+
   static bool _asBool(Object? value) {
     if (value is bool) return value;
     if (value is num) return value != 0;
@@ -1023,6 +1119,102 @@ class CloudSyncService {
         }
       }
 
+      // ---------- 7. Habits ----------
+      // Same shape as a countdown: a plain row with a stamp and a tombstone.
+      var habitChanges = 0;
+      final remoteHabitRows = await _fetchAllRows(
+        baseUrl,
+        'saaty_habits?user_id=eq.$userId&select=*',
+        headers,
+      );
+      if (remoteHabitRows == null) {
+        skipped.add('العادات');
+      } else {
+        final localHabits =
+            await DatabaseService.instance.getAllHabitsForSync();
+        final pulledHabits = planHabitPull(
+          remoteRows: remoteHabitRows,
+          localHabits: localHabits,
+        );
+        for (final habit in pulledHabits) {
+          await DatabaseService.instance.upsertHabit(habit);
+        }
+        habitChanges += pulledHabits.length;
+
+        final remoteHabitById = <String, Map<String, dynamic>>{
+          for (final row in remoteHabitRows) row['id'] as String: row,
+        };
+        final habitsToPush = <Map<String, dynamic>>[];
+        for (final local in localHabits) {
+          final remoteUpdatedAt =
+              (remoteHabitById[local.id]?['updated_at'] as num?)?.toInt();
+          if (localIsNewer(local.updatedAt, remoteUpdatedAt)) {
+            habitsToPush.add(habitToRemote(local, settings));
+          }
+        }
+        if (habitsToPush.isNotEmpty) {
+          final res = await http.post(
+            Uri.parse('$baseUrl/rest/v1/saaty_habits'),
+            headers: headers,
+            body: jsonEncode(habitsToPush),
+          ).timeout(const Duration(seconds: 15));
+          if (res.statusCode >= 300) {
+            logError('cloudSyncHabitPush', '${res.statusCode}', null);
+            pushErrors.add('العادات (${res.statusCode})');
+          } else {
+            habitChanges += habitsToPush.length;
+          }
+        }
+      }
+
+      // ---------- 8. Habit check-ins ----------
+      // The tick itself, so a day ticked on the phone shows on the desktop.
+      var habitCheckinChanges = 0;
+      final remoteCheckinRows = await _fetchAllRows(
+        baseUrl,
+        'saaty_habit_checkins?user_id=eq.$userId&select=*',
+        headers,
+      );
+      if (remoteCheckinRows == null) {
+        skipped.add('تسجيلات العادات');
+      } else {
+        final localCheckins = await DatabaseService.instance
+            .getAllHabitCheckins(includeDeleted: true);
+        final pulledCheckins = planHabitCheckinPull(
+          remoteRows: remoteCheckinRows,
+          localCheckins: localCheckins,
+        );
+        for (final checkin in pulledCheckins) {
+          await DatabaseService.instance.upsertHabitCheckin(checkin);
+        }
+        habitCheckinChanges += pulledCheckins.length;
+
+        final remoteCheckinById = <String, Map<String, dynamic>>{
+          for (final row in remoteCheckinRows) row['id'] as String: row,
+        };
+        final checkinsToPush = <Map<String, dynamic>>[];
+        for (final local in localCheckins) {
+          final remoteUpdatedAt =
+              (remoteCheckinById[local.id]?['updated_at'] as num?)?.toInt();
+          if (localIsNewer(local.updatedAt, remoteUpdatedAt)) {
+            checkinsToPush.add(habitCheckinToRemote(local, settings));
+          }
+        }
+        if (checkinsToPush.isNotEmpty) {
+          final res = await http.post(
+            Uri.parse('$baseUrl/rest/v1/saaty_habit_checkins'),
+            headers: headers,
+            body: jsonEncode(checkinsToPush),
+          ).timeout(const Duration(seconds: 15));
+          if (res.statusCode >= 300) {
+            logError('cloudSyncHabitCheckinPush', '${res.statusCode}', null);
+            pushErrors.add('تسجيلات العادات (${res.statusCode})');
+          } else {
+            habitCheckinChanges += checkinsToPush.length;
+          }
+        }
+      }
+
       if (pushErrors.isNotEmpty) {
         return CloudSyncResult(
           false,
@@ -1054,7 +1246,9 @@ class CloudSyncService {
           healthChanges +
           prefsChanges +
           pomodoroChanges +
-          countdownChanges;
+          countdownChanges +
+          habitChanges +
+          habitCheckinChanges;
       final pauseNote = needsPassphrase
           ? ' • رُفع الإيقاف عن السجلات وجلسات التركيز: أدخل كلمة مرور التشفير لقراءة ما في السحابة.'
           : '';

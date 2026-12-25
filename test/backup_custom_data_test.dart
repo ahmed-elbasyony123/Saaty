@@ -99,6 +99,22 @@ void main() {
           endMinute: 7 * 60,
         ),
       ],
+      habits: [
+        Habit(
+          id: 'h1',
+          name: 'رياضة',
+          emoji: '🏃',
+          targetPerWeek: 3,
+          updatedAt: 700,
+        ),
+      ],
+      habitCheckins: [
+        HabitCheckin.forDay(
+          habitId: 'h1',
+          date: '2026-12-18',
+          updatedAt: 701,
+        ),
+      ],
       exportedAt: DateTime(2026, 12, 18),
     );
 
@@ -156,6 +172,22 @@ void main() {
     );
     expect(restoredHealth.sleepHours, 7.5);
     expect(restoredHealth.steps, 8500);
+
+    // Habits and their check-ins survive backup and restore (#103).
+    final restoredHabit = Habit.fromDbMap(
+      (json['habits'] as List).first as Map<String, dynamic>,
+    );
+    expect(restoredHabit.name, 'رياضة');
+    expect(restoredHabit.emoji, '🏃');
+    expect(restoredHabit.targetPerWeek, 3);
+    expect(restoredHabit.updatedAt, 700);
+
+    final restoredCheckin = HabitCheckin.fromDbMap(
+      (json['habit_checkins'] as List).first as Map<String, dynamic>,
+    );
+    expect(restoredCheckin.id, 'h1_2026-12-18');
+    expect(restoredCheckin.habitId, 'h1');
+    expect(restoredCheckin.date, '2026-12-18');
 
     final restoredPomos = (json['pomodoro_sessions'] as List)
         .map((p) => PomodoroSession.fromDbMap(p as Map<String, dynamic>))
@@ -226,5 +258,22 @@ void main() {
       quietWindows: const [],
     );
     expect(old['countdowns'], isEmpty);
+  });
+
+  test('a backup written before habits restores with none', () {
+    final payload = BackupService.buildBackupPayload(
+      settings: AppSettings(),
+      entries: const [],
+      goals: const [],
+      health: const [],
+      categories: const [],
+      tags: const [],
+      quietWindows: const [],
+    );
+
+    // The keys exist and are empty, so a restore loop over them writes nothing
+    // instead of failing on a missing key.
+    expect(payload['habits'], isEmpty);
+    expect(payload['habit_checkins'], isEmpty);
   });
 }

@@ -21,6 +21,8 @@ class BackupService {
     required List<QuietWindow> quietWindows,
     List<PomodoroSession> pomodoroSessions = const [],
     List<Countdown> countdowns = const [],
+    List<Habit> habits = const [],
+    List<HabitCheckin> habitCheckins = const [],
     DateTime? exportedAt,
   }) {
     // Never write secrets to the shared backup (PIN hash, encryption
@@ -52,6 +54,8 @@ class BackupService {
       'quiet_windows': quietWindows.map((w) => w.toJson()).toList(),
       'pomodoro_sessions': pomodoroSessions.map((p) => p.toDbMap()).toList(),
       'countdowns': countdowns.map((c) => c.toDbMap()).toList(),
+      'habits': habits.map((h) => h.toDbMap()).toList(),
+      'habit_checkins': habitCheckins.map((c) => c.toDbMap()).toList(),
     };
   }
 
@@ -95,6 +99,8 @@ class BackupService {
     final pomodoroSessions =
         await DatabaseService.instance.getAllPomodoroSessions();
     final countdowns = await DatabaseService.instance.getAllCountdowns();
+    final habits = await DatabaseService.instance.getAllHabits();
+    final habitCheckins = await DatabaseService.instance.getAllHabitCheckins();
     final payload = buildBackupPayload(
       settings: settings,
       entries: entries,
@@ -105,6 +111,8 @@ class BackupService {
       quietWindows: quietWindows,
       pomodoroSessions: pomodoroSessions,
       countdowns: countdowns,
+      habits: habits,
+      habitCheckins: habitCheckins,
     );
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
@@ -222,6 +230,25 @@ class BackupService {
           if (item is Map<String, dynamic>) {
             await DatabaseService.instance.upsertCountdown(
               Countdown.fromDbMap(item),
+            );
+          }
+        }
+      }
+
+      // Habits and their check-ins (#103). A backup written before them has
+      // neither key and restores with none, exactly like the countdown.
+      if (data['habits'] is List) {
+        for (final item in (data['habits'] as List)) {
+          if (item is Map<String, dynamic>) {
+            await DatabaseService.instance.upsertHabit(Habit.fromDbMap(item));
+          }
+        }
+      }
+      if (data['habit_checkins'] is List) {
+        for (final item in (data['habit_checkins'] as List)) {
+          if (item is Map<String, dynamic>) {
+            await DatabaseService.instance.upsertHabitCheckin(
+              HabitCheckin.fromDbMap(item),
             );
           }
         }

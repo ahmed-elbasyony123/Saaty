@@ -71,6 +71,8 @@ class JournalGoalsController {
     state.healthLogs = await dependencies.data.getAllHealthLogs();
     state.pomodoroSessions = await dependencies.data.getAllPomodoroSessions();
     state.countdowns = await dependencies.data.getAllCountdowns();
+    state.habits = await dependencies.data.getAllHabits();
+    state.habitCheckins = await dependencies.data.getAllHabitCheckins();
     state.claimedDailyQuestIds = await DailyQuestService.loadClaimedToday();
     // Reading is when recurrence resolves (#102): a repeating subtask whose
     // period has come round reopens here, so a user who was away for three
@@ -122,7 +124,15 @@ class JournalGoalsController {
     bool celebrateIfFirstToday = true,
   }) async {
     final todayKey = formatDateKey(DateTime.now());
-    final hadEntryTodayBefore = state.entries.any((e) => e.date == todayKey);
+    // The flame is the day's first activity, whatever produced it: an entry, a
+    // finished session or a habit tick. Asking only about entries let a habit
+    // and an entry in the same minute fire it twice (#103).
+    final hadActivityTodayBefore = StreakService.hasActivityOn(
+      dateKey: todayKey,
+      entries: state.entries,
+      pomodoroSessions: state.pomodoroSessions,
+      habitCheckins: state.habitCheckins,
+    );
 
     var entryToStore = saved;
     if (state.settings.autoPushToCalendar &&
@@ -178,7 +188,7 @@ class JournalGoalsController {
 
     // Celebrate the first logged hour of the day.
     if (celebrateIfFirstToday &&
-        !hadEntryTodayBefore &&
+        !hadActivityTodayBefore &&
         entryToStore.date == todayKey) {
       final summary = StreakService.compute(
         entries: state.entries,
@@ -187,6 +197,7 @@ class JournalGoalsController {
         bonusXp: state.settings.bonusXp,
         streakFreezes: state.settings.streakFreezes,
         pomodoroSessions: state.pomodoroSessions,
+        habitCheckins: state.habitCheckins,
       );
       final ctx = hooks.navigatorContext();
       if (ctx != null) {

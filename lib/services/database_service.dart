@@ -15,12 +15,13 @@ class DatabaseService implements AppDataStore {
 
   /// The schema version this build writes.
   ///
-  /// #104 does not own a number: the ladder is append-only and numbers are
-  /// assigned when a patch is applied, so the number lives here and in the
-  /// ladder line below, and nowhere else. Bump this and both move together.
-  /// The quick-add step itself is idempotent, so it survives a re-run whatever
-  /// number it ends up with.
-  static const int schemaVersion = 15;
+  /// The ladder is append-only and numbers are assigned when a patch is
+  /// applied, so the number lives here and in the ladder line below, and
+  /// nowhere else. Bump this and both move together.
+  ///
+  /// v14 is quick add (#104), v15 is the recurrence rule (#102) and v16 is the
+  /// habit tracker (#103). #92 takes v17.
+  static const int schemaVersion = 16;
 
   /// True when a deleted row is older than the retention window.
   static bool isTombstoneExpired(int? deletedAtMs, int nowMs) {
@@ -42,10 +43,10 @@ class DatabaseService implements AppDataStore {
       fullPath,
       // The ladder is append-only. v11 is the countdown table (#101), v12 is
       // the planned length of a session (#98), v13 is subtask priority (#100),
-      // v14 is quick add (#104) and v15 is the recurrence rule (#102), in the
-      // order they merged. sqflite never runs an upgrade for a version below
-      // the one already on disk, so a later step cannot reuse a number; #92
-      // takes v17.
+      // v14 is quick add (#104), v15 is the recurrence rule (#102) and v16 is
+      // the habit tracker (#103), in the order they merged. sqflite never runs
+      // an upgrade for a version below the one already on disk, so a later
+      // step cannot reuse a number; #92 takes v17.
       version: schemaVersion,
       onCreate: (db, version) async {
         await db.execute('''
@@ -153,6 +154,7 @@ class DatabaseService implements AppDataStore {
         await applyV13Upgrade(db);
         await applyQuickAddUpgrade(db);
         await applyV15Upgrade(db);
+        await applyHabitsUpgrade(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -332,6 +334,9 @@ class DatabaseService implements AppDataStore {
         }
         if (oldVersion < 15) {
           await applyV15Upgrade(db);
+        }
+        if (oldVersion < 16) {
+          await applyHabitsUpgrade(db);
         }
       },
     );
@@ -767,6 +772,142 @@ class DatabaseService implements AppDataStore {
     final now = DateTime.now().millisecondsSinceEpoch;
     await db.update(
       'pomodoro_sessions',
+      {'deleted_at': now, 'updated_at': now},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  /// Schema v15 (number to be assigned by the shipper): the habit tracker
+  /// (#103).
+  ///
+  /// Additive only, and `IF NOT EXISTS` throughout, so re-running the step is a
+  /// no-op. `habit_checkins` carries a unique index on `(habit_id, date)`: one
+  /// habit cannot be ticked twice on one day, and the database is the
+  /// enforcement rather than the UI.
+  static Future<void> createHabitTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS habits (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        emoji TEXT,
+        target_per_week INTEGER NOT NULL DEFAULT 7,
+        position INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        archived_at INTEGER,
+        deleted_at INTEGER
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS habit_checkins (
+        id TEXT PRIMARY KEY,
+        habit_id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        deleted_at INTEGER
+      )
+    ''');
+    await db.execute(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_habit_checkins_day '
+      'ON habit_checkins (habit_id, date)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_habit_checkins_date '
+      'ON habit_checkins (date)',
+    );
+  }
+
+  /// The ladder step that adds the habit tables to a database that predates
+  /// them.
+  static Future<void> applyHabitsUpgrade(DatabaseExecutor db) =>
+      createHabitTables(db);
+
+  /// The habits the tracker shows: active first, then archived, in the order
+  /// the user set. Tombstones are dropped.
+  Future<List<Habit>> getAllHabits() async {
+    final db = await database;
+    final rows = await db.query(
+      'habits',
+      where: 'deleted_at IS NULL',
+      orderBy: 'archived_at IS NOT NULL ASC, position ASC, created_at ASC',
+    );
+    return rows.map(Habit.fromDbMap).toList();
+  }
+
+  /// All habits, tombstones included. Used by cloud sync and backup.
+  Future<List<Habit>> getAllHabitsForSync() async {
+    final db = await database;
+    final rows = await db.query('habits');
+    return rows.map(Habit.fromDbMap).toList();
+  }
+
+  Future<void> upsertHabit(Habit habit) async {
+    final db = await database;
+    await db.insert(
+      'habits',
+      habit.toDbMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Soft delete. The row stays as a tombstone so other devices get the delete.
+  Future<void> deleteHabit(String habitId) async {
+    final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.update(
+      'habits',
+      {'deleted_at': now, 'updated_at': now},
+      where: 'id = ?',
+      whereArgs: [habitId],
+    );
+  }
+
+  /// The check-ins this device holds: live rows only, unless [includeDeleted].
+  Future<List<HabitCheckin>> getAllHabitCheckins({
+    bool includeDeleted = false,
+  }) async {
+    final db = await database;
+    final rows = await db.query(
+      'habit_checkins',
+      where: includeDeleted ? null : 'deleted_at IS NULL',
+    );
+    return rows.map(HabitCheckin.fromDbMap).toList();
+  }
+
+  /// One habit's live check-ins between two date keys, both inclusive.
+  Future<List<HabitCheckin>> getHabitCheckinsBetween({
+    required String habitId,
+    required String fromDate,
+    required String toDate,
+  }) async {
+    final db = await database;
+    final rows = await db.query(
+      'habit_checkins',
+      where: 'habit_id = ? AND date >= ? AND date <= ? AND deleted_at IS NULL',
+      whereArgs: [habitId, fromDate, toDate],
+      orderBy: 'date ASC',
+    );
+    return rows.map(HabitCheckin.fromDbMap).toList();
+  }
+
+  /// Writes a tick. The unique `(habit_id, date)` index means a second tick of
+  /// the same day replaces the row instead of adding one.
+  Future<void> upsertHabitCheckin(HabitCheckin checkin) async {
+    final db = await database;
+    await db.insert(
+      'habit_checkins',
+      checkin.toDbMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Un-ticks a day: a tombstone, so the removal reaches the other device.
+  Future<void> deleteHabitCheckin(String id) async {
+    final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.update(
+      'habit_checkins',
       {'deleted_at': now, 'updated_at': now},
       where: 'id = ?',
       whereArgs: [id],

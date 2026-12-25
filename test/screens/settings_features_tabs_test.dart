@@ -63,11 +63,21 @@ void main() {
         ),
       );
 
-      expect(find.byType(SwitchListTile), findsNWidgets(4));
+      // #103 added the habits module, so there are five toggles, not four.
+      expect(find.byType(SwitchListTile), findsNWidgets(5));
 
       await tester.tap(find.text('الأهداف'));
       await tester.pumpAndSettle();
       expect(changes.single.goalsEnabled, isFalse);
+
+      // The habits switch is its own: it writes habitsEnabled and leaves the
+      // other modules alone.
+      expect(find.text('متتبع العادات'), findsOneWidget);
+      await tester.tap(find.text('متتبع العادات'));
+      await tester.pumpAndSettle();
+      // The section is stateless: each tile writes its own field from the
+      // settings it was handed, so only habitsEnabled is asserted here.
+      expect(changes.last.habitsEnabled, isFalse);
     });
   });
 

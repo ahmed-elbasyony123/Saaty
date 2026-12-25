@@ -73,6 +73,20 @@ class AppSessionState {
     contentEpoch++;
   }
 
+  List<Habit> _habits = [];
+  List<Habit> get habits => _habits;
+  set habits(List<Habit> value) {
+    _habits = value;
+    contentEpoch++;
+  }
+
+  List<HabitCheckin> _habitCheckins = [];
+  List<HabitCheckin> get habitCheckins => _habitCheckins;
+  set habitCheckins(List<HabitCheckin> value) {
+    _habitCheckins = value;
+    contentEpoch++;
+  }
+
   List<Countdown> _countdowns = [];
   List<Countdown> get countdowns => _countdowns;
   set countdowns(List<Countdown> value) {
@@ -126,6 +140,7 @@ class AppSessionState {
         bonusXp: settings.bonusXp,
         streakFreezes: settings.streakFreezes,
         pomodoroSessions: pomodoroSessions,
+        habitCheckins: habitCheckins,
       );
 
   void dispose() {

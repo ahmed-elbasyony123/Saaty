@@ -84,6 +84,20 @@ class FeaturesSection extends StatelessWidget {
               const Divider(),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.repeat_rounded),
+                title: const Text('متتبع العادات'),
+                subtitle: const Text(
+                  'لو مقفولة: يختفي تبويب العادات من شاشة السلسلة. العادات المسجّلة تفضل محفوظة.',
+                ),
+                value: s.habitsEnabled,
+                onChanged: (v) async {
+                  HapticService.select();
+                  await onSettingsChanged(s.copyWith(habitsEnabled: v));
+                },
+              ),
+              const Divider(),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
                 secondary: Icon(SaatyTab.goals.icon),
                 title: const Text('الأهداف'),
                 subtitle: const Text('لو مقفولة: يختفي تبويب الأهداف.'),

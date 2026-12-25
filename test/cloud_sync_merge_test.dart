@@ -233,4 +233,148 @@ void main() {
       expect(pulled.single.title, 'سفر');
     });
   });
+
+  group('habit rows merge like every other stamped row (#103)', () {
+    Habit local({
+      String id = 'h1',
+      String name = 'رياضة',
+      int updatedAt = 100,
+      int? deletedAt,
+      int? archivedAt,
+    }) =>
+        Habit(
+          id: id,
+          name: name,
+          emoji: '🏃',
+          targetPerWeek: 3,
+          updatedAt: updatedAt,
+          deletedAt: deletedAt,
+          archivedAt: archivedAt,
+        );
+
+    Map<String, dynamic> remote({
+      String id = 'h1',
+      String name = 'رياضة',
+      int updatedAt = 200,
+      int? deletedAt,
+      int? archivedAt,
+    }) =>
+        Habit(
+          id: id,
+          name: name,
+          emoji: '🏃',
+          targetPerWeek: 3,
+          updatedAt: updatedAt,
+          deletedAt: deletedAt,
+          archivedAt: archivedAt,
+        ).toDbMap();
+
+    test('a newer server habit replaces the local copy', () {
+      final pulled = CloudSyncService.planHabitPull(
+        remoteRows: [remote(name: 'نسخة الكمبيوتر', updatedAt: 400)],
+        localHabits: [local(updatedAt: 300)],
+      );
+
+      expect(pulled, hasLength(1));
+      expect(pulled.single.name, 'نسخة الكمبيوتر');
+      expect(pulled.single.updatedAt, 400);
+      expect(pulled.single.targetPerWeek, 3);
+    });
+
+    test('an older server habit does not overwrite the local edit', () {
+      expect(
+        CloudSyncService.planHabitPull(
+          remoteRows: [remote(updatedAt: 200)],
+          localHabits: [local(name: 'نسخة الموبايل', updatedAt: 300)],
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a remote tombstone removes the habit', () {
+      final pulled = CloudSyncService.planHabitPull(
+        remoteRows: [remote(updatedAt: 500, deletedAt: 500)],
+        localHabits: [local(updatedAt: 100)],
+      );
+
+      expect(pulled.single.isDeleted, isTrue);
+    });
+
+    test('an archived habit travels as an archived row, not a delete', () {
+      final pulled = CloudSyncService.planHabitPull(
+        remoteRows: [remote(updatedAt: 500, archivedAt: 450)],
+        localHabits: [local(updatedAt: 100)],
+      );
+
+      expect(pulled.single.isArchived, isTrue);
+      expect(pulled.single.isDeleted, isFalse);
+    });
+
+    test('a tombstone pushes with no name, the way a deleted entry does', () {
+      final row = CloudSyncService.habitToRemote(
+        local(name: 'رياضة', deletedAt: 900),
+        AppSettings(syncUserId: 'user_1'),
+      );
+
+      expect(row['name'], '');
+      expect(row['user_id'], 'user_1');
+      expect(row['deleted_at'], 900);
+    });
+
+    test('check-ins pull by the same last-write-wins rule', () {
+      final remoteNewer = [
+        HabitCheckin.forDay(habitId: 'h1', date: '2026-12-25', updatedAt: 400)
+            .toDbMap(),
+      ];
+      final pulled = CloudSyncService.planHabitCheckinPull(
+        remoteRows: remoteNewer,
+        localCheckins: const [],
+      );
+      expect(pulled.single.id, 'h1_2026-12-25');
+      expect(pulled.single.date, '2026-12-25');
+
+      expect(
+        CloudSyncService.planHabitCheckinPull(
+          remoteRows: [
+            HabitCheckin.forDay(habitId: 'h1', date: '2026-12-25', updatedAt: 100)
+                .toDbMap(),
+          ],
+          localCheckins: [
+            HabitCheckin.forDay(
+              habitId: 'h1',
+              date: '2026-12-25',
+              updatedAt: 300,
+            ),
+          ],
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a remote un-tick removes the local tick', () {
+      final pulled = CloudSyncService.planHabitCheckinPull(
+        remoteRows: [
+          HabitCheckin.forDay(habitId: 'h1', date: '2026-12-25', updatedAt: 500)
+              .copyWith(deletedAt: 500)
+              .toDbMap(),
+        ],
+        localCheckins: [
+          HabitCheckin.forDay(habitId: 'h1', date: '2026-12-25', updatedAt: 100),
+        ],
+      );
+
+      expect(pulled.single.isDeleted, isTrue);
+    });
+
+    test('a check-in pushes with the syncing user on it', () {
+      final row = CloudSyncService.habitCheckinToRemote(
+        HabitCheckin.forDay(habitId: 'h1', date: '2026-12-25'),
+        AppSettings(syncUserId: 'user_1'),
+      );
+
+      expect(row['user_id'], 'user_1');
+      expect(row['habit_id'], 'h1');
+      expect(row['date'], '2026-12-25');
+    });
+  });
 }
