@@ -267,6 +267,12 @@ jobs:
     # Tags and manual runs always build. A push to main builds only when a path
     # Windows depends on changed, so a docs-only push costs no Windows minutes.
     needs: [windows_paths]
+    # No `needs.windows_paths.result` check here on purpose, unlike
+    # publish_release. On a tag the filter job is skipped by its own condition,
+    # and a tag must always build Windows, so requiring the filter to succeed
+    # would skip the Windows build in every release. A failed filter on a main
+    # push still cannot build anything by accident: `relevant` comes back empty
+    # and the last clause is false.
     if: |
       !cancelled() && (
         startsWith(github.ref, 'refs/tags/v') ||
@@ -544,10 +550,20 @@ jobs:
 
   publish_release:
     name: Publish the GitHub release
-    # One release, all four assets, only for a v* tag. Android and Windows both
-    # have to succeed first, so a release can never ship half a product.
+    # One release, all four assets, only for a v* tag, and only when BOTH builds
+    # succeeded.
+    #
+    # The two explicit result checks are load-bearing. A job with `needs` only
+    # gets the implicit success() gate when its `if` contains no status
+    # function, and `!cancelled()` is one — so without these checks this job ran
+    # even when a dependency failed. On 2026-12-25 it published a Windows-only
+    # v1.6.0 after build_android failed, on a page whose notes tell the reader to
+    # pick an APK that was not there (#110). Do not simplify this condition back.
     needs: [build_android, build_windows]
-    if: startsWith(github.ref, 'refs/tags/v') && !cancelled()
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') && !cancelled() &&
+      needs.build_android.result == 'success' &&
+      needs.build_windows.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
