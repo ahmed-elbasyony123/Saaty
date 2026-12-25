@@ -78,6 +78,7 @@ if kt_files:
         or "isScreenOn" not in kt_txt
         or "setKeepScreenOn" not in kt_txt
         or "startForegroundTimer" not in kt_txt
+        or "EXTRA_OVERTIME" not in kt_txt
         or "showOverlayCheckin" not in kt_txt
         or "getBatteryLevel" not in kt_txt
         or "isCharging" not in kt_txt
@@ -166,10 +167,15 @@ class MainActivity : FlutterFragmentActivity() {{
                             val totalSec = (args?.get("totalSec") as? Number)?.toInt() ?: 0
                             val title = args?.get("title") as? String ?: "🍅 جلسة تركيز جارية"
                             val body = args?.get("body") as? String ?: "المؤقت يعمل في الخلفية"
+                            // With overtime on, the phase keeps running past
+                            // its end and the notification counts up from the
+                            // same instant instead of freezing at 00:00 (#112).
+                            val overtime = args?.get("overtime") as? Boolean ?: false
                             val intent = Intent(this, SaatyTimerForegroundService::class.java).apply {{
                                 action = SaatyTimerForegroundService.ACTION_START
                                 putExtra(SaatyTimerForegroundService.EXTRA_END_TIME_MS, endTimeMs)
                                 putExtra(SaatyTimerForegroundService.EXTRA_TOTAL_SEC, totalSec)
+                                putExtra(SaatyTimerForegroundService.EXTRA_OVERTIME, overtime)
                                 putExtra(SaatyTimerForegroundService.EXTRA_TITLE, title)
                                 putExtra(SaatyTimerForegroundService.EXTRA_BODY, body)
                             }}
