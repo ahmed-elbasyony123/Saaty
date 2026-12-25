@@ -23,9 +23,16 @@ on:
       - '.github/workflows/windows.yml'
   workflow_dispatch:
   pull_request:
+    # Only what can actually change the Windows build. A widget or screen
+    # change used to earn a full Windows compile on every push; it no longer
+    # does. The main-push path in release.yml still builds Windows whenever
+    # windows/**, lib/** or pubspec changes, so a Windows-only break is caught
+    # there before a release, not silently dropped.
     paths:
       - 'windows/**'
-      - 'lib/**'
+      - 'lib/platform/**'
+      - 'lib/app/**'
+      - 'lib/main.dart'
       - 'pubspec.yaml'
       - 'pubspec.lock'
       - '.github/workflows/windows.yml'
