@@ -8,6 +8,7 @@ import '../models/app_tabs.dart';
 import '../platform/desktop/desktop_window_service.dart';
 import '../platform/platform.dart';
 import 'app_session_state.dart';
+import 'pomodoro_timer.dart';
 import 'coordinators/busy_hours.dart';
 import 'coordinators/calendar_controller.dart';
 import 'coordinators/journal_goals_controller.dart';
@@ -65,8 +66,8 @@ class AppController extends ChangeNotifier {
     desktopShell = DesktopShellController(
       dependencies: this.dependencies,
       onOpenCheckin: _openCheckinFromTray,
-      onTogglePomodoro: () {},
-      onToggleMiniMode: () {},
+      onTogglePomodoro: togglePomodoroFromMiniMode,
+      onToggleMiniMode: () => unawaited(toggleMiniMode()),
       onLockNow: lockNow,
       isCountdownEnabled: () => state?.settings.trayCountdown ?? true,
       onQuit: _quitFromDesktop,
@@ -198,6 +199,51 @@ class AppController extends ChangeNotifier {
 
   bool get lockActive => settings.appLockEnabled && settings.pinHash.isNotEmpty;
 
+  // ---------- Mini Mode (#33) ----------
+
+  /// True while the single window is showing the Mini Mode surface.
+  bool get miniModeActive => state.miniModeActive;
+
+  MiniModeStyle get miniModeStyle => dependencies.miniMode.style;
+
+  bool get miniModeAlwaysOnTop => dependencies.miniMode.alwaysOnTop;
+
+  int get pomodoroControlSignal => state.pomodoroControlSignal;
+
+  PomodoroControlCommand get pomodoroControlCommand =>
+      state.pomodoroControlCommand;
+
+  Future<void> enterMiniMode() => dependencies.miniMode.enterMiniMode();
+
+  Future<void> exitMiniMode() => dependencies.miniMode.exitMiniMode();
+
+  Future<void> setMiniModeSurface(MiniModeSurface surface) =>
+      dependencies.miniMode.setSurface(surface);
+
+  Future<void> setMiniModeAlwaysOnTop(bool alwaysOnTop) =>
+      dependencies.miniMode.setAlwaysOnTop(alwaysOnTop);
+
+  /// Saves the chosen layout and applies it to the window immediately.
+  Future<void> setMiniModeStyle(MiniModeStyle style) async {
+    await dependencies.miniMode.setStyle(style);
+    if (state.settings.miniModeStyle == style.name) return;
+    await updateSettings(state.settings.copyWith(miniModeStyle: style.name));
+  }
+
+  /// Asks the home screen for start/pause on behalf of the mini surface or the
+  /// tray. The screen still drives the clock until #71.
+  void togglePomodoroFromMiniMode() {
+    state.pomodoroControlCommand = PomodoroControlCommand.toggleStartPause;
+    state.pomodoroControlSignal++;
+    _notify();
+  }
+
+  void _onMiniModeChanged() {
+    state.miniModeActive = dependencies.miniMode.isMiniMode;
+    _notify();
+    unawaited(desktopShell.refreshTray());
+  }
+
   // ---------- Background cloud sync ----------
 
   /// Schedules a silent cloud sync after 2 seconds.
@@ -260,6 +306,10 @@ class AppController extends ChangeNotifier {
     await _bootstrapShell();
     desktopShell.setCloseToTray(state.settings.closeToTray);
     await desktopShell.initialize();
+    dependencies.miniMode.onStateChanged(_onMiniModeChanged);
+    await dependencies.miniMode.setStyle(
+      miniModeStyleFromKey(state.settings.miniModeStyle),
+    );
     // The session belongs to the app, not to a screen: a Pomodoro that was
     // running when the app closed resumes its tick here, before any surface
     // mounts.
@@ -692,6 +742,11 @@ class AppController extends ChangeNotifier {
     // The desktop shell reads both of these live: one decides what the close
     // button does, the other whether the app registers itself at login.
     desktopShell.setCloseToTray(updated.closeToTray);
+    if (updated.miniModeStyle != dependencies.miniMode.style.name) {
+      await dependencies.miniMode.setStyle(
+        miniModeStyleFromKey(updated.miniModeStyle),
+      );
+    }
     if (capabilities.isDesktop) {
       await dependencies.startup.setEnabled(updated.launchAtStartup);
     }

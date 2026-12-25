@@ -28,6 +28,15 @@ class _RecordingWindow implements WindowService {
   Future<void> setAlwaysOnTop(bool alwaysOnTop) async {}
   @override
   Future<void> setSize({required double width, required double height}) async {}
+
+  @override
+  Future<void> setMinimumSize({
+    required double width,
+    required double height,
+  }) async {}
+
+  @override
+  Future<List<DisplayWorkArea>> workAreas() async => const [];
   @override
   Future<bool> isVisible() async => true;
   @override

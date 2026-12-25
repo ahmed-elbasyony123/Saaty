@@ -600,6 +600,10 @@ class AppSettings {
   /// Desktop: launch at login, silently in the tray.
   final bool launchAtStartup;
 
+  /// Desktop: the Mini Mode layout, one of `card` (default), `pill` or `dock`.
+  /// Stored as a string so the model stays free of the platform layer's enums.
+  final String miniModeStyle;
+
   /// Desktop: keep the running countdown in the tray tooltip. Off means the
   /// tooltip only says the app is there, for a user who does not want the
   /// remaining time on screen while sharing it.
@@ -668,6 +672,7 @@ class AppSettings {
     this.doubleTapToAmoled = true,
     this.closeToTray = true,
     this.launchAtStartup = false,
+    this.miniModeStyle = 'card',
     this.trayCountdown = true,
     this.hardModeDefault = false,
     this.foregroundTimerServiceEnabled = false,
@@ -749,6 +754,7 @@ class AppSettings {
     bool? doubleTapToAmoled,
     bool? closeToTray,
     bool? launchAtStartup,
+    String? miniModeStyle,
     bool? trayCountdown,
     bool? hardModeDefault,
     bool? foregroundTimerServiceEnabled,
@@ -809,6 +815,7 @@ class AppSettings {
       doubleTapToAmoled: doubleTapToAmoled ?? this.doubleTapToAmoled,
       closeToTray: closeToTray ?? this.closeToTray,
       launchAtStartup: launchAtStartup ?? this.launchAtStartup,
+      miniModeStyle: miniModeStyle ?? this.miniModeStyle,
       trayCountdown: trayCountdown ?? this.trayCountdown,
       hardModeDefault: hardModeDefault ?? this.hardModeDefault,
       foregroundTimerServiceEnabled:
@@ -871,6 +878,7 @@ class AppSettings {
         'doubleTapToAmoled': doubleTapToAmoled,
         'closeToTray': closeToTray,
         'launchAtStartup': launchAtStartup,
+        'miniModeStyle': miniModeStyle,
         'trayCountdown': trayCountdown,
         'hardModeDefault': hardModeDefault,
         'foregroundTimerServiceEnabled': foregroundTimerServiceEnabled,
@@ -935,6 +943,7 @@ class AppSettings {
         doubleTapToAmoled: json['doubleTapToAmoled'] as bool? ?? true,
         closeToTray: json['closeToTray'] as bool? ?? true,
         launchAtStartup: json['launchAtStartup'] as bool? ?? false,
+        miniModeStyle: json['miniModeStyle'] as String? ?? 'card',
         trayCountdown: json['trayCountdown'] as bool? ?? true,
         hardModeDefault: json['hardModeDefault'] as bool? ?? false,
         foregroundTimerServiceEnabled:

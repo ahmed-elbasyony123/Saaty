@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import '../platform/platform.dart';
 import '../theme/desktop_theme.dart';
 import '../screens/focus_rooms_screen.dart';
+import '../screens/mini_mode/mini_mode_host.dart';
 import '../screens/onboarding_screen.dart';
 import '../services/clerk_auth_service.dart';
 import '../state/app_controller.dart';
@@ -237,7 +238,10 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
                         initialSettings: c.settings,
                         onCompleted: c.updateSettings,
                       )
-                    : MainShell(controller: c));
+                    : MiniModeHost(
+                        controller: c,
+                        fullShell: MainShell(controller: c),
+                      ));
 
         final app = KeyedSubtree(
           key: _appSubtreeKey,

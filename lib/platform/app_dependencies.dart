@@ -124,14 +124,16 @@ class AppDependencies {
     }
 
     if (capabilities.isDesktop) {
+      final windowService = window ?? DesktopWindowService();
       return AppDependencies(
         capabilities: capabilities,
         keepAwake: keepAwake ?? DesktopKeepAwakeAdapter(),
         notifications: notifications ?? DesktopNotificationTransport(),
-        window: window ?? DesktopWindowService(),
+        window: windowService,
         tray: tray ?? DesktopTrayService(),
         startup: startup ?? DesktopStartupService(),
-        miniMode: miniMode ?? DesktopMiniModeController(),
+        miniMode:
+            miniMode ?? DesktopMiniModeController(window: windowService),
         files: files ?? DesktopFileTransferAdapter(),
         calendarAuth: calendarAuth ?? DesktopGoogleCalendarAuthAdapter(),
         secrets: secrets ?? FlutterSecureSecretStore(),

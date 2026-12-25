@@ -261,6 +261,30 @@ class DesktopWindowService implements WindowService {
   }
 
   @override
+  Future<void> setMinimumSize({
+    required double width,
+    required double height,
+  }) async {
+    if (!isSupported) return;
+    try {
+      await _driver.setMinimumSize(Size(width, height));
+    } catch (e, st) {
+      logError('windowSetMinimumSize', e, st);
+    }
+  }
+
+  @override
+  Future<List<DisplayWorkArea>> workAreas() async {
+    if (!isSupported) return const [];
+    try {
+      return await _driver.workAreas();
+    } catch (e, st) {
+      logError('windowWorkAreas', e, st);
+      return const [];
+    }
+  }
+
+  @override
   Future<bool> isVisible() async {
     if (!isSupported) return false;
     try {

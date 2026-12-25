@@ -10,6 +10,7 @@ import '../widgets/desktop/desktop_home_grid.dart';
 import '../widgets/desktop/desktop_home_widgets.dart';
 import '../widgets/desktop/desktop_timer_card.dart';
 import '../state/coordinators/timer_session_controller.dart';
+import '../state/pomodoro_timer.dart';
 import '../platform/platform.dart';
 import '../services/flip_focus_service.dart';
 import '../services/hard_mode_service.dart';
@@ -74,6 +75,11 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onOpenShop;
   final VoidCallback? onOpenZen;
   final int autoStartPomodoroSignal;
+
+  /// A start/pause asked for from Mini Mode or the tray (#33). The screen is
+  /// still the one that starts, pauses and completes the session until #71.
+  final int pomodoroControlSignal;
+  final PomodoroControlCommand pomodoroControlCommand;
   final UpdateInfo? availableUpdate;
   final VoidCallback? onDismissUpdate;
 
@@ -104,6 +110,8 @@ class HomeScreen extends StatefulWidget {
     this.onOpenShop,
     this.onOpenZen,
     this.autoStartPomodoroSignal = 0,
+    this.pomodoroControlSignal = 0,
+    this.pomodoroControlCommand = PomodoroControlCommand.none,
     this.availableUpdate,
     this.onDismissUpdate,
   });
@@ -126,6 +134,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   bool _startedByFlip = false;
   int _lastHandledAutoStartSignal = 0;
+  int _lastHandledControlSignal = 0;
   bool _oledAodMode = false;
   bool _showClockAndBattery = true;
   int? _batteryLevel;
@@ -258,6 +267,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!_running &&
         oldWidget.settings.focusMinutes != widget.settings.focusMinutes) {
       _session.syncPhaseLengthFromSettings();
+    }
+    if (widget.pomodoroControlSignal > _lastHandledControlSignal) {
+      _lastHandledControlSignal = widget.pomodoroControlSignal;
+      final command = widget.pomodoroControlCommand;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (command == PomodoroControlCommand.toggleStartPause) {
+          _toggleStartPause();
+        }
+      });
     }
     _maybeHandleAutoStartSignal();
   }

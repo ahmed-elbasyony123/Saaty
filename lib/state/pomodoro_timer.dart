@@ -1,5 +1,8 @@
 import '../services/pomodoro_service.dart';
 
+/// A start/pause request that came from outside the home screen.
+enum PomodoroControlCommand { none, toggleStartPause }
+
 /// The live Pomodoro countdown: phase, remaining time, wall-clock end and the
 /// focus minutes credited so far.
 ///
