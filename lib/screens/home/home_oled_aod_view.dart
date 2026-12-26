@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../services/haptic_service.dart';
 import '../../services/pomodoro_service.dart';
+import '../../widgets/saaty_flip_clock.dart';
 
 /// Full-screen AMOLED always-on display for the running focus session.
 class HomeOledAodView extends StatelessWidget {
   final int remainingSec;
   final PomodoroPhase phase;
   final bool effectiveHardMode;
+  final bool flipClockMode;
   final String taskText;
   final VoidCallback onExit;
 
@@ -16,6 +18,7 @@ class HomeOledAodView extends StatelessWidget {
     required this.remainingSec,
     required this.phase,
     required this.effectiveHardMode,
+    this.flipClockMode = false,
     required this.taskText,
     required this.onExit,
   });
@@ -70,16 +73,33 @@ class HomeOledAodView extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      PomodoroService.formatClock(remainingSec),
-                      style: TextStyle(
-                        color: Colors.white.withOpacity(0.62),
-                        fontSize: 72,
-                        fontWeight: FontWeight.w300,
-                        letterSpacing: 3,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    if (flipClockMode)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: 380,
+                          maxHeight: 200,
+                        ),
+                        child: SaatyFlipClock.fromSeconds(
+                          remainingSec: remainingSec,
+                          phaseBadge: null,
+                          showProgressBar: false,
+                          amoledDim: true,
+                          flipTheme: FlipClockTheme.amoled,
+                          maxTileHeight: 190,
+                          maxTileWidth: 170,
+                        ),
+                      )
+                    else
+                      Text(
+                        PomodoroService.formatClock(remainingSec),
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(0.62),
+                          fontSize: 72,
+                          fontWeight: FontWeight.w300,
+                          letterSpacing: 3,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
-                    ),
                     if (taskText.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(

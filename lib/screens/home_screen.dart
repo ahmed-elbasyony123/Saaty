@@ -21,6 +21,7 @@ import '../services/pomodoro_service.dart';
 import '../services/update_check_service.dart';
 import '../widgets/clock_pill.dart';
 import '../widgets/cross_device_session_banner.dart';
+import '../widgets/saaty_flip_clock.dart';
 import 'home/home_cinema_view.dart';
 import 'home/home_countdown_card.dart';
 import 'home/home_current_period_card.dart';
@@ -139,11 +140,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _lastHandledAutoStartSignal = 0;
   int _lastHandledControlSignal = 0;
   bool _showClockAndBattery = true;
+  bool _flipClockMode = false;
+  FlipClockTheme _flipClockTheme = FlipClockTheme.app;
+  FlipClockTheme _lastNonAmoledFlipTheme = FlipClockTheme.classic;
+  bool _lastImmersiveChrome = false;
+  bool _lastWindowFullScreen = false;
+  bool _lastSyncedFlipFullScreen = false;
   int? _batteryLevel;
   bool _charging = false;
   int _lastBatteryPollMs = 0;
   bool _orientationUnlocked = true;
   static const String _clockBatteryPrefKey = 'saaty_pomo_show_clock_battery';
+  static const String _flipClockPrefKey = 'saaty_pomo_flip_clock_mode';
+  static const String _flipClockThemePrefKey = 'saaty_pomo_flip_clock_theme';
   final FlipFocusService _flipService = FlipFocusService();
   PlatformCapabilities get _caps => AppDependencies.current.capabilities;
   bool get _supportsHardMode => _caps.supportsHardMode;
@@ -155,6 +164,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _applyOrientation();
     super.initState();
     _loadClockBatteryPref();
+    _loadFlipClockPref();
     if (_caps.supportsBatteryLevel) {
       _refreshBatteryLevel();
     }
@@ -172,8 +182,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _onSessionChanged() {
     if (!mounted) return;
     _maybePollBattery();
+    // Handle Escape from MainShell clearing flipClockFullScreen externally.
+    if (_lastSyncedFlipFullScreen &&
+        _flipClockMode &&
+        widget.cinemaMode &&
+        !_oledAodMode &&
+        !_session.flipClockFullScreen) {
+      _lastSyncedFlipFullScreen = false;
+      _setFlipClockMode(false);
+    }
     // A session that stopped by any route leaves the always-on view with it.
     if (!_running && _oledAodMode) _setOledAodMode(false);
+    _syncFullScreenChrome();
     setState(() {});
   }
 
@@ -251,7 +271,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.cinemaMode != widget.cinemaMode) _applyOrientation();
+    if (oldWidget.cinemaMode != widget.cinemaMode) {
+      _applyOrientation();
+      _syncFullScreenChrome();
+    }
     if (oldWidget.currentTask != widget.currentTask &&
         _taskCtrl.text != widget.currentTask) {
       _taskCtrl.text = widget.currentTask;
@@ -298,6 +321,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    if (_lastImmersiveChrome) {
+      _lastImmersiveChrome = false;
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    }
+    if (_lastWindowFullScreen) {
+      _lastWindowFullScreen = false;
+      unawaited(AppDependencies.current.window.setFullScreen(false));
+    }
     WidgetsBinding.instance.removeObserver(this);
     _flipService.stop();
     unawaited(_completions?.cancel());
@@ -557,6 +588,86 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
+  Future<void> _loadFlipClockPref() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedMode = prefs.getBool(_flipClockPrefKey);
+      final savedThemeKey = prefs.getString(_flipClockThemePrefKey);
+      final savedTheme = FlipClockTheme.fromKey(savedThemeKey);
+      if (mounted) {
+        setState(() {
+          if (savedMode != null) _flipClockMode = savedMode;
+          _flipClockTheme = savedTheme;
+          if (savedTheme != FlipClockTheme.amoled) {
+            _lastNonAmoledFlipTheme = savedTheme;
+          }
+        });
+        _syncFullScreenChrome();
+      }
+    } catch (_) {}
+  }
+
+  void _setFlipClockMode(bool enabled) {
+    if (_flipClockMode == enabled) return;
+    setState(() => _flipClockMode = enabled);
+    _syncFullScreenChrome();
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_flipClockPrefKey, enabled);
+      } catch (_) {}
+    }());
+  }
+
+  void _setFlipClockTheme(FlipClockTheme theme) {
+    if (_flipClockTheme == theme) return;
+    setState(() {
+      _flipClockTheme = theme;
+      if (theme != FlipClockTheme.amoled) {
+        _lastNonAmoledFlipTheme = theme;
+      }
+    });
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_flipClockThemePrefKey, theme.key);
+      } catch (_) {}
+    }());
+  }
+
+  void _toggleFlipClockAmoled() {
+    if (_flipClockTheme == FlipClockTheme.amoled) {
+      _setFlipClockTheme(_lastNonAmoledFlipTheme);
+    } else {
+      _setFlipClockTheme(FlipClockTheme.amoled);
+    }
+  }
+
+  void _syncFullScreenChrome() {
+    final flipFullScreen = widget.cinemaMode && _flipClockMode && !_oledAodMode;
+    _lastSyncedFlipFullScreen = flipFullScreen;
+    _session.setFlipClockFullScreen(flipFullScreen);
+
+    final wantImmersive = _oledAodMode || flipFullScreen;
+    if (wantImmersive != _lastImmersiveChrome) {
+      _lastImmersiveChrome = wantImmersive;
+      unawaited(
+        SystemChrome.setEnabledSystemUIMode(
+          wantImmersive ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+        ),
+      );
+    }
+
+    final wantWindowFullScreen =
+        _caps.isDesktop && (_oledAodMode || flipFullScreen);
+    if (wantWindowFullScreen != _lastWindowFullScreen) {
+      _lastWindowFullScreen = wantWindowFullScreen;
+      unawaited(
+        AppDependencies.current.window.setFullScreen(wantWindowFullScreen),
+      );
+    }
+  }
+
   Future<void> _refreshBatteryLevel() async {
     if (!_caps.supportsBatteryLevel) return;
     _lastBatteryPollMs = DateTime.now().millisecondsSinceEpoch;
@@ -594,12 +705,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (_oledAodMode == enabled) return;
     _session.setAodActive(enabled);
     _applyOrientation();
-    // AMOLED mode hides the Android navigation bar as well as the status bar.
-    unawaited(
-      SystemChrome.setEnabledSystemUIMode(
-        enabled ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
-      ),
-    );
+    _syncFullScreenChrome();
   }
 
   /// Portrait everywhere except the full-screen focus views, where the layout
@@ -636,6 +742,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       remainingSec: _remainingSec,
       phase: _phase,
       effectiveHardMode: _effectiveHardMode,
+      flipClockMode: _flipClockMode,
       taskText: _oledTaskText(),
       onExit: () => _setOledAodMode(false),
     );
@@ -723,6 +830,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               : null,
           isRemoteControlled: _session.isRemoteControlled,
           crossDeviceBanner: _buildCrossDeviceBanner(context),
+          flipClockMode: _flipClockMode,
+          flipClockTheme: _flipClockTheme,
+          onToggleFlipClock: () {
+            HapticService.select();
+            _setFlipClockMode(!_flipClockMode);
+          },
+          onOpenFlipClockFullScreen: () {
+            HapticService.select();
+            _setFlipClockMode(true);
+            _session.setCinemaMode(true);
+          },
         ),
         timelineCard: _desktopTimeline(
           context,
@@ -854,6 +972,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       effectiveHardMode: _effectiveHardMode,
       hardModeBroken: _session.hardModeBroken,
       oledAodMode: _oledAodMode,
+      flipClockMode: _flipClockMode,
+      flipClockTheme: _flipClockTheme,
       focusDoneInCycle: _session.focusDoneInCycle,
       phaseTotalSec: _phaseTotalSec(),
       taskText: _taskCtrl.text.trim(),
@@ -865,6 +985,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       clockPill: _buildClockBatteryPill(),
       aodView: _buildOledAodView(context),
       onSetOledAodMode: _setOledAodMode,
+      onSetFlipClockMode: _setFlipClockMode,
+      onSelectFlipClockTheme: _setFlipClockTheme,
+      onToggleFlipClockAmoled: _toggleFlipClockAmoled,
+      isDesktop: _caps.isDesktop,
       onNotifyFloatingTimer: _session.refreshFloatingTimer,
       onRequestStopOrPause: _requestStopOrPause,
       onOpenGoalMilestonePicker: () => _openGoalMilestonePicker(context),

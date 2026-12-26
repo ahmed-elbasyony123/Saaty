@@ -22,6 +22,7 @@ abstract class WindowDriver {
   Future<void> focus();
   Future<void> minimize();
   Future<void> toggleMaximize();
+  Future<void> setFullScreen(bool fullScreen) async {}
   Future<void> close();
   Future<bool> isVisible();
   Future<bool> isMaximized();
@@ -94,6 +95,10 @@ class WindowManagerDriver implements WindowDriver {
 
   @override
   Future<void> show() => windowManager.show();
+
+  @override
+  Future<void> setFullScreen(bool fullScreen) =>
+      windowManager.setFullScreen(fullScreen);
 
   @override
   Future<void> hide() => windowManager.hide();
@@ -219,6 +224,16 @@ class DesktopWindowService implements WindowService {
       _driver.clearListeners();
     } catch (e, st) {
       logError('windowClearListeners', e, st);
+    }
+  }
+
+  @override
+  Future<void> setFullScreen(bool fullScreen) async {
+    if (!isSupported) return;
+    try {
+      await _driver.setFullScreen(fullScreen);
+    } catch (e, st) {
+      logError('windowSetFullScreen', e, st);
     }
   }
 

@@ -21,6 +21,9 @@ class _RecordingWindow implements WindowService {
   @override
   Future<void> toggleMaximize() async {}
   @override
+  Future<void> setFullScreen(bool fullScreen) async =>
+      calls.add('setFullScreen:$fullScreen');
+  @override
   Future<void> startDragging() async {}
   @override
   Future<void> close() async => calls.add('close');

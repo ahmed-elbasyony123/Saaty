@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/desktop_theme.dart';
 import '../../theme/desktop_tokens.dart';
+import '../saaty_flip_clock.dart';
 
 /// The hero card of the desktop home screen: the live countdown, the task, and
 /// the controls, laid out the way the approved mockup fixes them.
@@ -42,6 +43,10 @@ class DesktopTimerCard extends StatefulWidget {
     this.onTaskChanged,
     this.isRemoteControlled = false,
     this.crossDeviceBanner,
+    this.flipClockMode = false,
+    this.flipClockTheme = FlipClockTheme.app,
+    this.onToggleFlipClock,
+    this.onOpenFlipClockFullScreen,
   });
 
   /// e.g. "جلسة تركيز".
@@ -99,6 +104,18 @@ class DesktopTimerCard extends StatefulWidget {
   /// Optional cross-device banner/actions rendered below the card controls
   /// (or in place of them when [isRemoteControlled] is true).
   final Widget? crossDeviceBanner;
+
+  /// When true, renders the mechanical Flip Clock instead of the circular ring.
+  final bool flipClockMode;
+
+  /// Active theme used when [flipClockMode] is true.
+  final FlipClockTheme flipClockTheme;
+
+  /// Optional callback to toggle between the circular ring and Flip Clock.
+  final VoidCallback? onToggleFlipClock;
+
+  /// Optional callback to launch the full-screen Flip Clock view.
+  final VoidCallback? onOpenFlipClockFullScreen;
 
   @override
   State<DesktopTimerCard> createState() => _DesktopTimerCardState();
@@ -278,10 +295,71 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
                     style: SaatyType.bodyStyle(palette.accentText, size: 11),
                   ),
                 ),
+              if (widget.onToggleFlipClock != null) ...[
+                if (widget.sessionLabel != null) const SizedBox(width: 8),
+                Tooltip(
+                  message: widget.flipClockMode
+                      ? 'المؤقت الدائري'
+                      : 'ساعة القلاب (Flip Clock)',
+                  child: SizedBox(
+                    key: const Key('desktop_flip_clock_toggle_btn'),
+                    width: 34,
+                    height: 30,
+                    child: Material(
+                      color: widget.flipClockMode
+                          ? palette.accent.withValues(alpha: 0.14)
+                          : palette.sidebar,
+                      borderRadius: BorderRadius.circular(8),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: widget.onToggleFlipClock,
+                        child: Icon(
+                          widget.flipClockMode
+                              ? Icons.donut_large_rounded
+                              : Icons.flip_rounded,
+                          size: 16,
+                          color: widget.flipClockMode
+                              ? palette.accent
+                              : palette.inkTertiary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (widget.flipClockMode &&
+                    widget.onOpenFlipClockFullScreen != null) ...[
+                  const SizedBox(width: 6),
+                  Tooltip(
+                    message: 'فتح ساعة القلاب بملء الشاشة',
+                    child: SizedBox(
+                      key: const Key('desktop_flip_clock_fullscreen_btn'),
+                      width: 34,
+                      height: 30,
+                      child: Material(
+                        color: palette.sidebar,
+                        borderRadius: BorderRadius.circular(8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: widget.onOpenFlipClockFullScreen,
+                          child: Icon(
+                            Icons.fullscreen_rounded,
+                            size: 18,
+                            color: palette.inkSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ],
           ),
           const SizedBox(height: 14),
-          Center(child: _ring(palette, metrics)),
+          Center(
+            child: widget.flipClockMode
+                ? _flipClock(palette, metrics)
+                : _ring(palette, metrics),
+          ),
           const SizedBox(height: 16),
           _taskEditor(palette),
           const SizedBox(height: 6),
@@ -426,6 +504,33 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
             child: Icon(icon, size: 15, color: palette.inkTertiary),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _flipClock(SaatyPalette palette, SaatyMetrics metrics) {
+    return SizedBox(
+      height: metrics.timerRingSize,
+      child: Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: SaatyFlipClock.fromFormatted(
+                formatted: widget.remaining,
+                progress: widget.progress,
+                showProgressBar: true,
+                flipTheme: widget.flipClockTheme,
+                maxTileHeight: (metrics.timerRingSize - 42).clamp(110.0, 195.0),
+                maxTileWidth: 175,
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            widget.clockLabel,
+            style: SaatyType.bodyStyle(palette.inkTertiary, size: 11),
+          ),
+        ],
       ),
     );
   }

@@ -223,6 +223,11 @@ class AppController extends ChangeNotifier {
 
   void setAodActive(bool active) => timer.setAodActive(active);
 
+  bool get flipClockFullScreen => timer.flipClockFullScreen;
+
+  void setFlipClockFullScreen(bool active) =>
+      timer.setFlipClockFullScreen(active);
+
   /// Whether the deferred content rows have finished loading.
   bool get contentLoaded => state.contentLoaded;
 

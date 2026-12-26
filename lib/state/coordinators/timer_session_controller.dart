@@ -367,6 +367,7 @@ class TimerSessionController extends ChangeNotifier {
   /// Whether the AMOLED always-on view is up. It holds the screen awake
   /// alongside a running session.
   bool _aodActive = false;
+  bool _flipClockFullScreen = false;
 
   /// The stretches of the running session already left behind, oldest first.
   /// The subtask on screen is not in here yet: its stretch is still running.
@@ -417,6 +418,7 @@ class TimerSessionController extends ChangeNotifier {
   bool get hardMode => _hardMode;
   bool get hardModeBroken => _hardModeBroken;
   bool get aodActive => _aodActive;
+  bool get flipClockFullScreen => _flipClockFullScreen;
   bool get effectiveHardMode => dependencies.capabilities.effectiveHardMode(
     _hardMode,
   );
@@ -524,6 +526,16 @@ class TimerSessionController extends ChangeNotifier {
   void setAodActive(bool active) {
     if (_aodActive == active) return;
     _aodActive = active;
+    _syncKeepAwake();
+    _notify();
+    hooks.onChanged();
+  }
+
+  /// Called by the screen when the full-screen Flip Clock opens or closes,
+  /// hiding the shell chrome on tablets and laptops and keeping the screen on.
+  void setFlipClockFullScreen(bool active) {
+    if (_flipClockFullScreen == active) return;
+    _flipClockFullScreen = active;
     _syncKeepAwake();
     _notify();
     hooks.onChanged();
@@ -1697,7 +1709,10 @@ class TimerSessionController extends ChangeNotifier {
   void _syncKeepAwake() {
     unawaited(
       _keepAwake.sync(
-        shouldKeepAwake: (!isRemoteControlled && timer.running) || _aodActive,
+        shouldKeepAwake:
+            (!isRemoteControlled && timer.running) ||
+            _aodActive ||
+            _flipClockFullScreen,
       ),
     );
   }
@@ -2529,9 +2544,14 @@ class TimerSessionController extends ChangeNotifier {
     }
   }
   void setCinemaMode(bool active) {
-    if (state.cinemaMode == active) return;
+    if (state.cinemaMode == active && (active || !_flipClockFullScreen)) return;
     state.cinemaMode = active;
-    if (active) state.timerMinimized = false;
+    if (active) {
+      state.timerMinimized = false;
+    } else if (_flipClockFullScreen) {
+      _flipClockFullScreen = false;
+      _syncKeepAwake();
+    }
     hooks.onChanged();
   }
 
@@ -2582,6 +2602,10 @@ class TimerSessionController extends ChangeNotifier {
     if (!state.activeTimerRunning) return;
     state.timerMinimized = true;
     state.cinemaMode = false;
+    if (_flipClockFullScreen) {
+      _flipClockFullScreen = false;
+      _syncKeepAwake();
+    }
     hooks.onChanged();
   }
 

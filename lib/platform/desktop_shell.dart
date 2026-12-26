@@ -59,6 +59,7 @@ abstract class WindowService {
   Future<void> focus();
   Future<void> minimize();
   Future<void> toggleMaximize();
+  Future<void> setFullScreen(bool fullScreen) async {}
   Future<void> close();
   Future<void> setAlwaysOnTop(bool alwaysOnTop);
   Future<void> setSize({required double width, required double height});

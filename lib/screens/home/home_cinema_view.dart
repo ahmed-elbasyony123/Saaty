@@ -7,7 +7,9 @@ import '../../services/pomodoro_service.dart';
 import '../../services/sound_service.dart';
 import '../../theme/desktop_theme.dart';
 import '../../theme/desktop_tokens.dart';
+import '../../widgets/saaty_flip_clock.dart';
 import '../../widgets/saaty_lottie.dart';
+import 'home_flip_clock_view.dart';
 
 /// Formats a second count as mm:ss for the cinema timer.
 ///
@@ -30,6 +32,8 @@ class HomeCinemaView extends StatelessWidget {
   final bool effectiveHardMode;
   final bool hardModeBroken;
   final bool oledAodMode;
+  final bool flipClockMode;
+  final FlipClockTheme flipClockTheme;
   final int focusDoneInCycle;
   final int phaseTotalSec;
   final String taskText;
@@ -41,6 +45,10 @@ class HomeCinemaView extends StatelessWidget {
   final Widget clockPill;
   final Widget aodView;
   final ValueChanged<bool> onSetOledAodMode;
+  final ValueChanged<bool>? onSetFlipClockMode;
+  final ValueChanged<FlipClockTheme>? onSelectFlipClockTheme;
+  final VoidCallback? onToggleFlipClockAmoled;
+  final bool isDesktop;
   final VoidCallback onNotifyFloatingTimer;
   final VoidCallback onRequestStopOrPause;
   final VoidCallback onOpenGoalMilestonePicker;
@@ -86,6 +94,8 @@ class HomeCinemaView extends StatelessWidget {
     required this.effectiveHardMode,
     required this.hardModeBroken,
     required this.oledAodMode,
+    this.flipClockMode = false,
+    this.flipClockTheme = FlipClockTheme.app,
     required this.focusDoneInCycle,
     required this.phaseTotalSec,
     required this.taskText,
@@ -97,6 +107,10 @@ class HomeCinemaView extends StatelessWidget {
     required this.clockPill,
     required this.aodView,
     required this.onSetOledAodMode,
+    this.onSetFlipClockMode,
+    this.onSelectFlipClockTheme,
+    this.onToggleFlipClockAmoled,
+    this.isDesktop = false,
     required this.onNotifyFloatingTimer,
     required this.onRequestStopOrPause,
     required this.onOpenGoalMilestonePicker,
@@ -138,6 +152,42 @@ class HomeCinemaView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (oledAodMode) return aodView;
+    if (flipClockMode) {
+      return HomeFlipClockView(
+        remainingSec: remainingSec,
+        phase: phase,
+        running: running,
+        effectiveHardMode: effectiveHardMode,
+        hardModeBroken: hardModeBroken,
+        focusDoneInCycle: focusDoneInCycle,
+        phaseTotalSec: phaseTotalSec,
+        taskText: taskText,
+        selectedGoal: selectedGoal,
+        selectedMilestone: selectedMilestone,
+        settings: settings,
+        showClockAndBattery: showClockAndBattery,
+        clockPill: clockPill,
+        flipTheme: flipClockTheme,
+        onSelectFlipTheme: onSelectFlipClockTheme ?? (_) {},
+        onToggleAmoledTheme: onToggleFlipClockAmoled ?? () {},
+        onExitFlipClock: () => onSetFlipClockMode?.call(false),
+        onRequestStopOrPause: onRequestStopOrPause,
+        onOpenGoalMilestonePicker: onOpenGoalMilestonePicker,
+        canSplitSession: canSplitSession,
+        segmentMinutes: segmentMinutes,
+        onSwitchSubtask: onSwitchSubtask,
+        onCompleteSubtaskAndSwitch: onCompleteSubtaskAndSwitch,
+        onReset: onReset,
+        onCancelSession: onCancelSession,
+        onSaveSession: onSaveSession,
+        onMinimizeTimer: onMinimizeTimer,
+        onNotifyFloatingTimer: onNotifyFloatingTimer,
+        isRemoteControlled: isRemoteControlled,
+        crossDeviceBanner: crossDeviceBanner,
+        onExitRemoteView: onExitRemoteView,
+        isDesktop: isDesktop,
+      );
+    }
     final palette = SaatyPaletteScope.paletteOf(context);
     final total = phaseTotalSec;
     final progress = total > 0 ? (remainingSec / total).clamp(0.0, 1.0) : 0.0;
@@ -460,6 +510,28 @@ class HomeCinemaView extends StatelessWidget {
           ),
         ],
         const Spacer(),
+        if (onSetFlipClockMode != null)
+          IconButton(
+            key: const Key('flip_clock_toggle_btn'),
+            tooltip: flipClockMode
+                ? 'العودة للمؤقت الدائري'
+                : 'ساعة القلاب (Flip Clock)',
+            style: flipClockMode
+                ? IconButton.styleFrom(
+                    backgroundColor: palette.accent.withValues(alpha: 0.16),
+                    foregroundColor: palette.accent,
+                  )
+                : null,
+            onPressed: () {
+              HapticService.select();
+              onSetFlipClockMode!(!flipClockMode);
+            },
+            icon: Icon(
+              flipClockMode ? Icons.donut_large_rounded : Icons.flip_rounded,
+              color: flipClockMode ? palette.accent : palette.inkSecondary,
+              size: 20,
+            ),
+          ),
         IconButton(
           tooltip: 'وضع OLED الدائم (شاشة سوداء موفّرة)',
           onPressed: () {
@@ -694,57 +766,60 @@ class HomeCinemaControlsRow extends StatelessWidget {
         // Keep the established spacing on regular widths, but reclaim 8px on
         // compact screens where the button row is just wider than its parent.
         final horizontalPadding = constraints.maxWidth < 380 ? 24.0 : 28.0;
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton.outlined(
-              onPressed: onReset,
-              icon: Icon(Icons.refresh, color: palette.inkSecondary),
-              tooltip: 'إعادة ضبط',
-              style: IconButton.styleFrom(
-                side: BorderSide(
-                  color: palette.inkPrimary.withValues(alpha: 0.25),
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton.outlined(
+                onPressed: onReset,
+                icon: Icon(Icons.refresh, color: palette.inkSecondary),
+                tooltip: 'إعادة ضبط',
+                style: IconButton.styleFrom(
+                  side: BorderSide(
+                    color: palette.inkPrimary.withValues(alpha: 0.25),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 18),
-            FilledButton.icon(
-              onPressed: onRequestStopOrPause,
-              icon: Icon(
-                running ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              ),
-              label: Text(running ? 'إيقاف مؤقت' : 'متابعة'),
-              style: FilledButton.styleFrom(
-                backgroundColor: palette.accent,
-                // The label ink is part of the accent choice: dark ink on the
-                // bright dark-theme accents, white on the deep light-theme
-                // ones, each measured at 4.5:1 or better.
-                foregroundColor: palette.accentOn,
-                padding: EdgeInsets.symmetric(
-                  horizontal: horizontalPadding,
-                  vertical: 14,
+              const SizedBox(width: 18),
+              FilledButton.icon(
+                onPressed: onRequestStopOrPause,
+                icon: Icon(
+                  running ? Icons.pause_rounded : Icons.play_arrow_rounded,
                 ),
-                textStyle: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            const SizedBox(width: 18),
-            IconButton.outlined(
-              onPressed: onSaveSession,
-              icon: Icon(
-                Icons.bookmark_add_outlined,
-                color: palette.inkSecondary,
-              ),
-              tooltip: 'حفظ في الجورنال',
-              style: IconButton.styleFrom(
-                side: BorderSide(
-                  color: palette.inkPrimary.withValues(alpha: 0.25),
+                label: Text(running ? 'إيقاف مؤقت' : 'متابعة'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: palette.accent,
+                  // The label ink is part of the accent choice: dark ink on the
+                  // bright dark-theme accents, white on the deep light-theme
+                  // ones, each measured at 4.5:1 or better.
+                  foregroundColor: palette.accentOn,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: horizontalPadding,
+                    vertical: 14,
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
-            ),
-          ],
+              const SizedBox(width: 18),
+              IconButton.outlined(
+                onPressed: onSaveSession,
+                icon: Icon(
+                  Icons.bookmark_add_outlined,
+                  color: palette.inkSecondary,
+                ),
+                tooltip: 'حفظ في الجورنال',
+                style: IconButton.styleFrom(
+                  side: BorderSide(
+                    color: palette.inkPrimary.withValues(alpha: 0.25),
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );

@@ -190,6 +190,8 @@ class _MainShellState extends State<MainShell> {
     final streakSummary = c.streakSummary;
     final cinemaMode = c.cinemaMode;
     final aodActive = c.aodActive;
+    final flipFullScreen = c.flipClockFullScreen;
+    final isFullScreenSurface = aodActive || flipFullScreen;
     // The bar shows the modules the user kept and the tabs they did not hide;
     // `activeTab` is where the shell actually renders, so a tab that just
     // became hidden falls back to Home instead of blanking the shell.
@@ -205,14 +207,14 @@ class _MainShellState extends State<MainShell> {
               // The session surface follows the shell's palette, so a cinema
               // session on the light theme is paper like the rest of the
               // window instead of a navy slab between paper chrome.
-              backgroundColor: aodActive
+              backgroundColor: isFullScreenSurface
                   ? Colors.black
                   : cinemaMode
                       ? SaatyPalette.of(Theme.of(ctx).brightness).canvas
                       : null,
               // A desktop window draws its own 38 px title bar, so the mobile
               // AppBar would be a second, scattered header over the full width.
-              appBar: (aodActive || cinemaMode || isDesktopWindow)
+              appBar: (isFullScreenSurface || cinemaMode || isDesktopWindow)
                   ? null
                   : AppBar(
                       title: const Text(
@@ -503,10 +505,10 @@ class _MainShellState extends State<MainShell> {
                   final visibleContent = (_settingsOpen && isWide)
                       ? _settingsScreen(ctx, embedded: true)
                       : content;
-                  // AMOLED mode always fills the whole display in pure black,
+                  // AMOLED and full-screen Flip Clock fill the whole display
                   // with no title bar, sidebar or shell padding. Ordinary
                   // cinema mode stays inside the wide shell.
-                  if (!isWide || aodActive) return content;
+                  if (!isWide || isFullScreenSurface) return content;
                   // The shell owns the window: a title bar across the top, the
                   // sidebar next to the content with a gutter, and a content
                   // column that scales with the window instead of sitting in a
@@ -626,7 +628,7 @@ class _MainShellState extends State<MainShell> {
                 },
               ),
               bottomNavigationBar:
-                  (aodActive ||
+                  (isFullScreenSurface ||
                       cinemaMode ||
                       MediaQuery.of(ctx).size.width >= 800 ||
                       bar.length < 2)
@@ -648,7 +650,7 @@ class _MainShellState extends State<MainShell> {
                     ),
             ),
             if (c.showPassphraseBanner &&
-                !aodActive &&
+                !isFullScreenSurface &&
                 !cinemaMode &&
                 !(c.lockActive && !c.unlocked))
               Positioned(
@@ -664,11 +666,11 @@ class _MainShellState extends State<MainShell> {
               ),
             if (c.activeTimerRunning &&
                 c.timerMinimized &&
-                !aodActive &&
+                !isFullScreenSurface &&
                 !cinemaMode)
               _FloatingTimerPill(controller: c),
             if (!c.settings.tourDone &&
-                !aodActive &&
+                !isFullScreenSurface &&
                 !cinemaMode &&
                 !(c.lockActive && !c.unlocked))
               AppTourOverlay(
@@ -712,9 +714,11 @@ class _MainShellState extends State<MainShell> {
           },
           onEscape: c.aodActive
               ? () => c.setAodActive(false)
-              : _settingsOpen
-                  ? _closeSettings
-                  : (c.cinemaMode ? () => c.setCinemaMode(false) : null),
+              : c.flipClockFullScreen
+                  ? () => c.setFlipClockFullScreen(false)
+                  : _settingsOpen
+                      ? _closeSettings
+                      : (c.cinemaMode ? () => c.setCinemaMode(false) : null),
           child: shell,
         );
       },
