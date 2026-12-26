@@ -260,8 +260,10 @@ class _ClerkSignInSession implements ClerkSignInSession {
 
   @override
   Future<void> retryInitialization() async {
-    await _auth.initialize();
-    _auth.update();
+    await _auth.refreshEnvironment();
+    if (!_auth.isNotAvailable) {
+      await _auth.refreshClient();
+    }
   }
 
   @override
@@ -318,6 +320,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   bool _confirming = false;
   bool _googleBusy = false;
   bool _retryingInit = false;
+  bool _wasUnavailable = false;
   bool _finished = false;
 
   /// Whether the app actually left the foreground. A resume is only a return
@@ -361,6 +364,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     }
     _session = widget.sessionOverride ??
         (auth == null ? null : _ClerkSignInSession(auth));
+    _wasUnavailable = _session?.isUnavailable == true;
     if (auth?.user != null && !_finished) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _handleAuthChanged();
@@ -370,7 +374,17 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
 
   void _handleAuthChanged() {
     if (!mounted || _finished) return;
-    if (_auth?.user != null) _completeLogin();
+    if (_auth?.user != null) {
+      _completeLogin();
+      return;
+    }
+    final unavailable = _session?.isUnavailable == true;
+    if (unavailable != _wasUnavailable) {
+      setState(() {
+        _wasUnavailable = unavailable;
+        if (!unavailable) _lastError = null;
+      });
+    }
   }
 
   void _completeLogin() {
@@ -482,13 +496,22 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     });
     try {
       await session.retryInitialization();
+      if (mounted && session.isUnavailable) {
+        setState(() {
+          _lastError =
+              'لسه مش قادر يوصل لخدمة تسجيل الدخول. تأكد من الإنترنت أو DNS وحاول تاني.';
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _lastError = 'تعذّر إعادة الاتصال بخدمة الدخول: $e');
       }
     } finally {
       if (mounted) {
-        setState(() => _retryingInit = false);
+        setState(() {
+          _retryingInit = false;
+          _wasUnavailable = session.isUnavailable;
+        });
       }
     }
   }
