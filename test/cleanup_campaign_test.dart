@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +9,6 @@ import 'package:saaty_journal/app/app_deep_link_router.dart';
 import 'package:saaty_journal/models/app_models.dart';
 import 'package:saaty_journal/models/date_keys.dart';
 import 'package:saaty_journal/platform/platform.dart';
-import 'package:saaty_journal/platform/secure_secret_store.dart';
 import 'package:saaty_journal/screens/eisenhower_screen.dart';
 import 'package:saaty_journal/screens/home_screen.dart';
 import 'package:saaty_journal/screens/onboarding_screen.dart';
@@ -17,6 +17,8 @@ import 'package:saaty_journal/services/ai_reflection_service.dart';
 import 'package:saaty_journal/services/achievement_service.dart';
 import 'package:saaty_journal/services/arabic_quick_add_parser.dart';
 import 'package:saaty_journal/services/cloud_sync_service.dart';
+import 'package:saaty_journal/services/database_encryption.dart';
+import 'package:saaty_journal/services/focus_room_service.dart';
 import 'package:saaty_journal/services/notion_service.dart';
 import 'package:saaty_journal/services/pomodoro_service.dart';
 import 'package:saaty_journal/services/security_service.dart';
@@ -984,6 +986,115 @@ void main() {
       );
       expect(state.streakSummary.totalXp, 15);
       expect(snacks.last, 'تم تحديث الساعة ✓');
+    });
+  });
+
+  group('v1.8.7 hardening: SQLCipher helpers, Focus Room RPC, anon revoke, pubspec cleanup', () {
+    test('database_encryption detects plaintext SQLite headers and escapes literals', () {
+      final magic = utf8.encode('SQLite format 3\x00extra-bytes');
+      expect(isPlaintextSqliteHeader(magic), isTrue);
+      expect(isPlaintextSqliteHeader(List<int>.filled(16, 0x42)), isFalse);
+      expect(isPlaintextSqliteHeader(const [0x53, 0x51]), isFalse);
+      expect(escapeSqlLiteral("a'b''c"), "a''b''''c");
+    });
+
+    test('resolveOrCreateDatabaseKey generates unique 256-bit keys and enforces allowCreate', () async {
+      final secrets = InMemorySecretStore();
+      await expectLater(
+        () => resolveOrCreateDatabaseKey(secrets, allowCreate: false),
+        throwsStateError,
+      );
+
+      final k1 = await resolveOrCreateDatabaseKey(secrets, allowCreate: true);
+      final k2 = await resolveOrCreateDatabaseKey(secrets, allowCreate: true);
+      final other = generateDatabaseEncryptionKey();
+
+      expect(k1.length, 43);
+      expect(k1.contains('='), isFalse);
+      expect(k2, k1);
+      expect(other, isNot(k1));
+      expect(await secrets.read(SecretKeys.localDbEncryptionKey), k1);
+    });
+
+    test('FocusRoomService.findRoomByCode uses saaty_find_focus_room_by_code RPC', () async {
+      Uri? calledUri;
+      String? calledMethod;
+      Map<String, dynamic>? calledBody;
+      final mockClient = MockClient((req) async {
+        calledUri = req.url;
+        calledMethod = req.method;
+        calledBody = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode([
+            {
+              'id': 'room_1',
+              'code': 'ROOM-AB12CD34',
+              'title': 'جلسة تركيز خاصة',
+              'emoji': '🔒',
+              'duration_min': 25,
+              'is_private': true,
+            },
+          ]),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+
+      final res = await FocusRoomService.findRoomByCode(
+        AppSettings(
+          supabaseUrl: 'https://example.supabase.co',
+          supabaseAnonKey: 'sb_publishable_test',
+          syncUserId: 'user_1',
+        ),
+        '  room-ab12cd34 ',
+        client: mockClient,
+      );
+
+      expect(res.ok, isTrue);
+      expect(res.data?.code, 'ROOM-AB12CD34');
+      expect(calledMethod, 'POST');
+      expect(calledUri?.path, '/rest/v1/rpc/saaty_find_focus_room_by_code');
+      expect(calledBody, {'p_code': 'ROOM-AB12CD34'});
+    });
+
+    test('20261230000000 migration revokes anon and avoids destructive SQL', () {
+      final sql = File(
+        'supabase/migrations/20261230000000_revoke_anon_and_tighten_focus_rooms.sql',
+      ).readAsStringSync();
+      expect(sql, contains('revoke all on table public.%I from anon'));
+      expect(sql, contains('saaty_find_focus_room_by_code'));
+      expect(sql, contains('saaty_is_room_member'));
+      expect(sql, contains('saaty_can_view_room'));
+      expect(sql, contains('is_private = false'));
+      expect(
+        RegExp(
+          r'\b(drop\s+table|drop\s+column|truncate|delete\s+from)\b',
+          caseSensitive: false,
+        ).hasMatch(sql),
+        isFalse,
+      );
+    });
+
+    test('pubspec.yaml removes unused/redundant direct deps and keeps required libs', () {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      expect(RegExp(r'^\s*flutter_local_notifications_windows:', multiLine: true).hasMatch(pubspec), isFalse);
+      expect(RegExp(r'^\s*sqlite3:', multiLine: true).hasMatch(pubspec), isFalse);
+      expect(RegExp(r'^\s*flutter_lints:', multiLine: true).hasMatch(pubspec), isFalse);
+      expect(RegExp(r'^\s*sqlite3_flutter_libs:', multiLine: true).hasMatch(pubspec), isTrue);
+      expect(RegExp(r'^\s*sqflite_sqlcipher:', multiLine: true).hasMatch(pubspec), isTrue);
+    });
+
+    test('Android overlay receiver drops late/duplicate burst alarms and notifications expire', () {
+      final receiver = File('android_config/SaatyOverlayReceiver.kt.tmpl').readAsStringSync();
+      expect(receiver, contains('EXTRA_SCHEDULED_HOUR'));
+      expect(receiver, contains('MAX_LATE_MINUTES'));
+      expect(receiver, contains('KEY_LAST_SLOT'));
+      expect(receiver, contains('nowHour != scheduledHour || nowMinute > MAX_LATE_MINUTES'));
+
+      final notif = File('lib/services/notification_service.dart').readAsStringSync();
+      expect(notif, contains("groupKey = 'saaty_hourly_checkin'"));
+      expect(notif, contains('groupKey: groupKey'));
+      expect(notif, contains('timeoutAfter: timeoutAfterMs'));
     });
   });
 }

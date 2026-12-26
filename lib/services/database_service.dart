@@ -2,7 +2,9 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import '../models/app_models.dart';
 import '../platform/app_data_store.dart';
+import '../platform/app_dependencies.dart';
 import 'app_log.dart';
+import 'database_encryption.dart';
 
 class DatabaseService implements AppDataStore {
   DatabaseService._();
@@ -58,17 +60,8 @@ class DatabaseService implements AppDataStore {
   Future<Database> _open() async {
     final dbPath = await getDatabasesPath();
     final fullPath = p.join(dbPath, 'saaty_v2.db');
-    return openDatabase(
-      fullPath,
-      // The ladder is append-only. v11 is the countdown table (#101), v12 is
-      // the planned length of a session (#98), v13 is subtask priority (#100),
-      // v14 is quick add (#104), v15 is the recurrence rule (#102), v16 is the
-      // habit tracker (#103) and v17 is passive focus telemetry (#92), in the
-      // order they merged. sqflite never runs an upgrade for a version below
-      // the one already on disk, so a later step cannot reuse a number.
-      version: schemaVersion,
-      onCreate: (db, version) async {
-        await db.execute('''
+    Future<void> handleCreate(Database db, int version) async {
+      await db.execute('''
           CREATE TABLE journal_entries (
             id TEXT PRIMARY KEY,
             date TEXT NOT NULL,
@@ -200,8 +193,10 @@ class DatabaseService implements AppDataStore {
         await applyHabitsUpgrade(db);
         await applyV17Upgrade(db);
         await applyV18Upgrade(db);
-      },
-      onUpgrade: (db, oldVersion, newVersion) async {
+        await applyV19Upgrade(db);
+    }
+
+    Future<void> handleUpgrade(Database db, int oldVersion, int newVersion) async {
         if (oldVersion < 2) {
           try {
             await db.execute('ALTER TABLE goals ADD COLUMN last_worked_date TEXT');
@@ -392,7 +387,28 @@ class DatabaseService implements AppDataStore {
         if (oldVersion < 19) {
           await applyV19Upgrade(db);
         }
-      },
+    }
+
+    final deps = AppDependencies.currentOrNull;
+    if (deps != null && deps.capabilities.isAndroid) {
+      return openEncryptedAndroidDatabase(
+        fullPath: fullPath,
+        version: schemaVersion,
+        secrets: deps.secrets,
+        onCreate: handleCreate,
+        onUpgrade: handleUpgrade,
+      );
+    }
+    return openDatabase(
+      fullPath,
+      // The ladder is append-only. v11 is the countdown table (#101), v12 is
+      // the planned length of a session (#98), v13 is subtask priority (#100),
+      // v14 is quick add (#104), v15 is the recurrence rule (#102), v16 is the
+      // habit tracker (#103), v17 is passive focus telemetry (#92), v18 is
+      // cross-device hand-off count, and v19 is goal projects & tags.
+      version: schemaVersion,
+      onCreate: handleCreate,
+      onUpgrade: handleUpgrade,
     );
   }
 

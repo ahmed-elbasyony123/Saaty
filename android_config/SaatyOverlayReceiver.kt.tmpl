@@ -14,6 +14,10 @@ import java.util.Locale
 class SaatyOverlayReceiver : BroadcastReceiver() {
     companion object {
         private const val BASE_REQ_CODE = 7400
+        private const val EXTRA_SCHEDULED_HOUR = "extra_scheduled_hour"
+        private const val PREFS_NAME = "saaty_overlay_dedupe"
+        private const val KEY_LAST_SLOT = "last_shown_slot"
+        private const val MAX_LATE_MINUTES = 45
         private val PROMPTS = listOf(
             "مرّت ساعة! قولي عملت إيه دلوقتي ⏱",
             "ساعو بيطمن عليك.. أنجزت إيه الساعة دي؟ ✨",
@@ -49,6 +53,7 @@ class SaatyOverlayReceiver : BroadcastReceiver() {
                 val slotStart = if (h - step >= startHour) h - step else startHour
                 val intent = Intent(context, SaatyOverlayReceiver::class.java).apply {
                     putExtra(SaatyOverlayCheckinService.EXTRA_HOUR, slotStart)
+                    putExtra(EXTRA_SCHEDULED_HOUR, h)
                     putExtra(
                         SaatyOverlayCheckinService.EXTRA_PROMPT,
                         PROMPTS[(h + idx) % PROMPTS.size]
@@ -114,11 +119,30 @@ class SaatyOverlayReceiver : BroadcastReceiver() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
                 return
             }
+            val now = Calendar.getInstance()
+            val scheduledHour = intent?.getIntExtra(EXTRA_SCHEDULED_HOUR, -1) ?: -1
+            if (scheduledHour in 0..23) {
+                val nowHour = now.get(Calendar.HOUR_OF_DAY)
+                val nowMinute = now.get(Calendar.MINUTE)
+                // Drop stale alarms delivered late after Doze/battery-saver/reboot
+                // so missed hours never burst into overlapping overlays.
+                if (nowHour != scheduledHour || nowMinute > MAX_LATE_MINUTES) {
+                    return
+                }
+            }
             val slotHour =
                 intent?.getIntExtra(SaatyOverlayCheckinService.EXTRA_HOUR, 0) ?: 0
+            val dateKey = slotDateKey(slotHour)
+            val slotKey = "$dateKey|$slotHour"
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (prefs.getString(KEY_LAST_SLOT, null) == slotKey) {
+                return
+            }
+            prefs.edit().putString(KEY_LAST_SLOT, slotKey).apply()
+
             val serviceIntent = Intent(context, SaatyOverlayCheckinService::class.java).apply {
                 putExtra(SaatyOverlayCheckinService.EXTRA_HOUR, slotHour)
-                putExtra(SaatyOverlayCheckinService.EXTRA_DATE, slotDateKey(slotHour))
+                putExtra(SaatyOverlayCheckinService.EXTRA_DATE, dateKey)
                 putExtra(
                     SaatyOverlayCheckinService.EXTRA_PROMPT,
                     intent?.getStringExtra(SaatyOverlayCheckinService.EXTRA_PROMPT)

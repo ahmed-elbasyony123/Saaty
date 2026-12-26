@@ -6,6 +6,7 @@ abstract final class SecretKeys {
   static const String notionToken = 'saaty_notion_token';
   static const String notionDatabaseId = 'saaty_notion_database_id';
   static const String notionTasksDatabaseId = 'saaty_notion_tasks_database_id';
+  static const String localDbEncryptionKey = 'saaty_local_db_key_v1';
 }
 
 /// Seam 6: Secure OS-backed credential storage boundary.

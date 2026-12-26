@@ -1,7 +1,7 @@
 name: saaty_journal
 description: تطبيق ساعتي — تصميم مطوّر بخط عربي احترافي، أنميشنات ساعو التفاعلية، أزرار ثلاثية الأبعاد، ونظام الإنجازات الأسطوري.
 publish_to: 'none'
-version: 1.8.6+20
+version: 1.8.7+21
 
 environment:
   sdk: '>=3.9.0 <4.0.0'
@@ -17,9 +17,13 @@ dependencies:
   # deprecated `uiLocalNotificationDateInterpretation` argument from
   # `zonedSchedule`, so the Android call sites were updated with the bump.
   flutter_local_notifications: ^19.5.0
-  flutter_local_notifications_windows: ^1.0.3
   timezone: ^0.10.0
   sqflite: ^2.3.3+1
+  # AES-256 SQLCipher encryption for Android local DB. Windows keeps
+  # sqflite_common_ffi + sqlite3_flutter_libs below because sqlite3 3.x build
+  # hooks need Dart 3.10+/Flutter 3.38+ (above our 3.35 floor) and
+  # sqlcipher_flutter_libs 0.6.x requires OpenSSL on the Windows build host.
+  sqflite_sqlcipher: ^3.4.0
   path: ^1.9.0
   shared_preferences: ^2.3.2
   vibration: ^3.1.0
@@ -43,12 +47,11 @@ dependencies:
   wakelock_plus: ^1.4.0
   realtime_client: ^2.13.2
 
-  # Desktop storage and shell. sqflite_common_ffi + sqlite3 serve the same
+  # Desktop storage and shell. sqflite_common_ffi serves the same
   # DatabaseService code path as Android on Windows, and sqlite3_flutter_libs
   # bundles sqlite3.dll next to saaty.exe. window_manager, tray_manager and
   # launch_at_startup are pinned here for the tray/window/startup work (#29).
   sqflite_common_ffi: ^2.3.7
-  sqlite3: ^2.9.4
   sqlite3_flutter_libs: ^0.5.42
   window_manager: ^0.5.2
   tray_manager: ^0.5.3
@@ -75,7 +78,6 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^4.0.0
   flutter_launcher_icons: ^0.14.3
 
 flutter_launcher_icons:

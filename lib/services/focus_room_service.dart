@@ -186,8 +186,9 @@ class FocusRoomService {
 
   static Future<FocusRoomResult<FocusRoom>> findRoomByCode(
     AppSettings settings,
-    String code,
-  ) async {
+    String code, {
+    http.Client? client,
+  }) async {
     final base = _base(settings);
     final headers = await _headers(settings);
     if (headers == null) {
@@ -197,11 +198,16 @@ class FocusRoomService {
     if (c.isEmpty) {
       return const FocusRoomResult(ok: false, message: 'أدخل كود الغرفة.');
     }
+    final ownsClient = client == null;
+    final httpClient = client ?? http.Client();
     try {
-      final res = await http.get(
-        Uri.parse('$base/rest/v1/$_tableRooms?code=eq.${Uri.encodeComponent(c)}&limit=1'),
-        headers: headers,
-      ).timeout(const Duration(seconds: 15));
+      final res = await httpClient
+          .post(
+            Uri.parse('$base/rest/v1/rpc/saaty_find_focus_room_by_code'),
+            headers: headers,
+            body: jsonEncode({'p_code': c}),
+          )
+          .timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) {
         return FocusRoomResult(ok: false, message: 'تعذر البحث (${res.statusCode}).');
       }
@@ -215,6 +221,8 @@ class FocusRoomService {
     } catch (e, st) {
       logError('focusRoomFind', e, st);
       return const FocusRoomResult(ok: false, message: 'تعذر الاتصال بالسحابة.');
+    } finally {
+      if (ownsClient) httpClient.close();
     }
   }
 

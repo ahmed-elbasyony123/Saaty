@@ -143,6 +143,8 @@ class NotificationService {
   NotificationDetails _buildDetails(
     ReminderMode mode, {
     String soundKey = 'saaty_bell',
+    String groupKey = 'saaty_hourly_checkin',
+    int? timeoutAfterMs = 55 * 60 * 1000,
   }) {
     final isAlarm = mode == ReminderMode.alarm;
     final cleanSound = normalizeNotificationSoundKey(soundKey);
@@ -170,6 +172,8 @@ class NotificationService {
       playSound: true,
       sound: customSound,
       enableVibration: true,
+      groupKey: groupKey,
+      timeoutAfter: timeoutAfterMs,
       actions: const <AndroidNotificationAction>[
         AndroidNotificationAction(
           kQuickReplyActionId,
@@ -284,6 +288,8 @@ class NotificationService {
         final recapDetails = _buildDetails(
           ReminderMode.notification,
           soundKey: settings.notificationSoundKey,
+          groupKey: 'saaty_daily_recap',
+          timeoutAfterMs: 6 * 60 * 60 * 1000,
         );
         final recapHour = settings.recapHour.clamp(0, 23);
         for (int wd = 1; wd <= 7; wd++) {
