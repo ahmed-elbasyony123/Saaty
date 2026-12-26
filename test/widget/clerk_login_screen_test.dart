@@ -35,13 +35,16 @@ class _FakeSession extends ClerkSignInSession {
     this.signedIn = false,
     this.pendingAuth = false,
     this.unavailable = false,
+    this.browserGoogle = true,
   });
 
   bool signedIn;
   bool pendingAuth;
   bool unavailable;
+  bool browserGoogle;
   int refreshes = 0;
   int initRetries = 0;
+  int browserGoogleCalls = 0;
 
   @override
   bool get hasUser => signedIn;
@@ -51,6 +54,14 @@ class _FakeSession extends ClerkSignInSession {
 
   @override
   bool get hasPendingAuthFlow => pendingAuth;
+
+  @override
+  bool get supportsGoogleOAuth => browserGoogle;
+
+  @override
+  Future<void> signInWithGoogleBrowser(BuildContext context) async {
+    browserGoogleCalls++;
+  }
 
   @override
   Future<void> refresh() async {
@@ -152,7 +163,15 @@ void main() {
       final session = _FakeSession(pendingAuth: true);
       await pumpScreen(tester, session);
 
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
 
@@ -184,7 +203,15 @@ void main() {
       await pumpScreen(tester, session);
 
       // Screen locks / user opens notification shade without tapping sign-in.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump(const Duration(seconds: 5));
@@ -228,5 +255,84 @@ void main() {
 
     // Already signed in when the resume arrives: straight out, no spinner.
     expect(find.text('جاري تأكيد تسجيل الدخول...'), findsNothing);
+  });
+
+  testWidgets(
+      'SaatyAuthCard ignores stale pending auth on background/resume',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      final session = _FakeSession(pendingAuth: true);
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ClerkLoginScreen(
+            sessionOverride: session,
+            showFallbackInitially: false,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+
+      expect(find.text('جاري تأكيد تسجيل الدخول...'), findsNothing);
+      expect(session.refreshes, 0);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets(
+      'SaatyAuthCard browser Google hand-off confirms on resume',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      final session = _FakeSession(pendingAuth: false, browserGoogle: true);
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ClerkLoginScreen(
+            sessionOverride: session,
+            showFallbackInitially: false,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('saaty-google-sign-in-button')));
+      await tester.pump();
+      expect(session.browserGoogleCalls, 1);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+
+      expect(find.text('جاري تأكيد تسجيل الدخول...'), findsOneWidget);
+      expect(session.refreshes, 1);
+
+      await tester.tap(find.text('إلغاء'));
+      await tester.pump();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 }

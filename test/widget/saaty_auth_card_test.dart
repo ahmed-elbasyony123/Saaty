@@ -555,6 +555,76 @@ void main() {
     expect(fieldAfter.obscureText, isFalse);
   });
 
+  test(
+    'mapSaatyAuthErrorToArabic maps Clerk too-many-times rate limit copy',
+    () {
+      expect(
+        mapSaatyAuthErrorToArabic(
+          'You have tried too many times. Please try again later. '
+          '(ERROR RECEIVED FROM SERVER)',
+        ),
+        'محاولات كثيرة متتالية. انتظر قليلاً ثم حاول مرة أخرى.',
+      );
+    },
+  );
+
+  testWidgets(
+    'onBrowserOAuthStarted fires for Windows browser Google and not native Android Google',
+    (tester) async {
+      var startedCalls = 0;
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SaatyAuthCard(
+                  session: _FakeAuthSession(supportsBrowserGoogle: true),
+                  onBrowserOAuthStarted: () => startedCalls++,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('saaty-google-sign-in-button')));
+        await tester.pumpAndSettle();
+        expect(startedCalls, 1);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+
+      startedCalls = 0;
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SaatyAuthCard(
+                  session: _FakeAuthSession(supportsNativeGoogle: true),
+                  googleIdTokenProviderOverride: _FakeGoogleIdTokenProvider(
+                    configured: true,
+                    result: null,
+                  ),
+                  nativeGoogleSignInEnabledOverride: true,
+                  onBrowserOAuthStarted: () => startedCalls++,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('saaty-google-sign-in-button')));
+        await tester.pumpAndSettle();
+        expect(startedCalls, 0);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+
   testWidgets('fallback toggle switches to Clerk fallback and back', (
     tester,
   ) async {

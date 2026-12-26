@@ -323,7 +323,11 @@ void main() {
       await tester.tap(find.byKey(const Key('native-google-sign-in-button')));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('ApiException: 10'), findsOneWidget);
+      expect(
+        find.text('إعدادات تسجيل الدخول بحساب Google غير مكتملة على هذا الجهاز.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('ApiException'), findsNothing);
       final banner = tester.getRect(
         find.byKey(const Key('clerk-error-banner')),
       );
