@@ -165,7 +165,6 @@ void main() {
     required _FakeAuthSession session,
     _FakeGoogleIdTokenProvider? provider,
     bool? nativeFlag = true,
-    Widget? fallbackOverride,
     Size size = const Size(1280, 800),
     Brightness brightness = Brightness.light,
     String accentKey = 'teal',
@@ -194,7 +193,6 @@ void main() {
                           sessionOverride: session,
                           googleIdTokenProviderOverride: provider,
                           nativeGoogleSignInEnabledOverride: nativeFlag,
-                          authContentOverride: fallbackOverride,
                         ),
                       ),
                     );
@@ -473,7 +471,7 @@ void main() {
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
-      final session = _FakeAuthSession();
+      final session = _FakeAuthSession(supportsBrowserGoogle: false);
       final provider = _FakeGoogleIdTokenProvider(error: 'ApiException: 10');
       await pumpLoginRoute(
         tester,
@@ -491,10 +489,72 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('ApiException'), findsNothing);
+      expect(session.browserGoogleCalls, 0);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets(
+    'Android native Google failure automatically falls back to browser OAuth',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        final session = _FakeAuthSession(
+          supportsNativeGoogle: true,
+          supportsBrowserGoogle: true,
+        );
+        final provider = _FakeGoogleIdTokenProvider(error: 'ApiException: 10');
+        final readPopped = await pumpLoginRoute(
+          tester,
+          session: session,
+          provider: provider,
+          nativeFlag: true,
+          size: const Size(390, 844),
+        );
+
+        await tester.tap(find.byKey(const Key('saaty-google-sign-in-button')));
+        await tester.pumpAndSettle();
+
+        expect(provider.requests, 1);
+        expect(session.browserGoogleCalls, 1);
+        expect(find.byKey(const Key('saaty-auth-error-banner')), findsNothing);
+        expect(readPopped(), isTrue);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+
+  testWidgets(
+    'Android native Google cancel does not fall back to browser OAuth',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        final session = _FakeAuthSession(
+          supportsNativeGoogle: true,
+          supportsBrowserGoogle: true,
+        );
+        final provider = _FakeGoogleIdTokenProvider(result: null);
+        await pumpLoginRoute(
+          tester,
+          session: session,
+          provider: provider,
+          nativeFlag: true,
+          size: const Size(390, 844),
+        );
+
+        await tester.tap(find.byKey(const Key('saaty-google-sign-in-button')));
+        await tester.pumpAndSettle();
+
+        expect(provider.requests, 1);
+        expect(session.browserGoogleCalls, 0);
+        expect(find.byKey(const Key('saaty-auth-error-banner')), findsNothing);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
 
   testWidgets('Google button is hidden on Android when unconfigured', (
     tester,
@@ -503,7 +563,10 @@ void main() {
     try {
       await pumpLoginRoute(
         tester,
-        session: _FakeAuthSession(supportsNativeGoogle: false),
+        session: _FakeAuthSession(
+          supportsNativeGoogle: false,
+          supportsBrowserGoogle: false,
+        ),
         provider: _FakeGoogleIdTokenProvider(configured: false),
         nativeFlag: true,
         size: const Size(390, 844),
@@ -625,32 +688,13 @@ void main() {
     },
   );
 
-  testWidgets('fallback toggle switches to Clerk fallback and back', (
+  testWidgets('legacy Clerk fallback link is completely removed', (
     tester,
   ) async {
-    final session = _FakeAuthSession();
-    await pumpLoginRoute(
-      tester,
-      session: session,
-      fallbackOverride: const Text(
-        'legacy-clerk-fallback',
-        key: Key('legacy-clerk-fallback'),
-      ),
-    );
-
+    await pumpLoginRoute(tester, session: _FakeAuthSession());
     expect(find.byKey(const Key('saaty-auth-card')), findsOneWidget);
-    expect(find.byKey(const Key('legacy-clerk-fallback')), findsNothing);
-
-    await tester.tap(find.byKey(const Key('saaty-auth-clerk-fallback-link')));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('legacy-clerk-fallback')), findsOneWidget);
-    expect(find.byKey(const Key('saaty-auth-card')), findsNothing);
-
-    await tester.tap(find.byKey(const Key('saaty-auth-return-link')));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('saaty-auth-card')), findsOneWidget);
+    expect(find.byKey(const Key('saaty-auth-clerk-fallback-link')), findsNothing);
+    expect(find.text('استخدام واجهة Clerk البديلة'), findsNothing);
   });
 
   for (final size in const [

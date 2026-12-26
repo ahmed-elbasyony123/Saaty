@@ -52,17 +52,17 @@ String mapSaatyAuthErrorToArabic(Object error) {
       case SaatyAuthErrorCode.cancelled:
         return 'تم إلغاء عملية تسجيل الدخول.';
       case SaatyAuthErrorCode.secondFactorRequired:
-        return 'يتطلب هذا الحساب التحقق بخطوتين. استخدم واجهة Clerk البديلة لإكمال الدخول.';
+        return 'يتطلب هذا الحساب التحقق بخطوتين غير المدعوم حالياً في التطبيق. جرّب حساب Google أو تواصل مع الدعم.';
       case SaatyAuthErrorCode.clientTrustRequired:
-        return 'يتطلب هذا الجهاز تحققاً إضافياً. استخدم واجهة Clerk البديلة لإكمال الدخول.';
+        return 'يتطلب هذا الجهاز تحققاً إضافياً غير مدعوم حالياً في التطبيق. جرّب حساب Google.';
       case SaatyAuthErrorCode.missingRequiredFields:
-        return 'يتطلب هذا الحساب بيانات إضافية. استخدم واجهة Clerk البديلة لإكمال إنشاء الحساب.';
+        return 'تعذّر إكمال إنشاء الحساب لأن هناك حقلاً مطلوباً ناقصاً. تأكد من البيانات وحاول مرة أخرى.';
       case SaatyAuthErrorCode.passwordResetNotStarted:
         return 'تعذّر إرسال رمز استعادة كلمة المرور. تأكد من البريد الإلكتروني وحاول مرة أخرى.';
       case SaatyAuthErrorCode.googleSignInIncomplete:
         return 'لم يكتمل تسجيل الدخول بحساب Google. حاول مرة أخرى أو استخدم البريد الإلكتروني.';
       case SaatyAuthErrorCode.unsupported:
-        return 'هذه الطريقة غير متاحة حالياً. استخدم واجهة Clerk البديلة.';
+        return 'هذه الطريقة غير متاحة حالياً. جرّب حساب Google أو البريد الإلكتروني.';
     }
   }
 
@@ -77,7 +77,7 @@ String mapSaatyAuthErrorToArabic(Object error) {
       case clerk.ClerkErrorCode.passwordResetStrategyError:
         return 'استعادة كلمة المرور عبر البريد الإلكتروني غير مفعّلة حالياً.';
       case clerk.ClerkErrorCode.legalAcceptanceRequired:
-        return 'يتطلب إنشاء الحساب الموافقة على الشروط. استخدم واجهة Clerk البديلة.';
+        return 'يتطلب إنشاء الحساب الموافقة على الشروط.';
       default:
         break;
     }
@@ -222,7 +222,6 @@ class SaatyAuthCard extends StatefulWidget {
     this.onSignedIn,
     this.googleIdTokenProviderOverride,
     this.nativeGoogleSignInEnabledOverride,
-    this.onUseClerkFallback,
     this.onBrowserOAuthStarted,
     this.initialMode = SaatyAuthMode.signIn,
     this.externalBanner,
@@ -232,7 +231,6 @@ class SaatyAuthCard extends StatefulWidget {
   final VoidCallback? onSignedIn;
   final GoogleIdTokenProvider? googleIdTokenProviderOverride;
   final bool? nativeGoogleSignInEnabledOverride;
-  final VoidCallback? onUseClerkFallback;
 
   /// Fired right before opening the external browser for Google OAuth so the
   /// host screen only expects a browser return when one was actually launched.
@@ -288,8 +286,7 @@ class _SaatyAuthCardState extends State<SaatyAuthCard> {
         _googleIdTokenProvider.isConfigured;
   }
 
-  bool get _useBrowserGoogle =>
-      !_isAndroid && widget.session.supportsGoogleOAuth;
+  bool get _useBrowserGoogle => widget.session.supportsGoogleOAuth;
 
   bool get _showGoogleButton =>
       (_mode == SaatyAuthMode.signIn || _mode == SaatyAuthMode.signUp) &&
@@ -671,6 +668,42 @@ class _SaatyAuthCardState extends State<SaatyAuthCard> {
     }
   }
 
+  bool _isUserCancellationError(Object error) {
+    if (error is SaatyAuthException) {
+      return error.code == SaatyAuthErrorCode.cancelled;
+    }
+    final raw = error.toString().toLowerCase();
+    return raw.contains('sign_in_cancelled') ||
+        raw.contains('user_cancelled') ||
+        raw.contains('user_canceled') ||
+        raw.contains('access_denied') ||
+        raw.contains('cancelled') ||
+        raw.contains('canceled') ||
+        raw.contains('aborted');
+  }
+
+  bool _isRateLimitError(Object error) {
+    if (error is clerk.ClerkError &&
+        error.code == clerk.ClerkErrorCode.tooManyRetries) {
+      return true;
+    }
+    final raw = error.toString().toLowerCase();
+    return raw.contains('too many requests') ||
+        raw.contains('too many times') ||
+        raw.contains('try again later') ||
+        raw.contains('rate limit') ||
+        raw.contains('429');
+  }
+
+  Future<void> _openBrowserGoogleFallback() async {
+    widget.onBrowserOAuthStarted?.call();
+    await widget.session.signInWithGoogleBrowser(context);
+    if (!mounted) return;
+    if (widget.session.hasUser) {
+      widget.onSignedIn?.call();
+    }
+  }
+
   Future<void> _handleGoogleSignIn() async {
     if (_isAnyBusy) return;
     setState(() {
@@ -680,16 +713,41 @@ class _SaatyAuthCardState extends State<SaatyAuthCard> {
     });
     try {
       if (_useNativeGoogle) {
-        final result = await _googleIdTokenProvider.requestIdToken();
+        GoogleIdTokenResult? result;
+        try {
+          result = await _googleIdTokenProvider.requestIdToken();
+        } catch (e) {
+          if (!mounted) return;
+          if (!_isUserCancellationError(e) && _useBrowserGoogle) {
+            await _openBrowserGoogleFallback();
+            return;
+          }
+          rethrow;
+        }
         if (!mounted) return;
         if (result == null) {
           // User dismissed the Android account picker — stay calm and quiet.
           return;
         }
-        await widget.session.signInWithGoogleIdToken(result);
+        try {
+          await widget.session.signInWithGoogleIdToken(result);
+        } catch (e) {
+          if (!mounted) return;
+          if (!_isUserCancellationError(e) &&
+              !_isRateLimitError(e) &&
+              _useBrowserGoogle) {
+            await _openBrowserGoogleFallback();
+            return;
+          }
+          rethrow;
+        }
         if (!mounted) return;
         if (widget.session.hasUser) {
           widget.onSignedIn?.call();
+          return;
+        }
+        if (_useBrowserGoogle) {
+          await _openBrowserGoogleFallback();
           return;
         }
         setState(() {
@@ -698,12 +756,7 @@ class _SaatyAuthCardState extends State<SaatyAuthCard> {
           );
         });
       } else if (_useBrowserGoogle) {
-        widget.onBrowserOAuthStarted?.call();
-        await widget.session.signInWithGoogleBrowser(context);
-        if (!mounted) return;
-        if (widget.session.hasUser) {
-          widget.onSignedIn?.call();
-        }
+        await _openBrowserGoogleFallback();
       }
     } catch (e) {
       if (!mounted) return;
@@ -1554,30 +1607,6 @@ class _SaatyAuthCardState extends State<SaatyAuthCard> {
                 'تسجيل الدخول بالبريد الإلكتروني وكلمة المرور غير مفعّل حالياً.',
             tone: palette.accent,
             brightness: brightness,
-          ),
-        ],
-
-        // Safety fallback toggle to Clerk's built-in card
-        if (widget.onUseClerkFallback != null) ...[
-          const SizedBox(height: 12),
-          Divider(color: palette.border, thickness: 1),
-          const SizedBox(height: 8),
-          Center(
-            child: TextButton(
-              key: const Key('saaty-auth-clerk-fallback-link'),
-              onPressed: _isAnyBusy ? null : widget.onUseClerkFallback,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                minimumSize: const Size(0, 36),
-              ),
-              child: Text(
-                'استخدام واجهة Clerk البديلة',
-                style: SaatyType.bodyStyle(palette.inkTertiary, size: 12.5),
-              ),
-            ),
           ),
         ],
       ],

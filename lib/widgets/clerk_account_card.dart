@@ -607,24 +607,16 @@ class ClerkLoginScreen extends StatefulWidget {
   const ClerkLoginScreen({
     super.key,
     this.sessionOverride,
-    this.authContentOverride,
     this.googleIdTokenProviderOverride,
     this.nativeGoogleSignInEnabledOverride,
-    this.showFallbackInitially = false,
   });
 
   /// Test seams. The Clerk component needs a live Clerk instance to build and
   /// `ClerkAuthState` cannot be made in a test, so both are injectable here.
   /// Production passes neither.
   final ClerkSignInSession? sessionOverride;
-
-  /// Optional override rendered inside the Clerk fallback view (reached via
-  /// the subtle toggle link below Saaty's Arabic card, or directly when
-  /// [showFallbackInitially] is true).
-  final Widget? authContentOverride;
   final GoogleIdTokenProvider? googleIdTokenProviderOverride;
   final bool? nativeGoogleSignInEnabledOverride;
-  final bool showFallbackInitially;
 
   @override
   State<ClerkLoginScreen> createState() => _ClerkLoginScreenState();
@@ -635,11 +627,9 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   ClerkAuthState? _auth;
   ClerkSignInSession? _session;
   bool _confirming = false;
-  bool _googleBusy = false;
   bool _retryingInit = false;
   bool _wasUnavailable = false;
   bool _finished = false;
-  late bool _useClerkFallback;
 
   /// Whether the app actually left the foreground. A resume is only a return
   /// from the browser if it followed one; without this the first resume after
@@ -669,7 +659,6 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   @override
   void initState() {
     super.initState();
-    _useClerkFallback = widget.showFallbackInitially;
     WidgetsBinding.instance.addObserver(this);
     // No `_flow.begin()` here on purpose: on mount nobody has been sent to the
     // browser, so claiming a hand-off is in flight is what made this screen
@@ -723,20 +712,13 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final session = _session;
-    final browserOAuthPending =
-        _expectingBrowserReturn ||
-        (_useClerkFallback &&
-            !_googleBusy &&
-            session != null &&
-            session.hasPendingAuthFlow);
     if (state != AppLifecycleState.resumed) {
       // Leaving the foreground only counts as a browser hand-off when an
-      // external browser OAuth flow is actually in flight. Opening the native
-      // Google sheet, locking the screen, pulling down the notification shade,
-      // or switching apps with a stale Clerk sign-in must not spin
-      // "جاري تأكيد تسجيل الدخول..." on return.
-      if (!browserOAuthPending) return;
+      // external browser OAuth flow was actually launched from SaatyAuthCard.
+      // Opening the native Google sheet, locking the screen, pulling down the
+      // notification shade, or switching apps with a stale Clerk sign-in must
+      // never spin "جاري تأكيد تسجيل الدخول..." on return.
+      if (!_expectingBrowserReturn) return;
       _sawBackground = true;
       _resumeDelayTimer?.cancel();
       _retryTimer?.cancel();
@@ -748,7 +730,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     // token into a silent sign-out.
     if (!_sawBackground) return;
     _sawBackground = false;
-    final shouldConfirm = browserOAuthPending;
+    final shouldConfirm = _expectingBrowserReturn;
     _expectingBrowserReturn = false;
     if (!shouldConfirm || !_flow.shouldRefreshOnResume) {
       return;
@@ -798,27 +780,6 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
             'لم يكتمل تسجيل الدخول بعد العودة من المتصفح. حاول مرة أخرى.';
       });
     }
-  }
-
-  GoogleIdTokenProvider get _googleIdTokenProvider =>
-      widget.googleIdTokenProviderOverride ??
-      AppDependencies.current.googleIdToken;
-
-  bool get _isAndroid =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-
-  bool get _showNativeGoogleButton {
-    final flagEnabled =
-        widget.nativeGoogleSignInEnabledOverride ??
-        ClerkAuthService.nativeGoogleSignInEnabled;
-    if (!flagEnabled || !_isAndroid) return false;
-    final session = _session;
-    if (session == null ||
-        session.isUnavailable ||
-        !session.supportsGoogleIdToken) {
-      return false;
-    }
-    return _googleIdTokenProvider.isConfigured;
   }
 
   Future<void> _retryUnavailableInit() async {
@@ -936,145 +897,6 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     );
   }
 
-  Widget _buildFallbackBody(BuildContext context, SaatyPalette palette) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_flow.isCancelled)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: _buildCancelledBanner(palette),
-          ),
-        if (_lastError != null && !_confirming)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Card(
-              key: const Key('clerk-error-banner'),
-              margin: EdgeInsets.zero,
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.error_outline_rounded,
-                      size: 18,
-                      color: Theme.of(context).colorScheme.onErrorContainer,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _lastError!,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.onErrorContainer,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 16),
-                      onPressed: () => setState(() => _lastError = null),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        widget.authContentOverride ??
-            ClerkErrorListener(child: ClerkAuthentication()),
-        if (_showNativeGoogleButton) ...[
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              children: [
-                Expanded(child: Divider()),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: Text('أو'),
-                ),
-                Expanded(child: Divider()),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: OutlinedButton.icon(
-              key: const Key('native-google-sign-in-button'),
-              onPressed: _googleBusy ? null : _signInWithNativeGoogle,
-              icon: _googleBusy
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.account_circle_outlined),
-              label: const Text('المتابعة بحساب Google'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-              ),
-            ),
-          ),
-        ],
-        if (_session != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-            child: Center(
-              child: TextButton(
-                key: const Key('saaty-auth-return-link'),
-                onPressed: () => setState(() {
-                  _lastError = null;
-                  _expectingBrowserReturn = false;
-                  _useClerkFallback = false;
-                }),
-                child: Text(
-                  'العودة إلى واجهة ساعتي',
-                  style: SaatyType.bodyStyle(palette.inkTertiary, size: 12.5),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Future<void> _signInWithNativeGoogle() async {
-    final session = _session;
-    if (session == null || _googleBusy || _finished) return;
-    setState(() {
-      _googleBusy = true;
-      _lastError = null;
-    });
-    try {
-      final result = await _googleIdTokenProvider.requestIdToken();
-      if (!mounted || _finished) return;
-      if (result == null) {
-        // User dismissed the account picker — stay quiet.
-        return;
-      }
-      await session.signInWithGoogleIdToken(result);
-      if (!mounted || _finished) return;
-      if (session.hasUser) {
-        _flow.succeed();
-        _completeLogin();
-        return;
-      }
-      setState(() {
-        _lastError =
-            'لم يكتمل تسجيل الدخول بحساب Google. جرّب مرة أخرى أو استخدم البريد الإلكتروني.';
-      });
-    } catch (e) {
-      if (!mounted || _finished) return;
-      setState(() {
-        _lastError = mapSaatyAuthErrorToArabic(e);
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _googleBusy = false);
-      }
-    }
-  }
-
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -1088,8 +910,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   Widget build(BuildContext context) {
     final palette = resolveSaatyAuthPalette(context);
     final session = _session;
-    final showUnavailable = session?.isUnavailable == true;
-    final showSaatyCard = !showUnavailable && !_useClerkFallback && session != null;
+    final showUnavailable = session == null || session.isUnavailable;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -1109,9 +930,8 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
           child: Stack(
             children: [
               // Bounded and centred: a non-positioned Stack child takes the whole
-              // window, so at 1280 the Clerk card stretched into a full-width bar.
-              // A narrow window still gets the full width, because the constraint
-              // is a maximum, not a fixed size.
+              // window, so at 1280 the card stays a compact card while narrow
+              // windows still get the full width.
               Positioned.fill(
                 child: Center(
                   child: SingleChildScrollView(
@@ -1122,8 +942,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                             constraints: const BoxConstraints(maxWidth: 440),
                             child: _buildUnavailableCard(context, palette),
                           )
-                        : showSaatyCard
-                        ? ConstrainedBox(
+                        : ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 472),
                             child: SaatyAuthCard(
                               session: session,
@@ -1137,19 +956,24 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                                   widget.nativeGoogleSignInEnabledOverride,
                               externalBanner: _flow.isCancelled
                                   ? _buildCancelledBanner(palette)
-                                  : null,
+                                  : (_lastError != null && !_confirming
+                                        ? Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 8,
+                                            ),
+                                            child: Text(
+                                              _lastError!,
+                                              textAlign: TextAlign.center,
+                                              style: SaatyType.bodyStyle(
+                                                palette.inkSecondary,
+                                                size: 12.5,
+                                              ),
+                                            ),
+                                          )
+                                        : null),
                               onBrowserOAuthStarted: () =>
                                   _expectingBrowserReturn = true,
-                              onUseClerkFallback: () => setState(() {
-                                _lastError = null;
-                                _expectingBrowserReturn = false;
-                                _useClerkFallback = true;
-                              }),
                             ),
-                          )
-                        : ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 440),
-                            child: _buildFallbackBody(context, palette),
                           ),
                   ),
                 ),
