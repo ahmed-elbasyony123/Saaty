@@ -40,6 +40,15 @@ void main() {
     final twoDaysAgoKey = formatDateKey(DateTime(2026, 6, 13));
     final yesterdayKey = formatDateKey(DateTime(2026, 6, 14));
 
+    PomodoroSession sessionFor(String dateKey) => PomodoroSession(
+          id: 'p_$dateKey',
+          date: dateKey,
+          startedAt: DateTime.parse(dateKey).millisecondsSinceEpoch,
+          durationMinutes: 25,
+          endedReason: PomodoroSession.reasonCompleted,
+          xpEarned: 55,
+        );
+
     JournalEntry entryFor(String dateKey) => JournalEntry(
           id: 'e_$dateKey',
           date: dateKey,
@@ -49,18 +58,45 @@ void main() {
           mood: '🔥',
         );
 
-    test('allows repair when yesterday was missed and 2 days ago was active', () {
+    test('allows repair when yesterday was missed and 2 days ago had a session',
+        () {
       final canRepair = StreakService.canRepairStreak(
-        entries: [entryFor(twoDaysAgoKey)],
+        entries: const [],
+        pomodoroSessions: [sessionFor(twoDaysAgoKey)],
         lastRepairMonth: null,
         now: now,
       );
       expect(canRepair, isTrue);
     });
 
+    test('ignores manual entries and habit check-ins for repair eligibility',
+        () {
+      expect(
+        StreakService.canRepairStreak(
+          entries: [entryFor(twoDaysAgoKey)],
+          habitCheckins: [
+            HabitCheckin.forDay(habitId: 'h1', date: twoDaysAgoKey),
+          ],
+          lastRepairMonth: null,
+          now: now,
+        ),
+        isFalse,
+      );
+      expect(
+        StreakService.canRepairStreak(
+          entries: [entryFor(yesterdayKey)],
+          pomodoroSessions: [sessionFor(twoDaysAgoKey)],
+          lastRepairMonth: null,
+          now: now,
+        ),
+        isTrue,
+      );
+    });
+
     test('blocks repair when already used in the current calendar month', () {
       final canRepair = StreakService.canRepairStreak(
-        entries: [entryFor(twoDaysAgoKey)],
+        entries: const [],
+        pomodoroSessions: [sessionFor(twoDaysAgoKey)],
         lastRepairMonth: StreakService.monthKeyFor(now),
         now: now,
       );
@@ -69,7 +105,8 @@ void main() {
 
     test('allows repair again in a new calendar month', () {
       final canRepair = StreakService.canRepairStreak(
-        entries: [entryFor(twoDaysAgoKey)],
+        entries: const [],
+        pomodoroSessions: [sessionFor(twoDaysAgoKey)],
         lastRepairMonth: '2026-05',
         now: now,
       );
@@ -79,7 +116,11 @@ void main() {
     test('blocks repair when yesterday already has activity or 2 days ago does not', () {
       expect(
         StreakService.canRepairStreak(
-          entries: [entryFor(twoDaysAgoKey), entryFor(yesterdayKey)],
+          entries: const [],
+          pomodoroSessions: [
+            sessionFor(twoDaysAgoKey),
+            sessionFor(yesterdayKey),
+          ],
           lastRepairMonth: null,
           now: now,
         ),
@@ -95,10 +136,11 @@ void main() {
       );
     });
 
-    test('buildRepairEntry creates a valid entry dated yesterday', () {
+    test('buildRepairEntry creates a valid repair entry dated yesterday', () {
       final repair = StreakService.buildRepairEntry(now: now);
       expect(repair.date, yesterdayKey);
       expect(repair.id, 'repair_$yesterdayKey');
+      expect(repair.source, JournalEntry.sourceAi);
       expect(repair.text.isNotEmpty, isTrue);
     });
   });
