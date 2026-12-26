@@ -236,6 +236,7 @@ jobs:
         run: >-
           flutter build apk --release --split-per-abi
           --dart-define="GOOGLE_SERVER_CLIENT_ID=$GOOGLE_SERVER_CLIENT_ID"
+          --dart-define="ENABLE_NATIVE_GOOGLE_SIGN_IN=true"
           --dart-define="GOOGLE_DESKTOP_CLIENT_ID=$GOOGLE_DESKTOP_CLIENT_ID"
           --dart-define="CLERK_PUBLISHABLE_KEY=$CLERK_PUBLISHABLE_KEY"
           --dart-define="SUPABASE_URL=${SUPABASE_URL:-https://pwmbpzgxhddyupknfzue.supabase.co}"
