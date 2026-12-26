@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
 import 'package:clerk_flutter/clerk_flutter.dart';
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import '../app/external_browser_flow.dart';
 import '../platform/platform.dart';
@@ -51,15 +52,20 @@ class ClerkAccountCard extends StatelessWidget {
   }
 
   Future<void> _openLogin(BuildContext context) async {
-    final ok = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const ClerkLoginScreen()),
-    );
+    final ok = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const ClerkLoginScreen()));
     if (ok == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: const Color(0xFF0F766E),
           behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.only(top: 24, bottom: 24, left: 16, right: 16),
+          margin: const EdgeInsets.only(
+            top: 24,
+            bottom: 24,
+            left: 16,
+            right: 16,
+          ),
           duration: const Duration(seconds: 2),
           content: const Text(
             'تم تسجيل الدخول بنجاح ✅',
@@ -181,7 +187,9 @@ class ClerkAccountCard extends StatelessWidget {
                             await auth.signOut();
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('تم تسجيل الخروج')),
+                                const SnackBar(
+                                  content: Text('تم تسجيل الخروج'),
+                                ),
                               );
                             }
                           },
@@ -340,8 +348,8 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   /// Give the deep link a real head start before falling back to polling.
   Duration get _resumeRefreshDelay =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-          ? const Duration(milliseconds: 3500)
-          : const Duration(milliseconds: 400);
+      ? const Duration(milliseconds: 3500)
+      : const Duration(milliseconds: 400);
 
   @override
   void initState() {
@@ -362,7 +370,8 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
       _auth = auth;
       _auth?.addListener(_handleAuthChanged);
     }
-    _session = widget.sessionOverride ??
+    _session =
+        widget.sessionOverride ??
         (auth == null ? null : _ClerkSignInSession(auth));
     _wasUnavailable = _session?.isUnavailable == true;
     if (auth?.user != null && !_finished) {
@@ -475,7 +484,8 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   bool get _showNativeGoogleButton {
-    final flagEnabled = widget.nativeGoogleSignInEnabledOverride ??
+    final flagEnabled =
+        widget.nativeGoogleSignInEnabledOverride ??
         ClerkAuthService.nativeGoogleSignInEnabled;
     if (!flagEnabled || !_isAndroid) return false;
     final session = _session;
@@ -556,7 +566,9 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.refresh_rounded),
-              label: Text(_retryingInit ? 'جاري المحاولة...' : 'إعادة المحاولة'),
+              label: Text(
+                _retryingInit ? 'جاري المحاولة...' : 'إعادة المحاولة',
+              ),
             ),
           ],
         ),
@@ -586,7 +598,8 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
         return;
       }
       setState(() {
-        _lastError = 'لم يكتمل تسجيل الدخول بحساب Google. جرّب مرة أخرى أو استخدم البريد الإلكتروني.';
+        _lastError =
+            'لم يكتمل تسجيل الدخول بحساب Google. جرّب مرة أخرى أو استخدم البريد الإلكتروني.';
       });
     } catch (e) {
       if (!mounted || _finished) return;
@@ -629,28 +642,13 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        (_session?.isUnavailable == true)
+                            ? _buildUnavailableCard(context)
+                            : (widget.authContentOverride ??
+                                  ClerkErrorListener(
+                                    child: ClerkAuthentication(),
+                                  )),
                         if (_showNativeGoogleButton) ...[
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                            child: OutlinedButton.icon(
-                              key: const Key('native-google-sign-in-button'),
-                              onPressed:
-                                  _googleBusy ? null : _signInWithNativeGoogle,
-                              icon: _googleBusy
-                                  ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.account_circle_outlined),
-                              label: const Text('المتابعة بحساب Google'),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size.fromHeight(48),
-                              ),
-                            ),
-                          ),
                           const Padding(
                             padding: EdgeInsets.symmetric(
                               horizontal: 16,
@@ -667,13 +665,29 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                               ],
                             ),
                           ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                            child: OutlinedButton.icon(
+                              key: const Key('native-google-sign-in-button'),
+                              onPressed: _googleBusy
+                                  ? null
+                                  : _signInWithNativeGoogle,
+                              icon: _googleBusy
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.account_circle_outlined),
+                              label: const Text('المتابعة بحساب Google'),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                              ),
+                            ),
+                          ),
                         ],
-                        (_session?.isUnavailable == true)
-                            ? _buildUnavailableCard(context)
-                            : (widget.authContentOverride ??
-                                ClerkErrorListener(
-                                  child: ClerkAuthentication(),
-                                )),
                       ],
                     ),
                   ),
@@ -702,9 +716,9 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                             _lastError!,
                             style: TextStyle(
                               fontSize: 12,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onErrorContainer,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onErrorContainer,
                             ),
                           ),
                         ),
