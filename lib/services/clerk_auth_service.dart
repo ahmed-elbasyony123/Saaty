@@ -18,6 +18,16 @@ class ClerkAuthService {
   /// Clerk login is active only when a publishable key is set.
   static bool get isConfigured => publishableKey.trim().isNotEmpty;
 
+  /// Feature flag gating Android native Google Sign-In (`idToken` exchanged
+  /// directly with Clerk instead of opening the browser). Kept `false` until
+  /// the Android OAuth client SHA-1 and Clerk's Google One Tap / native
+  /// credentials are verified. Enable with:
+  /// `--dart-define=ENABLE_NATIVE_GOOGLE_SIGN_IN=true`.
+  static const bool nativeGoogleSignInEnabled = bool.fromEnvironment(
+    'ENABLE_NATIVE_GOOGLE_SIGN_IN',
+    defaultValue: false,
+  );
+
   /// Optional callback registered by SaatyApp to re-probe internet and mount
   /// ClerkAuth when the device comes back online.
   VoidCallback? onRetryConnection;

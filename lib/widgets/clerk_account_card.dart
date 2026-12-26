@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'package:clerk_auth/clerk_auth.dart' as clerk;
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import '../app/external_browser_flow.dart';
+import '../platform/platform.dart';
 import '../services/clerk_auth_service.dart';
 import '../services/sign_out_policy.dart';
 
@@ -209,7 +211,30 @@ class ClerkAccountCard extends StatelessWidget {
 abstract class ClerkSignInSession {
   bool get hasUser;
 
+  /// True when Clerk failed to fetch its environment (`env.isEmpty`), which
+  /// otherwise makes `ClerkAuthentication` render an empty white widget.
+  bool get isUnavailable => false;
+
+  /// True only while a sign-in or sign-up attempt is actively in flight (for
+  /// example after the user tapped an OAuth button that opened the browser).
+  /// Leaving the foreground with nothing in flight — locking the screen or
+  /// pulling down the notification shade — must never start confirmation.
+  bool get hasPendingAuthFlow => false;
+
+  /// True when the active Clerk instance exposes `Strategy.oauthTokenGoogle`
+  /// (`google_one_tap`) as an allowed first factor.
+  bool get supportsGoogleIdToken => false;
+
   Future<void> refresh();
+
+  /// Retries loading the Clerk environment after an initial failure.
+  Future<void> retryInitialization() async {}
+
+  /// Exchanges a native Google ID token for a Clerk session (signing up if
+  /// the account does not exist yet).
+  Future<void> signInWithGoogleIdToken(GoogleIdTokenResult result) async {
+    throw UnsupportedError('Google ID token sign-in is not supported.');
+  }
 }
 
 class _ClerkSignInSession implements ClerkSignInSession {
@@ -221,7 +246,50 @@ class _ClerkSignInSession implements ClerkSignInSession {
   bool get hasUser => _auth.user != null;
 
   @override
+  bool get isUnavailable => _auth.isNotAvailable;
+
+  @override
+  bool get hasPendingAuthFlow => _auth.isSigningIn || _auth.isSigningUp;
+
+  @override
+  bool get supportsGoogleIdToken =>
+      _auth.env.config.firstFactors.contains(clerk.Strategy.oauthTokenGoogle);
+
+  @override
   Future<void> refresh() => _auth.refreshClient();
+
+  @override
+  Future<void> retryInitialization() async {
+    await _auth.refreshEnvironment();
+    if (!_auth.isNotAvailable) {
+      await _auth.refreshClient();
+    }
+  }
+
+  @override
+  Future<void> signInWithGoogleIdToken(GoogleIdTokenResult result) async {
+    await _auth.idTokenSignIn(
+      provider: clerk.IdTokenProvider.google,
+      token: result.idToken,
+    );
+    if (_auth.user != null) return;
+    if (_auth.signIn?.isTransferable == true ||
+        _auth.signUp?.isTransferable == true) {
+      await _auth.transfer();
+      if (_auth.user != null) return;
+    }
+    if (_auth.signIn == null && _auth.signUp == null) {
+      await _auth.idTokenSignUp(
+        provider: clerk.IdTokenProvider.google,
+        idToken: result.idToken,
+        firstName: result.firstName,
+        lastName: result.lastName,
+      );
+      if (_auth.user == null && _auth.signUp?.isTransferable == true) {
+        await _auth.transfer();
+      }
+    }
+  }
 }
 
 class ClerkLoginScreen extends StatefulWidget {
@@ -229,6 +297,8 @@ class ClerkLoginScreen extends StatefulWidget {
     super.key,
     this.sessionOverride,
     this.authContentOverride,
+    this.googleIdTokenProviderOverride,
+    this.nativeGoogleSignInEnabledOverride,
   });
 
   /// Test seams. The Clerk component needs a live Clerk instance to build and
@@ -236,6 +306,8 @@ class ClerkLoginScreen extends StatefulWidget {
   /// Production passes neither.
   final ClerkSignInSession? sessionOverride;
   final Widget? authContentOverride;
+  final GoogleIdTokenProvider? googleIdTokenProviderOverride;
+  final bool? nativeGoogleSignInEnabledOverride;
 
   @override
   State<ClerkLoginScreen> createState() => _ClerkLoginScreenState();
@@ -246,6 +318,9 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   ClerkAuthState? _auth;
   ClerkSignInSession? _session;
   bool _confirming = false;
+  bool _googleBusy = false;
+  bool _retryingInit = false;
+  bool _wasUnavailable = false;
   bool _finished = false;
 
   /// Whether the app actually left the foreground. A resume is only a return
@@ -289,6 +364,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     }
     _session = widget.sessionOverride ??
         (auth == null ? null : _ClerkSignInSession(auth));
+    _wasUnavailable = _session?.isUnavailable == true;
     if (auth?.user != null && !_finished) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _handleAuthChanged();
@@ -298,7 +374,17 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
 
   void _handleAuthChanged() {
     if (!mounted || _finished) return;
-    if (_auth?.user != null) _completeLogin();
+    if (_auth?.user != null) {
+      _completeLogin();
+      return;
+    }
+    final unavailable = _session?.isUnavailable == true;
+    if (unavailable != _wasUnavailable) {
+      setState(() {
+        _wasUnavailable = unavailable;
+        if (!unavailable) _lastError = null;
+      });
+    }
   }
 
   void _completeLogin() {
@@ -311,10 +397,13 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final session = _session;
     if (state != AppLifecycleState.resumed) {
-      // Leaving the foreground is the only in-process signal that the user may
-      // be in the browser: the package opens it, and this side gets no callback
-      // for that. So this is where a hand-off starts.
+      // Leaving the foreground only counts as a browser hand-off when a
+      // sign-in or sign-up flow is actually in flight. Locking the screen,
+      // pulling down the notification shade, or switching apps with nothing
+      // started must not spin "جاري تأكيد تسجيل الدخول..." on return.
+      if (session == null || !session.hasPendingAuthFlow) return;
       _sawBackground = true;
       _resumeDelayTimer?.cancel();
       _retryTimer?.cancel();
@@ -326,7 +415,11 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     // token into a silent sign-out.
     if (!_sawBackground) return;
     _sawBackground = false;
-    if (!_flow.shouldRefreshOnResume) return;
+    if (session == null ||
+        !session.hasPendingAuthFlow ||
+        !_flow.shouldRefreshOnResume) {
+      return;
+    }
     _resumeDelayTimer?.cancel();
     _resumeDelayTimer = Timer(_resumeRefreshDelay, () {
       if (mounted && !_finished) _confirmLogin();
@@ -374,6 +467,139 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     }
   }
 
+  GoogleIdTokenProvider get _googleIdTokenProvider =>
+      widget.googleIdTokenProviderOverride ??
+      AppDependencies.current.googleIdToken;
+
+  bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  bool get _showNativeGoogleButton {
+    final flagEnabled = widget.nativeGoogleSignInEnabledOverride ??
+        ClerkAuthService.nativeGoogleSignInEnabled;
+    if (!flagEnabled || !_isAndroid) return false;
+    final session = _session;
+    if (session == null ||
+        session.isUnavailable ||
+        !session.supportsGoogleIdToken) {
+      return false;
+    }
+    return _googleIdTokenProvider.isConfigured;
+  }
+
+  Future<void> _retryUnavailableInit() async {
+    final session = _session;
+    if (session == null || _retryingInit || _finished) return;
+    setState(() {
+      _retryingInit = true;
+      _lastError = null;
+    });
+    try {
+      await session.retryInitialization();
+      if (mounted && session.isUnavailable) {
+        setState(() {
+          _lastError =
+              'لسه مش قادر يوصل لخدمة تسجيل الدخول. تأكد من الإنترنت أو DNS وحاول تاني.';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _lastError = 'تعذّر إعادة الاتصال بخدمة الدخول: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _retryingInit = false;
+          _wasUnavailable = session.isUnavailable;
+        });
+      }
+    }
+  }
+
+  Widget _buildUnavailableCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      key: const Key('clerk-unavailable-card'),
+      margin: const EdgeInsets.all(16),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: cs.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Icon(Icons.cloud_off_rounded, size: 36, color: cs.error),
+            const SizedBox(height: 12),
+            const Text(
+              'تعذّر الاتصال بخدمة تسجيل الدخول',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'تأكد من اتصال الإنترنت أو من إعدادات الـ DNS ثم اضغط إعادة المحاولة.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              key: const Key('clerk-unavailable-retry'),
+              onPressed: _retryingInit ? null : _retryUnavailableInit,
+              icon: _retryingInit
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh_rounded),
+              label: Text(_retryingInit ? 'جاري المحاولة...' : 'إعادة المحاولة'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _signInWithNativeGoogle() async {
+    final session = _session;
+    if (session == null || _googleBusy || _finished) return;
+    setState(() {
+      _googleBusy = true;
+      _lastError = null;
+    });
+    try {
+      final result = await _googleIdTokenProvider.requestIdToken();
+      if (!mounted || _finished) return;
+      if (result == null) {
+        // User dismissed the account picker — stay quiet.
+        return;
+      }
+      await session.signInWithGoogleIdToken(result);
+      if (!mounted || _finished) return;
+      if (session.hasUser) {
+        _flow.succeed();
+        _completeLogin();
+        return;
+      }
+      setState(() {
+        _lastError = 'لم يكتمل تسجيل الدخول بحساب Google. جرّب مرة أخرى أو استخدم البريد الإلكتروني.';
+      });
+    } catch (e) {
+      if (!mounted || _finished) return;
+      setState(() {
+        _lastError = 'تعذّر تسجيل الدخول بحساب Google: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _googleBusy = false);
+      }
+    }
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -399,8 +625,57 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                 child: SingleChildScrollView(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 440),
-                    child: widget.authContentOverride ??
-                        ClerkErrorListener(child: ClerkAuthentication()),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_showNativeGoogleButton) ...[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                            child: OutlinedButton.icon(
+                              key: const Key('native-google-sign-in-button'),
+                              onPressed:
+                                  _googleBusy ? null : _signInWithNativeGoogle,
+                              icon: _googleBusy
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.account_circle_outlined),
+                              label: const Text('المتابعة بحساب Google'),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                              ),
+                            ),
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(child: Divider()),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 12),
+                                  child: Text('أو'),
+                                ),
+                                Expanded(child: Divider()),
+                              ],
+                            ),
+                          ),
+                        ],
+                        (_session?.isUnavailable == true)
+                            ? _buildUnavailableCard(context)
+                            : (widget.authContentOverride ??
+                                ClerkErrorListener(
+                                  child: ClerkAuthentication(),
+                                )),
+                      ],
+                    ),
                   ),
                 ),
               ),

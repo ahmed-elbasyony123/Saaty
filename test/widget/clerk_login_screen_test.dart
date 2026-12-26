@@ -30,18 +30,37 @@ class _GreedyClerkCard extends StatelessWidget {
   }
 }
 
-class _FakeSession implements ClerkSignInSession {
-  _FakeSession({this.signedIn = false});
+class _FakeSession extends ClerkSignInSession {
+  _FakeSession({
+    this.signedIn = false,
+    this.pendingAuth = false,
+    this.unavailable = false,
+  });
 
   bool signedIn;
+  bool pendingAuth;
+  bool unavailable;
   int refreshes = 0;
+  int initRetries = 0;
 
   @override
   bool get hasUser => signedIn;
 
   @override
+  bool get isUnavailable => unavailable;
+
+  @override
+  bool get hasPendingAuthFlow => pendingAuth;
+
+  @override
   Future<void> refresh() async {
     refreshes++;
+  }
+
+  @override
+  Future<void> retryInitialization() async {
+    initRetries++;
+    unavailable = false;
   }
 }
 
@@ -102,7 +121,7 @@ void main() {
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {
-      final session = _FakeSession();
+      final session = _FakeSession(pendingAuth: true);
       await pumpScreen(tester, session);
 
       // The user clicks sign in, the browser opens and the app leaves the
@@ -129,7 +148,7 @@ void main() {
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
-      final session = _FakeSession();
+      final session = _FakeSession(pendingAuth: true);
       await pumpScreen(tester, session);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
@@ -153,6 +172,46 @@ void main() {
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
+  });
+
+  testWidgets(
+      'backgrounding with no sign-in in flight never shows confirming spinner',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      final session = _FakeSession(pendingAuth: false);
+      await pumpScreen(tester, session);
+
+      // Screen locks / user opens notification shade without tapping sign-in.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+
+      expect(find.text('جاري تأكيد تسجيل الدخول...'), findsNothing);
+      expect(session.refreshes, 0);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets(
+      'unavailable Clerk environment renders an error card with retry instead '
+      'of a blank screen', (tester) async {
+    final session = _FakeSession(unavailable: true);
+    await pumpScreen(tester, session);
+
+    expect(find.byKey(const Key('clerk-unavailable-card')), findsOneWidget);
+    expect(find.text('تعذّر الاتصال بخدمة تسجيل الدخول'), findsOneWidget);
+    expect(find.byKey(const Key('stub-clerk-card')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('clerk-unavailable-retry')));
+    await tester.pumpAndSettle();
+
+    expect(session.initRetries, 1);
+    expect(find.byKey(const Key('clerk-unavailable-card')), findsNothing);
+    expect(find.byKey(const Key('stub-clerk-card')), findsOneWidget);
   });
 
   testWidgets('a resumed session completes the login instead of spinning',
