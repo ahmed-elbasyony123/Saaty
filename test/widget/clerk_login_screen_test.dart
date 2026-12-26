@@ -78,6 +78,7 @@ void main() {
         home: ClerkLoginScreen(
           sessionOverride: session,
           authContentOverride: const _GreedyClerkCard(),
+          showFallbackInitially: true,
         ),
       ),
     );
