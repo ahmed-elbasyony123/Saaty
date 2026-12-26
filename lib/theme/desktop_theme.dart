@@ -159,6 +159,31 @@ ThemeData buildDesktopTheme({
       ),
       textStyle: SaatyType.labelStyle(palette.inkSecondary, size: 12),
     ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      showCloseIcon: true,
+      dismissDirection: DismissDirection.down,
+      elevation: 6,
+      backgroundColor: brightness == Brightness.dark
+          ? const Color(0xFF1E293B)
+          : const Color(0xFF111827),
+      contentTextStyle: SaatyType.bodyStyle(
+        const Color(0xFFF8FAFC),
+        size: 13.5,
+      ).copyWith(fontWeight: FontWeight.w600),
+      actionTextColor: const Color(0xFF2DD4BF),
+      closeIconColor: const Color(0xFF94A3B8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: brightness == Brightness.dark
+              ? const Color(0xFF334155)
+              : const Color(0xFF1E293B),
+          width: 1,
+        ),
+      ),
+      insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+    ),
     textTheme: TextTheme(
       titleLarge: SaatyType.headingStyle(palette.inkPrimary, size: 20),
       titleMedium: SaatyType.headingStyle(palette.inkPrimary, size: 16),

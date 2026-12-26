@@ -247,10 +247,26 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
             navigatorKey: c.navigatorKey,
             scaffoldMessengerKey: c.messengerKey,
             debugShowCheckedModeBanner: false,
-            builder: (context, child) => ClerkSessionBridge(
-              onUserIdChanged: c.handleClerkUserChanged,
-              child: child ?? const SizedBox.shrink(),
-            ),
+            builder: (context, child) {
+              final theme = Theme.of(context);
+              final isWide = MediaQuery.sizeOf(context).width >= 600;
+              return Theme(
+                data: theme.copyWith(
+                  snackBarTheme: isWide
+                      ? theme.snackBarTheme.copyWith(
+                          width: 420,
+                          insetPadding: const EdgeInsets.only(bottom: 20),
+                        )
+                      : theme.snackBarTheme.copyWith(
+                          insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        ),
+                ),
+                child: ClerkSessionBridge(
+                  onUserIdChanged: c.handleClerkUserChanged,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              );
+            },
             title: 'ساعتي',
             locale: const Locale('ar'),
             supportedLocales: const [Locale('ar')],

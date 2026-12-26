@@ -38,7 +38,7 @@ class AppController extends ChangeNotifier {
       onChanged: _notify,
       refreshWidgets: _refreshWidgets,
       showSnack: showSnack,
-      showSnackBar: (bar) => messengerKey.currentState?.showSnackBar(bar),
+      showSnackBar: showSnackBar,
       scheduleCloudSync: () => sync.scheduleAutoCloudSync(),
       syncStreakRiskReminder: _syncStreakRiskReminder,
       syncGoalDeadlineReminders: _syncGoalDeadlineReminders,
@@ -263,6 +263,7 @@ class AppController extends ChangeNotifier {
   StreamSubscription<Uri?>? _widgetClickSub;
   Timer? _startupBgTimer;
   Timer? _startupSyncTimer;
+  Timer? _snackBarSafetyTimer;
 
   /// Resolves once the startup content phase has finished, or has failed.
   Future<void> get contentSettled => _contentSettled.future;
@@ -274,6 +275,8 @@ class AppController extends ChangeNotifier {
     _startupBgTimer = null;
     _startupSyncTimer?.cancel();
     _startupSyncTimer = null;
+    _snackBarSafetyTimer?.cancel();
+    _snackBarSafetyTimer = null;
     _widgetClickSub?.cancel();
     _widgetClickSub = null;
     dependencies.miniMode.clearStateChanged();
@@ -940,8 +943,30 @@ class AppController extends ChangeNotifier {
     unawaited(timer.syncCrossDeviceConnection());
   }
 
-  void showSnack(String msg) {
-    messengerKey.currentState?.showSnackBar(SnackBar(content: Text(msg)));
+  void showSnack(String msg) => showSnackBar(SnackBar(content: Text(msg)));
+
+  void showSnackBar(SnackBar bar) {
+    _snackBarSafetyTimer?.cancel();
+    _snackBarSafetyTimer = null;
+    final messenger = messengerKey.currentState;
+    if (messenger == null) return;
+    messenger.hideCurrentSnackBar();
+    final ctrl = messenger.showSnackBar(bar);
+    // Guarantee auto-dismiss even when Windows reports accessibleNavigation=true
+    // and the SnackBar carries an action (which pauses Flutter's built-in timer).
+    _snackBarSafetyTimer = Timer(
+      bar.duration + const Duration(milliseconds: 500),
+      () {
+        _snackBarSafetyTimer = null;
+        if (!_disposed) ctrl.close();
+      },
+    );
+    unawaited(
+      ctrl.closed.whenComplete(() {
+        _snackBarSafetyTimer?.cancel();
+        _snackBarSafetyTimer = null;
+      }),
+    );
   }
 
   // ---------- Goals and health logs ----------

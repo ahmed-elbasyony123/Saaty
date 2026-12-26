@@ -693,6 +693,36 @@ class TimerSessionController extends ChangeNotifier {
     }
   }
 
+  /// Ends the active break phase early and returns to a ready Focus phase
+  /// without recording any Pomodoro session or awarding XP.
+  void skipBreak() {
+    if (isRemoteControlled || timer.phase == PomodoroPhase.focus) return;
+    final endedAtMs = _clock().millisecondsSinceEpoch;
+    final wasOwner = _crossDeviceRole == CrossDeviceSessionRole.owner;
+    timer.stopAt();
+    _stopTicker();
+    _stopHeartbeatTimer();
+    _cancelHandoffTimeoutTimer();
+    unawaited(alarm.cancel());
+    unawaited(_clearPersisted());
+    setCinemaMode(false);
+    timer.advanceTo(
+      PomodoroPhase.focus,
+      PomodoroService.durationSeconds(
+        PomodoroPhase.focus,
+        focusMinutes: state.settings.focusMinutes,
+        shortBreakMinutes: state.settings.shortBreakMinutes,
+        longBreakMinutes: state.settings.longBreakMinutes,
+      ),
+    );
+    _syncKeepAwake();
+    _notifyFloatingTimer();
+    if (wasOwner) {
+      unawaited(_tombstoneOwnedRemote(endedAtMs));
+    }
+    _notify();
+  }
+
   /// The shortest a cancelled or abandoned session can be and still be worth a
   /// row: below this it is a mis-press, not behaviour.
   static const int _minimumEndedSessionSec = 60;

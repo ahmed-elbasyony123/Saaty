@@ -542,6 +542,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _session.resetCurrentPhase();
   }
 
+  void _skipBreak() {
+    HapticService.tap();
+    _session.skipBreak();
+  }
+
   /// One-tap start: begins a focus Pomodoro session right away.
   void _startPomodoroNow() {
     if (_session.isRemoteControlled) return;
@@ -770,6 +775,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ? now.hour
         : slotStartForHour(now.hour, widget.settings.startHour, interval);
 
+    final isBreak = _phase != PomodoroPhase.focus;
+    final canEndFocus = !isBreak && _sessionInProgress;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(vertical: 20),
       child: DesktopHomeGrid(
@@ -815,8 +823,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ? 0
               : (1 - _remainingSec / _sessionTotalSec).clamp(0.0, 1.0),
           isRunning: _session.isYielded ? false : _session.running,
+          primaryLabel: isBreak
+              ? (_running ? 'إيقاف الراحة' : 'ابدأ الراحة')
+              : (_running ? 'إيقاف مؤقت' : 'ابدأ بومودورو'),
+          endLabel: isBreak
+              ? 'تخطّي الراحة'
+              : (widget.settings.overtimeEnabled
+                    ? 'إنهاء الجلسة'
+                    : 'إلغاء الجلسة'),
           onToggle: _session.isRemoteControlled ? null : _toggleStartPause,
-          onEnd: _session.isRemoteControlled ? null : _saveSessionToJournal,
+          onEnd: _session.isRemoteControlled
+              ? null
+              : (isBreak
+                    ? _skipBreak
+                    : (canEndFocus
+                          ? (widget.settings.overtimeEnabled
+                                ? () => unawaited(_session.endSession())
+                                : _resetTimer)
+                          : null)),
           onTaskChanged:
               _session.isRemoteControlled ? null : widget.onTaskChanged,
           currentGoalId: widget.currentGoalId,
@@ -1031,19 +1055,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _saveSessionToJournal() async {
+    if (!_sessionInProgress || _phase != PomodoroPhase.focus) return;
     HapticService.tap();
     // With overtime on, nothing ends the session but the user, so the end
     // control is what records it: one row, with the minutes actually spent.
     // The victory scene it raises offers the same journal check-in the save
     // button used to open directly.
-    if (widget.settings.overtimeEnabled && _sessionInProgress) {
+    if (widget.settings.overtimeEnabled) {
       await _session.endSession();
       return;
     }
-    final workedMin = PomodoroService.elapsedMinutes(
+    final rawWorkedMin = PomodoroService.elapsedMinutes(
       sessionTotalSec: _phaseTotalSec(),
       remainingSec: _remainingSec,
-    ).clamp(1, 24 * 60);
+    );
+    if (rawWorkedMin < 1) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لم يمضِ دقيقة بعد لتسجيل الجلسة')),
+        );
+      }
+      return;
+    }
+    final workedMin = rawWorkedMin.clamp(1, 24 * 60);
     final startedAt =
         _session.sessionStartedAt ??
         DateTime.now().subtract(Duration(minutes: workedMin));

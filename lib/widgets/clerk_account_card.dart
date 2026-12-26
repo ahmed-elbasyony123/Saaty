@@ -60,17 +60,10 @@ class ClerkAccountCard extends StatelessWidget {
     ).push<bool>(MaterialPageRoute(builder: (_) => const ClerkLoginScreen()));
     if (ok == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: const Color(0xFF0F766E),
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.only(
-            top: 24,
-            bottom: 24,
-            left: 16,
-            right: 16,
-          ),
-          duration: const Duration(seconds: 2),
-          content: const Text(
+        const SnackBar(
+          backgroundColor: Color(0xFF0F766E),
+          duration: Duration(seconds: 2),
+          content: Text(
             'تم تسجيل الدخول بنجاح ✅',
             style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
           ),

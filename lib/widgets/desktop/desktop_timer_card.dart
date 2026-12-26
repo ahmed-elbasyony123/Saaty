@@ -32,7 +32,9 @@ class DesktopTimerCard extends StatefulWidget {
     this.stepIndex = 0,
     this.stepCount = 0,
     this.onToggle,
+    this.primaryLabel,
     this.onEnd,
+    this.endLabel,
     this.onShortBreak,
     this.onMinimize,
     this.onOpenTask,
@@ -78,7 +80,9 @@ class DesktopTimerCard extends StatefulWidget {
   final int stepCount;
 
   final VoidCallback? onToggle;
+  final String? primaryLabel;
   final VoidCallback? onEnd;
+  final String? endLabel;
   final VoidCallback? onShortBreak;
   final VoidCallback? onMinimize;
   final VoidCallback? onOpenTask;
@@ -401,7 +405,8 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
                 ),
               ),
               child: Text(
-                widget.isRunning ? 'إيقاف مؤقت' : 'ابدأ بومودورو',
+                widget.primaryLabel ??
+                    (widget.isRunning ? 'إيقاف مؤقت' : 'ابدأ بومودورو'),
                 style: SaatyType.labelStyle(palette.accentOn, size: 14),
               ),
             ),
@@ -415,7 +420,7 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
                         onPressed: widget.onEnd,
                         style: _secondary(palette),
                         child: Text(
-                          'إنهاء الجلسة',
+                          widget.endLabel ?? 'إنهاء الجلسة',
                           style: SaatyType.labelStyle(
                             palette.inkSecondary,
                             size: 13,

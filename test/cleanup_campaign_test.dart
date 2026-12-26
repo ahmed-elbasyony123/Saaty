@@ -7,8 +7,10 @@ import 'package:http/testing.dart';
 import 'package:saaty_journal/app/app_deep_link_router.dart';
 import 'package:saaty_journal/models/app_models.dart';
 import 'package:saaty_journal/models/date_keys.dart';
+import 'package:saaty_journal/platform/platform.dart';
 import 'package:saaty_journal/platform/secure_secret_store.dart';
 import 'package:saaty_journal/screens/eisenhower_screen.dart';
+import 'package:saaty_journal/screens/home_screen.dart';
 import 'package:saaty_journal/screens/onboarding_screen.dart';
 import 'package:saaty_journal/services/active_session_service.dart';
 import 'package:saaty_journal/services/ai_reflection_service.dart';
@@ -16,13 +18,22 @@ import 'package:saaty_journal/services/achievement_service.dart';
 import 'package:saaty_journal/services/arabic_quick_add_parser.dart';
 import 'package:saaty_journal/services/cloud_sync_service.dart';
 import 'package:saaty_journal/services/notion_service.dart';
+import 'package:saaty_journal/services/pomodoro_service.dart';
 import 'package:saaty_journal/services/security_service.dart';
 import 'package:saaty_journal/services/settings_service.dart';
 import 'package:saaty_journal/services/social_league_service.dart';
 import 'package:saaty_journal/services/streak_service.dart';
 import 'package:saaty_journal/services/update_check_service.dart';
+import 'package:saaty_journal/state/app_controller.dart';
+import 'package:saaty_journal/state/app_session_state.dart';
+import 'package:saaty_journal/state/coordinators/journal_goals_controller.dart';
+import 'package:saaty_journal/state/coordinators/timer_session_controller.dart';
+import 'package:saaty_journal/state/session_hooks.dart';
+import 'package:saaty_journal/theme/desktop_theme.dart';
 import 'package:saaty_journal/widgets/app_tour_overlay.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'desktop_host.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -746,5 +757,233 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+  });
+
+  group('SnackBar floating island, break skip, and journal XP guard', () {
+    testWidgets('Floating island SnackBar auto-dismisses even with accessibleNavigation=true', (tester) async {
+      final deps = AppDependencies.fake(
+        capabilities: const PlatformCapabilities.windows(),
+        data: InMemoryAppDataStore(),
+        settings: InMemorySettingsStore(),
+      );
+      final controller = AppController(dependencies: deps);
+      addTearDown(controller.dispose);
+
+      late BuildContext captured;
+      await tester.pumpWidget(
+        MaterialApp(
+          scaffoldMessengerKey: controller.messengerKey,
+          theme: buildDesktopTheme(brightness: Brightness.light),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(1280, 800),
+              accessibleNavigation: true,
+            ),
+            child: Scaffold(
+              body: Builder(
+                builder: (ctx) {
+                  captured = ctx;
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final barTheme = Theme.of(captured).snackBarTheme;
+      expect(barTheme.behavior, SnackBarBehavior.floating);
+      expect(barTheme.showCloseIcon, isTrue);
+
+      controller.showSnackBar(
+        SnackBar(
+          duration: const Duration(milliseconds: 200),
+          content: const Text('تم حذف الساعة'),
+          action: SnackBarAction(label: 'تراجع', onPressed: () {}),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('تم حذف الساعة'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pumpAndSettle();
+      expect(find.text('تم حذف الساعة'), findsNothing);
+    });
+
+    test('TimerSessionController.skipBreak returns cleanly to focus with 0 XP', () async {
+      final data = InMemoryAppDataStore();
+      final settingsStore = InMemorySettingsStore();
+      final state = AppSessionState();
+      state.settings = state.settings.copyWith(focusMinutes: 25, shortBreakMinutes: 5);
+      final deps = AppDependencies.fake(
+        capabilities: const PlatformCapabilities.windows(),
+        data: data,
+        settings: settingsStore,
+      );
+      final hooks = SessionHooks(
+        onChanged: () {},
+        refreshWidgets: () async {},
+        showSnack: (_) {},
+        showSnackBar: (_) {},
+        scheduleCloudSync: () {},
+        syncStreakRiskReminder: () async {},
+        navigatorContext: () => null,
+        updateSettings: (updated) async {
+          state.settings = updated;
+          await settingsStore.saveSettings(updated);
+        },
+        rescheduleReminders: () async {},
+      );
+      final timer = TimerSessionController(
+        dependencies: deps,
+        state: state,
+        hooks: hooks,
+      );
+      addTearDown(timer.dispose);
+
+      timer.timer.advanceTo(PomodoroPhase.shortBreak, 5 * 60);
+      expect(timer.phase, PomodoroPhase.shortBreak);
+
+      timer.skipBreak();
+      expect(timer.phase, PomodoroPhase.focus);
+      expect(timer.running, isFalse);
+      expect(timer.remainingSec, 25 * 60);
+      expect(state.pomodoroSessions, isEmpty);
+    });
+
+    testWidgets('HomeScreen desktop hides end button when idle and skips break without opening checkin', (tester) async {
+      useDesktopWindow(tester);
+      final data = InMemoryAppDataStore();
+      final settingsStore = InMemorySettingsStore();
+      final state = AppSessionState();
+      state.settings = state.settings.copyWith(focusMinutes: 25, shortBreakMinutes: 5);
+      final deps = AppDependencies.fake(
+        capabilities: const PlatformCapabilities.windows(),
+        data: data,
+        settings: settingsStore,
+      );
+      AppDependencies.current = deps;
+      final hooks = SessionHooks(
+        onChanged: () {},
+        refreshWidgets: () async {},
+        showSnack: (_) {},
+        showSnackBar: (_) {},
+        scheduleCloudSync: () {},
+        syncStreakRiskReminder: () async {},
+        navigatorContext: () => null,
+        updateSettings: (updated) async {
+          state.settings = updated;
+          await settingsStore.saveSettings(updated);
+        },
+        rescheduleReminders: () async {},
+      );
+      final session = TimerSessionController(
+        dependencies: deps,
+        state: state,
+        hooks: hooks,
+      );
+      addTearDown(session.dispose);
+
+      var checkinOpened = false;
+      Widget buildHome() => desktopHost(
+            HomeScreen(
+              controller: session,
+              settings: state.settings,
+              entries: const [],
+              goals: const [],
+              todayCalendarEvents: const [],
+              currentTask: 'مهمة اختبار',
+              currentGoalId: null,
+              focusMinutesToday: 0,
+              pomodorosToday: 0,
+              onTaskChanged: (_) {},
+              onGoalChanged: (_) {},
+              onOpenCheckin: ({
+                int? hour,
+                String? dateKey,
+                String? prefillText,
+                String? prefillGoalId,
+              }) {
+                checkinOpened = true;
+              },
+            ),
+          );
+
+      // Idle focus: neither end session nor skip break is shown.
+      await tester.pumpWidget(buildHome());
+      await tester.pump();
+      expect(find.text('إنهاء الجلسة'), findsNothing);
+      expect(find.text('تخطّي الراحة'), findsNothing);
+
+      // During break: shows "تخطّي الراحة" and returns to focus without opening journal check-in.
+      session.timer.advanceTo(PomodoroPhase.shortBreak, 5 * 60);
+      await tester.pumpWidget(buildHome());
+      await tester.pump();
+      expect(find.text('تخطّي الراحة'), findsOneWidget);
+      expect(find.text('إنهاء الجلسة'), findsNothing);
+
+      await tester.tap(find.text('تخطّي الراحة'));
+      await tester.pump();
+      expect(session.phase, PomodoroPhase.focus);
+      expect(checkinOpened, isFalse);
+    });
+
+    test('JournalGoalsController.saveEntry does not double-award +15 XP on same hour slot', () async {
+      SharedPreferences.setMockInitialValues({});
+      final data = InMemoryAppDataStore();
+      final settingsStore = InMemorySettingsStore();
+      final state = AppSessionState();
+      final snacks = <String>[];
+      final deps = AppDependencies.fake(
+        capabilities: const PlatformCapabilities.windows(),
+        data: data,
+        settings: settingsStore,
+      );
+      final hooks = SessionHooks(
+        onChanged: () {},
+        refreshWidgets: () async {},
+        showSnack: snacks.add,
+        showSnackBar: (_) {},
+        scheduleCloudSync: () {},
+        syncStreakRiskReminder: () async {},
+        navigatorContext: () => null,
+        updateSettings: (updated) async {
+          state.settings = updated;
+          await settingsStore.saveSettings(updated);
+        },
+        rescheduleReminders: () async {},
+      );
+      final journal = JournalGoalsController(
+        dependencies: deps,
+        state: state,
+        hooks: hooks,
+      );
+
+      final todayKey = formatDateKey(DateTime.now());
+      await journal.saveEntry(
+        JournalEntry(
+          id: 'e_slot_1',
+          date: todayKey,
+          hour: 14,
+          text: 'أول تسجيل',
+          category: 'عمل',
+        ),
+      );
+      expect(state.streakSummary.totalXp, 15);
+      expect(snacks.last, 'تم تسجيل الساعة (+15 XP) ✓');
+
+      await journal.saveEntry(
+        JournalEntry(
+          id: 'e_slot_2',
+          date: todayKey,
+          hour: 14,
+          text: 'تحديث نفس الساعة',
+          category: 'عمل',
+        ),
+      );
+      expect(state.streakSummary.totalXp, 15);
+      expect(snacks.last, 'تم تحديث الساعة ✓');
+    });
   });
 }

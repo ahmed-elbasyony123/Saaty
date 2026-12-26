@@ -10,7 +10,6 @@ import '../../widgets/adaptive_modal.dart';
 import '../../services/daily_quest_service.dart';
 import '../../services/streak_service.dart';
 import '../../widgets/checkin_sheet.dart';
-import '../../widgets/saaty_cutscene_overlay.dart';
 import '../../services/recurrence_service.dart';
 import '../app_session_state.dart';
 import '../session_hooks.dart';
@@ -125,14 +124,8 @@ class JournalGoalsController {
     bool celebrateIfFirstToday = true,
   }) async {
     final todayKey = formatDateKey(DateTime.now());
-    // The flame is the day's first activity, whatever produced it: an entry, a
-    // finished session or a habit tick. Asking only about entries let a habit
-    // and an entry in the same minute fire it twice (#103).
-    final hadActivityTodayBefore = StreakService.hasActivityOn(
-      dateKey: todayKey,
-      entries: state.entries,
-      pomodoroSessions: state.pomodoroSessions,
-      habitCheckins: state.habitCheckins,
+    final slotAlreadyOccupied = state.entries.any(
+      (e) => e.date == saved.date && e.hour == saved.hour,
     );
 
     var entryToStore = saved;
@@ -187,28 +180,15 @@ class JournalGoalsController {
     unawaited(hooks.syncStreakRiskReminder());
     unawaited(hooks.syncGoalDeadlineReminders());
 
-    // Celebrate the first logged hour of the day.
-    if (celebrateIfFirstToday &&
-        !hadActivityTodayBefore &&
-        entryToStore.date == todayKey) {
-      final summary = StreakService.compute(
-        entries: state.entries,
-        goals: state.goals,
-        totalPomodoros: state.settings.totalPomodoros,
-        bonusXp: state.settings.bonusXp,
-        streakFreezes: state.settings.streakFreezes,
-        pomodoroSessions: state.pomodoroSessions,
-        habitCheckins: state.habitCheckins,
+    // Notify accurately without replaying the streak flame cutscene (journal
+    // entries no longer move streaks since #153) or double-claiming +15 XP on
+    // an overwritten slot.
+    if (celebrateIfFirstToday) {
+      hooks.showSnack(
+        slotAlreadyOccupied
+            ? 'تم تحديث الساعة ✓'
+            : 'تم تسجيل الساعة (+15 XP) ✓',
       );
-      final ctx = hooks.navigatorContext();
-      if (ctx != null) {
-        SaatyCutsceneOverlay.showStreakFlame(
-          ctx,
-          streakDays: summary.currentStreak,
-          xpEarned: 15,
-          accessoryKey: state.settings.mascotAccessory,
-        );
-      }
     }
   }
 
@@ -263,6 +243,7 @@ class JournalGoalsController {
     final deleted = removed;
     hooks.showSnackBar(
       SnackBar(
+        duration: const Duration(seconds: 5),
         content: const Text('تم حذف الساعة'),
         action: deleted == null
             ? null
