@@ -202,7 +202,11 @@ String? _mapErrorText(String raw) {
   if (raw.contains('expired')) {
     return 'انتهت صلاحية رمز التحقق. اطلب رمزاً جديداً.';
   }
-  if (raw.contains('too many requests') || raw.contains('rate limit')) {
+  if (raw.contains('too many requests') ||
+      raw.contains('too many times') ||
+      raw.contains('try again later') ||
+      raw.contains('rate limit') ||
+      raw.contains('429')) {
     return 'محاولات كثيرة متتالية. انتظر قليلاً ثم حاول مرة أخرى.';
   }
   return null;
@@ -219,6 +223,7 @@ class SaatyAuthCard extends StatefulWidget {
     this.googleIdTokenProviderOverride,
     this.nativeGoogleSignInEnabledOverride,
     this.onUseClerkFallback,
+    this.onBrowserOAuthStarted,
     this.initialMode = SaatyAuthMode.signIn,
     this.externalBanner,
   });
@@ -228,6 +233,10 @@ class SaatyAuthCard extends StatefulWidget {
   final GoogleIdTokenProvider? googleIdTokenProviderOverride;
   final bool? nativeGoogleSignInEnabledOverride;
   final VoidCallback? onUseClerkFallback;
+
+  /// Fired right before opening the external browser for Google OAuth so the
+  /// host screen only expects a browser return when one was actually launched.
+  final VoidCallback? onBrowserOAuthStarted;
   final SaatyAuthMode initialMode;
 
   /// Optional status/cancel banner passed from the hosting screen (e.g.
@@ -689,6 +698,7 @@ class _SaatyAuthCardState extends State<SaatyAuthCard> {
           );
         });
       } else if (_useBrowserGoogle) {
+        widget.onBrowserOAuthStarted?.call();
         await widget.session.signInWithGoogleBrowser(context);
         if (!mounted) return;
         if (widget.session.hasUser) {

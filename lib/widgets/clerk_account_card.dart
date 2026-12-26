@@ -407,6 +407,9 @@ class _ClerkSignInSession implements ClerkSignInSession {
     });
     try {
       final result = await action();
+      // Give broadcast errorStream listeners one microtask turn to deliver
+      // asynchronous errors before deciding the call succeeded.
+      await Future<void>.delayed(Duration.zero);
       if (captured != null) throw captured!;
       return result;
     } finally {
@@ -417,6 +420,11 @@ class _ClerkSignInSession implements ClerkSignInSession {
   @override
   Future<void> signInWithGoogleIdToken(GoogleIdTokenResult result) async {
     await _captureClerkError(() async {
+      // Clear any stale incomplete sign-in/sign-up left behind by an earlier
+      // attempt so it neither blocks idTokenSignUp nor leaves pendingAuth true.
+      if (_auth.signIn != null || _auth.signUp != null) {
+        await _auth.resetClient();
+      }
       await _auth.idTokenSignIn(
         provider: clerk.IdTokenProvider.google,
         token: result.idToken,
@@ -426,6 +434,12 @@ class _ClerkSignInSession implements ClerkSignInSession {
           _auth.signUp?.isTransferable == true) {
         await _auth.transfer();
         if (_auth.user != null) return;
+      }
+      if (_auth.signIn?.needsSecondFactor == true) {
+        throw const SaatyAuthException(SaatyAuthErrorCode.secondFactorRequired);
+      }
+      if (_auth.signIn?.needsClientTrust == true) {
+        throw const SaatyAuthException(SaatyAuthErrorCode.clientTrustRequired);
       }
       if (_auth.signIn == null && _auth.signUp == null) {
         await _auth.idTokenSignUp(
@@ -503,7 +517,9 @@ class _ClerkSignInSession implements ClerkSignInSession {
         if (_auth.user != null) return EmailSignUpStep.signedIn;
       }
       if (signUp == null) {
-        return EmailSignUpStep.needsEmailVerification;
+        throw const SaatyAuthException(
+          SaatyAuthErrorCode.missingRequiredFields,
+        );
       }
       if (signUp.missingFields.isNotEmpty) {
         throw const SaatyAuthException(
@@ -512,9 +528,18 @@ class _ClerkSignInSession implements ClerkSignInSession {
       }
       if (signUp.unverified(clerk.Field.emailAddress)) {
         await _auth.attemptSignUp(strategy: clerk.Strategy.emailCode);
+        if (_auth.user != null) return EmailSignUpStep.signedIn;
+        if (_auth.signUp?.isVerifying(clerk.Strategy.emailCode) != true) {
+          throw const SaatyAuthException(
+            SaatyAuthErrorCode.passwordResetNotStarted,
+          );
+        }
         return EmailSignUpStep.needsEmailVerification;
       }
-      return EmailSignUpStep.needsEmailVerification;
+      if (signUp.isVerifying(clerk.Strategy.emailCode)) {
+        return EmailSignUpStep.needsEmailVerification;
+      }
+      throw const SaatyAuthException(SaatyAuthErrorCode.missingRequiredFields);
     });
   }
 
@@ -622,6 +647,11 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   /// read as a browser hand-off, and the screen opened into a confirmation
   /// spinner nobody asked for.
   bool _sawBackground = false;
+
+  /// True only after [SaatyAuthCard] launches an external browser OAuth flow.
+  /// Native Google account picker and email/password forms never set this, so
+  /// a stale Clerk sign-in in memory cannot trigger a false confirming spinner.
+  bool _expectingBrowserReturn = false;
   final ExternalBrowserFlow _flow = ExternalBrowserFlow();
   Timer? _resumeDelayTimer;
   Timer? _retryTimer;
@@ -685,6 +715,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   void _completeLogin() {
     if (_finished || !mounted) return;
     _finished = true;
+    _expectingBrowserReturn = false;
     _resumeDelayTimer?.cancel();
     _retryTimer?.cancel();
     Navigator.of(context).pop(true);
@@ -693,12 +724,19 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final session = _session;
+    final browserOAuthPending =
+        _expectingBrowserReturn ||
+        (_useClerkFallback &&
+            !_googleBusy &&
+            session != null &&
+            session.hasPendingAuthFlow);
     if (state != AppLifecycleState.resumed) {
-      // Leaving the foreground only counts as a browser hand-off when a
-      // sign-in or sign-up flow is actually in flight. Locking the screen,
-      // pulling down the notification shade, or switching apps with nothing
-      // started must not spin "جاري تأكيد تسجيل الدخول..." on return.
-      if (session == null || !session.hasPendingAuthFlow) return;
+      // Leaving the foreground only counts as a browser hand-off when an
+      // external browser OAuth flow is actually in flight. Opening the native
+      // Google sheet, locking the screen, pulling down the notification shade,
+      // or switching apps with a stale Clerk sign-in must not spin
+      // "جاري تأكيد تسجيل الدخول..." on return.
+      if (!browserOAuthPending) return;
       _sawBackground = true;
       _resumeDelayTimer?.cancel();
       _retryTimer?.cancel();
@@ -710,9 +748,9 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     // token into a silent sign-out.
     if (!_sawBackground) return;
     _sawBackground = false;
-    if (session == null ||
-        !session.hasPendingAuthFlow ||
-        !_flow.shouldRefreshOnResume) {
+    final shouldConfirm = browserOAuthPending;
+    _expectingBrowserReturn = false;
+    if (!shouldConfirm || !_flow.shouldRefreshOnResume) {
       return;
     }
     _resumeDelayTimer?.cancel();
@@ -986,6 +1024,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                 key: const Key('saaty-auth-return-link'),
                 onPressed: () => setState(() {
                   _lastError = null;
+                  _expectingBrowserReturn = false;
                   _useClerkFallback = false;
                 }),
                 child: Text(
@@ -1027,7 +1066,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     } catch (e) {
       if (!mounted || _finished) return;
       setState(() {
-        _lastError = 'تعذّر تسجيل الدخول بحساب Google: $e';
+        _lastError = mapSaatyAuthErrorToArabic(e);
       });
     } finally {
       if (mounted) {
@@ -1099,8 +1138,11 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                               externalBanner: _flow.isCancelled
                                   ? _buildCancelledBanner(palette)
                                   : null,
+                              onBrowserOAuthStarted: () =>
+                                  _expectingBrowserReturn = true,
                               onUseClerkFallback: () => setState(() {
                                 _lastError = null;
+                                _expectingBrowserReturn = false;
                                 _useClerkFallback = true;
                               }),
                             ),
@@ -1152,6 +1194,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                                 _retryTimer?.cancel();
                                 setState(() {
                                   _flow.cancel();
+                                  _expectingBrowserReturn = false;
                                   _confirming = false;
                                 });
                               },
