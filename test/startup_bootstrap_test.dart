@@ -153,9 +153,29 @@ void main() {
       await settingsStore.saveSettings(AppSettings(streakFreezes: 3));
       final data = InMemoryAppDataStore();
       // Today and three days ago: the two days between them are what the
-      // freezes cover.
-      await data.upsertEntry(entry(id: 'e1'));
-      await data.upsertEntry(entry(id: 'e2', date: daysAgo(3)));
+      // freezes cover. Streaks only count completed non-manual sessions (#153).
+      final today = DateTime.now();
+      final threeDaysAgo = today.subtract(const Duration(days: 3));
+      await data.insertPomodoroSession(
+        PomodoroSession(
+          id: 'p1',
+          date: formatDateKey(today),
+          startedAt: today.millisecondsSinceEpoch,
+          durationMinutes: 25,
+          endedReason: PomodoroSession.reasonCompleted,
+          xpEarned: 55,
+        ),
+      );
+      await data.insertPomodoroSession(
+        PomodoroSession(
+          id: 'p2',
+          date: daysAgo(3),
+          startedAt: threeDaysAgo.millisecondsSinceEpoch,
+          durationMinutes: 25,
+          endedReason: PomodoroSession.reasonCompleted,
+          xpEarned: 55,
+        ),
+      );
       final c = build(data);
       addTearDown(c.dispose);
 

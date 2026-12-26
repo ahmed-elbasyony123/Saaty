@@ -59,34 +59,52 @@ class StreakService {
   /// check-in rows rather than stored, so un-ticking removes it.
   static const int habitCheckinXp = 5;
 
-  /// True when [dateKey] already carries activity from any source: a journal
-  /// entry, a finished focus session or a habit check-in.
+  static bool _isStreakRepairEntry(JournalEntry e) =>
+      e.id.startsWith('repair_') && e.source == JournalEntry.sourceAi;
+
+  /// Dates that earn or preserve a daily streak (#153):
+  /// - completed non-manual Pomodoro sessions (`countsAsSession && !isManual`
+  ///   and not [PomodoroSession.reasonManual])
+  /// - the app's own monthly free streak repair note (`repair_*`, `sourceAi`)
   ///
-  /// ساعو's flame fires once a day on the first of these, so every writer has
-  /// to ask the same question. Before habits this was `hadEntryTodayBefore`,
-  /// which counted entries only (#103).
+  /// Manual journal entries and habit check-ins still earn XP and count
+  /// elsewhere (logged hours, goals, insights), but never move the streak.
+  static Set<String> _streakActiveDates({
+    required List<JournalEntry> entries,
+    required List<PomodoroSession> pomodoroSessions,
+  }) =>
+      <String>{
+        for (final p in pomodoroSessions)
+          if (p.countsAsSession &&
+              !p.isManual &&
+              p.endedReason != PomodoroSession.reasonManual)
+            p.date,
+        for (final e in entries)
+          if (_isStreakRepairEntry(e)) e.date,
+      };
+
+  /// True when [dateKey] carries streak-qualifying activity: a completed
+  /// non-manual focus session (or a redeemed monthly streak repair note)
+  /// (#153).
   static bool hasActivityOn({
     required String dateKey,
     required List<JournalEntry> entries,
     List<PomodoroSession> pomodoroSessions = const [],
     List<HabitCheckin> habitCheckins = const [],
-  }) {
-    if (entries.any((e) => e.date == dateKey)) return true;
-    if (pomodoroSessions.any(
-      (p) => p.countsAsSession && p.date == dateKey,
-    )) {
-      return true;
-    }
-    return habitCheckins.any((c) => c.date == dateKey && !c.isDeleted);
-  }
+  }) =>
+      _streakActiveDates(
+        entries: entries,
+        pomodoroSessions: pomodoroSessions,
+      ).contains(dateKey);
 
   /// Returns `YYYY-MM` for the calendar month of [dt].
   static String monthKeyFor(DateTime dt) =>
       '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}';
 
-  /// Returns true when the user missed yesterday, had activity two days ago
-  /// (so a streak was broken by that single missed day), and hasn't used their
-  /// one free monthly streak repair yet this calendar month.
+  /// Returns true when the user missed yesterday, had a completed focus session
+  /// two days ago (so a streak was broken by that single missed day), and
+  /// hasn't used their one free monthly streak repair yet this calendar month
+  /// (#153).
   static bool canRepairStreak({
     required List<JournalEntry> entries,
     List<PomodoroSession> pomodoroSessions = const [],
@@ -98,15 +116,10 @@ class StreakService {
     final today = DateTime(ref.year, ref.month, ref.day);
     if (lastRepairMonth == monthKeyFor(today)) return false;
 
-    final activeDates = <String>{
-      ...entries.map((e) => e.date),
-      // A cancelled or abandoned row is recorded for the dataset and is not a
-      // session: it must not keep a streak alive on a day nothing was finished
-      // (#92).
-      ...pomodoroSessions.where((p) => p.countsAsSession).map((p) => p.date),
-      for (final c in habitCheckins)
-        if (!c.isDeleted) c.date,
-    };
+    final activeDates = _streakActiveDates(
+      entries: entries,
+      pomodoroSessions: pomodoroSessions,
+    );
     final yesterdayKey = formatDateKey(today.subtract(const Duration(days: 1)));
     final twoDaysAgoKey =
         formatDateKey(today.subtract(const Duration(days: 2)));
@@ -223,21 +236,17 @@ class StreakService {
     List<PomodoroSession> pomodoroSessions = const [],
     List<HabitCheckin> habitCheckins = const [],
   }) {
-    // Journal entries, completed Pomodoro sessions and habit check-ins all keep
-    // the streak alive: the streak is about the day, not about one habit, so a
-    // missed habit never breaks it (#103).
-    // XP is one award per habit per day, so it counts the rows; the streak is
-    // about the day, so it counts the distinct dates.
+    // Streaks only count completed non-manual Pomodoro sessions (plus the
+    // app's monthly free repair note) (#153). Manual journal entries and habit
+    // check-ins still contribute to XP below.
     final habitRows = [
       for (final c in habitCheckins)
         if (!c.isDeleted) c,
     ];
-    final habitDates = <String>{for (final c in habitRows) c.date};
-    final activeDates = <String>{
-      ...entries.map((e) => e.date),
-      ...pomodoroSessions.where((p) => p.countsAsSession).map((p) => p.date),
-      ...habitDates,
-    };
+    final activeDates = _streakActiveDates(
+      entries: entries,
+      pomodoroSessions: pomodoroSessions,
+    );
     final now = DateTime.now();
 
     // Calculate current streak (today or yesterday counts as active).

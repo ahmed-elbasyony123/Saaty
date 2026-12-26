@@ -12,65 +12,87 @@ JournalEntry _entry(String id, DateTime day, {int hour = 9}) => JournalEntry(
       mood: '🔥',
     );
 
+PomodoroSession _session(
+  String id,
+  DateTime day, {
+  int durationMinutes = 25,
+  bool isManual = false,
+  String? endedReason = PomodoroSession.reasonCompleted,
+  int xpEarned = 55,
+}) =>
+    PomodoroSession(
+      id: id,
+      date: formatDateKey(day),
+      startedAt: day.millisecondsSinceEpoch,
+      durationMinutes: durationMinutes,
+      isManual: isManual,
+      endedReason: endedReason,
+      xpEarned: xpEarned,
+    );
+
 void main() {
   final today = DateTime.now();
 
   group('StreakService.compute', () {
     test('counts consecutive days that end today', () {
-      final entries = [
-        _entry('a', today),
-        _entry('b', today.subtract(const Duration(days: 1))),
-        _entry('c', today.subtract(const Duration(days: 2))),
+      final sessions = [
+        _session('a', today),
+        _session('b', today.subtract(const Duration(days: 1))),
+        _session('c', today.subtract(const Duration(days: 2))),
       ];
       final s = StreakService.compute(
-        entries: entries,
+        entries: [],
         goals: [],
-        totalPomodoros: 0,
+        totalPomodoros: 3,
         bonusXp: 0,
+        pomodoroSessions: sessions,
       );
       expect(s.currentStreak, 3);
       expect(s.longestStreak, 3);
     });
 
     test('yesterday still counts while today is empty', () {
-      final entries = [
-        _entry('a', today.subtract(const Duration(days: 1))),
-        _entry('b', today.subtract(const Duration(days: 2))),
+      final sessions = [
+        _session('a', today.subtract(const Duration(days: 1))),
+        _session('b', today.subtract(const Duration(days: 2))),
       ];
       final s = StreakService.compute(
-        entries: entries,
+        entries: [],
         goals: [],
-        totalPomodoros: 0,
+        totalPomodoros: 2,
         bonusXp: 0,
+        pomodoroSessions: sessions,
       );
       expect(s.currentStreak, 2);
     });
 
     test('a missed day resets the current streak', () {
-      final entries = [
-        _entry('a', today),
-        _entry('b', today.subtract(const Duration(days: 3))),
+      final sessions = [
+        _session('a', today),
+        _session('b', today.subtract(const Duration(days: 3))),
       ];
       final s = StreakService.compute(
-        entries: entries,
+        entries: [],
         goals: [],
-        totalPomodoros: 0,
+        totalPomodoros: 2,
         bonusXp: 0,
+        pomodoroSessions: sessions,
       );
       expect(s.currentStreak, 1);
       expect(s.longestStreak, 1);
     });
 
     test('old run stays as longest streak after a break', () {
-      final entries = [
-        _entry('a', today.subtract(const Duration(days: 2))),
-        _entry('b', today.subtract(const Duration(days: 3))),
+      final sessions = [
+        _session('a', today.subtract(const Duration(days: 2))),
+        _session('b', today.subtract(const Duration(days: 3))),
       ];
       final s = StreakService.compute(
-        entries: entries,
+        entries: [],
         goals: [],
-        totalPomodoros: 0,
+        totalPomodoros: 2,
         bonusXp: 0,
+        pomodoroSessions: sessions,
       );
       expect(s.currentStreak, 0);
       expect(s.longestStreak, 2);
@@ -99,10 +121,11 @@ void main() {
 
     test('last 7 days has 7 slots and today is the last one', () {
       final s = StreakService.compute(
-        entries: [_entry('a', today)],
+        entries: [],
         goals: [],
-        totalPomodoros: 0,
+        totalPomodoros: 1,
         bonusXp: 0,
+        pomodoroSessions: [_session('a', today)],
       );
       expect(s.last7DaysCompleted.length, 7);
       expect(s.last7DaysLabels.length, 7);
@@ -192,54 +215,58 @@ void main() {
     });
 
     test('a streak freeze bridges one missed day', () {
-      final entries = [
-        _entry('a', today),
-        _entry('b', today.subtract(const Duration(days: 2))),
-        _entry('c', today.subtract(const Duration(days: 3))),
+      final sessions = [
+        _session('a', today),
+        _session('b', today.subtract(const Duration(days: 2))),
+        _session('c', today.subtract(const Duration(days: 3))),
       ];
       final withoutFreeze = StreakService.compute(
-        entries: entries,
+        entries: [],
         goals: [],
-        totalPomodoros: 0,
+        totalPomodoros: 3,
         bonusXp: 0,
+        pomodoroSessions: sessions,
       );
       expect(withoutFreeze.currentStreak, 1);
       expect(withoutFreeze.freezesUsed, 0);
 
       final withFreeze = StreakService.compute(
-        entries: entries,
+        entries: [],
         goals: [],
-        totalPomodoros: 0,
+        totalPomodoros: 3,
         bonusXp: 0,
         streakFreezes: 1,
+        pomodoroSessions: sessions,
       );
       expect(withFreeze.currentStreak, 3);
       expect(withFreeze.freezesUsed, 1);
     });
 
     test('two missed days need two freezes', () {
-      final entries = [
-        _entry('a', today),
-        _entry('b', today.subtract(const Duration(days: 3))),
+      final sessions = [
+        _session('a', today),
+        _session('b', today.subtract(const Duration(days: 3))),
       ];
       final s = StreakService.compute(
-        entries: entries,
+        entries: [],
         goals: [],
-        totalPomodoros: 0,
+        totalPomodoros: 2,
         bonusXp: 0,
         streakFreezes: 1,
+        pomodoroSessions: sessions,
       );
       expect(s.currentStreak, 1);
       expect(s.freezesUsed, 1);
     });
 
-    test('freeze does not count days before the first entry', () {
+    test('freeze does not count days before the first completed session', () {
       final s = StreakService.compute(
-        entries: [_entry('a', today)],
+        entries: [],
         goals: [],
-        totalPomodoros: 0,
+        totalPomodoros: 1,
         bonusXp: 0,
         streakFreezes: 3,
+        pomodoroSessions: [_session('a', today)],
       );
       expect(s.currentStreak, 1);
       expect(s.freezesUsed, 0);
@@ -339,6 +366,253 @@ void main() {
     });
   });
 
+  group('completed sessions only (#153)', () {
+    final yesterday = today.subtract(const Duration(days: 1));
+    final twoDaysAgo = today.subtract(const Duration(days: 2));
+
+    test('manual-entry-only day does not extend or keep yesterday streak alive',
+        () {
+      // Yesterday had a manual entry only; today is empty -> streak is 0.
+      final yesterdayManual = StreakService.compute(
+        entries: [_entry('e_y', yesterday)],
+        goals: const [],
+        totalPomodoros: 0,
+        bonusXp: 0,
+      );
+      expect(yesterdayManual.currentStreak, 0);
+      expect(yesterdayManual.longestStreak, 0);
+      expect(yesterdayManual.last7DaysCompleted.last, isFalse);
+
+      // Two days ago completed a session, yesterday only had a manual entry ->
+      // streak is broken (0), even though yesterday has a logged hour.
+      final brokenByManualOnly = StreakService.compute(
+        entries: [_entry('e_y', yesterday)],
+        goals: const [],
+        totalPomodoros: 1,
+        bonusXp: 0,
+        pomodoroSessions: [_session('p_2', twoDaysAgo)],
+      );
+      expect(brokenByManualOnly.currentStreak, 0);
+      expect(brokenByManualOnly.longestStreak, 1);
+
+      // Yesterday completed a session, today only has a manual entry ->
+      // streak stays at 1 (does not extend to 2), and today earns 15 XP.
+      final todayManualAfterSession = StreakService.compute(
+        entries: [_entry('e_t', today)],
+        goals: const [],
+        totalPomodoros: 1,
+        bonusXp: 0,
+        pomodoroSessions: [_session('p_y', yesterday, xpEarned: 55)],
+      );
+      expect(todayManualAfterSession.currentStreak, 1);
+      expect(todayManualAfterSession.longestStreak, 1);
+      expect(todayManualAfterSession.last7DaysCompleted.last, isFalse);
+      expect(todayManualAfterSession.totalXp, 70);
+      expect(
+        todayManualAfterSession.weeklyXp,
+        // Manual entry today always counts in weeklyXp; yesterday's session
+        // counts only when it falls in the same Monday-first week.
+        today.weekday == DateTime.monday ? 15 : 70,
+      );
+    });
+
+    test('habit-check-in-only day does not extend or keep a streak alive', () {
+      final brokenByHabitOnly = StreakService.compute(
+        entries: const [],
+        goals: const [],
+        totalPomodoros: 1,
+        bonusXp: 0,
+        pomodoroSessions: [_session('p_2', twoDaysAgo)],
+        habitCheckins: [
+          HabitCheckin.forDay(habitId: 'h1', date: formatDateKey(yesterday)),
+          HabitCheckin.forDay(habitId: 'h1', date: formatDateKey(today)),
+        ],
+      );
+      expect(brokenByHabitOnly.currentStreak, 0);
+      expect(brokenByHabitOnly.longestStreak, 1);
+      expect(brokenByHabitOnly.last7DaysCompleted.last, isFalse);
+    });
+
+    test('single completed non-manual pomodoro session keeps the streak', () {
+      final s = StreakService.compute(
+        entries: const [],
+        goals: const [],
+        totalPomodoros: 1,
+        bonusXp: 0,
+        pomodoroSessions: [_session('p_1', today)],
+      );
+      expect(s.currentStreak, 1);
+      expect(s.longestStreak, 1);
+      expect(s.last7DaysCompleted.last, isTrue);
+    });
+
+    test('cancelled, abandoned, interrupted and manual sessions do not count',
+        () {
+      final cancelled = _session(
+        'p_cancel',
+        today,
+        endedReason: PomodoroSession.reasonCancelled,
+        xpEarned: 0,
+      );
+      final abandoned = _session(
+        'p_abandon',
+        today,
+        endedReason: PomodoroSession.reasonAbandoned,
+        xpEarned: 0,
+      );
+      final interrupted = _session(
+        'p_interrupt',
+        today,
+        isManual: true,
+        endedReason: PomodoroSession.reasonAbandoned,
+        xpEarned: 0,
+      );
+      final manualFlagged = _session(
+        'p_manual',
+        today,
+        isManual: true,
+        endedReason: PomodoroSession.reasonManual,
+        xpEarned: 0,
+      );
+      final manualReasonOnly = _session(
+        'p_manual_reason',
+        today,
+        isManual: false,
+        endedReason: PomodoroSession.reasonManual,
+        xpEarned: 0,
+      );
+
+      for (final row in [
+        cancelled,
+        abandoned,
+        interrupted,
+        manualFlagged,
+        manualReasonOnly,
+      ]) {
+        final s = StreakService.compute(
+          entries: const [],
+          goals: const [],
+          totalPomodoros: 0,
+          bonusXp: 0,
+          pomodoroSessions: [row],
+        );
+        expect(s.currentStreak, 0, reason: '${row.id} must not count');
+        expect(s.last7DaysCompleted.last, isFalse,
+            reason: '${row.id} must not mark today completed');
+        expect(
+          StreakService.hasActivityOn(
+            dateKey: formatDateKey(today),
+            entries: const [],
+            pomodoroSessions: [row],
+          ),
+          isFalse,
+          reason: '${row.id} must not satisfy hasActivityOn',
+        );
+      }
+    });
+
+    test('midnight-crossing completed session counts for its start day', () {
+      // Started at 23:50 yesterday, finished after midnight today -> filed on
+      // yesterday's date key.
+      final start = DateTime(yesterday.year, yesterday.month, yesterday.day, 23, 50);
+      final startKey = formatDateKey(start);
+      final todayKey = formatDateKey(today);
+      final midnightSession = PomodoroSession(
+        id: 'p_midnight',
+        date: startKey,
+        startedAt: start.millisecondsSinceEpoch,
+        durationMinutes: 25,
+        endedReason: PomodoroSession.reasonCompleted,
+        isManual: false,
+        xpEarned: 55,
+      );
+
+      final s = StreakService.compute(
+        entries: const [],
+        goals: const [],
+        totalPomodoros: 1,
+        bonusXp: 0,
+        pomodoroSessions: [midnightSession],
+      );
+      expect(s.currentStreak, 1);
+      // Yesterday is index 5, today is index 6.
+      expect(s.last7DaysCompleted[5], isTrue);
+      expect(s.last7DaysCompleted[6], isFalse);
+      expect(
+        StreakService.hasActivityOn(
+          dateKey: startKey,
+          entries: const [],
+          pomodoroSessions: [midnightSession],
+        ),
+        isTrue,
+      );
+      expect(
+        StreakService.hasActivityOn(
+          dateKey: todayKey,
+          entries: const [],
+          pomodoroSessions: [midnightSession],
+        ),
+        isFalse,
+      );
+    });
+
+    test('monthly repair uses completed sessions only and restores the streak',
+        () {
+      // Manual entry or habit two days ago does NOT make repair available.
+      expect(
+        StreakService.canRepairStreak(
+          entries: [_entry('e_2', twoDaysAgo)],
+          habitCheckins: [
+            HabitCheckin.forDay(habitId: 'h1', date: formatDateKey(twoDaysAgo)),
+          ],
+          now: today,
+        ),
+        isFalse,
+      );
+
+      // Completed session two days ago + manual entry yesterday: yesterday is
+      // still considered missed, so repair IS available.
+      final sessions = [_session('p_2', twoDaysAgo)];
+      final manualYesterday = [_entry('e_y', yesterday)];
+      expect(
+        StreakService.canRepairStreak(
+          entries: manualYesterday,
+          pomodoroSessions: sessions,
+          now: today,
+        ),
+        isTrue,
+      );
+
+      final beforeRepair = StreakService.compute(
+        entries: manualYesterday,
+        goals: const [],
+        totalPomodoros: 1,
+        bonusXp: 0,
+        pomodoroSessions: sessions,
+      );
+      expect(beforeRepair.currentStreak, 0);
+
+      // Applying buildRepairEntry restores the streak to 2 (twoDaysAgo + repair).
+      final repair = StreakService.buildRepairEntry(now: today);
+      final afterRepair = StreakService.compute(
+        entries: [...manualYesterday, repair],
+        goals: const [],
+        totalPomodoros: 1,
+        bonusXp: 0,
+        pomodoroSessions: sessions,
+      );
+      expect(afterRepair.currentStreak, 2);
+      expect(
+        StreakService.canRepairStreak(
+          entries: [...manualYesterday, repair],
+          pomodoroSessions: sessions,
+          now: today,
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('habits (#103)', () {
     HabitCheckin tick(String habitId, String date) =>
         HabitCheckin.forDay(habitId: habitId, date: date);
@@ -357,7 +631,7 @@ void main() {
           habitCheckins: habits,
         );
 
-    test('a day with only a habit check-in keeps the streak', () {
+    test('a day with only a habit check-in does not keep the streak', () {
       final today = formatDateKey(DateTime.now());
       final yesterday = formatDateKey(
         DateTime.now().subtract(const Duration(days: 1)),
@@ -367,70 +641,46 @@ void main() {
         habits: [tick('h1', yesterday), tick('h1', today)],
       );
 
-      expect(summary.currentStreak, 2);
-      expect(summary.last7DaysCompleted.last, isTrue);
+      expect(summary.currentStreak, 0);
+      expect(summary.last7DaysCompleted.last, isFalse);
+      expect(summary.totalXp, 2 * StreakService.habitCheckinXp);
     });
 
-    test('a habit-only week reads the same as an entry-only week', () {
-      final entryWeek = <JournalEntry>[];
+    test('a habit-only week keeps streak at zero while still awarding XP', () {
       final habitWeek = <HabitCheckin>[];
       for (var i = 0; i < 7; i++) {
         final key = formatDateKey(
           DateTime.now().subtract(Duration(days: i)),
         );
-        entryWeek.add(
-          JournalEntry(
-            id: 'e$i',
-            date: key,
-            hour: 9,
-            text: 'شغل',
-            category: 'عمل',
-            mood: '😊',
-          ),
-        );
         habitWeek.add(tick('h1', key));
       }
 
-      final byEntries = summaryWith(entries: entryWeek);
       final byHabits = summaryWith(habits: habitWeek);
 
-      expect(byHabits.last7DaysCompleted, byEntries.last7DaysCompleted);
-      expect(byHabits.currentStreak, byEntries.currentStreak);
+      expect(byHabits.currentStreak, 0);
+      expect(byHabits.last7DaysCompleted.every((d) => !d), isTrue);
+      expect(byHabits.totalXp, 7 * StreakService.habitCheckinXp);
     });
 
-    test('a habit on a day that already has an entry does not double the day',
+    test('a habit on a day with a completed session does not double the day',
         () {
-      final today = formatDateKey(DateTime.now());
-      final withEntryOnly = summaryWith(
-        entries: [
-          JournalEntry(
-            id: 'e1',
-            date: today,
-            hour: 9,
-            text: 'شغل',
-            category: 'عمل',
-            mood: '😊',
-          ),
-        ],
+      final now = DateTime.now();
+      final today = formatDateKey(now);
+      final withSessionOnly = summaryWith(
+        sessions: [_session('p1', now, xpEarned: 55)],
       );
       final withBoth = summaryWith(
-        entries: [
-          JournalEntry(
-            id: 'e1',
-            date: today,
-            hour: 9,
-            text: 'شغل',
-            category: 'عمل',
-            mood: '😊',
-          ),
-        ],
+        sessions: [_session('p1', now, xpEarned: 55)],
         habits: [tick('h1', today)],
       );
 
-      expect(withBoth.currentStreak, withEntryOnly.currentStreak);
-      expect(withBoth.last7DaysCompleted, withEntryOnly.last7DaysCompleted);
+      expect(withBoth.currentStreak, withSessionOnly.currentStreak);
+      expect(withBoth.last7DaysCompleted, withSessionOnly.last7DaysCompleted);
       // The day is one day; the XP is one award per source.
-      expect(withBoth.totalXp, withEntryOnly.totalXp + StreakService.habitCheckinXp);
+      expect(
+        withBoth.totalXp,
+        withSessionOnly.totalXp + StreakService.habitCheckinXp,
+      );
     });
 
     test('XP is one award per habit per day, read from the rows', () {
@@ -460,31 +710,23 @@ void main() {
       expect(summary.currentStreak, 0);
     });
 
-    test('a missed habit does not break the streak', () {
-      final today = formatDateKey(DateTime.now());
-      final yesterday = formatDateKey(
-        DateTime.now().subtract(const Duration(days: 1)),
-      );
+    test('a missed habit does not break a session-earned streak', () {
+      final now = DateTime.now();
+      final yesterday = now.subtract(const Duration(days: 1));
 
-      // Ticked yesterday, missed today, but today has an entry.
+      // Ticked yesterday, missed today, both days have completed sessions.
       final summary = summaryWith(
-        habits: [tick('h1', yesterday)],
-        entries: [
-          JournalEntry(
-            id: 'e1',
-            date: today,
-            hour: 9,
-            text: 'شغل',
-            category: 'عمل',
-            mood: '😊',
-          ),
+        habits: [tick('h1', formatDateKey(yesterday))],
+        sessions: [
+          _session('p1', yesterday),
+          _session('p2', now),
         ],
       );
 
       expect(summary.currentStreak, 2);
     });
 
-    test('the first-activity guard sees entries, sessions and habits', () {
+    test('hasActivityOn sees completed sessions and repair notes only', () {
       final day = '2026-12-25';
       expect(
         StreakService.hasActivityOn(dateKey: day, entries: const []),
@@ -495,6 +737,38 @@ void main() {
           dateKey: day,
           entries: const [],
           habitCheckins: [tick('h1', day)],
+        ),
+        isFalse,
+      );
+      expect(
+        StreakService.hasActivityOn(
+          dateKey: day,
+          entries: [
+            JournalEntry(
+              id: 'e1',
+              date: day,
+              hour: 9,
+              text: 'يدوي',
+              category: 'عمل',
+              mood: '😊',
+            ),
+          ],
+        ),
+        isFalse,
+      );
+      expect(
+        StreakService.hasActivityOn(
+          dateKey: day,
+          entries: [
+            JournalEntry(
+              id: 'repair_$day',
+              date: day,
+              hour: 12,
+              text: 'repair',
+              category: 'تطوير ذاتي',
+              source: JournalEntry.sourceAi,
+            ),
+          ],
         ),
         isTrue,
       );

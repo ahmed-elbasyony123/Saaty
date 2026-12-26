@@ -94,14 +94,14 @@ void main() {
     expect(rows.single.id, HabitCheckin.checkinIdFor(habit.id, '2026-12-25'));
   });
 
-  test('a habit ticked day keeps the streak alive and earns 5 XP', () async {
+  test('a habit ticked day earns 5 XP without moving the streak', () async {
     final habit = await addHabit();
     final today = DateTime.now();
 
     await habits.toggleToday(habit, now: today);
 
-    expect(state.streakSummary.currentStreak, 1);
-    expect(state.streakSummary.last7DaysCompleted.last, isTrue);
+    expect(state.streakSummary.currentStreak, 0);
+    expect(state.streakSummary.last7DaysCompleted.last, isFalse);
     expect(state.streakSummary.totalXp, 5);
     expect(state.streakSummary.weeklyXp, 5);
   });
@@ -118,7 +118,8 @@ void main() {
     expect(state.streakSummary.currentStreak, 0);
   });
 
-  test('a day with an entry and a habit is one active day, not two', () async {
+  test('a day with an entry and a habit awards both XP without moving streak',
+      () async {
     final habit = await addHabit();
     final today = DateTime.now();
     final todayKey = formatDateKey(today);
@@ -136,9 +137,8 @@ void main() {
 
     await habits.toggleToday(habit, now: today);
 
-    expect(state.streakSummary.currentStreak, 1);
-    // 15 for the entry + 5 for the habit: the day is one day, the awards are
-    // one per source.
+    expect(state.streakSummary.currentStreak, 0);
+    // 15 for the entry + 5 for the habit: XP is one award per source.
     expect(state.streakSummary.totalXp, 20);
   });
 

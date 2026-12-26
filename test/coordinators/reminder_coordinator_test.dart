@@ -93,11 +93,13 @@ void main() {
     expect(reminders.lastMuteUntil!.isAfter(before), isTrue);
   });
 
-  test('the streak reminder sees today activity from entries', () async {
+  test('the streak reminder sees today activity from completed sessions only',
+      () async {
+    final now = DateTime.now();
     await data.upsertEntry(
       JournalEntry(
         id: 'e1',
-        date: formatDateKey(DateTime.now()),
+        date: formatDateKey(now),
         hour: 9,
         text: 'worked',
         category: 'work',
@@ -108,7 +110,21 @@ void main() {
     final coordinator = build();
 
     await coordinator.syncStreakRiskReminder();
+    expect(reminders.lastHasActivityToday, isFalse);
 
+    await data.insertPomodoroSession(
+      PomodoroSession(
+        id: 'p1',
+        date: formatDateKey(now),
+        startedAt: now.millisecondsSinceEpoch,
+        durationMinutes: 25,
+        endedReason: PomodoroSession.reasonCompleted,
+        xpEarned: 55,
+      ),
+    );
+    state.pomodoroSessions = await data.getAllPomodoroSessions();
+
+    await coordinator.syncStreakRiskReminder();
     expect(reminders.lastHasActivityToday, isTrue);
   });
 
