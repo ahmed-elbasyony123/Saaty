@@ -211,11 +211,24 @@ class ClerkAccountCard extends StatelessWidget {
 abstract class ClerkSignInSession {
   bool get hasUser;
 
+  /// True when Clerk failed to fetch its environment (`env.isEmpty`), which
+  /// otherwise makes `ClerkAuthentication` render an empty white widget.
+  bool get isUnavailable => false;
+
+  /// True only while a sign-in or sign-up attempt is actively in flight (for
+  /// example after the user tapped an OAuth button that opened the browser).
+  /// Leaving the foreground with nothing in flight — locking the screen or
+  /// pulling down the notification shade — must never start confirmation.
+  bool get hasPendingAuthFlow => false;
+
   /// True when the active Clerk instance exposes `Strategy.oauthTokenGoogle`
   /// (`google_one_tap`) as an allowed first factor.
   bool get supportsGoogleIdToken => false;
 
   Future<void> refresh();
+
+  /// Retries loading the Clerk environment after an initial failure.
+  Future<void> retryInitialization() async {}
 
   /// Exchanges a native Google ID token for a Clerk session (signing up if
   /// the account does not exist yet).
@@ -233,11 +246,23 @@ class _ClerkSignInSession implements ClerkSignInSession {
   bool get hasUser => _auth.user != null;
 
   @override
+  bool get isUnavailable => _auth.isNotAvailable;
+
+  @override
+  bool get hasPendingAuthFlow => _auth.isSigningIn || _auth.isSigningUp;
+
+  @override
   bool get supportsGoogleIdToken =>
       _auth.env.config.firstFactors.contains(clerk.Strategy.oauthTokenGoogle);
 
   @override
   Future<void> refresh() => _auth.refreshClient();
+
+  @override
+  Future<void> retryInitialization() async {
+    await _auth.initialize();
+    _auth.update();
+  }
 
   @override
   Future<void> signInWithGoogleIdToken(GoogleIdTokenResult result) async {
@@ -292,6 +317,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
   ClerkSignInSession? _session;
   bool _confirming = false;
   bool _googleBusy = false;
+  bool _retryingInit = false;
   bool _finished = false;
 
   /// Whether the app actually left the foreground. A resume is only a return
@@ -357,10 +383,13 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final session = _session;
     if (state != AppLifecycleState.resumed) {
-      // Leaving the foreground is the only in-process signal that the user may
-      // be in the browser: the package opens it, and this side gets no callback
-      // for that. So this is where a hand-off starts.
+      // Leaving the foreground only counts as a browser hand-off when a
+      // sign-in or sign-up flow is actually in flight. Locking the screen,
+      // pulling down the notification shade, or switching apps with nothing
+      // started must not spin "جاري تأكيد تسجيل الدخول..." on return.
+      if (session == null || !session.hasPendingAuthFlow) return;
       _sawBackground = true;
       _resumeDelayTimer?.cancel();
       _retryTimer?.cancel();
@@ -372,7 +401,11 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
     // token into a silent sign-out.
     if (!_sawBackground) return;
     _sawBackground = false;
-    if (!_flow.shouldRefreshOnResume) return;
+    if (session == null ||
+        !session.hasPendingAuthFlow ||
+        !_flow.shouldRefreshOnResume) {
+      return;
+    }
     _resumeDelayTimer?.cancel();
     _resumeDelayTimer = Timer(_resumeRefreshDelay, () {
       if (mounted && !_finished) _confirmLogin();
@@ -432,8 +465,80 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
         ClerkAuthService.nativeGoogleSignInEnabled;
     if (!flagEnabled || !_isAndroid) return false;
     final session = _session;
-    if (session == null || !session.supportsGoogleIdToken) return false;
+    if (session == null ||
+        session.isUnavailable ||
+        !session.supportsGoogleIdToken) {
+      return false;
+    }
     return _googleIdTokenProvider.isConfigured;
+  }
+
+  Future<void> _retryUnavailableInit() async {
+    final session = _session;
+    if (session == null || _retryingInit || _finished) return;
+    setState(() {
+      _retryingInit = true;
+      _lastError = null;
+    });
+    try {
+      await session.retryInitialization();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _lastError = 'تعذّر إعادة الاتصال بخدمة الدخول: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _retryingInit = false);
+      }
+    }
+  }
+
+  Widget _buildUnavailableCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      key: const Key('clerk-unavailable-card'),
+      margin: const EdgeInsets.all(16),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: cs.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Icon(Icons.cloud_off_rounded, size: 36, color: cs.error),
+            const SizedBox(height: 12),
+            const Text(
+              'تعذّر الاتصال بخدمة تسجيل الدخول',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'تأكد من اتصال الإنترنت أو من إعدادات الـ DNS ثم اضغط إعادة المحاولة.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              key: const Key('clerk-unavailable-retry'),
+              onPressed: _retryingInit ? null : _retryUnavailableInit,
+              icon: _retryingInit
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh_rounded),
+              label: Text(_retryingInit ? 'جاري المحاولة...' : 'إعادة المحاولة'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _signInWithNativeGoogle() async {
@@ -540,8 +645,12 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                             ),
                           ),
                         ],
-                        widget.authContentOverride ??
-                            ClerkErrorListener(child: ClerkAuthentication()),
+                        (_session?.isUnavailable == true)
+                            ? _buildUnavailableCard(context)
+                            : (widget.authContentOverride ??
+                                ClerkErrorListener(
+                                  child: ClerkAuthentication(),
+                                )),
                       ],
                     ),
                   ),
