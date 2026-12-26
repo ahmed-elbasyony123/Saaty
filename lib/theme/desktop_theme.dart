@@ -108,23 +108,35 @@ ThemeData buildDesktopTheme({
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: palette.sidebar,
-      isDense: true,
+      filled: false,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      labelStyle: SaatyType.bodyStyle(
+        palette.inkSecondary,
+        size: 14,
+      ).copyWith(height: 1.2),
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith((states) {
+        final color = states.contains(WidgetState.focused)
+            ? palette.accent
+            : palette.inkSecondary;
+        return SaatyType.labelStyle(color, size: 13).copyWith(height: 1.15);
+      }),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
         borderSide: hairline,
+        gapPadding: 6,
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
         borderSide: hairline,
+        gapPadding: 6,
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(SaatyShape.rowRadius),
         borderSide: BorderSide(
           color: palette.accent,
-          width: SaatyShape.hairline,
+          width: 1.5,
         ),
+        gapPadding: 6,
       ),
     ),
     scrollbarTheme: ScrollbarThemeData(

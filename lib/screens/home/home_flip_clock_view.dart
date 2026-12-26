@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/app_models.dart';
@@ -9,14 +11,11 @@ import '../../widgets/saaty_flip_clock.dart';
 
 /// True full-screen mechanical Flip Clock surface for focus sessions.
 ///
-/// Adapts layout and proportions per device class:
-/// - **Phone Portrait**: stacked vertical `MM` over `SS` cards
-/// - **Phone Landscape**: edge-to-edge horizontal `MM : SS` desk clock
-/// - **Tablet & Windows Laptop**: large horizontal `MM : SS` with full chrome
-///   hidden by the shell and real OS full-screen on Windows.
-///
-/// Includes 7 built-in colour palettes (with a dedicated pure-black AMOLED
-/// mode and subtle minute-based anti-burn-in drift when controls are hidden).
+/// The clock and its task line sit on a motionless [Stack] layer so fading the
+/// surrounding controls never causes a vertical jump. Chrome (top header and
+/// bottom controls) fades out automatically after [autoHideDuration] while a
+/// session is running, or immediately when switching to pure-black AMOLED mode,
+/// and fades back in on hover (desktop) or tap.
 class HomeFlipClockView extends StatefulWidget {
   final int remainingSec;
   final PomodoroPhase phase;
@@ -50,6 +49,8 @@ class HomeFlipClockView extends StatefulWidget {
   final Widget? crossDeviceBanner;
   final VoidCallback? onExitRemoteView;
   final bool isDesktop;
+  final Duration autoHideDuration;
+  final bool autoHideEnabled;
 
   const HomeFlipClockView({
     super.key,
@@ -85,6 +86,8 @@ class HomeFlipClockView extends StatefulWidget {
     this.crossDeviceBanner,
     this.onExitRemoteView,
     this.isDesktop = false,
+    this.autoHideDuration = const Duration(seconds: 3),
+    this.autoHideEnabled = true,
   });
 
   @override
@@ -101,6 +104,113 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
   ];
 
   bool _chromeVisible = true;
+  bool _paletteOpen = false;
+  Timer? _idleTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleAutoHide();
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeFlipClockView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.running && widget.running) {
+      if (_chromeVisible) _scheduleAutoHide();
+    } else if (oldWidget.running && !widget.running) {
+      _idleTimer?.cancel();
+      if (!_chromeVisible) {
+        setState(() => _chromeVisible = true);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _idleTimer?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleAutoHide([Duration? delay]) {
+    _idleTimer?.cancel();
+    if (!widget.autoHideEnabled || !widget.running || _paletteOpen) return;
+    _idleTimer = Timer(delay ?? widget.autoHideDuration, () {
+      if (!mounted) return;
+      setState(() {
+        _chromeVisible = false;
+        _paletteOpen = false;
+      });
+    });
+  }
+
+  void _revealChrome({bool resetTimer = true}) {
+    if (!_chromeVisible) {
+      setState(() => _chromeVisible = true);
+    }
+    if (resetTimer) _scheduleAutoHide();
+  }
+
+  void _toggleChromeOnTap() {
+    HapticService.select();
+    if (_chromeVisible) {
+      _idleTimer?.cancel();
+      setState(() {
+        _chromeVisible = false;
+        _paletteOpen = false;
+      });
+    } else {
+      _revealChrome();
+    }
+  }
+
+  void _togglePalette() {
+    HapticService.select();
+    setState(() {
+      _chromeVisible = true;
+      _paletteOpen = !_paletteOpen;
+    });
+    if (_paletteOpen) {
+      _idleTimer?.cancel();
+    } else {
+      _scheduleAutoHide();
+    }
+  }
+
+  void _handleSelectTheme(FlipClockTheme theme) {
+    HapticService.select();
+    widget.onSelectFlipTheme(theme);
+    setState(() {
+      _paletteOpen = false;
+      if (theme == FlipClockTheme.amoled) {
+        _chromeVisible = false;
+      }
+    });
+    if (theme == FlipClockTheme.amoled) {
+      _idleTimer?.cancel();
+    } else {
+      _scheduleAutoHide(const Duration(milliseconds: 1200));
+    }
+  }
+
+  void _handleToggleAmoled() {
+    HapticService.select();
+    final enteringAmoled = widget.flipTheme != FlipClockTheme.amoled;
+    widget.onToggleAmoledTheme();
+    if (enteringAmoled) {
+      _idleTimer?.cancel();
+      setState(() {
+        _chromeVisible = false;
+        _paletteOpen = false;
+      });
+    } else {
+      setState(() {
+        _chromeVisible = true;
+        _paletteOpen = false;
+      });
+      _scheduleAutoHide();
+    }
+  }
 
   String get _shortPhaseBadge =>
       widget.phase == PomodoroPhase.focus ? 'تركيز' : 'راحة';
@@ -117,22 +227,17 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
         : 'ربط بهدف وخطوة فرعية';
   }
 
-  void _toggleChrome() {
-    HapticService.select();
-    setState(() => _chromeVisible = !_chromeVisible);
-  }
-
   @override
   Widget build(BuildContext context) {
     final appPalette = SaatyPaletteScope.paletteOf(context);
     final appBrightness = Theme.of(context).brightness;
+    final isAmoled = widget.flipTheme == FlipClockTheme.amoled;
+    final isAmoledDim = isAmoled && !_chromeVisible;
     final colors = widget.flipTheme.resolve(
       appPalette,
       appBrightness,
-      amoledDim: widget.flipTheme == FlipClockTheme.amoled && !_chromeVisible,
+      amoledDim: isAmoledDim,
     );
-    final isAmoled = widget.flipTheme == FlipClockTheme.amoled;
-    final isAmoledDim = isAmoled && !_chromeVisible;
     final total = widget.phaseTotalSec;
     final progress = total > 0
         ? (widget.remainingSec / total).clamp(0.0, 1.0)
@@ -162,154 +267,160 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
           );
         }
       },
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: _toggleChrome,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          color: colors.background,
-          width: double.infinity,
-          height: double.infinity,
-          child: SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final maxW = constraints.maxWidth;
-                final maxH = constraints.maxHeight;
-                final isPhonePortrait = maxW < 600 && maxH > maxW;
-                final isPhoneLandscape = maxH < 520 && maxW >= maxH;
-                final isCompactHeight = maxH < 520;
-                final hPad = maxW >= 900 ? 40.0 : (maxW >= 600 ? 28.0 : 18.0);
-                final vPad = isCompactHeight ? 8.0 : 14.0;
-                final clockDirection = isPhonePortrait
-                    ? Axis.vertical
-                    : Axis.horizontal;
+      child: MouseRegion(
+        onHover: widget.isDesktop ? (_) => _revealChrome() : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: _toggleChromeOnTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            color: colors.background,
+            width: double.infinity,
+            height: double.infinity,
+            child: SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final maxW = constraints.maxWidth;
+                  final maxH = constraints.maxHeight;
+                  final isPhonePortrait = maxW < 600 && maxH > maxW;
+                  final isPhoneLandscape = maxH < 520 && maxW >= maxH;
+                  final isCompactHeight = maxH < 520;
+                  final hPad = maxW >= 900 ? 36.0 : (maxW >= 600 ? 24.0 : 16.0);
+                  final edgeVPad = isCompactHeight ? 8.0 : 14.0;
+                  final clockDirection = isPhonePortrait
+                      ? Axis.vertical
+                      : Axis.horizontal;
 
-                final double maxTileWidth;
-                final double maxTileHeight;
-                if (isPhonePortrait) {
-                  maxTileWidth = 280;
-                  maxTileHeight = 230;
-                } else if (isPhoneLandscape) {
-                  maxTileWidth = 280;
-                  maxTileHeight = 260;
-                } else if (maxW < 900) {
-                  maxTileWidth = 320;
-                  maxTileHeight = 350;
-                } else {
-                  maxTileWidth = 380;
-                  maxTileHeight = 410;
-                }
+                  final double maxTileWidth;
+                  final double maxTileHeight;
+                  if (isPhonePortrait) {
+                    maxTileWidth = 280;
+                    maxTileHeight = 230;
+                  } else if (isPhoneLandscape) {
+                    maxTileWidth = 280;
+                    maxTileHeight = 260;
+                  } else if (maxW < 900) {
+                    maxTileWidth = 320;
+                    maxTileHeight = 350;
+                  } else {
+                    maxTileWidth = 380;
+                    maxTileHeight = 410;
+                  }
 
-                return Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: hPad,
-                    vertical: vPad,
-                  ),
-                  child: Column(
+                  final heroClearanceTop = isCompactHeight ? 52.0 : 68.0;
+                  final heroClearanceBottom = isCompactHeight ? 58.0 : 96.0;
+
+                  final heroContent = Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (_chromeVisible) ...[
-                        _header(
-                          colors,
-                          label,
-                          isAmoled: isAmoled,
-                          narrow: maxW < 400,
+                      if (maxH >= 220) ...[
+                        Text(
+                          displayTask,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _chromeVisible && !isAmoledDim
+                                ? colors.ink
+                                : colors.inkMuted,
+                            fontSize: maxW >= 600 ? 19 : 15,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                        if (maxH >= 340) ...[
-                          SizedBox(height: isCompactHeight ? 4 : 8),
-                          _themeSwatchBar(colors),
-                        ],
-                        if (widget.showClockAndBattery && maxH >= 540) ...[
-                          const SizedBox(height: 8),
-                          Center(child: widget.clockPill),
-                        ],
+                        SizedBox(height: isPhonePortrait ? 14 : 18),
                       ],
-                      Expanded(
-                        child: LayoutBuilder(
-                          builder: (context, bodyConstraints) {
-                            final bodyH = bodyConstraints.maxHeight;
-                            final tightHeight = bodyH < 240;
-                            final showTaskInTight = bodyH >= 150;
-                            final showMeta = _chromeVisible && !tightHeight;
-
-                            final clockWidget = SaatyFlipClock.fromSeconds(
-                              remainingSec: widget.remainingSec,
-                              phaseBadge: isAmoledDim ? null : _shortPhaseBadge,
-                              progress: isAmoledDim ? null : progress,
-                              showProgressBar: !isAmoledDim,
-                              amoledDim: isAmoledDim,
-                              flipTheme: widget.flipTheme,
-                              direction: clockDirection,
-                              maxTileWidth: maxTileWidth,
-                              maxTileHeight: maxTileHeight,
-                            );
-
-                            final inner = Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (showMeta) ...[
-                                  _roundsRow(colors),
-                                  SizedBox(height: isPhonePortrait ? 8 : 10),
-                                  _taskTitle(
-                                    colors,
-                                    displayTask,
-                                    wide: maxW >= 600,
-                                  ),
-                                  SizedBox(height: isPhonePortrait ? 6 : 10),
-                                  _subtaskRow(colors),
-                                  SizedBox(height: isPhonePortrait ? 16 : 22),
-                                ] else if (_chromeVisible &&
-                                    tightHeight &&
-                                    showTaskInTight) ...[
-                                  Text(
-                                    displayTask,
-                                    textAlign: TextAlign.center,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: colors.ink,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                ],
-                                Flexible(child: clockWidget),
-                              ],
-                            );
-
-                            if (isAmoledDim) {
-                              return AnimatedAlign(
-                                duration: const Duration(milliseconds: 1400),
-                                curve: Curves.easeInOut,
-                                alignment: _burnInOffsets[shiftIdx],
-                                child: inner,
-                              );
-                            }
-                            return Center(child: inner);
-                          },
+                      Flexible(
+                        child: SaatyFlipClock.fromSeconds(
+                          remainingSec: widget.remainingSec,
+                          phaseBadge: isAmoledDim ? null : _shortPhaseBadge,
+                          progress: isAmoledDim ? null : progress,
+                          showProgressBar: !isAmoledDim,
+                          amoledDim: isAmoledDim,
+                          flipTheme: widget.flipTheme,
+                          direction: clockDirection,
+                          maxTileWidth: maxTileWidth,
+                          maxTileHeight: maxTileHeight,
                         ),
                       ),
-                      if (_chromeVisible) ...[
-                        SizedBox(height: isCompactHeight ? 8 : 14),
-                        _footer(colors),
-                        if (maxH >= 520) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            widget.isDesktop
-                                ? 'اضغط على الخلفية لإخفاء الأزرار · Esc للخروج'
-                                : 'اضغط على الخلفية لإخفاء الأزرار',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: colors.inkMuted.withValues(alpha: 0.72),
-                              fontSize: 11,
+                    ],
+                  );
+
+                  return Stack(
+                    children: [
+                      // Layer 1: Motionless hero clock & task line.
+                      Positioned.fill(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            hPad,
+                            heroClearanceTop,
+                            hPad,
+                            heroClearanceBottom,
+                          ),
+                          child: isAmoledDim
+                              ? AnimatedAlign(
+                                  duration: const Duration(milliseconds: 1400),
+                                  curve: Curves.easeInOut,
+                                  alignment: _burnInOffsets[shiftIdx],
+                                  child: heroContent,
+                                )
+                              : Center(child: heroContent),
+                        ),
+                      ),
+
+                      // Layer 2: Floating top chrome + on-demand palette.
+                      Positioned(
+                        top: edgeVPad,
+                        left: hPad,
+                        right: hPad,
+                        child: AnimatedOpacity(
+                          key: const Key('flip_clock_top_chrome'),
+                          opacity: _chromeVisible ? 1.0 : 0.0,
+                          duration: const Duration(milliseconds: 320),
+                          curve: Curves.easeOutCubic,
+                          child: IgnorePointer(
+                            ignoring: !_chromeVisible,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _header(
+                                  colors,
+                                  label,
+                                  isAmoled: isAmoled,
+                                  narrow: maxW < 420,
+                                ),
+                                if (_paletteOpen) ...[
+                                  const SizedBox(height: 8),
+                                  _themeSwatchBar(colors),
+                                ],
+                              ],
                             ),
                           ),
-                        ],
-                      ],
+                        ),
+                      ),
+
+                      // Layer 3: Floating bottom chrome.
+                      Positioned(
+                        bottom: edgeVPad,
+                        left: hPad,
+                        right: hPad,
+                        child: AnimatedOpacity(
+                          key: const Key('flip_clock_bottom_chrome'),
+                          opacity: _chromeVisible ? 1.0 : 0.0,
+                          duration: const Duration(milliseconds: 320),
+                          curve: Curves.easeOutCubic,
+                          child: IgnorePointer(
+                            ignoring: !_chromeVisible,
+                            child: _bottomChrome(
+                              colors,
+                              showMeta: maxH >= 520 && !widget.isRemoteControlled,
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -324,138 +435,178 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
     required bool narrow,
   }) {
     return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Flexible(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: colors.accent.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: colors.accent.withValues(alpha: 0.42)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.timer_rounded, color: colors.accent, size: 16),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: colors.ink,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.accent.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: colors.accent.withValues(alpha: 0.42),
                     ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.timer_rounded, color: colors.accent, size: 16),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: colors.ink,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (widget.effectiveHardMode &&
+                  widget.phase == PomodoroPhase.focus) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (widget.hardModeBroken
+                            ? Colors.amber
+                            : const Color(0xFFEF4444))
+                        .withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: (widget.hardModeBroken
+                              ? Colors.amber
+                              : const Color(0xFFEF4444))
+                          .withValues(alpha: 0.6),
+                    ),
+                  ),
+                  child: Icon(
+                    widget.hardModeBroken
+                        ? Icons.warning_amber_rounded
+                        : Icons.lock_rounded,
+                    color: widget.hardModeBroken
+                        ? Colors.amber
+                        : const Color(0xFFFCA5A5),
+                    size: 14,
                   ),
                 ),
               ],
-            ),
+            ],
           ),
         ),
-        if (widget.effectiveHardMode &&
-            widget.phase == PomodoroPhase.focus) ...[
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: (widget.hardModeBroken
-                      ? Colors.amber
-                      : const Color(0xFFEF4444))
-                  .withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: (widget.hardModeBroken
-                        ? Colors.amber
-                        : const Color(0xFFEF4444))
-                    .withValues(alpha: 0.6),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              key: const Key('flip_clock_palette_btn'),
+              tooltip: 'تغيير ألوان الساعة',
+              style: _paletteOpen
+                  ? IconButton.styleFrom(
+                      backgroundColor: colors.accent.withValues(alpha: 0.2),
+                      foregroundColor: colors.accent,
+                    )
+                  : null,
+              onPressed: _togglePalette,
+              icon: Icon(
+                Icons.palette_outlined,
+                color: _paletteOpen ? colors.accent : colors.inkMuted,
+                size: 20,
               ),
             ),
-            child: Icon(
-              widget.hardModeBroken
-                  ? Icons.warning_amber_rounded
-                  : Icons.lock_rounded,
-              color: widget.hardModeBroken
-                  ? Colors.amber
-                  : const Color(0xFFFCA5A5),
-              size: 14,
+            IconButton(
+              key: const Key('flip_clock_amoled_btn'),
+              tooltip: isAmoled ? 'إيقاف وضع AMOLED' : 'وضع AMOLED الأسود',
+              style: isAmoled
+                  ? IconButton.styleFrom(
+                      backgroundColor: colors.accent.withValues(alpha: 0.2),
+                      foregroundColor: colors.accent,
+                    )
+                  : null,
+              onPressed: _handleToggleAmoled,
+              icon: Icon(
+                Icons.nights_stay_rounded,
+                color: isAmoled ? colors.accent : colors.inkMuted,
+                size: 20,
+              ),
             ),
-          ),
-        ],
-        const Spacer(),
-        IconButton(
-          key: const Key('flip_clock_amoled_btn'),
-          tooltip: isAmoled ? 'إيقاف وضع AMOLED' : 'وضع AMOLED الأسود',
-          style: isAmoled
-              ? IconButton.styleFrom(
-                  backgroundColor: colors.accent.withValues(alpha: 0.2),
-                  foregroundColor: colors.accent,
-                )
-              : null,
-          onPressed: () {
-            HapticService.select();
-            widget.onToggleAmoledTheme();
-          },
-          icon: Icon(
-            Icons.nights_stay_rounded,
-            color: isAmoled ? colors.accent : colors.inkMuted,
-            size: 20,
-          ),
+            IconButton(
+              key: const Key('flip_clock_toggle_btn'),
+              tooltip: 'العودة للمؤقت الدائري',
+              onPressed: () {
+                HapticService.select();
+                widget.onExitFlipClock();
+              },
+              icon: Icon(
+                Icons.donut_large_rounded,
+                color: colors.inkMuted,
+                size: 20,
+              ),
+            ),
+            if (!(widget.effectiveHardMode &&
+                    widget.phase == PomodoroPhase.focus) &&
+                widget.onMinimizeTimer != null)
+              IconButton(
+                tooltip: 'تصغير للشريط العائم',
+                onPressed: () {
+                  HapticService.tap();
+                  widget.onNotifyFloatingTimer();
+                  widget.onMinimizeTimer!();
+                },
+                icon: Icon(
+                  Icons.picture_in_picture_alt_rounded,
+                  color: colors.inkMuted,
+                  size: 20,
+                ),
+              ),
+            if (narrow)
+              IconButton(
+                tooltip: 'إنهاء الجلسة',
+                onPressed: () {
+                  _revealChrome();
+                  widget.onCancelSession();
+                },
+                icon: Icon(Icons.close_rounded, color: colors.inkMuted, size: 20),
+              )
+            else
+              TextButton.icon(
+                onPressed: () {
+                  _revealChrome();
+                  widget.onCancelSession();
+                },
+                icon: Icon(Icons.close_rounded, color: colors.inkMuted, size: 18),
+                label: Text(
+                  'إنهاء الجلسة',
+                  style: TextStyle(color: colors.inkMuted),
+                ),
+              ),
+          ],
         ),
-        IconButton(
-          key: const Key('flip_clock_toggle_btn'),
-          tooltip: 'العودة للمؤقت الدائري',
-          onPressed: () {
-            HapticService.select();
-            widget.onExitFlipClock();
-          },
-          icon: Icon(
-            Icons.donut_large_rounded,
-            color: colors.inkMuted,
-            size: 20,
-          ),
-        ),
-        if (!(widget.effectiveHardMode &&
-                widget.phase == PomodoroPhase.focus) &&
-            widget.onMinimizeTimer != null)
-          IconButton(
-            tooltip: 'تصغير للشريط العائم',
-            onPressed: () {
-              HapticService.tap();
-              widget.onNotifyFloatingTimer();
-              widget.onMinimizeTimer!();
-            },
-            icon: Icon(
-              Icons.picture_in_picture_alt_rounded,
-              color: colors.inkMuted,
-              size: 20,
-            ),
-          ),
-        if (narrow)
-          IconButton(
-            tooltip: 'إنهاء الجلسة',
-            onPressed: widget.onCancelSession,
-            icon: Icon(Icons.close_rounded, color: colors.inkMuted, size: 20),
-          )
-        else
-          TextButton.icon(
-            onPressed: widget.onCancelSession,
-            icon: Icon(Icons.close_rounded, color: colors.inkMuted, size: 18),
-            label: Text(
-              'إنهاء الجلسة',
-              style: TextStyle(color: colors.inkMuted),
-            ),
-          ),
       ],
     );
   }
 
   Widget _themeSwatchBar(FlipClockPalette colors) {
-    return Center(
+    return Align(
+      alignment: AlignmentDirectional.centerEnd,
       child: Container(
-        height: 36,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
           color: colors.chromeSurface,
           borderRadius: BorderRadius.circular(999),
@@ -486,10 +637,7 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
         child: InkWell(
           key: Key('flip_clock_theme_${theme.key}'),
           customBorder: const CircleBorder(),
-          onTap: () {
-            HapticService.select();
-            widget.onSelectFlipTheme(theme);
-          },
+          onTap: () => _handleSelectTheme(theme),
           child: SizedBox(
             width: 34,
             height: 34,
@@ -560,9 +708,120 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
     );
   }
 
-  Widget _roundsRow(FlipClockPalette colors) {
+  Widget _bottomChrome(FlipClockPalette colors, {required bool showMeta}) {
+    if (widget.isRemoteControlled) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.crossDeviceBanner != null)
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: widget.crossDeviceBanner!,
+              ),
+            ),
+          if (widget.onExitRemoteView != null) ...[
+            const SizedBox(height: 10),
+            TextButton(
+              onPressed: widget.onExitRemoteView,
+              child: Text(
+                'العودة للرئيسية',
+                style: TextStyle(color: colors.inkMuted),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (showMeta) ...[
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 6,
+            children: [
+              _roundsPill(colors),
+              _subtaskChip(colors),
+            ],
+          ),
+          const SizedBox(height: 10),
+        ],
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton.outlined(
+                onPressed: () {
+                  _revealChrome();
+                  widget.onReset();
+                },
+                icon: Icon(Icons.refresh, color: colors.inkMuted),
+                tooltip: 'إعادة ضبط',
+                style: IconButton.styleFrom(
+                  side: BorderSide(color: colors.border),
+                ),
+              ),
+              const SizedBox(width: 18),
+              FilledButton.icon(
+                onPressed: () {
+                  _revealChrome();
+                  widget.onRequestStopOrPause();
+                },
+                icon: Icon(
+                  widget.running
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                ),
+                label: Text(widget.running ? 'إيقاف مؤقت' : 'متابعة'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.accent,
+                  foregroundColor: colors.accentOn,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 26,
+                    vertical: 12,
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 18),
+              IconButton.outlined(
+                onPressed: () {
+                  _revealChrome();
+                  widget.onSaveSession();
+                },
+                icon: Icon(Icons.bookmark_add_outlined, color: colors.inkMuted),
+                tooltip: 'حفظ في الجورنال',
+                style: IconButton.styleFrom(
+                  side: BorderSide(color: colors.border),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (widget.crossDeviceBanner != null) ...[
+          const SizedBox(height: 10),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: widget.crossDeviceBanner!,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _roundsPill(FlipClockPalette colors) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           'جولة ${(widget.focusDoneInCycle + (widget.phase == PomodoroPhase.focus ? 1 : 0)).clamp(1, widget.settings.pomodoroRounds)} من ${widget.settings.pomodoroRounds}',
@@ -596,74 +855,63 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
     );
   }
 
-  Widget _taskTitle(
-    FlipClockPalette colors,
-    String task, {
-    required bool wide,
-  }) {
-    return Text(
-      task,
-      textAlign: TextAlign.center,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        color: colors.ink,
-        fontSize: wide ? 22 : 17,
-        fontWeight: FontWeight.w700,
-      ),
-    );
-  }
-
-  Widget _subtaskRow(FlipClockPalette colors) {
+  Widget _subtaskChip(FlipClockPalette colors) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Flexible(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: widget.canSplitSession
-                ? widget.onSwitchSubtask
-                : widget.onOpenGoalMilestonePicker,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              decoration: BoxDecoration(
-                color: colors.ink.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: colors.ink.withValues(alpha: 0.16)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.checklist_rounded, color: colors.accent, size: 16),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      _subtaskLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.ink,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
+        InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () {
+            _revealChrome();
+            if (widget.canSplitSession) {
+              widget.onSwitchSubtask();
+            } else {
+              widget.onOpenGoalMilestonePicker();
+            }
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: colors.ink.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: colors.ink.withValues(alpha: 0.16)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.checklist_rounded, color: colors.accent, size: 15),
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 200),
+                  child: Text(
+                    _subtaskLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.ink,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    color: colors.inkMuted,
-                    size: 16,
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: colors.inkMuted,
+                  size: 16,
+                ),
+              ],
             ),
           ),
         ),
         if (widget.canSplitSession && widget.selectedMilestone != null) ...[
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           TextButton.icon(
-            onPressed: widget.onCompleteSubtaskAndSwitch,
-            icon: Icon(Icons.done_all_rounded, color: colors.accent, size: 16),
+            onPressed: () {
+              _revealChrome();
+              widget.onCompleteSubtaskAndSwitch();
+            },
+            icon: Icon(Icons.done_all_rounded, color: colors.accent, size: 15),
             label: Text(
               'خلصتها',
               style: TextStyle(
@@ -679,84 +927,6 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
           ),
-        ],
-      ],
-    );
-  }
-
-  Widget _footer(FlipClockPalette colors) {
-    if (widget.isRemoteControlled) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (widget.crossDeviceBanner != null) widget.crossDeviceBanner!,
-          if (widget.onExitRemoteView != null) ...[
-            const SizedBox(height: 10),
-            TextButton(
-              onPressed: widget.onExitRemoteView,
-              child: Text(
-                'العودة للرئيسية',
-                style: TextStyle(color: colors.inkMuted),
-              ),
-            ),
-          ],
-        ],
-      );
-    }
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton.outlined(
-                onPressed: widget.onReset,
-                icon: Icon(Icons.refresh, color: colors.inkMuted),
-                tooltip: 'إعادة ضبط',
-                style: IconButton.styleFrom(
-                  side: BorderSide(color: colors.border),
-                ),
-              ),
-              const SizedBox(width: 18),
-              FilledButton.icon(
-                onPressed: widget.onRequestStopOrPause,
-                icon: Icon(
-                  widget.running
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                ),
-                label: Text(widget.running ? 'إيقاف مؤقت' : 'متابعة'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: colors.accent,
-                  foregroundColor: colors.accentOn,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 26,
-                    vertical: 12,
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 18),
-              IconButton.outlined(
-                onPressed: widget.onSaveSession,
-                icon: Icon(Icons.bookmark_add_outlined, color: colors.inkMuted),
-                tooltip: 'حفظ في الجورنال',
-                style: IconButton.styleFrom(
-                  side: BorderSide(color: colors.border),
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (widget.crossDeviceBanner != null) ...[
-          const SizedBox(height: 10),
-          widget.crossDeviceBanner!,
         ],
       ],
     );

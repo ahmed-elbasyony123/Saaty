@@ -49,10 +49,11 @@ class _SettingsCategoryPageState extends State<SettingsCategoryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       appBar: AppBar(title: Text(widget.category.title)),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 32 + bottomInset),
         children: [widget.builder(context, _settings, _apply)],
       ),
     );

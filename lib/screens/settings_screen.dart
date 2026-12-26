@@ -202,7 +202,12 @@ class SettingsScreen extends StatelessWidget {
     final embedded = embeddedCategory;
     if (embedded != null) return _buildPane(context, embedded);
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        16,
+        16,
+        32 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         for (final category in _visibleCategories) ...[
           _SettingsCategoryTile(
@@ -242,7 +247,12 @@ class SettingsScreen extends StatelessWidget {
   Widget _rail(BuildContext context, SettingsCategory active) {
     final cs = Theme.of(context).colorScheme;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
+      padding: EdgeInsets.fromLTRB(
+        8,
+        10,
+        8,
+        24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
@@ -313,7 +323,12 @@ class SettingsScreen extends StatelessWidget {
 
   Widget _paneBody(BuildContext context, SettingsCategory category) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        16,
+        20,
+        40 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         Text(
           category.title,

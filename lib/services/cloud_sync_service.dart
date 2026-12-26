@@ -867,6 +867,8 @@ class CloudSyncService {
         // Every later step merges against these rows, so a journal table that
         // did not arrive stops the run here, and the message says which of the
         // two causes it was (#130).
+        final authError =
+            entriesFetch.statusCode == 401 || entriesFetch.statusCode == 403;
         return CloudSyncResult(
           false,
           entriesFetch.missingTable
@@ -874,7 +876,9 @@ class CloudSyncService {
                   missingTables: const ['saaty_entries'],
                   unreadableTables: const [],
                 )
-              : 'فشل تنزيل البيانات. تأكد من تنفيذ ملفات مجلد supabase/migrations.',
+              : authError
+              ? 'تعذّر التحقق من جلسة الحساب مع الخادم (${entriesFetch.statusCode}). تأكد من تسجيل الدخول وربط Clerk مع Supabase.'
+              : 'فشل تنزيل البيانات. تأكد من الاتصال بالإنترنت وإعدادات الخادم.',
         );
       }
       final remoteById = <String, Map<String, dynamic>>{

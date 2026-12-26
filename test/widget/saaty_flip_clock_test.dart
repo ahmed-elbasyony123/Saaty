@@ -328,54 +328,137 @@ void main() {
       });
     }
 
-    testWidgets('theme swatches, AMOLED button, and tap-to-hide chrome work', (
-      tester,
-    ) async {
-      final pickedThemes = <FlipClockTheme>[];
-      var amoledToggles = 0;
+    testWidgets(
+      'palette button, theme swatches, AMOLED fade, auto-hide, and banner width work',
+      (tester) async {
+        final pickedThemes = <FlipClockTheme>[];
+        var amoledToggles = 0;
 
-      await pumpCinema(
-        tester,
-        size: const Size(1280, 800),
-        flipClockMode: true,
-        flipClockTheme: FlipClockTheme.amoled,
-        onSetFlipClockMode: (_) {},
-        onSelectFlipClockTheme: pickedThemes.add,
-        onToggleFlipClockAmoled: () => amoledToggles++,
-        isDesktop: true,
-      );
+        await pumpCinema(
+          tester,
+          size: const Size(1280, 800),
+          flipClockMode: true,
+          flipClockTheme: FlipClockTheme.classic,
+          onSetFlipClockMode: (_) {},
+          onSelectFlipClockTheme: pickedThemes.add,
+          onToggleFlipClockAmoled: () => amoledToggles++,
+          isDesktop: true,
+        );
 
-      final bgContainer = tester.widget<AnimatedContainer>(
-        find
-            .ancestor(
-              of: find.byType(SaatyFlipClock),
-              matching: find.byType(AnimatedContainer),
-            )
-            .first,
-      );
-      expect(bgContainer.decoration, const BoxDecoration(color: Colors.black));
+        // Chrome starts visible and palette is closed.
+        AnimatedOpacity topChrome() => tester.widget<AnimatedOpacity>(
+          find.byKey(const Key('flip_clock_top_chrome')),
+        );
+        expect(topChrome().opacity, 1.0);
+        expect(find.byKey(const Key('flip_clock_theme_emerald')), findsNothing);
 
-      await tester.tap(find.byKey(const Key('flip_clock_theme_emerald')));
-      await tester.tap(find.byKey(const Key('flip_clock_theme_paper')));
-      await tester.tap(find.byKey(const Key('flip_clock_amoled_btn')));
-      await tester.pump();
-      expect(pickedThemes, [FlipClockTheme.emerald, FlipClockTheme.paper]);
-      expect(amoledToggles, 1);
+        // Open palette and pick a theme swatch -> palette closes automatically.
+        await tester.tap(find.byKey(const Key('flip_clock_palette_btn')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('flip_clock_theme_emerald')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('flip_clock_theme_emerald')));
+        await tester.pump();
+        expect(pickedThemes, [FlipClockTheme.emerald]);
+        expect(find.byKey(const Key('flip_clock_theme_emerald')), findsNothing);
 
-      // Tap empty corner to hide chrome, then tap again to bring it back.
-      expect(find.byKey(const Key('flip_clock_toggle_btn')), findsOneWidget);
-      await tester.tapAt(const Offset(40, 400));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('flip_clock_toggle_btn')), findsNothing);
-      final dimmedClock = tester.widget<SaatyFlipClock>(
-        find.byType(SaatyFlipClock),
-      );
-      expect(dimmedClock.amoledDim, isTrue);
+        // Auto-fade triggers after idle timeout.
+        await tester.pump(const Duration(milliseconds: 1400));
+        await tester.pumpAndSettle();
+        expect(topChrome().opacity, 0.0);
 
-      await tester.tapAt(const Offset(40, 400));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('flip_clock_toggle_btn')), findsOneWidget);
-    });
+        // Tap anywhere to reveal chrome again.
+        await tester.tapAt(const Offset(40, 400));
+        await tester.pumpAndSettle();
+        expect(topChrome().opacity, 1.0);
+
+        // Pressing AMOLED invokes callback and immediately fades chrome out.
+        await tester.tap(find.byKey(const Key('flip_clock_amoled_btn')));
+        await tester.pumpAndSettle();
+        expect(amoledToggles, 1);
+        expect(topChrome().opacity, 0.0);
+
+        // Render with AMOLED active and verify pure black + dimmed clock +
+        // constrained cross-device banner on wide desktop.
+        tester.view.physicalSize = const Size(1920, 1080);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildDesktopTheme(brightness: Brightness.dark),
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: SaatyPaletteScope(
+                palette: SaatyPalette.dark,
+                metrics: SaatyMetrics.forWidth(1920),
+                child: Scaffold(
+                  body: HomeFlipClockView(
+                    remainingSec: 25 * 60,
+                    phase: PomodoroPhase.focus,
+                    running: true,
+                    effectiveHardMode: false,
+                    hardModeBroken: false,
+                    focusDoneInCycle: 1,
+                    phaseTotalSec: 50 * 60,
+                    taskText: 'مهمة',
+                    selectedGoal: null,
+                    selectedMilestone: null,
+                    settings: AppSettings(),
+                    showClockAndBattery: true,
+                    clockPill: const Text('13:30'),
+                    flipTheme: FlipClockTheme.amoled,
+                    onSelectFlipTheme: (_) {},
+                    onToggleAmoledTheme: () {},
+                    onExitFlipClock: () {},
+                    onRequestStopOrPause: () {},
+                    onOpenGoalMilestonePicker: () {},
+                    canSplitSession: false,
+                    segmentMinutes: 0,
+                    onSwitchSubtask: () {},
+                    onCompleteSubtaskAndSwitch: () {},
+                    onReset: () {},
+                    onCancelSession: () {},
+                    onSaveSession: () {},
+                    onMinimizeTimer: null,
+                    onNotifyFloatingTimer: () {},
+                    isDesktop: true,
+                    autoHideEnabled: false,
+                    crossDeviceBanner: const SizedBox(
+                      width: double.infinity,
+                      child: Text('متابعة على جهاز آخر'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        final bgContainer = tester.widget<AnimatedContainer>(
+          find
+              .ancestor(
+                of: find.byType(SaatyFlipClock),
+                matching: find.byType(AnimatedContainer),
+              )
+              .first,
+        );
+        expect(bgContainer.decoration, const BoxDecoration(color: Colors.black));
+        // Unreadable ClockPill is no longer rendered.
+        expect(find.text('13:30'), findsNothing);
+        // Cross-device banner is constrained instead of stretching full width.
+        final bannerSize = tester.getSize(
+          find
+              .ancestor(
+                of: find.text('متابعة على جهاز آخر'),
+                matching: find.byType(SizedBox),
+              )
+              .first,
+        );
+        expect(bannerSize.width, lessThanOrEqualTo(360));
+      },
+    );
   });
 
   group('DesktopTimerCard Flip Clock integration', () {

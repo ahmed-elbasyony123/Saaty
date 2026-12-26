@@ -721,16 +721,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ),
     const SizedBox(height: 14),
     SegmentedButton<ReminderMode>(
+      showSelectedIcon: false,
       segments: const [
         ButtonSegment(
           value: ReminderMode.alarm,
           icon: Icon(Icons.alarm),
-          label: Text('منبّه واضح'),
+          label: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('منبّه واضح', maxLines: 1, softWrap: false),
+          ),
         ),
         ButtonSegment(
           value: ReminderMode.notification,
           icon: Icon(Icons.notifications_none),
-          label: Text('إشعار هادئ'),
+          label: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('إشعار هادئ', maxLines: 1, softWrap: false),
+          ),
         ),
       ],
       selected: {_mode},

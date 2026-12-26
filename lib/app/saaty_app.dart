@@ -12,6 +12,7 @@ import '../screens/onboarding_screen.dart';
 import '../services/clerk_auth_service.dart';
 import '../state/app_controller.dart';
 import '../widgets/clerk_session_bridge.dart';
+import '../widgets/desktop/desktop_title_bar.dart';
 import 'app_deep_link_router.dart';
 import 'auth_bootstrap_controller.dart';
 import 'main_shell.dart';
@@ -221,13 +222,19 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
 
         final home = widget.homeOverride ??
             (c.loading
-                ? const Scaffold(
-                    body: Center(child: CircularProgressIndicator()),
+                ? _desktopFrame(
+                    c,
+                    const Scaffold(
+                      body: Center(child: CircularProgressIndicator()),
+                    ),
                   )
                 : !c.settings.onboardingDone
-                    ? OnboardingScreen(
-                        initialSettings: c.settings,
-                        onCompleted: c.updateSettings,
+                    ? _desktopFrame(
+                        c,
+                        OnboardingScreen(
+                          initialSettings: c.settings,
+                          onCompleted: c.updateSettings,
+                        ),
                       )
                     : MiniModeHost(
                         controller: c,
@@ -276,6 +283,45 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
         return ClerkAuth(
           config: clerkConfig,
           child: app,
+        );
+      },
+    );
+  }
+
+  /// Wraps pre-shell desktop screens (loading and onboarding) in Saaty's
+  /// custom [DesktopTitleBar] so Windows users can still drag, minimise,
+  /// maximise, and close the window when the native frame is hidden.
+  Widget _desktopFrame(AppController c, Widget child) {
+    if (!c.capabilities.isDesktop) return child;
+    return Builder(
+      builder: (ctx) {
+        final brightness = Theme.of(ctx).brightness;
+        final accent = SaatyAccents.resolve(
+          c.settings.themeColorKey,
+          brightness,
+        );
+        final palette = SaatyPalette.of(brightness).withAccent(accent);
+        final metrics = SaatyMetrics.forWidth(MediaQuery.sizeOf(ctx).width);
+        return SaatyPaletteScope(
+          palette: palette,
+          metrics: metrics,
+          child: Scaffold(
+            backgroundColor: palette.canvas,
+            body: Column(
+              children: [
+                DesktopTitleBar(
+                  title: 'ساعتي',
+                  showWindowControls: true,
+                  onMinimize: () => c.dependencies.window.minimize(),
+                  onMaximizeToggle: () =>
+                      c.dependencies.window.toggleMaximize(),
+                  onClose: () => unawaited(c.desktopShell.quit()),
+                  onDragStart: () => c.dependencies.window.startDragging(),
+                ),
+                Expanded(child: child),
+              ],
+            ),
+          ),
         );
       },
     );

@@ -642,42 +642,62 @@ class _StreaksScreenState extends State<StreaksScreen>
   }
 
   Widget _subTabSwitcher(int claimableAchCount) {
-    return SegmentedButton<int>(
-      segments: [
-        const ButtonSegment(
-          value: 0,
-          icon: Icon(Icons.local_fire_department_rounded),
-          label: Text('السلسلة'),
-        ),
-        ButtonSegment(
-          value: 2,
-          icon: const Icon(Icons.military_tech_rounded),
-          label: Text(
-            claimableAchCount > 0 ? 'الإنجازات ($claimableAchCount)' : 'الإنجازات',
-          ),
-        ),
-        const ButtonSegment(
-          value: 1,
-          icon: Icon(Icons.emoji_events_rounded),
-          label: Text('الدوري'),
-        ),
-        if (widget.settings.habitsEnabled)
-          const ButtonSegment(
-            value: 3,
-            icon: Icon(Icons.repeat_rounded),
-            label: Text('العادات'),
-          ),
-      ],
-      selected: {
-        (_subTab == 3 && !widget.settings.habitsEnabled) ? 0 : _subTab,
-      },
-      onSelectionChanged: (s) {
-        HapticService.select();
-        setState(() => _subTab = s.first);
-        if (s.first == 1) {
-          _loadLiveLeague();
-          widget.onLeagueOpened?.call();
-        }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 520;
+        Widget segLabel(String text) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(text, maxLines: 1, softWrap: false),
+        );
+        return SegmentedButton<int>(
+          showSelectedIcon: false,
+          style: compact
+              ? SegmentedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  visualDensity: VisualDensity.compact,
+                )
+              : null,
+          segments: [
+            ButtonSegment(
+              value: 0,
+              icon: compact
+                  ? null
+                  : const Icon(Icons.local_fire_department_rounded),
+              label: segLabel('السلسلة'),
+            ),
+            ButtonSegment(
+              value: 2,
+              icon: compact ? null : const Icon(Icons.military_tech_rounded),
+              label: segLabel(
+                claimableAchCount > 0
+                    ? 'الإنجازات ($claimableAchCount)'
+                    : 'الإنجازات',
+              ),
+            ),
+            ButtonSegment(
+              value: 1,
+              icon: compact ? null : const Icon(Icons.emoji_events_rounded),
+              label: segLabel('الدوري'),
+            ),
+            if (widget.settings.habitsEnabled)
+              ButtonSegment(
+                value: 3,
+                icon: compact ? null : const Icon(Icons.repeat_rounded),
+                label: segLabel('العادات'),
+              ),
+          ],
+          selected: {
+            (_subTab == 3 && !widget.settings.habitsEnabled) ? 0 : _subTab,
+          },
+          onSelectionChanged: (s) {
+            HapticService.select();
+            setState(() => _subTab = s.first);
+            if (s.first == 1) {
+              _loadLiveLeague();
+              widget.onLeagueOpened?.call();
+            }
+          },
+        );
       },
     );
   }

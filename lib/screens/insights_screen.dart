@@ -149,9 +149,22 @@ class _InsightsScreenState extends State<InsightsScreen> {
             ),
             const SizedBox(height: 10),
             SegmentedButton<int>(
+              showSelectedIcon: false,
               segments: const [
-                ButtonSegment(value: 7, label: Text('آخر 7 أيام')),
-                ButtonSegment(value: 30, label: Text('آخر 30 يوم')),
+                ButtonSegment(
+                  value: 7,
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('آخر 7 أيام', maxLines: 1, softWrap: false),
+                  ),
+                ),
+                ButtonSegment(
+                  value: 30,
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('آخر 30 يوم', maxLines: 1, softWrap: false),
+                  ),
+                ),
               ],
               selected: {_rangeDays},
               onSelectionChanged: (s) => setState(() => _rangeDays = s.first),
@@ -208,9 +221,22 @@ class _InsightsScreenState extends State<InsightsScreen> {
               ),
               const Spacer(),
               SegmentedButton<int>(
+                showSelectedIcon: false,
                 segments: const [
-                  ButtonSegment(value: 7, label: Text('آخر 7 أيام')),
-                  ButtonSegment(value: 30, label: Text('آخر 30 يوم')),
+                  ButtonSegment(
+                    value: 7,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('آخر 7 أيام', maxLines: 1, softWrap: false),
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: 30,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('آخر 30 يوم', maxLines: 1, softWrap: false),
+                    ),
+                  ),
                 ],
                 selected: {_rangeDays},
                 onSelectionChanged: (s) => setState(() => _rangeDays = s.first),

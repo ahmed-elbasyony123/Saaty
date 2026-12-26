@@ -568,7 +568,7 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
                   border: OutlineInputBorder(),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
               DropdownButtonFormField<String>(
                 initialValue: _category,
                 decoration: const InputDecoration(
@@ -582,7 +582,7 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
                   if (v != null) setState(() => _category = v);
                 },
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
               TextField(
                 controller: _hoursCtrl,
                 keyboardType: TextInputType.number,
@@ -591,7 +591,7 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
                   border: OutlineInputBorder(),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
               InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: () async {

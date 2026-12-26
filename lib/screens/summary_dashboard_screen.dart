@@ -91,12 +91,32 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('لوحة الملخص والإنجاز')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           SegmentedButton<bool>(
+            showSelectedIcon: false,
             segments: const [
-              ButtonSegment(value: false, icon: Icon(Icons.today_rounded), label: Text('ملخص اليوم')),
-              ButtonSegment(value: true, icon: Icon(Icons.date_range_rounded), label: Text('ملخص الأسبوع')),
+              ButtonSegment(
+                value: false,
+                icon: Icon(Icons.today_rounded),
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('ملخص اليوم', maxLines: 1, softWrap: false),
+                ),
+              ),
+              ButtonSegment(
+                value: true,
+                icon: Icon(Icons.date_range_rounded),
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('ملخص الأسبوع', maxLines: 1, softWrap: false),
+                ),
+              ),
             ],
             selected: {_isWeekly},
             onSelectionChanged: (s) => setState(() => _isWeekly = s.first),
