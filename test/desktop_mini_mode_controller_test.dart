@@ -33,6 +33,8 @@ class _FakeWindow implements WindowService {
   @override
   Future<void> toggleMaximize() async {}
   @override
+  Future<void> setFullScreen(bool fullScreen) async {}
+  @override
   Future<void> close() async {}
   @override
   Future<void> setAlwaysOnTop(bool value) async => alwaysOnTop = value;

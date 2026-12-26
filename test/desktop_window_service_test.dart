@@ -42,6 +42,9 @@ class _FakeDriver implements WindowDriver {
   Future<void> startDragging() async => dragCalls++;
 
   @override
+  Future<void> setFullScreen(bool fullScreen) async {}
+
+  @override
   Future<void> setMinimumSize(Size size) async => minimumSize = size;
 
   @override
