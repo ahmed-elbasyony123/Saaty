@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// A `/releases/latest` payload shaped like GitHub's: one asset per platform,
 /// plus the blockmap GitHub adds next to an installer.
 String _releaseJson({
-  String tag = 'v1.9.0',
+  String tag = 'v2.0.0',
   bool withInstaller = true,
 }) {
   final assets = <Map<String, Object?>>[
@@ -60,7 +60,7 @@ void main() {
       final decoded = jsonDecode(_releaseJson()) as Map<String, dynamic>;
       expect(
         UpdateCheckService.windowsInstallerUrl(decoded['assets']),
-        'https://github.com/o/r/releases/download/v1.9.0/Saaty-Windows-Setup.exe',
+        'https://github.com/o/r/releases/download/v2.0.0/Saaty-Windows-Setup.exe',
       );
     });
 
@@ -141,12 +141,12 @@ void main() {
         'Saaty-Windows/$kCurrentAppVersion',
       );
       expect(info, isNotNull);
-      expect(info!.latestVersion, '1.9.0');
+      expect(info!.latestVersion, '2.0.0');
       expect(
         info.downloadUrl,
-        'https://github.com/o/r/releases/download/v1.9.0/Saaty-Windows-Setup.exe',
+        'https://github.com/o/r/releases/download/v2.0.0/Saaty-Windows-Setup.exe',
       );
-      expect(info.releaseUrl, 'https://github.com/o/r/releases/tag/v1.9.0');
+      expect(info.releaseUrl, 'https://github.com/o/r/releases/tag/v2.0.0');
       expect(info.hasDirectInstaller, isTrue);
     });
 

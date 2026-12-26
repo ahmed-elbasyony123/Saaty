@@ -351,6 +351,58 @@ class SoundService {
     );
   }
 
+  /// Warm airy Cmaj9 pad bloom with gentle breeze when Horizon View opens.
+  static void horizonOpen() {
+    unawaited(
+      instance._play(
+        'horizon_open_v1',
+        () {
+          final m = _Mixer(1.15);
+          const notes = [261.63, 392.00, 587.33, 659.25];
+          for (final freq in notes) {
+            m.addTone(
+              0.0,
+              1.12,
+              freq,
+              0.16,
+              wave: _Wave.sine,
+              attackRatio: 0.28,
+              decayPow: 1.4,
+            );
+            m.addTone(
+              0.0,
+              1.05,
+              freq,
+              0.07,
+              wave: _Wave.sawSoft,
+              attackRatio: 0.28,
+              decayPow: 1.4,
+            );
+          }
+          m.addNoiseBurst(0.0, 0.95, 0.08, lowPassAlpha: 0.06);
+          return m.toWav();
+        },
+        volume: 0.58,
+      ),
+    );
+  }
+
+  /// Subtle crisp metallic lock click (orientation lock confirmation).
+  static void lockClick() {
+    unawaited(
+      instance._play(
+        'lock_click_v1',
+        () {
+          final m = _Mixer(0.11);
+          m.addWoodClick(0.0, 0.28, pitch: 1120);
+          m.addBell(0.035, 0.075, 1680, 0.16);
+          return m.toWav();
+        },
+        volume: 0.50,
+      ),
+    );
+  }
+
   /// Relaxing descending marimba/Rhodes breeze when a Break starts.
   static void breakStart() {
     unawaited(

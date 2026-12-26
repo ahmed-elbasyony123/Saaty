@@ -47,6 +47,10 @@ class HomeFlipClockView extends StatefulWidget {
   final Widget? crossDeviceBanner;
   final VoidCallback? onExitRemoteView;
   final bool isDesktop;
+  final FocusRotationMode rotationMode;
+  final bool rotatedIsLandscape;
+  final VoidCallback? onCycleRotation;
+  final VoidCallback? onOpenHorizonView;
   final Duration autoHideDuration;
   final bool autoHideEnabled;
 
@@ -82,6 +86,10 @@ class HomeFlipClockView extends StatefulWidget {
     this.crossDeviceBanner,
     this.onExitRemoteView,
     this.isDesktop = false,
+    this.rotationMode = FocusRotationMode.auto,
+    this.rotatedIsLandscape = true,
+    this.onCycleRotation,
+    this.onOpenHorizonView,
     this.autoHideDuration = const Duration(seconds: 3),
     this.autoHideEnabled = true,
   });
@@ -102,6 +110,8 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
   bool _chromeVisible = true;
   bool _paletteOpen = false;
   Timer? _idleTimer;
+  Timer? _rotationToastTimer;
+  String? _rotationToast;
 
   @override
   void initState() {
@@ -112,6 +122,13 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
   @override
   void didUpdateWidget(covariant HomeFlipClockView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.rotationMode != widget.rotationMode) {
+      _showRotationToast(
+        widget.rotationMode.statusLabel(
+          rotatedIsLandscape: widget.rotatedIsLandscape,
+        ),
+      );
+    }
     if (!oldWidget.running && widget.running) {
       if (_chromeVisible) _scheduleAutoHide();
     } else if (oldWidget.running && !widget.running) {
@@ -125,7 +142,17 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
   @override
   void dispose() {
     _idleTimer?.cancel();
+    _rotationToastTimer?.cancel();
     super.dispose();
+  }
+
+  void _showRotationToast(String message) {
+    _rotationToastTimer?.cancel();
+    setState(() => _rotationToast = message);
+    _rotationToastTimer = Timer(const Duration(milliseconds: 1800), () {
+      if (!mounted) return;
+      setState(() => _rotationToast = null);
+    });
   }
 
   void _scheduleAutoHide([Duration? delay]) {
@@ -386,13 +413,31 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
                                   colors,
                                   label,
                                   isAmoled: isAmoled,
-                                  narrow: maxW < 420,
+                                  narrow: maxW < 520,
                                 ),
                                 if (_paletteOpen) ...[
                                   const SizedBox(height: 8),
                                   _themeSwatchBar(colors),
                                 ],
                               ],
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      // Transient rotation / lock status pill.
+                      Positioned(
+                        top: edgeVPad + (isCompactHeight ? 46.0 : 54.0),
+                        left: hPad,
+                        right: hPad,
+                        child: Center(
+                          child: FocusRotationStatusPill(
+                            message: _rotationToast,
+                            surfaceColor: colors.chromeSurface,
+                            borderColor: colors.border,
+                            inkColor: colors.ink,
+                            icon: widget.rotationMode.icon(
+                              rotatedIsLandscape: widget.rotatedIsLandscape,
                             ),
                           ),
                         ),
@@ -434,18 +479,19 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
     required bool isAmoled,
     required bool narrow,
   }) {
-    final compactPadding = narrow ? const EdgeInsets.all(6) : null;
+    final compactPadding = narrow ? const EdgeInsets.all(4) : null;
     final compactConstraints = narrow
-        ? const BoxConstraints(minWidth: 36, minHeight: 36)
+        ? const BoxConstraints(minWidth: 32, minHeight: 32)
         : null;
     final compactDensity = narrow ? VisualDensity.compact : null;
     final compactStyle = narrow
         ? IconButton.styleFrom(
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            minimumSize: const Size(36, 36),
-            padding: const EdgeInsets.all(6),
+            minimumSize: const Size(32, 32),
+            padding: const EdgeInsets.all(4),
           )
         : null;
+    final iconSize = narrow ? 18.0 : 20.0;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -455,8 +501,8 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
             children: [
               Flexible(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: narrow ? 10 : 12,
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
@@ -469,8 +515,12 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.timer_rounded, color: colors.accent, size: 16),
-                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.timer_rounded,
+                        color: colors.accent,
+                        size: narrow ? 14 : 16,
+                      ),
+                      SizedBox(width: narrow ? 4 : 6),
                       Flexible(
                         child: Text(
                           label,
@@ -489,10 +539,10 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
               ),
               if (widget.effectiveHardMode &&
                   widget.phase == PomodoroPhase.focus) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
+                    horizontal: 8,
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
@@ -538,7 +588,7 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
                       tapTargetSize: narrow
                           ? MaterialTapTargetSize.shrinkWrap
                           : null,
-                      minimumSize: narrow ? const Size(36, 36) : null,
+                      minimumSize: narrow ? const Size(32, 32) : null,
                       padding: compactPadding,
                     )
                   : compactStyle,
@@ -546,7 +596,7 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
               icon: Icon(
                 Icons.palette_outlined,
                 color: _paletteOpen ? colors.accent : colors.inkMuted,
-                size: 20,
+                size: iconSize,
               ),
             ),
             IconButton(
@@ -562,7 +612,7 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
                       tapTargetSize: narrow
                           ? MaterialTapTargetSize.shrinkWrap
                           : null,
-                      minimumSize: narrow ? const Size(36, 36) : null,
+                      minimumSize: narrow ? const Size(32, 32) : null,
                       padding: compactPadding,
                     )
                   : compactStyle,
@@ -570,9 +620,40 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
               icon: Icon(
                 Icons.nights_stay_rounded,
                 color: isAmoled ? colors.accent : colors.inkMuted,
-                size: 20,
+                size: iconSize,
               ),
             ),
+            if (widget.onCycleRotation != null)
+              FocusRotationButton(
+                key: const Key('flip_clock_rotate_btn'),
+                mode: widget.rotationMode,
+                rotatedIsLandscape: widget.rotatedIsLandscape,
+                onPressed: () {
+                  _revealChrome();
+                  widget.onCycleRotation!();
+                },
+                activeColor: colors.accent,
+                mutedColor: colors.inkMuted,
+                narrow: narrow,
+              ),
+            if (widget.onOpenHorizonView != null)
+              IconButton(
+                key: const Key('flip_to_horizon_btn'),
+                tooltip: 'وضع الأفق الهادئ (Horizon)',
+                padding: compactPadding,
+                constraints: compactConstraints,
+                visualDensity: compactDensity,
+                style: compactStyle,
+                onPressed: () {
+                  HapticService.select();
+                  widget.onOpenHorizonView!();
+                },
+                icon: Icon(
+                  Icons.landscape_rounded,
+                  color: colors.inkMuted,
+                  size: iconSize,
+                ),
+              ),
             IconButton(
               key: const Key('flip_clock_toggle_btn'),
               tooltip: 'العودة للمؤقت الدائري',
@@ -587,7 +668,7 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
               icon: Icon(
                 Icons.donut_large_rounded,
                 color: colors.inkMuted,
-                size: 20,
+                size: iconSize,
               ),
             ),
             if (!(widget.effectiveHardMode &&
@@ -607,7 +688,7 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
                 icon: Icon(
                   Icons.picture_in_picture_alt_rounded,
                   color: colors.inkMuted,
-                  size: 20,
+                  size: iconSize,
                 ),
               ),
             if (narrow)
@@ -621,7 +702,11 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
                   _revealChrome();
                   widget.onCancelSession();
                 },
-                icon: Icon(Icons.close_rounded, color: colors.inkMuted, size: 20),
+                icon: Icon(
+                  Icons.close_rounded,
+                  color: colors.inkMuted,
+                  size: iconSize,
+                ),
               )
             else
               TextButton.icon(

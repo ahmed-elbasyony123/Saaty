@@ -7,9 +7,11 @@ import '../../services/pomodoro_service.dart';
 import '../../theme/desktop_theme.dart';
 import '../../theme/desktop_tokens.dart';
 import '../../widgets/saaty_flip_clock.dart';
+import '../../widgets/saaty_horizon_backdrop.dart';
 import '../../widgets/saaty_lottie.dart';
 import 'focus_session_chrome.dart';
 import 'home_flip_clock_view.dart';
+import 'home_horizon_view.dart';
 
 /// Formats a second count as mm:ss for the cinema timer.
 ///
@@ -34,6 +36,8 @@ class HomeCinemaView extends StatelessWidget {
   final bool oledAodMode;
   final bool flipClockMode;
   final FlipClockTheme flipClockTheme;
+  final bool horizonMode;
+  final HorizonTheme horizonTheme;
   final int focusDoneInCycle;
   final int phaseTotalSec;
   final String taskText;
@@ -48,6 +52,11 @@ class HomeCinemaView extends StatelessWidget {
   final ValueChanged<bool>? onSetFlipClockMode;
   final ValueChanged<FlipClockTheme>? onSelectFlipClockTheme;
   final VoidCallback? onToggleFlipClockAmoled;
+  final ValueChanged<bool>? onSetHorizonMode;
+  final ValueChanged<HorizonTheme>? onSelectHorizonTheme;
+  final FocusRotationMode rotationMode;
+  final bool rotatedIsLandscape;
+  final VoidCallback? onCycleRotation;
   final bool isDesktop;
   final VoidCallback onNotifyFloatingTimer;
   final VoidCallback onRequestStopOrPause;
@@ -96,6 +105,8 @@ class HomeCinemaView extends StatelessWidget {
     required this.oledAodMode,
     this.flipClockMode = false,
     this.flipClockTheme = FlipClockTheme.app,
+    this.horizonMode = false,
+    this.horizonTheme = HorizonTheme.sageDawn,
     required this.focusDoneInCycle,
     required this.phaseTotalSec,
     required this.taskText,
@@ -110,6 +121,11 @@ class HomeCinemaView extends StatelessWidget {
     this.onSetFlipClockMode,
     this.onSelectFlipClockTheme,
     this.onToggleFlipClockAmoled,
+    this.onSetHorizonMode,
+    this.onSelectHorizonTheme,
+    this.rotationMode = FocusRotationMode.auto,
+    this.rotatedIsLandscape = true,
+    this.onCycleRotation,
     this.isDesktop = false,
     required this.onNotifyFloatingTimer,
     required this.onRequestStopOrPause,
@@ -152,6 +168,46 @@ class HomeCinemaView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (oledAodMode) return aodView;
+    if (horizonMode) {
+      return HomeHorizonView(
+        remainingSec: remainingSec,
+        phase: phase,
+        running: running,
+        effectiveHardMode: effectiveHardMode,
+        hardModeBroken: hardModeBroken,
+        focusDoneInCycle: focusDoneInCycle,
+        phaseTotalSec: phaseTotalSec,
+        taskText: taskText,
+        selectedGoal: selectedGoal,
+        selectedMilestone: selectedMilestone,
+        settings: settings,
+        horizonTheme: horizonTheme,
+        onSelectHorizonTheme: onSelectHorizonTheme ?? (_) {},
+        onSwitchToFlipClock: () {
+          onSetHorizonMode?.call(false);
+          onSetFlipClockMode?.call(true);
+        },
+        onExitHorizonView: () => onSetHorizonMode?.call(false),
+        onRequestStopOrPause: onRequestStopOrPause,
+        onOpenGoalMilestonePicker: onOpenGoalMilestonePicker,
+        canSplitSession: canSplitSession,
+        segmentMinutes: segmentMinutes,
+        onSwitchSubtask: onSwitchSubtask,
+        onCompleteSubtaskAndSwitch: onCompleteSubtaskAndSwitch,
+        onReset: onReset,
+        onCancelSession: onCancelSession,
+        onSaveSession: onSaveSession,
+        onMinimizeTimer: onMinimizeTimer,
+        onNotifyFloatingTimer: onNotifyFloatingTimer,
+        isRemoteControlled: isRemoteControlled,
+        crossDeviceBanner: crossDeviceBanner,
+        onExitRemoteView: onExitRemoteView,
+        isDesktop: isDesktop,
+        rotationMode: rotationMode,
+        rotatedIsLandscape: rotatedIsLandscape,
+        onCycleRotation: onCycleRotation,
+      );
+    }
     if (flipClockMode) {
       return HomeFlipClockView(
         remainingSec: remainingSec,
@@ -184,6 +240,15 @@ class HomeCinemaView extends StatelessWidget {
         crossDeviceBanner: crossDeviceBanner,
         onExitRemoteView: onExitRemoteView,
         isDesktop: isDesktop,
+        rotationMode: rotationMode,
+        rotatedIsLandscape: rotatedIsLandscape,
+        onCycleRotation: onCycleRotation,
+        onOpenHorizonView: onSetHorizonMode == null
+            ? null
+            : () {
+                onSetFlipClockMode?.call(false);
+                onSetHorizonMode!(true);
+              },
       );
     }
     final palette = SaatyPaletteScope.paletteOf(context);
@@ -211,7 +276,7 @@ class HomeCinemaView extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final wide = constraints.maxWidth >= wideBreakpoint;
-                final narrow = constraints.maxWidth < 420;
+                final narrow = constraints.maxWidth < 520;
                 // The ring takes what the height can spare after the header,
                 // the goal line and the controls, and stops growing at 420 so
                 // a very tall window does not turn it into a full-screen dial.
@@ -440,18 +505,19 @@ class HomeCinemaView extends StatelessWidget {
   /// full width of the surface.
   Widget _header(SaatyPalette palette, String label, {required bool narrow}) {
     final accent = palette.accent;
-    final compactPadding = narrow ? const EdgeInsets.all(6) : null;
+    final compactPadding = narrow ? const EdgeInsets.all(4) : null;
     final compactConstraints = narrow
-        ? const BoxConstraints(minWidth: 36, minHeight: 36)
+        ? const BoxConstraints(minWidth: 32, minHeight: 32)
         : null;
     final compactDensity = narrow ? VisualDensity.compact : null;
     final compactStyle = narrow
         ? IconButton.styleFrom(
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            minimumSize: const Size(36, 36),
-            padding: const EdgeInsets.all(6),
+            minimumSize: const Size(32, 32),
+            padding: const EdgeInsets.all(4),
           )
         : null;
+    final iconSize = narrow ? 18.0 : 20.0;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -584,7 +650,7 @@ class HomeCinemaView extends StatelessWidget {
                         tapTargetSize: narrow
                             ? MaterialTapTargetSize.shrinkWrap
                             : null,
-                        minimumSize: narrow ? const Size(36, 36) : null,
+                        minimumSize: narrow ? const Size(32, 32) : null,
                         padding: compactPadding,
                       )
                     : compactStyle,
@@ -597,7 +663,35 @@ class HomeCinemaView extends StatelessWidget {
                       ? Icons.donut_large_rounded
                       : Icons.flip_rounded,
                   color: flipClockMode ? palette.accent : palette.inkSecondary,
-                  size: 20,
+                  size: iconSize,
+                ),
+              ),
+            if (onSetHorizonMode != null)
+              IconButton(
+                key: const Key('horizon_view_toggle_btn'),
+                tooltip: 'وضع الأفق الهادئ (Horizon)',
+                padding: compactPadding,
+                constraints: compactConstraints,
+                visualDensity: compactDensity,
+                style: horizonMode
+                    ? IconButton.styleFrom(
+                        backgroundColor: palette.accent.withValues(alpha: 0.16),
+                        foregroundColor: palette.accent,
+                        tapTargetSize: narrow
+                            ? MaterialTapTargetSize.shrinkWrap
+                            : null,
+                        minimumSize: narrow ? const Size(32, 32) : null,
+                        padding: compactPadding,
+                      )
+                    : compactStyle,
+                onPressed: () {
+                  HapticService.select();
+                  onSetHorizonMode!(!horizonMode);
+                },
+                icon: Icon(
+                  Icons.landscape_rounded,
+                  color: horizonMode ? palette.accent : palette.inkSecondary,
+                  size: iconSize,
                 ),
               ),
             IconButton(

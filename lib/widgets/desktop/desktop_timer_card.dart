@@ -49,6 +49,7 @@ class DesktopTimerCard extends StatefulWidget {
     this.flipClockTheme = FlipClockTheme.app,
     this.onToggleFlipClock,
     this.onOpenFlipClockFullScreen,
+    this.onOpenHorizonFullScreen,
     this.footerChips,
   });
 
@@ -121,6 +122,9 @@ class DesktopTimerCard extends StatefulWidget {
 
   /// Optional callback to launch the full-screen Flip Clock view.
   final VoidCallback? onOpenFlipClockFullScreen;
+
+  /// Optional callback to launch the full-screen Horizon Focus View.
+  final VoidCallback? onOpenHorizonFullScreen;
 
   /// Optional platform-gated chips (e.g. Android tablet Hard Mode and
   /// Flip to Focus controls) rendered under the timer metadata.
@@ -360,6 +364,30 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
                     ),
                   ),
                 ],
+              ],
+              if (widget.onOpenHorizonFullScreen != null) ...[
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: 'وضع الأفق الهادئ بملء الشاشة',
+                  child: SizedBox(
+                    key: const Key('desktop_horizon_open_btn'),
+                    width: 34,
+                    height: 30,
+                    child: Material(
+                      color: palette.sidebar,
+                      borderRadius: BorderRadius.circular(8),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: widget.onOpenHorizonFullScreen,
+                        child: Icon(
+                          Icons.landscape_rounded,
+                          size: 17,
+                          color: palette.inkSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ],
           ),

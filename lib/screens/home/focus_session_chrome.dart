@@ -137,3 +137,188 @@ class FocusRoundsIndicator extends StatelessWidget {
     );
   }
 }
+
+/// Three-state screen rotation cycle for full-screen focus views on mobile.
+enum FocusRotationMode {
+  auto,
+  forceRotated,
+  locked;
+
+  String statusLabel({required bool rotatedIsLandscape}) {
+    switch (this) {
+      case FocusRotationMode.auto:
+        return 'التدوير التلقائي مفعّل';
+      case FocusRotationMode.forceRotated:
+        return rotatedIsLandscape
+            ? 'تم التدوير بالعرض — اضغط مرة أخرى للقفل'
+            : 'تم التدوير طولياً — اضغط مرة أخرى للقفل';
+      case FocusRotationMode.locked:
+        return 'تم قفل التدوير 🔒 — اضغط مجدداً للتلقائي';
+    }
+  }
+
+  String tooltip({required bool rotatedIsLandscape}) {
+    switch (this) {
+      case FocusRotationMode.auto:
+        return 'تدوير الشاشة';
+      case FocusRotationMode.forceRotated:
+        return 'قفل التدوير على هذا الاتجاه';
+      case FocusRotationMode.locked:
+        return 'فك قفل التدوير والعودة للتلقائي';
+    }
+  }
+
+  IconData icon({required bool rotatedIsLandscape}) {
+    switch (this) {
+      case FocusRotationMode.auto:
+        return Icons.screen_rotation_rounded;
+      case FocusRotationMode.forceRotated:
+        return rotatedIsLandscape
+            ? Icons.stay_current_landscape_rounded
+            : Icons.stay_current_portrait_rounded;
+      case FocusRotationMode.locked:
+        return Icons.screen_lock_rotation_rounded;
+    }
+  }
+}
+
+/// Shared 3-state rotation / lock button used by Flip Clock and Horizon View.
+class FocusRotationButton extends StatelessWidget {
+  const FocusRotationButton({
+    super.key,
+    required this.mode,
+    required this.rotatedIsLandscape,
+    required this.onPressed,
+    required this.activeColor,
+    required this.mutedColor,
+    this.narrow = false,
+  });
+
+  final FocusRotationMode mode;
+  final bool rotatedIsLandscape;
+  final VoidCallback onPressed;
+  final Color activeColor;
+  final Color mutedColor;
+  final bool narrow;
+
+  @override
+  Widget build(BuildContext context) {
+    final isActive = mode != FocusRotationMode.auto;
+    final isLocked = mode == FocusRotationMode.locked;
+    final iconSize = narrow ? 18.0 : 20.0;
+    final padding = narrow ? const EdgeInsets.all(4) : null;
+    final minSize = narrow ? const Size(32, 32) : null;
+    final constraints = narrow
+        ? const BoxConstraints(minWidth: 32, minHeight: 32)
+        : null;
+
+    return IconButton(
+      tooltip: mode.tooltip(rotatedIsLandscape: rotatedIsLandscape),
+      padding: padding,
+      constraints: constraints,
+      visualDensity: narrow ? VisualDensity.compact : null,
+      style: IconButton.styleFrom(
+        backgroundColor: isLocked
+            ? activeColor.withValues(alpha: 0.28)
+            : (isActive ? activeColor.withValues(alpha: 0.18) : null),
+        side: isLocked
+            ? BorderSide(color: activeColor.withValues(alpha: 0.72), width: 1)
+            : (isActive
+                  ? BorderSide(
+                      color: activeColor.withValues(alpha: 0.42),
+                      width: 1,
+                    )
+                  : null),
+        foregroundColor: isActive ? activeColor : mutedColor,
+        tapTargetSize: narrow ? MaterialTapTargetSize.shrinkWrap : null,
+        minimumSize: minSize,
+        padding: padding,
+      ),
+      onPressed: onPressed,
+      icon: Icon(
+        mode.icon(rotatedIsLandscape: rotatedIsLandscape),
+        color: isActive ? activeColor : mutedColor,
+        size: iconSize,
+      ),
+    );
+  }
+}
+
+/// Floating transient status pill announcing rotation / lock mode changes.
+class FocusRotationStatusPill extends StatelessWidget {
+  const FocusRotationStatusPill({
+    super.key,
+    required this.message,
+    required this.surfaceColor,
+    required this.borderColor,
+    required this.inkColor,
+    required this.icon,
+  });
+
+  final String? message;
+  final Color surfaceColor;
+  final Color borderColor;
+  final Color inkColor;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, -0.18),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+        ),
+        child: message == null
+            ? const SizedBox.shrink(key: ValueKey('rotation_pill_empty'))
+            : Container(
+                key: const Key('focus_rotation_status_pill'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: surfaceColor,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: borderColor),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.14),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 15, color: inkColor),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(
+                        message!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: inkColor,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+}

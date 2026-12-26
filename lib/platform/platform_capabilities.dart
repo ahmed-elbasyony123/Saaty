@@ -55,6 +55,7 @@ class PlatformCapabilities {
   bool get supportsBiometrics => isMobile;
   bool get supportsWatchMode => isAndroid;
   bool get supportsBatteryLevel => isAndroid;
+  bool get supportsScreenRotation => isMobile;
   bool get supportsKeepAwake => !isWeb && (isAndroid || isDesktop);
 
   // --- Audio capabilities ---

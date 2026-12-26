@@ -22,6 +22,8 @@ import '../services/update_check_service.dart';
 import '../widgets/clock_pill.dart';
 import '../widgets/cross_device_session_banner.dart';
 import '../widgets/saaty_flip_clock.dart';
+import '../widgets/saaty_horizon_backdrop.dart';
+import 'home/focus_session_chrome.dart';
 import 'home/home_cinema_view.dart';
 import 'home/home_countdown_card.dart';
 import 'home/home_current_period_card.dart';
@@ -146,6 +148,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _flipClockMode = false;
   FlipClockTheme _flipClockTheme = FlipClockTheme.app;
   FlipClockTheme _lastNonAmoledFlipTheme = FlipClockTheme.classic;
+  bool _horizonMode = false;
+  HorizonTheme _horizonTheme = HorizonTheme.sageDawn;
+  FocusRotationMode _rotationMode = FocusRotationMode.auto;
+  bool _rotatedIsLandscape = true;
   bool _lastImmersiveChrome = false;
   bool _lastWindowFullScreen = false;
   bool _lastSyncedFlipFullScreen = false;
@@ -153,9 +159,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _charging = false;
   int _lastBatteryPollMs = 0;
   bool _orientationUnlocked = true;
+  FocusRotationMode _lastAppliedRotationMode = FocusRotationMode.auto;
+  bool _lastAppliedRotatedIsLandscape = true;
   static const String _clockBatteryPrefKey = 'saaty_pomo_show_clock_battery';
   static const String _flipClockPrefKey = 'saaty_pomo_flip_clock_mode';
   static const String _flipClockThemePrefKey = 'saaty_pomo_flip_clock_theme';
+  static const String _horizonPrefKey = 'saaty_pomo_horizon_view_mode';
+  static const String _horizonThemePrefKey = 'saaty_pomo_horizon_theme';
   final FlipFocusService _flipService = FlipFocusService();
   PlatformCapabilities get _caps => AppDependencies.current.capabilities;
   bool get _supportsHardMode => _caps.supportsHardMode;
@@ -187,12 +197,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _maybePollBattery();
     // Handle Escape from MainShell clearing flipClockFullScreen externally.
     if (_lastSyncedFlipFullScreen &&
-        _flipClockMode &&
+        (_flipClockMode || _horizonMode) &&
         widget.cinemaMode &&
         !_oledAodMode &&
         !_session.flipClockFullScreen) {
       _lastSyncedFlipFullScreen = false;
-      _setFlipClockMode(false);
+      if (_horizonMode) {
+        _setHorizonMode(false);
+      } else {
+        _setFlipClockMode(false);
+      }
     }
     // A session that stopped by any route leaves the always-on view with it.
     if (!_running && _oledAodMode) _setOledAodMode(false);
@@ -331,6 +345,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (_lastWindowFullScreen) {
       _lastWindowFullScreen = false;
       unawaited(AppDependencies.current.window.setFullScreen(false));
+    }
+    if (_rotationMode != FocusRotationMode.auto) {
+      unawaited(
+        SystemChrome.setPreferredOrientations(const [
+          DeviceOrientation.portraitUp,
+        ]),
+      );
     }
     WidgetsBinding.instance.removeObserver(this);
     _flipService.stop();
@@ -599,9 +620,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final savedMode = prefs.getBool(_flipClockPrefKey);
       final savedThemeKey = prefs.getString(_flipClockThemePrefKey);
       final savedTheme = FlipClockTheme.fromKey(savedThemeKey);
+      final savedHorizonMode = prefs.getBool(_horizonPrefKey);
+      final savedHorizonThemeKey = prefs.getString(_horizonThemePrefKey);
+      final savedHorizonTheme = HorizonTheme.fromKey(savedHorizonThemeKey);
       if (mounted) {
         setState(() {
+          if (savedHorizonMode != null) _horizonMode = savedHorizonMode;
+          _horizonTheme = savedHorizonTheme;
           if (savedMode != null) _flipClockMode = savedMode;
+          if (_horizonMode && _flipClockMode) {
+            _flipClockMode = false;
+          }
           _flipClockTheme = savedTheme;
           if (savedTheme != FlipClockTheme.amoled) {
             _lastNonAmoledFlipTheme = savedTheme;
@@ -613,13 +642,50 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _setFlipClockMode(bool enabled) {
-    if (_flipClockMode == enabled) return;
-    setState(() => _flipClockMode = enabled);
+    final clearHorizon = enabled && _horizonMode;
+    if (_flipClockMode == enabled && !clearHorizon) return;
+    setState(() {
+      _flipClockMode = enabled;
+      if (enabled) _horizonMode = false;
+    });
     _syncFullScreenChrome();
     unawaited(() async {
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setBool(_flipClockPrefKey, enabled);
+        if (clearHorizon) {
+          await prefs.setBool(_horizonPrefKey, false);
+        }
+      } catch (_) {}
+    }());
+  }
+
+  void _setHorizonMode(bool enabled) {
+    final clearFlip = enabled && _flipClockMode;
+    if (_horizonMode == enabled && !clearFlip) return;
+    setState(() {
+      _horizonMode = enabled;
+      if (enabled) _flipClockMode = false;
+    });
+    _syncFullScreenChrome();
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_horizonPrefKey, enabled);
+        if (clearFlip) {
+          await prefs.setBool(_flipClockPrefKey, false);
+        }
+      } catch (_) {}
+    }());
+  }
+
+  void _setHorizonTheme(HorizonTheme theme) {
+    if (_horizonTheme == theme) return;
+    setState(() => _horizonTheme = theme);
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_horizonThemePrefKey, theme.key);
       } catch (_) {}
     }());
   }
@@ -649,8 +715,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _syncFullScreenChrome({bool deferSessionNotify = false}) {
-    final flipFullScreen = widget.cinemaMode && _flipClockMode && !_oledAodMode;
-    _lastSyncedFlipFullScreen = flipFullScreen;
+    final immersiveFocus =
+        widget.cinemaMode && (_flipClockMode || _horizonMode) && !_oledAodMode;
+    _lastSyncedFlipFullScreen = immersiveFocus;
     if (deferSessionNotify) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -658,10 +725,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       });
     } else {
-      _session.setFlipClockFullScreen(flipFullScreen);
+      _session.setFlipClockFullScreen(immersiveFocus);
     }
 
-    final wantImmersive = _oledAodMode || flipFullScreen;
+    final wantImmersive = _oledAodMode || immersiveFocus;
     if (wantImmersive != _lastImmersiveChrome) {
       _lastImmersiveChrome = wantImmersive;
       unawaited(
@@ -672,7 +739,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     final wantWindowFullScreen =
-        _caps.isDesktop && (_oledAodMode || flipFullScreen);
+        _caps.isDesktop && (_oledAodMode || immersiveFocus);
     if (wantWindowFullScreen != _lastWindowFullScreen) {
       _lastWindowFullScreen = wantWindowFullScreen;
       unawaited(
@@ -721,23 +788,77 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _syncFullScreenChrome();
   }
 
-  /// Portrait everywhere except the full-screen focus views, where the layout
-  /// is designed to fill whatever orientation the phone is in.
-  void _applyOrientation() {
+  /// Portrait everywhere except the full-screen focus views, where the user
+  /// can cycle between auto-rotation, forced orientation, and locked rotation.
+  void _applyOrientation({bool force = false}) {
     final unlocked = _oledAodMode || widget.cinemaMode;
-    if (unlocked == _orientationUnlocked) return;
+    if (!unlocked) {
+      _rotationMode = FocusRotationMode.auto;
+    }
+    if (!force &&
+        unlocked == _orientationUnlocked &&
+        _rotationMode == _lastAppliedRotationMode &&
+        _rotatedIsLandscape == _lastAppliedRotatedIsLandscape) {
+      return;
+    }
     _orientationUnlocked = unlocked;
-    unawaited(
-      SystemChrome.setPreferredOrientations(
-        unlocked
-            ? const [
-                DeviceOrientation.portraitUp,
-                DeviceOrientation.landscapeLeft,
-                DeviceOrientation.landscapeRight,
-              ]
-            : const [DeviceOrientation.portraitUp],
-      ),
-    );
+    _lastAppliedRotationMode = _rotationMode;
+    _lastAppliedRotatedIsLandscape = _rotatedIsLandscape;
+
+    final List<DeviceOrientation> orientations;
+    if (!unlocked) {
+      orientations = const [DeviceOrientation.portraitUp];
+    } else {
+      switch (_rotationMode) {
+        case FocusRotationMode.auto:
+          orientations = const [
+            DeviceOrientation.portraitUp,
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ];
+          break;
+        case FocusRotationMode.forceRotated:
+          orientations = _rotatedIsLandscape
+              ? const [
+                  DeviceOrientation.landscapeLeft,
+                  DeviceOrientation.landscapeRight,
+                ]
+              : const [DeviceOrientation.portraitUp];
+          break;
+        case FocusRotationMode.locked:
+          orientations = _rotatedIsLandscape
+              ? const [DeviceOrientation.landscapeLeft]
+              : const [DeviceOrientation.portraitUp];
+          break;
+      }
+    }
+    unawaited(SystemChrome.setPreferredOrientations(orientations));
+  }
+
+  void _cycleFocusRotation(BuildContext context) {
+    final isCurrentlyPortrait =
+        MediaQuery.orientationOf(context) == Orientation.portrait;
+    setState(() {
+      switch (_rotationMode) {
+        case FocusRotationMode.auto:
+          _rotatedIsLandscape = isCurrentlyPortrait;
+          _rotationMode = FocusRotationMode.forceRotated;
+          SoundService.select();
+          HapticService.select();
+          break;
+        case FocusRotationMode.forceRotated:
+          _rotationMode = FocusRotationMode.locked;
+          SoundService.lockClick();
+          HapticService.medium();
+          break;
+        case FocusRotationMode.locked:
+          _rotationMode = FocusRotationMode.auto;
+          SoundService.select();
+          HapticService.tap();
+          break;
+      }
+      _applyOrientation(force: true);
+    });
   }
 
   /// Pure-black AMOLED Always-On Focus Mode with slow minute-based pixel shift
@@ -876,6 +997,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _setFlipClockMode(true);
             _session.setCinemaMode(true);
           },
+          onOpenHorizonFullScreen: () {
+            HapticService.select();
+            _setHorizonMode(true);
+            _session.setCinemaMode(true);
+          },
         ),
         timelineCard: _desktopTimeline(
           context,
@@ -1009,6 +1135,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       oledAodMode: _oledAodMode,
       flipClockMode: _flipClockMode,
       flipClockTheme: _flipClockTheme,
+      horizonMode: _horizonMode,
+      horizonTheme: _horizonTheme,
       focusDoneInCycle: _session.focusDoneInCycle,
       phaseTotalSec: _phaseTotalSec(),
       taskText: _taskCtrl.text.trim(),
@@ -1023,6 +1151,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onSetFlipClockMode: _setFlipClockMode,
       onSelectFlipClockTheme: _setFlipClockTheme,
       onToggleFlipClockAmoled: _toggleFlipClockAmoled,
+      onSetHorizonMode: _setHorizonMode,
+      onSelectHorizonTheme: _setHorizonTheme,
+      rotationMode: _rotationMode,
+      rotatedIsLandscape: _rotatedIsLandscape,
+      onCycleRotation: _caps.supportsScreenRotation
+          ? () => _cycleFocusRotation(context)
+          : null,
       isDesktop: _caps.isDesktop,
       onNotifyFloatingTimer: _session.refreshFloatingTimer,
       onRequestStopOrPause: _requestStopOrPause,
