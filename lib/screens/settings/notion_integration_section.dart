@@ -7,12 +7,14 @@ class NotionIntegrationSection extends StatefulWidget {
   final AppSettings settings;
   final Future<void> Function(AppSettings) onSettingsChanged;
   final Future<void> Function() onSendToNotion;
+  final Future<void> Function()? onSyncNotionTwoWay;
 
   const NotionIntegrationSection({
     super.key,
     required this.settings,
     required this.onSettingsChanged,
     required this.onSendToNotion,
+    this.onSyncNotionTwoWay,
   });
 
   @override
@@ -28,8 +30,11 @@ class NotionIntegrationSectionState extends State<NotionIntegrationSection> {
 
   late TextEditingController _notionTokenCtrl;
   late TextEditingController _notionDbCtrl;
+  late TextEditingController _notionTasksDbCtrl;
   late FocusNode _notionTokenFocus;
   late FocusNode _notionDbFocus;
+  late FocusNode _notionTasksDbFocus;
+  bool _syncingTwoWay = false;
 
   @override
   void initState() {
@@ -37,6 +42,9 @@ class NotionIntegrationSectionState extends State<NotionIntegrationSection> {
     _notionTokenCtrl = TextEditingController(text: widget.settings.notionToken);
     _notionDbCtrl = TextEditingController(
       text: widget.settings.notionDatabaseId,
+    );
+    _notionTasksDbCtrl = TextEditingController(
+      text: widget.settings.notionTasksDatabaseId,
     );
     _notionTokenFocus = FocusNode()
       ..addListener(() {
@@ -46,22 +54,30 @@ class NotionIntegrationSectionState extends State<NotionIntegrationSection> {
       ..addListener(() {
         if (!_notionDbFocus.hasFocus) _saveNotionFields();
       });
+    _notionTasksDbFocus = FocusNode()
+      ..addListener(() {
+        if (!_notionTasksDbFocus.hasFocus) _saveNotionFields();
+      });
   }
 
   @override
   void dispose() {
     _notionTokenCtrl.dispose();
     _notionDbCtrl.dispose();
+    _notionTasksDbCtrl.dispose();
     _notionTokenFocus.dispose();
     _notionDbFocus.dispose();
+    _notionTasksDbFocus.dispose();
     super.dispose();
   }
 
   bool _notionFieldsChanged() {
     final token = _notionTokenCtrl.text.trim();
     final db = _notionDbCtrl.text.trim();
+    final tasksDb = _notionTasksDbCtrl.text.trim();
     return token != widget.settings.notionToken ||
-        db != widget.settings.notionDatabaseId;
+        db != widget.settings.notionDatabaseId ||
+        tasksDb != widget.settings.notionTasksDatabaseId;
   }
 
   Future<void> _saveNotionFields() async {
@@ -70,6 +86,7 @@ class NotionIntegrationSectionState extends State<NotionIntegrationSection> {
       widget.settings.copyWith(
         notionToken: _notionTokenCtrl.text.trim(),
         notionDatabaseId: _notionDbCtrl.text.trim(),
+        notionTasksDatabaseId: _notionTasksDbCtrl.text.trim(),
       ),
     );
   }
@@ -77,7 +94,7 @@ class NotionIntegrationSectionState extends State<NotionIntegrationSection> {
   @override
   Widget build(BuildContext context) {
     return SettingsSectionCard(
-      title: 'إرسال اليوم إلى Notion',
+      title: 'تكامل Notion (يومي + اتجاهين للأهداف)',
       icon: Icons.note_alt_outlined,
       children: [
         Padding(
@@ -86,7 +103,7 @@ class NotionIntegrationSectionState extends State<NotionIntegrationSection> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'أنشئ Integration في Notion وشارك معه قاعدة البيانات، ثم الصق البيانات هنا.',
+                'أنشئ Integration في Notion وشارك معه قاعدة البيانات، ثم الصق البيانات هنا. للمزامنة في الاتجاهين يدعم التطبيق أعمدة Done و Due و Priority و Project و Tags و SaatyID إن وجدت.',
                 style: TextStyle(fontSize: 12),
               ),
               const SizedBox(height: 10),
@@ -119,7 +136,49 @@ class NotionIntegrationSectionState extends State<NotionIntegrationSection> {
                   isDense: true,
                 ),
               ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _notionTasksDbCtrl,
+                focusNode: _notionTasksDbFocus,
+                onSubmitted: (_) => _saveNotionFields(),
+                onEditingComplete: _saveNotionFields,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  labelText: 'معرّف قاعدة الأهداف والمهام (اختياري)',
+                  hintText: 'اتركه فارغاً لاستخدام نفس قاعدة البيانات أعلاه',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
               const SizedBox(height: 12),
+              if (widget.onSyncNotionTwoWay != null) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _syncingTwoWay
+                        ? null
+                        : () async {
+                            setState(() => _syncingTwoWay = true);
+                            try {
+                              HapticService.medium();
+                              await _saveNotionFields();
+                              await widget.onSyncNotionTwoWay!();
+                            } finally {
+                              if (mounted) {
+                                setState(() => _syncingTwoWay = false);
+                              }
+                            }
+                          },
+                    icon: const Icon(Icons.sync_rounded, size: 18),
+                    label: Text(
+                      _syncingTwoWay
+                          ? 'جاري المزامنة مع Notion...'
+                          : 'مزامنة الأهداف والمهام بالاتجاهين ⇄',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(

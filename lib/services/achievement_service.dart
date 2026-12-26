@@ -101,7 +101,7 @@ class AchievementService {
           xpReward: 200,
           rankName: 'برونزي',
           rankEmoji: '🥉',
-          customTitle: 'طير حديد',
+          customTitle: 'انطلاقة قوية',
         ),
         AchievementTier(
           target: 1500, // 25 hours
@@ -210,7 +210,7 @@ class AchievementService {
       AchievementProgress(
         id: 'deep_minutes',
         title: 'إجمالي التركيز',
-        description: 'طير حديد ⬅ Glued to the Chair ⬅ Starter Member ⬅ Big yahu (300 ساعة)',
+        description: 'انطلاقة قوية ⬅ Glued to the Chair ⬅ Starter Member ⬅ Big yahu (300 ساعة)',
         emoji: '⏱️',
         unitLabel: 'دقيقة',
         colorValue: 0xFF0038B8,

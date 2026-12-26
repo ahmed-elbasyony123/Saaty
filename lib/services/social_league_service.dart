@@ -1,29 +1,31 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/app_models.dart';
+import '../models/date_keys.dart';
 import 'app_log.dart';
-import 'clerk_auth_service.dart';
 import 'streak_service.dart';
+import 'supabase_request_context.dart';
 
 class SocialLeagueService {
+  /// Sanitizes the leaderboard display name so a placeholder like 'أنت' is
+  /// never published as another user's public name.
+  static String publicDisplayName(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty || trimmed == 'أنت') return 'مستخدم ساعتي';
+    return trimmed;
+  }
+
   /// Returns the Monday of the current week as YYYY-MM-DD.
   /// Every league row is scoped to this date so the league resets weekly.
-  static String currentWeekStart() {
-    final now = DateTime.now();
-    final monday = DateTime(now.year, now.month, now.day)
-        .subtract(Duration(days: now.weekday - 1));
-    return formatDateKey(monday);
-  }
+  static String currentWeekStart() => weekStartDateKey(DateTime.now());
 
   static Future<List<LeaderboardPlayer>> fetchLiveLeaderboard({
     required AppSettings settings,
     required int userXp,
     required int userStreak,
   }) async {
-    final baseUrl = settings.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
-    final anonKey = settings.supabaseAnonKey.trim();
-
-    if (baseUrl.isEmpty || anonKey.isEmpty) {
+    final req = await SupabaseRequestContext.resolve(settings);
+    if (req == null) {
       return StreakService.buildWeeklyLeaderboard(
         userName: settings.displayName,
         avatarEmoji: settings.avatarEmoji,
@@ -31,20 +33,11 @@ class SocialLeagueService {
         userStreak: userStreak,
       );
     }
-
     final weekStart = currentWeekStart();
-    final accessToken = await ClerkAuthService.instance.sessionToken();
-    if (ClerkAuthService.isConfigured && accessToken == null) {
-      return StreakService.buildWeeklyLeaderboard(
-        userName: settings.displayName,
-        avatarEmoji: settings.avatarEmoji,
-        userXp: userXp,
-        userStreak: userStreak,
-      );
-    }
+    final baseUrl = req.baseUrl;
+    final headers = req.headers;
 
     try {
-      final headers = settings.supabaseHeaders(accessToken: accessToken);
 
       // Push current user's weekly XP & streak to the live league table.
       final pushRes = await http.post(
@@ -52,7 +45,7 @@ class SocialLeagueService {
         headers: headers,
         body: jsonEncode({
           'user_id': settings.syncUserId,
-          'display_name': settings.displayName,
+          'display_name': publicDisplayName(settings.displayName),
           'avatar_emoji': settings.avatarEmoji,
           'xp': userXp,
           'streak_days': userStreak,
@@ -61,11 +54,7 @@ class SocialLeagueService {
         }),
       ).timeout(const Duration(seconds: 15));
       if (pushRes.statusCode < 200 || pushRes.statusCode >= 300) {
-        logError(
-          'weeklyLeaderboardPush',
-          'status ${pushRes.statusCode}: ${pushRes.body}',
-          null,
-        );
+        logError('weeklyLeaderboardPush', 'status ${pushRes.statusCode}', null);
       }
 
       // Fetch top 30 players in this week's live league.
@@ -93,11 +82,7 @@ class SocialLeagueService {
           }).toList();
         }
       } else {
-        logError(
-          'weeklyLeaderboardFetch',
-          'status ${res.statusCode}: ${res.body}',
-          null,
-        );
+        logError('weeklyLeaderboardFetch', 'status ${res.statusCode}', null);
       }
     } catch (e, st) {
       logError('weeklyLeaderboard', e, st);

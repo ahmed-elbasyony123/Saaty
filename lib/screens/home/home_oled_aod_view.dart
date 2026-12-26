@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../services/haptic_service.dart';
 import '../../services/pomodoro_service.dart';
 import '../../widgets/saaty_flip_clock.dart';
+import 'focus_session_chrome.dart';
 
 /// Full-screen AMOLED always-on display for the running focus session.
 class HomeOledAodView extends StatelessWidget {
@@ -25,14 +26,6 @@ class HomeOledAodView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const offsets = <Alignment>[
-      Alignment(0.0, -0.18),
-      Alignment(0.08, -0.04),
-      Alignment(-0.08, 0.08),
-      Alignment(0.06, 0.16),
-      Alignment(-0.06, -0.10),
-    ];
-    final shiftIdx = (remainingSec ~/ 60) % offsets.length;
     final label = PomodoroService.phaseLabelArabic(phase);
     final taskText = this.taskText;
 
@@ -54,10 +47,8 @@ class HomeOledAodView extends StatelessWidget {
           width: double.infinity,
           height: double.infinity,
           child: SafeArea(
-            child: AnimatedAlign(
-              duration: const Duration(milliseconds: 1400),
-              curve: Curves.easeInOut,
-              alignment: offsets[shiftIdx],
+            child: OledBurnInShift(
+              remainingSec: remainingSec,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 28),
                 child: Column(

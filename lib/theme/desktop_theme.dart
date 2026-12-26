@@ -209,7 +209,22 @@ class SaatyPaletteScope extends InheritedWidget {
   static SaatyPalette paletteOf(BuildContext context) {
     final scope = context
         .dependOnInheritedWidgetOfExactType<SaatyPaletteScope>();
-    return scope?.palette ?? SaatyPalette.of(Theme.of(context).brightness);
+    if (scope != null) return scope.palette;
+
+    // Preserve the active user-chosen accent on root-Navigator routes outside
+    // MainShell's SaatyPaletteScope (e.g., sign-in screen, dialogs).
+    final theme = Theme.of(context);
+    final brightness = theme.brightness;
+    final base = SaatyPalette.of(brightness);
+    final table =
+        brightness == Brightness.dark ? SaatyAccents.dark : SaatyAccents.light;
+    final primary = theme.colorScheme.primary;
+    for (final accent in table.values) {
+      if (accent.graphical.toARGB32() == primary.toARGB32()) {
+        return base.withAccent(accent);
+      }
+    }
+    return base;
   }
 
   /// Null outside the desktop shell, so a screen can tell whether the shell is

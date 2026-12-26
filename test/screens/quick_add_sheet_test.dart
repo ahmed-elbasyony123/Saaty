@@ -68,7 +68,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('بكرة'), findsNothing);
+    expect(find.byKey(const ValueKey('quick-add-chip-date')), findsNothing);
     expect(find.text('5 العصر'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('quick-add-save')));
@@ -88,7 +88,13 @@ void main() {
       initialText: 'مهمة بكرة',
     ));
     await tester.pump();
-    expect(find.text('بكرة'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('quick-add-chip-date')),
+        matching: find.text('بكرة'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(
       find.descendant(
@@ -97,7 +103,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('بكرة'), findsNothing);
+    expect(find.byKey(const ValueKey('quick-add-chip-date')), findsNothing);
 
     // Change the phrase and bring it back: a dismissal belongs to that phrase.
     await tester.enterText(find.byKey(const ValueKey('quick-add-field')), 'مهمة');
@@ -107,7 +113,13 @@ void main() {
       'مهمة بكرة',
     );
     await tester.pump();
-    expect(find.text('بكرة'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('quick-add-chip-date')),
+        matching: find.text('بكرة'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a recurrence chip is a rule, and it reaches the save',
@@ -176,5 +188,34 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey('quick-add-chips')), findsOneWidget);
+  });
+
+  testWidgets('quick action bar sets tomorrow and + أخرى keeps sheet open',
+      (tester) async {
+    final saved = <QuickAddDraft>[];
+    await tester.pumpWidget(sheet(
+      onSave: (draft) async => saved.add(draft),
+    ));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-field')),
+      'مراجعة المحاضرة P1',
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('quick-add-chip-priority')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('quick-add-action-tomorrow')));
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('quick-add-save-another')));
+    await tester.pumpAndSettle();
+
+    expect(saved.length, 1);
+    expect(saved.first.title, 'مراجعة المحاضرة');
+    expect(saved.first.date, '2026-12-25');
+    expect(saved.first.priority, 1);
+    // Sheet stays open with cleared input and confirmation badge.
+    expect(find.byKey(const ValueKey('quick-add-field')), findsOneWidget);
+    expect(find.text('تمت الإضافة ✓'), findsOneWidget);
   });
 }

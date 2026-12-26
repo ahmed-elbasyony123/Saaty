@@ -45,13 +45,10 @@ class UpdateInfo {
   /// on Windows, the release page everywhere else.
   final String downloadUrl;
 
-  final String releaseNotes;
-
   const UpdateInfo({
     required this.latestVersion,
     required this.releaseUrl,
     String? downloadUrl,
-    this.releaseNotes = '',
   }) : downloadUrl = downloadUrl ?? releaseUrl;
 
   /// True when [downloadUrl] points straight at the Windows installer, which
@@ -65,6 +62,25 @@ class UpdateCheckService {
   static const Duration _autoCheckInterval = Duration(hours: 24);
 
   static bool get isConfigured => kGitHubRepo.trim().isNotEmpty;
+
+  /// True only for HTTPS GitHub release pages or release asset hosts.
+  static bool isTrustedUpdateUrl(String rawUrl, {String? repo}) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || uri.scheme.toLowerCase() != 'https') return false;
+    final host = uri.host.toLowerCase();
+    if (host == 'objects.githubusercontent.com' ||
+        host == 'release-assets.githubusercontent.com') {
+      return true;
+    }
+    if (host == 'github.com') {
+      final effectiveRepo = (repo ?? kGitHubRepo).trim().toLowerCase();
+      if (effectiveRepo.isEmpty) {
+        return uri.path.toLowerCase().contains('/releases/');
+      }
+      return uri.path.toLowerCase().startsWith('/$effectiveRepo/');
+    }
+    return false;
+  }
 
   /// The platform whose release asset this build should look for.
   static UpdatePlatform get currentPlatform =>
@@ -172,8 +188,11 @@ class UpdateCheckService {
 
       final tagName = (data['tag_name'] as String? ?? '').trim();
       final htmlUrl = (data['html_url'] as String? ?? '').trim();
-      final body = (data['body'] as String? ?? '').trim();
-      if (tagName.isEmpty || htmlUrl.isEmpty) return null;
+      if (tagName.isEmpty ||
+          htmlUrl.isEmpty ||
+          !isTrustedUpdateUrl(htmlUrl, repo: repo)) {
+        return null;
+      }
 
       final normalizedLatest =
           (tagName.startsWith('v') || tagName.startsWith('V'))
@@ -189,13 +208,18 @@ class UpdateCheckService {
         if (dismissed == normalizedLatest) return null;
       }
 
+      final candidateDownload = target == UpdatePlatform.windows
+          ? windowsInstallerUrl(data['assets'])
+          : null;
+      final trustedDownload = (candidateDownload != null &&
+              isTrustedUpdateUrl(candidateDownload, repo: repo))
+          ? candidateDownload
+          : null;
+
       return UpdateInfo(
         latestVersion: normalizedLatest,
         releaseUrl: htmlUrl,
-        downloadUrl: target == UpdatePlatform.windows
-            ? windowsInstallerUrl(data['assets'])
-            : null,
-        releaseNotes: body,
+        downloadUrl: trustedDownload,
       );
     } catch (e, st) {
       logError('updateCheck', e, st);

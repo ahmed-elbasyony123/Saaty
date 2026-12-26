@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:speech_to_text/speech_to_text.dart' as stt;
+import '../services/arabic_voice_dictation.dart';
 import '../models/app_models.dart';
 import '../platform/platform.dart';
 import 'saaty_lottie.dart';
 import '../services/ai_autopilot_service.dart';
-import '../services/app_log.dart';
 import '../services/haptic_service.dart';
 import '../services/taxonomy_service.dart';
 
@@ -45,9 +44,8 @@ class _CheckinSheetState extends State<CheckinSheet> {
   List<TagDef> _tags = List.of(TaxonomyService.defaultTags);
   bool _editingTaxonomy = false;
 
-  stt.SpeechToText? _speech;
+  ArabicVoiceDictation? _dictation;
   bool _isListening = false;
-  bool _speechAvailable = false;
   bool _autoClassified = false;
 
   bool get _supportsVoice =>
@@ -64,7 +62,20 @@ class _CheckinSheetState extends State<CheckinSheet> {
       text: widget.existingEntry?.text ?? widget.prefillText ?? '',
     );
     if (_supportsVoice) {
-      _initSpeech();
+      _dictation = ArabicVoiceDictation(
+        onListeningChanged: (listening) {
+          if (mounted) setState(() => _isListening = listening);
+        },
+        onTextRecognized: (spoken) {
+          if (!mounted) return;
+          ArabicVoiceDictation.appendToController(_textController, spoken);
+        },
+        onStatusError: (message) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(message)));
+        },
+      );
     }
     _loadTaxonomy();
   }
@@ -186,65 +197,13 @@ class _CheckinSheetState extends State<CheckinSheet> {
     await _persistTags();
   }
 
-  Future<void> _initSpeech() async {
-    try {
-      final speech = _speech ??= stt.SpeechToText();
-      final ok = await speech.initialize(
-        onStatus: (status) {
-          if (status == 'done' || status == 'notListening') {
-            if (mounted) setState(() => _isListening = false);
-          }
-        },
-        onError: (_) {
-          if (mounted) setState(() => _isListening = false);
-        },
-      );
-      if (mounted) setState(() => _speechAvailable = ok);
-    } catch (e, st) {
-      logError('speechInit', e, st);
-      if (mounted) setState(() => _speechAvailable = false);
-    }
-  }
-
   Future<void> _toggleListening() async {
-    final speech = _speech;
-    if (speech == null) return;
-    if (_isListening) {
-      await speech.stop();
-      if (!mounted) return;
-      setState(() => _isListening = false);
-      return;
-    }
-    if (!_speechAvailable) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تأكد من منح صلاحية الميكروفون للتسجيل الصوتي'),
-          ),
-        );
-      }
-      return;
-    }
-    final existingText = _textController.text.trim();
-    setState(() => _isListening = true);
-    await speech.listen(
-      localeId: 'ar_EG',
-      onResult: (result) {
-        final spoken = result.recognizedWords.trim();
-        if (spoken.isNotEmpty && mounted) {
-          _textController.text =
-              existingText.isEmpty ? spoken : '$existingText $spoken';
-          _textController.selection = TextSelection.fromPosition(
-            TextPosition(offset: _textController.text.length),
-          );
-        }
-      },
-    );
+    await _dictation?.toggle();
   }
 
   @override
   void dispose() {
-    _speech?.stop();
+    _dictation?.dispose();
     _textController.dispose();
     super.dispose();
   }
@@ -297,7 +256,7 @@ class _CheckinSheetState extends State<CheckinSheet> {
         ],
       ),
     );
-    if (discard == true) navigator.pop();
+    if (discard == true && mounted) navigator.pop();
   }
 
   @override

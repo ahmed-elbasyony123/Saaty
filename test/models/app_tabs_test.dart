@@ -6,8 +6,21 @@ void main() {
   group('BottomTabLayout', () {
     test('defaults to the five tabs with Home first', () {
       final bar = BottomTabLayout.visible(AppSettings());
-      expect(bar, SaatyTab.values);
+      expect(bar, [
+        SaatyTab.home,
+        SaatyTab.journal,
+        SaatyTab.streaks,
+        SaatyTab.insights,
+        SaatyTab.goals,
+      ]);
       expect(bar.first, SaatyTab.home);
+      expect(bar.contains(SaatyTab.eisenhower), isFalse);
+    });
+
+    test('eisenhowerEnabled shows the Eisenhower Matrix tab', () {
+      final settings = AppSettings(eisenhowerEnabled: true);
+      final bar = BottomTabLayout.visible(settings);
+      expect(bar.contains(SaatyTab.eisenhower), isTrue);
     });
 
     test('a module switched off removes its tab', () {
@@ -93,7 +106,14 @@ void main() {
       final settings = AppSettings();
       // Drag the first movable tab (journal) to the end of the movable list.
       final order = BottomTabLayout.moved(settings, 0, 3);
-      expect(order, ['home', 'streaks', 'insights', 'goals', 'journal']);
+      expect(order, [
+        'home',
+        'streaks',
+        'insights',
+        'goals',
+        'journal',
+        'eisenhower',
+      ]);
       expect(BottomTabLayout.visible(settings.copyWith(bottomTabOrder: order)),
           [
             SaatyTab.home,
@@ -123,6 +143,7 @@ void main() {
       expect(s.insightsEnabled, isTrue);
       expect(s.streaksEnabled, isTrue);
       expect(s.goalsEnabled, isTrue);
+      expect(s.eisenhowerEnabled, isFalse);
       expect(s.bottomTabOrder, isEmpty);
       expect(s.hiddenBottomTabs, isEmpty);
     });

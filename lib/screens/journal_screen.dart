@@ -3,6 +3,7 @@ import '../theme/desktop_theme.dart';
 import '../theme/desktop_tokens.dart';
 import '../widgets/desktop/desktop_grid.dart';
 import '../models/app_models.dart';
+import '../models/date_keys.dart';
 import '../widgets/saaty_lottie.dart';
 import '../services/database_service.dart';
 import '../services/google_calendar_sync_service.dart';
@@ -259,8 +260,7 @@ class _JournalScreenState extends State<JournalScreen> {
               children: [
                 IconButton(
                   onPressed: () => setState(
-                    () => _selectedDate =
-                        _selectedDate.subtract(const Duration(days: 1)),
+                    () => _selectedDate = addLocalDays(_selectedDate, -1),
                   ),
                   icon: const Icon(Icons.chevron_right),
                 ),
@@ -270,7 +270,7 @@ class _JournalScreenState extends State<JournalScreen> {
                 ),
                 IconButton(
                   onPressed: () => setState(
-                    () => _selectedDate = _selectedDate.add(const Duration(days: 1)),
+                    () => _selectedDate = addLocalDays(_selectedDate, 1),
                   ),
                   icon: const Icon(Icons.chevron_left),
                 ),
@@ -360,16 +360,14 @@ class _JournalScreenState extends State<JournalScreen> {
                 IconButton(
                   tooltip: 'اليوم السابق',
                   onPressed: () => setState(
-                    () => _selectedDate =
-                        _selectedDate.subtract(const Duration(days: 1)),
+                    () => _selectedDate = addLocalDays(_selectedDate, -1),
                   ),
                   icon: const Icon(Icons.chevron_right),
                 ),
                 IconButton(
                   tooltip: 'اليوم التالي',
                   onPressed: () => setState(
-                    () => _selectedDate =
-                        _selectedDate.add(const Duration(days: 1)),
+                    () => _selectedDate = addLocalDays(_selectedDate, 1),
                   ),
                   icon: const Icon(Icons.chevron_left),
                 ),

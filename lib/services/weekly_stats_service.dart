@@ -1,4 +1,5 @@
 import '../models/app_models.dart';
+import '../models/date_keys.dart';
 import '../models/signal_coverage.dart';
 
 /// What one week of journal data actually contains.
@@ -74,13 +75,9 @@ class WeeklyStatsService {
       return WeekStats.empty;
     }
 
-    final slots = <String>{};
     final days = <String>{};
     final counts = <String, int>{};
-    final focusScores = inRange.map((e) => e.focusScore).whereType<int>().toList();
-    final totalFocus = focusScores.fold<int>(0, (sum, v) => sum + v);
     for (final e in inRange) {
-      slots.add('${e.date}#${e.hour}');
       days.add(e.date);
       counts[e.category] = (counts[e.category] ?? 0) + 1;
     }
@@ -99,12 +96,12 @@ class WeeklyStatsService {
     }
 
     return WeekStats(
-      hours: slots.length,
+      hours: countDistinctSlots(inRange),
       loggedDays: days.length,
       entries: inRange.length,
       // Averaged over the entries that carry a mood, not over all of them:
       // an entry without one is not a zero.
-      avgFocus: focusScores.isEmpty ? null : totalFocus / focusScores.length,
+      avgFocus: averageFocusScore(inRange),
       topCategory: top,
     );
   }
@@ -112,9 +109,9 @@ class WeeklyStatsService {
   static WeekCompare compare(List<JournalEntry> entries, {DateTime? now}) {
     final today = now ?? DateTime.now();
     final startToday = DateTime(today.year, today.month, today.day);
-    final thisStart = startToday.subtract(const Duration(days: 6));
-    final thisEnd = startToday.add(const Duration(days: 1));
-    final lastStart = thisStart.subtract(const Duration(days: 7));
+    final thisStart = addLocalDays(startToday, -6);
+    final thisEnd = addLocalDays(startToday, 1);
+    final lastStart = addLocalDays(thisStart, -7);
     final lastEnd = thisStart;
     return WeekCompare(
       thisWeek: computeStats(entries, start: thisStart, endExclusive: thisEnd),

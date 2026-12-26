@@ -87,6 +87,7 @@ class _StreaksScreenState extends State<StreaksScreen>
   static const String _chestsPrefsKey = 'saaty_claimed_chests_v1';
   static const String _friendQuestWeekKey = 'saaty_friend_quest_week_v1';
   final Set<int> _claimedChests = {};
+  final Set<String> _claimingTierKeys = {};
   Set<String> _claimedAchievementKeys = {};
   int _achFilter = 0; // 0: الكل | 1: جاهز للاستلام | 2: مكتمل
   final GlobalKey _bigYahuBadgeKey = GlobalKey();
@@ -117,32 +118,43 @@ class _StreaksScreenState extends State<StreaksScreen>
     AchievementProgress ach,
     int tierIndex,
   ) async {
-    final tier = ach.tiers[tierIndex];
-    HapticService.success();
-    final updated = await AchievementService.markTierClaimed(ach.id, tierIndex);
-    if (mounted) {
-      setState(() => _claimedAchievementKeys = updated);
+    final claimKey = '${ach.id}:$tierIndex';
+    if (_claimingTierKeys.contains(claimKey) ||
+        _claimedAchievementKeys.contains(claimKey)) {
+      return;
     }
-    widget.onClaimChestXp(tier.xpReward);
-    if (mounted) {
-      if (tier.isMythicBigYahu) {
-        Offset? targetCenter;
-        final box =
-            _bigYahuBadgeKey.currentContext?.findRenderObject() as RenderBox?;
-        if (box != null) {
-          targetCenter = box.localToGlobal(box.size.center(Offset.zero));
-        }
-        await BigYahuCutsceneOverlay.show(
-          context,
-          badgeTargetGlobalCenter: targetCenter,
-        );
-      } else {
-        await SaatyCutsceneOverlay.showTreasureChest(
-          context,
-          xpEarned: tier.xpReward,
-          accessoryKey: widget.settings.mascotAccessory,
-        );
+    _claimingTierKeys.add(claimKey);
+    try {
+      final tier = ach.tiers[tierIndex];
+      HapticService.success();
+      final updated =
+          await AchievementService.markTierClaimed(ach.id, tierIndex);
+      if (mounted) {
+        setState(() => _claimedAchievementKeys = updated);
       }
+      widget.onClaimChestXp(tier.xpReward);
+      if (mounted) {
+        if (tier.isMythicBigYahu) {
+          Offset? targetCenter;
+          final box = _bigYahuBadgeKey.currentContext?.findRenderObject()
+              as RenderBox?;
+          if (box != null) {
+            targetCenter = box.localToGlobal(box.size.center(Offset.zero));
+          }
+          await BigYahuCutsceneOverlay.show(
+            context,
+            badgeTargetGlobalCenter: targetCenter,
+          );
+        } else {
+          await SaatyCutsceneOverlay.showTreasureChest(
+            context,
+            xpEarned: tier.xpReward,
+            accessoryKey: widget.settings.mascotAccessory,
+          );
+        }
+      }
+    } finally {
+      _claimingTierKeys.remove(claimKey);
     }
   }
 
@@ -210,6 +222,13 @@ class _StreaksScreenState extends State<StreaksScreen>
   @override
   void didUpdateWidget(covariant StreaksScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings.syncUserId != widget.settings.syncUserId) {
+      _claimedChests.clear();
+      _claimedAchievementKeys.clear();
+      _questClaimed = false;
+      _loadClaimedRewards();
+      _loadClaimedAchievements();
+    }
     if (_subTab == 3 && !widget.settings.habitsEnabled) {
       _subTab = 0;
     }
@@ -344,7 +363,6 @@ class _StreaksScreenState extends State<StreaksScreen>
             achievements: achievements,
             filter: _achFilter,
             onFilterChanged: (v) => setState(() => _achFilter = v),
-            claimedKeys: _claimedAchievementKeys,
             onClaimTier: _claimAchievementTier,
             badgeKey: _bigYahuBadgeKey,
             settings: widget.settings,
@@ -541,7 +559,6 @@ class _StreaksScreenState extends State<StreaksScreen>
               achievements: achievements,
               filter: _achFilter,
               onFilterChanged: (v) => setState(() => _achFilter = v),
-              claimedKeys: _claimedAchievementKeys,
               onClaimTier: _claimAchievementTier,
               badgeKey: _bigYahuBadgeKey,
               settings: widget.settings,

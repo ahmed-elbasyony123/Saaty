@@ -23,12 +23,6 @@ class DesktopDatabaseInitializer {
   /// Local database filename, shared with the Android build.
   static const String databaseFileName = 'saaty_v2.db';
 
-  /// Folder names that make up `%APPDATA%\Saaty\Saaty\` (vendor, product).
-  static const String vendorFolderName =
-      AppSupportDirectory.defaultVendorFolderName;
-  static const String productFolderName =
-      AppSupportDirectory.defaultProductFolderName;
-
   static bool _initialized = false;
 
   /// Whether [initialize] already ran in this process.

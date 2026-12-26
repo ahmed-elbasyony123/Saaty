@@ -68,6 +68,32 @@ class TaxonomyService {
     uncategorizedDef,
   ];
 
+  static const List<int> _fallbackCategoryColors = [
+    0xFF0284C7,
+    0xFF9333EA,
+    0xFFDB2777,
+    0xFFCA8A04,
+    0xFF0D9488,
+    0xFFEA580C,
+    0xFF65A30D,
+    0xFF7C3AED,
+  ];
+
+  /// Single source of truth for category colors (built-in or custom).
+  static int colorValueForCategory(
+    String name, [
+    List<CategoryDef> categories = defaultCategories,
+  ]) {
+    for (final c in categories) {
+      if (c.name == name) return c.colorValue;
+    }
+    for (final c in defaultCategories) {
+      if (c.name == name) return c.colorValue;
+    }
+    final sum = name.codeUnits.fold<int>(0, (a, b) => a + b);
+    return _fallbackCategoryColors[sum % _fallbackCategoryColors.length];
+  }
+
   /// Adds a built-in the saved list predates. Only [uncategorizedDef] is
   /// added: a category the user deleted must stay deleted, but the app now
   /// writes this one, so it has to exist in the picker.

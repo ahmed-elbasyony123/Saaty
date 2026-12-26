@@ -84,6 +84,7 @@ class _ManualPomodoroSheetState extends State<_ManualPomodoroSheet> {
   String? goalId;
   String? milestoneId;
   late String dateKey;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -264,7 +265,7 @@ class _ManualPomodoroSheetState extends State<_ManualPomodoroSheet> {
                         firstDate: DateTime(2020),
                         lastDate: DateTime.now(),
                       );
-                      if (picked != null) {
+                      if (picked != null && mounted) {
                         setSheet(() => dateKey = formatDateKey(picked));
                       }
                     },
@@ -283,38 +284,46 @@ class _ManualPomodoroSheetState extends State<_ManualPomodoroSheet> {
                   ),
                   const SizedBox(height: 16),
                   FilledButton.icon(
-                    onPressed: () async {
-                      final mins =
-                          (int.tryParse(customCtrl.text.trim()) ?? durationMin)
-                              .clamp(1, 360);
-                      HapticService.success();
-                      if (onRecordPomodoroSession != null) {
-                        await onRecordPomodoroSession(
-                          durationMinutes: mins,
-                          goalId: goalId,
-                          milestoneId: milestoneId,
-                          taskText: noteCtrl.text.trim(),
-                          dateKey: dateKey,
-                          isManual: true,
-                          hardMode: false,
-                          alreadyCountedMinutesInTodayStats: false,
-                          // A manual entry covers one subtask; it is never split.
-                          segments: const [],
-                        );
-                      } else {
-                        onStatsUpdated(mins, true);
-                      }
-                      if (!sheetCtx.mounted) return;
-                      Navigator.of(sheetCtx).pop();
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'تمت إضافة جلسة $mins دقيقة للسجل (جلسة يدوية • بدون XP) ✓',
-                          ),
-                        ),
-                      );
-                    },
+                    onPressed: _saving
+                        ? null
+                        : () async {
+                            setSheet(() => _saving = true);
+                            try {
+                              final mins =
+                                  (int.tryParse(customCtrl.text.trim()) ??
+                                          durationMin)
+                                      .clamp(1, 360);
+                              HapticService.success();
+                              if (onRecordPomodoroSession != null) {
+                                await onRecordPomodoroSession(
+                                  durationMinutes: mins,
+                                  goalId: goalId,
+                                  milestoneId: milestoneId,
+                                  taskText: noteCtrl.text.trim(),
+                                  dateKey: dateKey,
+                                  isManual: true,
+                                  hardMode: false,
+                                  alreadyCountedMinutesInTodayStats: false,
+                                  // A manual entry covers one subtask; it is never split.
+                                  segments: const [],
+                                );
+                              } else {
+                                onStatsUpdated(mins, true);
+                              }
+                              if (!sheetCtx.mounted) return;
+                              Navigator.of(sheetCtx).pop();
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'تمت إضافة جلسة $mins دقيقة للسجل (جلسة يدوية • بدون XP) ✓',
+                                  ),
+                                ),
+                              );
+                            } finally {
+                              if (mounted) setSheet(() => _saving = false);
+                            }
+                          },
                     icon: const Icon(Icons.check_rounded),
                     label: const Text('حفظ الجلسة'),
                   ),

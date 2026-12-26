@@ -326,29 +326,18 @@ class SupabaseActiveSessionStore implements ActiveSessionStore {
     _ownedClient = null;
   }
 
-  String _baseUrl(AppSettings settings) =>
-      settings.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
+  String _baseUrl(AppSettings settings) => settings.supabaseBaseUrl;
 
   Future<Map<String, String>?> _headers(
     AppSettings settings, {
     String? prefer,
   }) async {
-    final baseUrl = _baseUrl(settings);
-    final anonKey = settings.supabaseAnonKey.trim();
-    if (baseUrl.isEmpty || anonKey.isEmpty) return null;
+    if (!settings.hasSupabaseConfig) return null;
     final token = await _clerk.sessionToken();
     if (_clerk.isConfigured && (token == null || token.trim().isEmpty)) {
       return null;
     }
-    final headers = Map<String, String>.from(
-      settings.supabaseHeaders(accessToken: token),
-    );
-    if (prefer != null) {
-      headers['Prefer'] = prefer;
-    } else {
-      headers.remove('Prefer');
-    }
-    return headers;
+    return settings.supabaseHeaders(accessToken: token, prefer: prefer);
   }
 
   Future<ActivePomodoroRecord?> _patchSingle({
@@ -368,7 +357,7 @@ class SupabaseActiveSessionStore implements ActiveSessionStore {
     if (res.statusCode < 200 || res.statusCode >= 300) {
       logError(
         'activeSessionPatch',
-        'HTTP ${res.statusCode}: ${res.body}',
+        'HTTP ${res.statusCode}',
         StackTrace.current,
       );
       return null;
@@ -400,7 +389,7 @@ class SupabaseActiveSessionStore implements ActiveSessionStore {
     if (res.statusCode != 200) {
       logError(
         'activeSessionFetch',
-        'HTTP ${res.statusCode}: ${res.body}',
+        'HTTP ${res.statusCode}',
         StackTrace.current,
       );
       return null;
@@ -458,7 +447,7 @@ class SupabaseActiveSessionStore implements ActiveSessionStore {
     if (res.statusCode != 409) {
       logError(
         'activeSessionStart',
-        'HTTP ${res.statusCode}: ${res.body}',
+        'HTTP ${res.statusCode}',
         StackTrace.current,
       );
       return null;
@@ -731,10 +720,11 @@ class SupabaseActiveSessionRealtime implements ActiveSessionRealtimeClient {
     final trimmed = supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
     if (trimmed.isEmpty) return null;
     final parsed = Uri.tryParse(trimmed);
-    if (parsed == null || parsed.host.isEmpty) return null;
-    final scheme = parsed.scheme == 'http' ? 'ws' : 'wss';
+    if (parsed == null || parsed.host.isEmpty || parsed.scheme != 'https') {
+      return null;
+    }
     return parsed
-        .replace(scheme: scheme, path: '/realtime/v1')
+        .replace(scheme: 'wss', path: '/realtime/v1')
         .toString();
   }
 

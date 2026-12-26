@@ -165,6 +165,7 @@ class SecurityService {
         }
         final salt = base64.decode(parts[1]);
         final iv = base64.decode(parts[2]);
+        if (salt.length != 16 || iv.length != 16) return failedDecryptMessage;
         final cipherBytes = base64.decode(parts[3]);
         final tag = base64.decode(parts[4]);
         final keys = _deriveKeys(pass, salt, iterations);
@@ -195,6 +196,7 @@ class SecurityService {
         if (parts.length != 3) return failedDecryptMessage;
         final salt = base64.decode(parts[0]);
         final iv = base64.decode(parts[1]);
+        if (salt.length != 16 || iv.length != 16) return failedDecryptMessage;
         final keyBytes = _pbkdf2(
           password: pass,
           salt: salt,

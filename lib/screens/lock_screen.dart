@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../platform/platform.dart';
@@ -62,6 +63,7 @@ class _LockScreenState extends State<LockScreen>
 
   String _entered = '';
   String? _error;
+  Timer? _clearTimer;
   late AnimationController _shakeCtrl;
 
   bool get _supportsBiometrics =>
@@ -85,6 +87,7 @@ class _LockScreenState extends State<LockScreen>
 
   @override
   void dispose() {
+    _clearTimer?.cancel();
     _keyboardFocus.dispose();
     _shakeCtrl.dispose();
     super.dispose();
@@ -120,6 +123,7 @@ class _LockScreenState extends State<LockScreen>
   }
 
   void _clear() {
+    _clearTimer?.cancel();
     if (_entered.isEmpty && _error == null) return;
     HapticService.tap();
     setState(() {
@@ -129,6 +133,7 @@ class _LockScreenState extends State<LockScreen>
   }
 
   void _onDigit(String d) {
+    _clearTimer?.cancel();
     if (_entered.length >= 4) return;
     HapticService.medium();
     setState(() {
@@ -145,7 +150,7 @@ class _LockScreenState extends State<LockScreen>
         setState(() {
           _error = 'رمز PIN غير صحيح — حاول مرة أخرى';
         });
-        Future.delayed(const Duration(milliseconds: 420), () {
+        _clearTimer = Timer(const Duration(milliseconds: 420), () {
           if (mounted) setState(() => _entered = '');
         });
       }
@@ -153,6 +158,7 @@ class _LockScreenState extends State<LockScreen>
   }
 
   void _onBackspace() {
+    _clearTimer?.cancel();
     if (_entered.isEmpty) return;
     HapticService.tap();
     setState(() {

@@ -9,6 +9,7 @@ import '../widgets/desktop/desktop_sidebar.dart';
 import '../widgets/desktop/desktop_title_bar.dart';
 import '../models/app_models.dart';
 import '../models/app_tabs.dart';
+import '../screens/eisenhower_screen.dart';
 import '../screens/focus_rooms_screen.dart';
 import '../screens/goals_screen.dart';
 import '../screens/health_coach_screen.dart';
@@ -57,12 +58,12 @@ class _MainShellState extends State<MainShell> {
 
   void _openSettings(BuildContext context) {
     final c = controller;
-    if (c.capabilities.isDesktop) {
+    if (c.capabilities.isDesktop && MediaQuery.sizeOf(context).width >= 800) {
       HapticService.tap();
       setState(() => _settingsOpen = true);
       return;
     }
-    // The phone keeps the pushed page with a back button.
+    // Phones and narrow desktop windows keep the pushed page with a back button.
     _pushSettingsPage(context);
   }
 
@@ -127,6 +128,7 @@ class _MainShellState extends State<MainShell> {
             );
             c.showSnack(res.message);
           },
+          onSyncNotionTwoWay: c.syncGoalsWithNotion,
           onGoogleSignInToggle: c.handleGoogleSignInToggle,
           onSyncCalendarNow: c.syncCalendarNow,
           onCloudSyncNow: c.handleCloudSyncNow,
@@ -452,13 +454,16 @@ class _MainShellState extends State<MainShell> {
                               onOpenHealthCoach: () {
                                 Navigator.of(ctx).push(
                                   MaterialPageRoute(
-                                    builder: (_) => HealthCoachScreen(
-                                      entries: c.entries,
-                                      goals: c.goals,
-                                      healthLogs: c.healthLogs,
-                                      onSaveHealthLog: (log) async {
-                                        await c.saveHealthLog(log);
-                                      },
+                                    builder: (_) => ListenableBuilder(
+                                      listenable: c,
+                                      builder: (_, __) => HealthCoachScreen(
+                                        entries: c.entries,
+                                        goals: c.goals,
+                                        healthLogs: c.healthLogs,
+                                        onSaveHealthLog: (log) async {
+                                          await c.saveHealthLog(log);
+                                        },
+                                      ),
                                     ),
                                   ),
                                 );
@@ -494,6 +499,28 @@ class _MainShellState extends State<MainShell> {
                                   dueDate: draft.date,
                                   dueTime: draft.time,
                                   recurrence: draft.recurrence,
+                                  priority: draft.priority,
+                                ),
+                              ),
+                            ),
+                            EisenhowerScreen(
+                              goals: c.goals,
+                              onToggleMilestone: (goalId, mId, done) async {
+                                await c.toggleMilestone(goalId, mId, done);
+                              },
+                              onSetMilestonePriority: c.setMilestonePriority,
+                              onFocusGoal: c.focusGoal,
+                              onAddForQuadrant: (priority) => showQuickAddSheet(
+                                context: ctx,
+                                goals: c.goals,
+                                initialPriority: priority,
+                                onSave: (draft) => c.quickAddTask(
+                                  title: draft.title,
+                                  goalId: draft.goalId,
+                                  dueDate: draft.date,
+                                  dueTime: draft.time,
+                                  recurrence: draft.recurrence,
+                                  priority: draft.priority,
                                 ),
                               ),
                             ),

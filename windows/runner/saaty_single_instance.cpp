@@ -27,7 +27,20 @@ HANDLE g_instance_mutex = nullptr;
 
 struct WindowSearch {
   HWND window = nullptr;
+  DWORD current_pid = 0;
+  wchar_t current_exe_path[MAX_PATH] = {};
 };
+
+bool QueryProcessExePath(DWORD pid, wchar_t* buffer, DWORD capacity) {
+  HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (process == nullptr) {
+    return false;
+  }
+  DWORD size = capacity;
+  const BOOL ok = ::QueryFullProcessImageNameW(process, 0, buffer, &size);
+  ::CloseHandle(process);
+  return ok != FALSE && size > 0;
+}
 
 BOOL CALLBACK FindRunnerWindow(HWND window, LPARAM param) {
   auto* search = reinterpret_cast<WindowSearch*>(param);
@@ -38,12 +51,35 @@ BOOL CALLBACK FindRunnerWindow(HWND window, LPARAM param) {
   if (::lstrcmpiW(class_name, kRunnerWindowClassName) != 0) {
     return TRUE;
   }
+  // Ensure the target window belongs to the exact same executable so another
+  // Flutter app or local window cannot intercept forwarded saaty:// links.
+  DWORD pid = 0;
+  ::GetWindowThreadProcessId(window, &pid);
+  if (pid == 0 || pid == search->current_pid) {
+    return TRUE;
+  }
+  if (search->current_exe_path[0] == L'\0') {
+    return TRUE;
+  }
+  wchar_t target_exe_path[MAX_PATH] = {};
+  if (!QueryProcessExePath(pid, target_exe_path, MAX_PATH)) {
+    return TRUE;
+  }
+  if (::_wcsicmp(target_exe_path, search->current_exe_path) != 0) {
+    return TRUE;
+  }
   search->window = window;
-  return FALSE;  // Stop enumerating at the first match.
+  return FALSE;  // Stop enumerating at the first verified match.
 }
 
 HWND FindRunningWindow() {
   WindowSearch search;
+  search.current_pid = ::GetCurrentProcessId();
+  DWORD size = MAX_PATH;
+  if (!::QueryFullProcessImageNameW(::GetCurrentProcess(), 0,
+                                    search.current_exe_path, &size)) {
+    search.current_exe_path[0] = L'\0';
+  }
   ::EnumWindows(&FindRunnerWindow, reinterpret_cast<LPARAM>(&search));
   return search.window;
 }

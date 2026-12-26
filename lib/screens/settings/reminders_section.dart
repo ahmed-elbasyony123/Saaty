@@ -39,16 +39,6 @@ class RemindersSectionState extends State<RemindersSection> {
 
   List<QuietWindow> _quietWindows = const [];
 
-  static const _weekdayNames = {
-    1: 'اثنين',
-    2: 'ثلاثاء',
-    3: 'أربعاء',
-    4: 'خميس',
-    5: 'جمعة',
-    6: 'سبت',
-    7: 'أحد',
-  };
-
   @override
   void initState() {
     super.initState();
@@ -67,18 +57,16 @@ class RemindersSectionState extends State<RemindersSection> {
     await widget.onRescheduleReminders();
   }
 
-  static String _fmtMinute(int totalMinutes) {
-    final h = (totalMinutes ~/ 60) % 24;
-    final m = totalMinutes % 60;
-    final suffix = h >= 12 ? 'م' : 'ص';
-    final h12 = h % 12 == 0 ? 12 : h % 12;
-    return '$h12:${m.toString().padLeft(2, '0')} $suffix';
-  }
+  static String _fmtMinute(int totalMinutes) =>
+      formatMinutesOfDayArabic(totalMinutes);
+
+  static String _weekdayLabel(int wd) =>
+      kArabicWeekdayNamesBare[(wd - 1).clamp(0, 6)];
 
   String _quietDaysLabel(QuietWindow w) {
     if (w.weekdays.isEmpty) return 'كل الأيام';
     final sorted = List<int>.of(w.weekdays)..sort();
-    return sorted.map((d) => _weekdayNames[d] ?? '').join('، ');
+    return sorted.map(_weekdayLabel).join('، ');
   }
 
   Future<void> _addQuietWindow() async {
@@ -645,20 +633,22 @@ class _AddQuietWindowDialogState extends State<_AddQuietWindowDialog> {
             Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: RemindersSectionState._weekdayNames.entries.map((e) {
-                final selected = _days.contains(e.key);
+              children: List.generate(7, (i) {
+                final wd = i + 1;
+                final label = kArabicWeekdayNamesBare[i];
+                final selected = _days.contains(wd);
                 return FilterChip(
-                  label: Text(e.value),
+                  label: Text(label),
                   selected: selected,
                   onSelected: (v) => setState(() {
                     if (v) {
-                      _days.add(e.key);
+                      _days.add(wd);
                     } else {
-                      _days.remove(e.key);
+                      _days.remove(wd);
                     }
                   }),
                 );
-              }).toList(),
+              }),
             ),
           ],
         ),

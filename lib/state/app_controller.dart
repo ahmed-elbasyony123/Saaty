@@ -21,6 +21,7 @@ import 'session_hooks.dart';
 import '../services/app_log.dart';
 import '../services/daily_quest_service.dart';
 import '../services/e2ee_passphrase_policy.dart';
+import '../services/notion_service.dart';
 import '../services/settings_service.dart';
 import '../services/sign_out_policy.dart';
 import '../services/streak_service.dart';
@@ -626,6 +627,7 @@ class AppController extends ChangeNotifier {
         startHour: settings.startHour,
         checkinIntervalHours: settings.checkinIntervalHours,
         isFocusingNow: activeTimerRunning,
+        privacyLocked: settings.appLockEnabled,
       );
     } catch (e, st) {
       logError('refreshWidgets', e, st);
@@ -956,6 +958,23 @@ class AppController extends ChangeNotifier {
   Future<void> reorderMilestones(String goalId, int oldIndex, int newIndex) =>
       journal.reorderMilestones(goalId, oldIndex, newIndex);
 
+  /// Runs bidirectional Notion sync for goals and milestones.
+  Future<void> syncGoalsWithNotion() async {
+    final res = await NotionService.syncGoalsAndTasksTwoWay(
+      settings: state.settings,
+      goals: state.goals,
+    );
+    if (res.ok && res.updatedGoals.isNotEmpty) {
+      for (final g in res.updatedGoals) {
+        await dependencies.data.upsertGoal(g);
+      }
+      state.goals = await dependencies.data.getAllGoals();
+      _notify();
+      scheduleAutoCloudSync();
+    }
+    showSnack(res.message);
+  }
+
   /// Creates one subtask from a quick-add line (#104).
   Future<GoalMilestone?> quickAddTask({
     required String title,
@@ -963,6 +982,7 @@ class AppController extends ChangeNotifier {
     String? dueDate,
     String? dueTime,
     RecurrenceRule? recurrence,
+    int? priority,
   }) =>
       journal.quickAddTask(
         title: title,
@@ -970,6 +990,7 @@ class AppController extends ChangeNotifier {
         dueDate: dueDate,
         dueTime: dueTime,
         recurrence: recurrence,
+        priority: priority,
       );
 
   Future<void> setMilestonePriority(

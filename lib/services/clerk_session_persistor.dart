@@ -79,8 +79,12 @@ class SaatyClerkPersistor implements clerk.Persistor {
 
   @override
   void terminate() {
-    _timer?.cancel();
-    _timer = null;
+    if (_timer != null) {
+      unawaited(flush());
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
   }
 
   @override

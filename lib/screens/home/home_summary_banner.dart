@@ -50,7 +50,6 @@ class HomeSummaryBanner extends StatelessWidget {
             animate: true,
             interactive: true,
             accessoryEmoji: settings.mascotAccessory,
-            fallbackIcon: Icons.mood_rounded,
           ),
           const SizedBox(width: 10),
           Expanded(

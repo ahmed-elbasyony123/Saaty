@@ -28,16 +28,16 @@ class _ShopScreenState extends State<ShopScreen> {
   int _selectedCategory = 0; // 0: الكل | 1: أدوات | 2: ثيمات | 3: ساعو | 4: أيقونات
 
   static const _themes = [
-    ('teal', 'زمردي كلاسيكي', 'ثيم ساعتي الأصلي الهادئ', Color(0xFF0F766E), 0),
-    ('indigo', 'بنفسجي ليلي', 'أناقة عميقة لجلسات السهر', Color(0xFF4F46E5), 600),
-    ('ocean', 'أزرق محيطي', 'صفاء وتركيز عالي', Color(0xFF0284C7), 600),
-    ('sunset', 'برتقالي دافئ', 'طاقة وحماس مشتعل', Color(0xFFEA580C), 800),
-    ('crimson', 'ياقوتي ناري', 'ثيم الأبطال للوضع الصارم', Color(0xFFDC2626), 950),
-    ('forest', 'أخضر غابات', 'هدوء طبيعي ومريح للعين', Color(0xFF15803D), 950),
-    ('rose', 'وردي كرزي', 'لمسة عصرية مبهجة', Color(0xFFDB2777), 1100),
-    ('amber', 'ذهبي ملكي', 'لون الإنجازات والبطولات', Color(0xFFD97706), 1400),
-    ('midnight', 'أزرق فضائي', 'داكن وهادئ للتركيز العميق', Color(0xFF1E3A8A), 1600),
-    ('royal', 'أرجواني أسطوري', 'أندر ثيم في متجر ساعتي 👑', Color(0xFF7E22CE), 2200),
+    ('teal', 'زمردي كلاسيكي', 'ثيم ساعتي الأصلي الهادئ', 0),
+    ('indigo', 'بنفسجي ليلي', 'أناقة عميقة لجلسات السهر', 600),
+    ('ocean', 'أزرق محيطي', 'صفاء وتركيز عالي', 600),
+    ('sunset', 'برتقالي دافئ', 'طاقة وحماس مشتعل', 800),
+    ('crimson', 'ياقوتي ناري', 'ثيم الأبطال للوضع الصارم', 950),
+    ('forest', 'أخضر غابات', 'هدوء طبيعي ومريح للعين', 950),
+    ('rose', 'وردي كرزي', 'لمسة عصرية مبهجة', 1100),
+    ('amber', 'ذهبي ملكي', 'لون الإنجازات والبطولات', 1400),
+    ('midnight', 'أزرق فضائي', 'داكن وهادئ للتركيز العميق', 1600),
+    ('royal', 'أرجواني أسطوري', 'أندر ثيم في متجر ساعتي 👑', 2200),
   ];
 
   static const _accessories = [
@@ -330,7 +330,10 @@ class _ShopScreenState extends State<ShopScreen> {
             ),
             const SizedBox(height: 8),
             ..._flow(context, _themes.map((t) {
-              final (key, label, sub, col, cost) = t;
+              final (key, label, sub, cost) = t;
+              final col =
+                  SaatyAccents.resolve(key, Theme.of(context).brightness)
+                      .graphical;
               final active = s.themeColorKey == key;
               final itemId = 'theme:$key';
               final owned = cost == 0 || s.ownedShopItems.contains(itemId);

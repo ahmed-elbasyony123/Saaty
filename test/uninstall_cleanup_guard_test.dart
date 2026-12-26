@@ -54,7 +54,7 @@ void main() {
 
     test('handles both Inno Setup <6.6 and 6.6+ CreateCustomForm signatures', () {
       expect(iss, contains('#if VER >= EncodeVer(6, 6)'));
-      expect(iss, contains('CreateCustomForm(440, 170, False, True)'));
+      expect(iss, contains('CreateCustomForm(460, 196, False, True)'));
       expect(iss, contains('CreateCustomForm();'));
     });
 

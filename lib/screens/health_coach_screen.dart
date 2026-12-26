@@ -90,8 +90,6 @@ class _HealthCoachScreenState extends State<HealthCoachScreen> {
             child: SaatyLottie(
               assetName: 'mascot_sleepy_burnout.json',
               size: 115,
-              fallbackIcon: Icons.bedtime_rounded,
-              fallbackColor: Color(0xFF1CB0F6),
             ),
           ),
           const SizedBox(height: 8),

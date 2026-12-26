@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:http/http.dart' as http;
 import '../models/app_models.dart';
 import 'app_log.dart';
 import 'clerk_auth_service.dart';
+import 'supabase_request_context.dart';
 
 class FocusRoom {
   final String id;
@@ -10,9 +12,7 @@ class FocusRoom {
   final String title;
   final String emoji;
   final int durationMin;
-  final String ownerId;
   final bool isPrivate;
-  final int createdAt;
   final int activeMembers;
 
   const FocusRoom({
@@ -21,9 +21,7 @@ class FocusRoom {
     required this.title,
     required this.emoji,
     required this.durationMin,
-    required this.ownerId,
     required this.isPrivate,
-    required this.createdAt,
     this.activeMembers = 0,
   });
 
@@ -34,9 +32,7 @@ class FocusRoom {
       title: m['title'] as String? ?? 'غرفة تركيز',
       emoji: m['emoji'] as String? ?? '🚀',
       durationMin: (m['duration_min'] as num?)?.toInt() ?? 25,
-      ownerId: m['owner_id'] as String? ?? '',
       isPrivate: (m['is_private'] as bool?) ?? false,
-      createdAt: (m['created_at'] as num?)?.toInt() ?? 0,
       activeMembers: activeMembers,
     );
   }
@@ -80,21 +76,17 @@ class FocusRoomService {
   static const _tableRooms = 'saaty_focus_rooms';
   static const _tableMembers = 'saaty_room_members';
 
-  static String _base(AppSettings s) =>
-      s.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
+  static String _base(AppSettings s) => s.supabaseBaseUrl;
 
   static bool canUse(AppSettings s) {
-    if (_base(s).isEmpty || s.supabaseAnonKey.trim().isEmpty) return false;
+    if (!s.hasSupabaseConfig) return false;
     if (ClerkAuthService.isConfigured) return ClerkAuthService.instance.isSignedIn;
     return true;
   }
 
   static Future<Map<String, String>?> _headers(AppSettings s) async {
-    final base = _base(s);
-    if (base.isEmpty || s.supabaseAnonKey.trim().isEmpty) return null;
-    final token = await ClerkAuthService.instance.sessionToken();
-    if (ClerkAuthService.isConfigured && token == null) return null;
-    return s.supabaseHeaders(accessToken: token);
+    final ctx = await SupabaseRequestContext.resolve(s);
+    return ctx?.headers;
   }
 
   static Future<List<FocusRoom>> fetchPublicRooms(AppSettings settings) async {
@@ -108,7 +100,7 @@ class FocusRoomService {
         headers: headers,
       ).timeout(const Duration(seconds: 15));
       if (roomsRes.statusCode != 200) {
-        logError('focusRoomsFetch', 'status ${roomsRes.statusCode}: ${roomsRes.body}', null);
+        logError('focusRoomsFetch', 'status ${roomsRes.statusCode}', null);
         return [];
       }
       final rows = (jsonDecode(roomsRes.body) as List<dynamic>)
@@ -138,9 +130,15 @@ class FocusRoomService {
     }
   }
 
+  static const String _codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
   static String _generateCode() {
-    final n = DateTime.now().millisecondsSinceEpoch % 9000 + 1000;
-    return 'ROOM-$n';
+    final rnd = Random.secure();
+    final chars = List<String>.generate(
+      8,
+      (_) => _codeAlphabet[rnd.nextInt(_codeAlphabet.length)],
+    ).join();
+    return 'ROOM-$chars';
   }
 
   static Future<FocusRoomResult<FocusRoom>> createRoom(
@@ -176,7 +174,7 @@ class FocusRoomService {
         body: jsonEncode(row),
       ).timeout(const Duration(seconds: 15));
       if (res.statusCode >= 300) {
-        logError('focusRoomCreate', 'status ${res.statusCode}: ${res.body}', null);
+        logError('focusRoomCreate', 'status ${res.statusCode}', null);
         return FocusRoomResult(ok: false, message: 'تعذر إنشاء الغرفة (${res.statusCode}).');
       }
       return FocusRoomResult(ok: true, data: FocusRoom.fromJson(row), message: code);
@@ -247,7 +245,7 @@ class FocusRoomService {
         body: jsonEncode(row),
       ).timeout(const Duration(seconds: 15));
       if (res.statusCode >= 300) {
-        logError('focusRoomUpsertMember', 'status ${res.statusCode}: ${res.body}', null);
+        logError('focusRoomUpsertMember', 'status ${res.statusCode}', null);
         return false;
       }
       return true;
@@ -310,7 +308,7 @@ class FocusRoomService {
         headers: headers,
       ).timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) {
-        logError('focusRoomMembers', 'status ${res.statusCode}: ${res.body}', null);
+        logError('focusRoomMembers', 'status ${res.statusCode}', null);
         return [];
       }
       final rows = (jsonDecode(res.body) as List<dynamic>)

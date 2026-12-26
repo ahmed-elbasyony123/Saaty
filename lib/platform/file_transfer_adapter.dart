@@ -42,3 +42,13 @@ class NoopFileTransferAdapter extends FileTransferAdapter {
   @override
   Future<bool> shareText(String text, {String? subject}) async => false;
 }
+
+/// Makes [name] safe for filesystem paths and OS Save/Share dialogs: no
+/// directory separators, none of `\ / : * ? " < > |`, no control chars, no
+/// trailing dot or space, and never empty.
+String sanitizeFileName(String name) {
+  var cleaned = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '_').trim();
+  cleaned = cleaned.replaceFirst(RegExp(r'[. ]+$'), '');
+  if (cleaned.isEmpty) return 'saaty-export';
+  return cleaned;
+}

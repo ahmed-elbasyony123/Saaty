@@ -8,6 +8,7 @@ import '../app/external_browser_flow.dart';
 import '../platform/platform.dart';
 import '../services/clerk_auth_service.dart';
 import '../services/sign_out_policy.dart';
+import '../theme/desktop_theme.dart';
 import '../theme/desktop_tokens.dart';
 import 'saaty_auth_card.dart';
 
@@ -908,7 +909,7 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
 
   @override
   Widget build(BuildContext context) {
-    final palette = resolveSaatyAuthPalette(context);
+    final palette = SaatyPaletteScope.paletteOf(context);
     final session = _session;
     final showUnavailable = session == null || session.isUnavailable;
 

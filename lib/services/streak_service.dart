@@ -1,4 +1,5 @@
 import '../models/app_models.dart';
+import '../models/date_keys.dart';
 
 class StreakSummary {
   final int currentStreak;
@@ -120,9 +121,8 @@ class StreakService {
       entries: entries,
       pomodoroSessions: pomodoroSessions,
     );
-    final yesterdayKey = formatDateKey(today.subtract(const Duration(days: 1)));
-    final twoDaysAgoKey =
-        formatDateKey(today.subtract(const Duration(days: 2)));
+    final yesterdayKey = formatDateKey(addLocalDays(today, -1));
+    final twoDaysAgoKey = formatDateKey(addLocalDays(today, -2));
     return !activeDates.contains(yesterdayKey) &&
         activeDates.contains(twoDaysAgoKey);
   }
@@ -131,8 +131,7 @@ class StreakService {
   /// their monthly free streak repair.
   static JournalEntry buildRepairEntry({DateTime? now}) {
     final ref = now ?? DateTime.now();
-    final yesterday =
-        DateTime(ref.year, ref.month, ref.day).subtract(const Duration(days: 1));
+    final yesterday = addLocalDays(ref, -1);
     final yesterdayKey = formatDateKey(yesterday);
     return JournalEntry(
       id: 'repair_$yesterdayKey',
@@ -146,15 +145,13 @@ class StreakService {
     );
   }
 
-  static const _arabicWeekdays = [
-    'اثنين',
-    'ثلاثاء',
-    'أربعاء',
-    'خميس',
-    'جمعة',
-    'سبت',
-    'أحد',
-  ];
+  /// XP awarded by a single completed live Pomodoro session.
+  static int sessionXp(PomodoroSession p) => p.xpEarned > 0
+      ? p.xpEarned
+      : calculatePomodoroXp(
+          durationMinutes: p.durationMinutes,
+          hardMode: p.hardMode,
+        );
 
   /// League ladder. The old ladder topped out at 25,000 XP while the real XP
   /// economy (streak multipliers, Hard Mode bonuses, 300h focus achievements)
@@ -255,58 +252,60 @@ class StreakService {
     int freezesUsed = 0;
     var cursor = DateTime(now.year, now.month, now.day);
     if (!activeDates.contains(formatDateKey(cursor))) {
-      cursor = cursor.subtract(const Duration(days: 1));
+      cursor = addLocalDays(cursor, -1);
     }
     int freezesLeft = streakFreezes < 0 ? 0 : streakFreezes;
     DateTime? earliest;
     for (final d in activeDates) {
-      final dt = DateTime.tryParse(d);
+      final dt = dateKeyToUtc(d);
       if (dt != null && (earliest == null || dt.isBefore(earliest))) {
         earliest = dt;
       }
     }
     int guard = 0;
     while (guard++ < 400) {
-      if (activeDates.contains(formatDateKey(cursor))) {
+      final cursorKey = formatDateKey(cursor);
+      final cursorUtc = dateKeyToUtc(cursorKey);
+      if (activeDates.contains(cursorKey)) {
         current++;
-        cursor = cursor.subtract(const Duration(days: 1));
+        cursor = addLocalDays(cursor, -1);
         continue;
       }
       if (freezesLeft > 0 &&
           earliest != null &&
-          !cursor.isBefore(earliest)) {
+          cursorUtc != null &&
+          !cursorUtc.isBefore(earliest)) {
         freezesLeft--;
         freezesUsed++;
-        cursor = cursor.subtract(const Duration(days: 1));
+        cursor = addLocalDays(cursor, -1);
         continue;
       }
       break;
     }
 
-    // Calculate longest streak
+    // Calculate longest streak using DST-safe UTC midnights.
     final sortedDates = activeDates.toList()..sort();
     int longest = current;
     int run = 0;
-    DateTime? prev;
+    String? prevKey;
     for (final dStr in sortedDates) {
-      final dt = DateTime.tryParse(dStr);
-      if (dt == null) continue;
-      if (prev != null && dt.difference(prev).inDays == 1) {
+      if (dateKeyToUtc(dStr) == null) continue;
+      if (prevKey != null && daysBetweenDateKeys(prevKey, dStr) == 1) {
         run++;
       } else {
         run = 1;
       }
       if (run > longest) longest = run;
-      prev = dt;
+      prevKey = dStr;
     }
 
     // Last 7 days track
     final last7Done = <bool>[];
     final last7Labels = <String>[];
     for (int i = 6; i >= 0; i--) {
-      final d = now.subtract(Duration(days: i));
+      final d = addLocalDays(now, -i);
       last7Done.add(activeDates.contains(formatDateKey(d)));
-      last7Labels.add(_arabicWeekdays[(d.weekday - 1).clamp(0, 6)]);
+      last7Labels.add(kArabicWeekdayNamesBare[(d.weekday - 1).clamp(0, 6)]);
     }
 
     // XP calculation:
@@ -321,16 +320,7 @@ class StreakService {
 
     final recordedPomoXp = pomodoroSessions.fold<int>(
       0,
-      (sum, p) {
-        if (!p.countsAsSession || p.isManual) return sum;
-        return sum +
-            (p.xpEarned > 0
-                ? p.xpEarned
-                : calculatePomodoroXp(
-                    durationMinutes: p.durationMinutes,
-                    hardMode: p.hardMode,
-                  ));
-      },
+      (sum, p) => (!p.countsAsSession || p.isManual) ? sum : sum + sessionXp(p),
     );
     // Live means a completed live phase: manual, cancelled and abandoned rows
     // are all out, so the legacy XP maths does not shift (#92).
@@ -341,9 +331,7 @@ class StreakService {
         (totalPomodoros - liveSessionsCount).clamp(0, 1000000);
     final legacyPomoXp = legacyPomoCount * 25;
 
-    final weekStart = DateTime(now.year, now.month, now.day)
-        .subtract(Duration(days: now.weekday - 1));
-    final weekStartKey = formatDateKey(weekStart);
+    final weekStartKey = weekStartDateKey(now);
     final weeklyEntries =
         entries.where((e) => e.date.compareTo(weekStartKey) >= 0).length;
     final weeklyPomoXp = pomodoroSessions
@@ -351,17 +339,7 @@ class StreakService {
             p.countsAsSession &&
             !p.isManual &&
             p.date.compareTo(weekStartKey) >= 0)
-        .fold<int>(
-          0,
-          (sum, p) =>
-              sum +
-              (p.xpEarned > 0
-                  ? p.xpEarned
-                  : calculatePomodoroXp(
-                      durationMinutes: p.durationMinutes,
-                      hardMode: p.hardMode,
-                    )),
-        );
+        .fold<int>(0, (sum, p) => sum + sessionXp(p));
     final weeklyHabitXp = habitRows
             .where((c) => c.date.compareTo(weekStartKey) >= 0)
             .length *

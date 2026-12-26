@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
-import 'insights_formatters.dart';
 
 class GoalTimeBreakdownCard extends StatelessWidget {
   final List<Goal> goals;
@@ -93,7 +92,7 @@ class GoalTimeBreakdownCard extends StatelessWidget {
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
-                              formatMinutesAsDuration(totalMin),
+                              formatDurationMinutesArabic(totalMin),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
@@ -141,7 +140,7 @@ class GoalTimeBreakdownCard extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  formatMinutesAsDuration(m.spentMinutes),
+                                  formatDurationMinutesArabic(m.spentMinutes),
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,

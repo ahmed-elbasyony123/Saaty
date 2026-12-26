@@ -208,6 +208,12 @@ class SyncCoordinator {
     if (_disposed) return;
     state.lastSyncMessage = res.message;
     if (!res.ok) {
+      // Preserve any remote prefs merged during a partial sync so the next
+      // run does not overwrite them with stale local values.
+      if (res.settings != null) {
+        state.settings = res.settings!;
+        await dependencies.settings.saveSettings(state.settings);
+      }
       state.consecutiveSyncFailures++;
       _setStatus(SyncStatus.error);
       return;
@@ -512,6 +518,8 @@ class SyncCoordinator {
     final fresh = AppSettings(
       syncUserId: uid.isEmpty ? SettingsService.newSyncId() : uid,
       onboardingDone: onboardingDone,
+      e2eeEnabled: clearSession ? false : state.settings.e2eeEnabled,
+      e2eePassphrase: clearSession ? '' : state.settings.e2eePassphrase,
     );
     state.settings = fresh;
     await dependencies.settings.saveSettings(fresh);

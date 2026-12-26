@@ -59,7 +59,7 @@ class AccountSyncSection extends StatelessWidget {
     if (ms <= 0) return 'لم تتم مزامنة بعد';
     final dt = DateTime.fromMillisecondsSinceEpoch(ms);
     final two = (int v) => v.toString().padLeft(2, '0');
-    return '${dt.year}-${two(dt.month)}-${two(dt.day)} ${two(dt.hour)}:${two(dt.minute)}';
+    return '${formatDateKey(dt)} ${two(dt.hour)}:${two(dt.minute)}';
   }
 
   @override

@@ -57,6 +57,12 @@ OutputBaseFilename=Saaty-Windows-Setup
 SetupIconFile=..\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\saaty.exe
 UninstallDisplayName=Saaty
+WizardImageFile=assets\wizard_side.bmp
+WizardSmallImageFile=assets\wizard_small.bmp
+WizardImageStretch=yes
+WizardImageAlphaFormat=ignored
+WizardSizePercent=115,110
+WizardResizable=no
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -73,9 +79,16 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 ; Inno Setup ships no official Arabic translation, so the wizard is English.
 ; Adding one means dropping an Arabic .isl into installer\ and listing it here.
 
+[Messages]
+WelcomeLabel1=Welcome to Saaty
+WelcomeLabel2=This will install Saaty {#AppVersion} for Windows Desktop on your computer.%n%nFocus Timer, Hourly Journal, Goals, Streaks, and Flip Clock - synced seamlessly across your devices.%n%nIf you are upgrading, your existing journals, goals, and settings will be preserved automatically.
+FinishedHeadingLabel=Saaty is Ready
+FinishedLabel=Saaty {#AppVersion} has been installed on your computer. Click Finish to launch and start your next focus session.
+ClickNext=Click Next to continue, or Cancel to exit Setup.
+
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "startup"; Description: "Start Saaty with Windows (opens in the tray)"; GroupDescription: "Startup:"; Flags: unchecked
+Name: "desktopicon"; Description: "Create a Desktop shortcut"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "startup"; Description: "Start Saaty automatically with Windows (minimized to tray)"; GroupDescription: "Startup:"; Flags: unchecked
 
 [Files]
 ; The whole Flutter Release folder: saaty.exe, flutter_windows.dll, the plugin
@@ -176,9 +189,31 @@ end;
 var
   KeepUserData: Boolean;
 
+procedure InitializeWizard();
+begin
+  // Apply Saaty's warm paper header + teal accent typography across the modern wizard.
+  WizardForm.Font.Name := 'Segoe UI';
+  WizardForm.WelcomeLabel1.Font.Name := 'Segoe UI';
+  WizardForm.WelcomeLabel1.Font.Size := 16;
+  WizardForm.WelcomeLabel1.Font.Style := [fsBold];
+  WizardForm.WelcomeLabel1.Font.Color := $006E760F; // #0F766E in BGR
+  WizardForm.FinishedHeadingLabel.Font.Name := 'Segoe UI';
+  WizardForm.FinishedHeadingLabel.Font.Size := 16;
+  WizardForm.FinishedHeadingLabel.Font.Style := [fsBold];
+  WizardForm.FinishedHeadingLabel.Font.Color := $006E760F; // #0F766E in BGR
+  WizardForm.MainPanel.Color := $00F1F5F6; // #F6F5F1 warm paper in BGR
+  WizardForm.PageNameLabel.Font.Name := 'Segoe UI';
+  WizardForm.PageNameLabel.Font.Style := [fsBold];
+  WizardForm.PageNameLabel.Font.Color := $0020120B; // #0B1220 ink primary in BGR
+  WizardForm.PageDescriptionLabel.Font.Color := $006E594B; // #4B596E ink tertiary in BGR
+  WizardForm.WelcomePage.Color := clWhite;
+  WizardForm.FinishedPage.Color := clWhite;
+end;
+
 function InitializeUninstall(): Boolean;
 var
   Form: TSetupForm;
+  TitleLabel: TNewStaticText;
   PromptLabel: TNewStaticText;
   NoteLabel: TNewStaticText;
   KeepCheck: TNewCheckBox;
@@ -191,57 +226,71 @@ begin
   if not UninstallSilent() then
   begin
 #if VER >= EncodeVer(6, 6)
-    Form := CreateCustomForm(440, 170, False, True);
+    Form := CreateCustomForm(460, 196, False, True);
 #else
     Form := CreateCustomForm();
-    Form.ClientWidth := ScaleX(440);
-    Form.ClientHeight := ScaleY(170);
+    Form.ClientWidth := ScaleX(460);
+    Form.ClientHeight := ScaleY(196);
     Form.KeepSizeY := True;
 #endif
     try
       Form.Caption := 'Uninstall Saaty';
       Form.Position := poScreenCenter;
+      Form.Color := clWhite;
+      Form.Font.Name := 'Segoe UI';
+
+      TitleLabel := TNewStaticText.Create(Form);
+      TitleLabel.Parent := Form;
+      TitleLabel.Left := ScaleX(22);
+      TitleLabel.Top := ScaleY(18);
+      TitleLabel.Width := ScaleX(416);
+      TitleLabel.Font.Size := 12;
+      TitleLabel.Font.Style := [fsBold];
+      TitleLabel.Font.Color := $006E760F; // #0F766E in BGR
+      TitleLabel.Caption := 'Uninstall Saaty';
 
       PromptLabel := TNewStaticText.Create(Form);
       PromptLabel.Parent := Form;
-      PromptLabel.Left := ScaleX(18);
-      PromptLabel.Top := ScaleY(16);
-      PromptLabel.Width := ScaleX(404);
+      PromptLabel.Left := ScaleX(22);
+      PromptLabel.Top := ScaleY(48);
+      PromptLabel.Width := ScaleX(416);
       PromptLabel.WordWrap := True;
+      PromptLabel.Font.Color := $0020120B; // #0B1220 in BGR
       PromptLabel.Caption := 'Removing Saaty will also delete local app data on this PC (database, settings, cache, and sign-in session).';
 
       NoteLabel := TNewStaticText.Create(Form);
       NoteLabel.Parent := Form;
-      NoteLabel.Left := ScaleX(18);
-      NoteLabel.Top := ScaleY(52);
-      NoteLabel.Width := ScaleX(404);
+      NoteLabel.Left := ScaleX(22);
+      NoteLabel.Top := ScaleY(86);
+      NoteLabel.Width := ScaleX(416);
       NoteLabel.WordWrap := True;
+      NoteLabel.Font.Color := $006E594B; // #4B596E in BGR
       NoteLabel.Caption := 'Synced cloud data stays safe in your account. Unsynced guest data will be lost.';
 
       KeepCheck := TNewCheckBox.Create(Form);
       KeepCheck.Parent := Form;
-      KeepCheck.Left := ScaleX(18);
-      KeepCheck.Top := ScaleY(92);
-      KeepCheck.Width := ScaleX(404);
+      KeepCheck.Left := ScaleX(22);
+      KeepCheck.Top := ScaleY(120);
+      KeepCheck.Width := ScaleX(416);
       KeepCheck.Caption := 'Keep my Saaty data (journals, goals, settings)';
       KeepCheck.Checked := False;
 
       ContinueButton := TNewButton.Create(Form);
       ContinueButton.Parent := Form;
-      ContinueButton.Left := ScaleX(248);
-      ContinueButton.Top := ScaleY(128);
-      ContinueButton.Width := ScaleX(82);
-      ContinueButton.Height := ScaleY(26);
+      ContinueButton.Left := ScaleX(234);
+      ContinueButton.Top := ScaleY(152);
+      ContinueButton.Width := ScaleX(96);
+      ContinueButton.Height := ScaleY(30);
       ContinueButton.Caption := 'Continue';
       ContinueButton.ModalResult := mrOk;
       ContinueButton.Default := True;
 
       CancelButton := TNewButton.Create(Form);
       CancelButton.Parent := Form;
-      CancelButton.Left := ScaleX(340);
-      CancelButton.Top := ScaleY(128);
-      CancelButton.Width := ScaleX(82);
-      CancelButton.Height := ScaleY(26);
+      CancelButton.Left := ScaleX(342);
+      CancelButton.Top := ScaleY(152);
+      CancelButton.Width := ScaleX(96);
+      CancelButton.Height := ScaleY(30);
       CancelButton.Caption := 'Cancel';
       CancelButton.ModalResult := mrCancel;
       CancelButton.Cancel := True;

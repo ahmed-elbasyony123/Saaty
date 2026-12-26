@@ -16,6 +16,44 @@ const String _kSentryDsn = String.fromEnvironment(
   defaultValue: '',
 );
 
+final RegExp _bearerTokenPattern = RegExp(
+  r'Bearer\s+[A-Za-z0-9\-._~+/]+=*',
+  caseSensitive: false,
+);
+
+String _redactTokens(String input) =>
+    input.replaceAll(_bearerTokenPattern, 'Bearer [REDACTED]');
+
+SentryEvent? _scrubSentryEvent(SentryEvent event, Hint hint) {
+  final req = event.request;
+  if (req != null && req.headers.isNotEmpty) {
+    final cleaned = Map<String, String>.from(req.headers);
+    for (final key in List<String>.from(cleaned.keys)) {
+      final lower = key.toLowerCase();
+      if (lower == 'authorization' || lower == 'apikey' || lower == 'cookie') {
+        cleaned[key] = '[REDACTED]';
+      }
+    }
+    event.request = req.copyWith(headers: cleaned);
+  }
+  final message = event.message;
+  if (message != null) {
+    event.message = message.copyWith(
+      formatted: _redactTokens(message.formatted),
+      template:
+          message.template == null ? null : _redactTokens(message.template!),
+    );
+  }
+  final breadcrumbs = event.breadcrumbs;
+  if (breadcrumbs != null && breadcrumbs.isNotEmpty) {
+    event.breadcrumbs = [
+      for (final b in breadcrumbs)
+        b.message == null ? b : b.copyWith(message: _redactTokens(b.message!)),
+    ];
+  }
+  return event;
+}
+
 void _configureErrorUi() {
   FlutterError.onError = (FlutterErrorDetails details) {
     FlutterError.presentError(details);
@@ -38,13 +76,14 @@ void _configureErrorUi() {
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
-              Text(
-                details.exceptionAsString(),
-                textAlign: TextAlign.center,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: Colors.black54),
-              ),
+              if (kDebugMode)
+                Text(
+                  details.exceptionAsString(),
+                  textAlign: TextAlign.center,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: Colors.black54),
+                ),
             ],
           ),
         ),
@@ -92,6 +131,7 @@ Future<void> main(List<String> args) async {
         options.tracesSampleRate = 0.1;
         options.release = 'saaty_journal@$kCurrentAppVersion+$kCurrentAppBuild';
         options.environment = kReleaseMode ? 'production' : 'development';
+        options.beforeSend = _scrubSentryEvent;
       },
       appRunner: () {
         sentryEnabled = true;

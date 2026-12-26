@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
-import 'insights_formatters.dart';
 
 class PomodoroHistoryCard extends StatelessWidget {
   final List<Goal> goals;
@@ -73,7 +72,7 @@ class PomodoroHistoryCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      '${counted.length} جلسة • ${formatMinutesAsDuration(totalMinutes)}',
+                      '${counted.length} جلسة • ${formatDurationMinutesArabic(totalMinutes)}',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,

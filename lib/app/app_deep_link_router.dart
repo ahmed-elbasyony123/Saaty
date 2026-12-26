@@ -66,14 +66,18 @@ class AppDeepLinkRouter {
   static bool isOAuthCallback(Uri? uri) =>
       uri != null && uri.scheme == 'saaty' && uri.host == 'oauth-callback';
 
+  static final RegExp _roomCodePattern = RegExp(r'^[A-Za-z0-9_-]{4,32}$');
+
   static String? extractFocusRoomCode(Uri? uri) {
     if (uri == null || uri.scheme != 'saaty' || uri.host != 'room') return null;
     if (uri.pathSegments.isNotEmpty) {
       final seg = uri.pathSegments.first.trim();
-      if (seg.isNotEmpty) return seg;
+      if (seg.isNotEmpty) {
+        return _roomCodePattern.hasMatch(seg) ? seg : null;
+      }
     }
     final q = uri.queryParameters['code']?.trim() ?? '';
-    return q.isNotEmpty ? q : null;
+    return _roomCodePattern.hasMatch(q) ? q : null;
   }
 
   /// Subscribes to cold-start and runtime link sources.

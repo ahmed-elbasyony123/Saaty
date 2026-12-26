@@ -21,7 +21,6 @@ class SaatyPalette {
     required this.track,
     required this.border,
     required this.hover,
-    required this.pressed,
   });
 
   /// Window background behind the content column.
@@ -68,9 +67,6 @@ class SaatyPalette {
   /// Hover wash for interactive rows.
   final Color hover;
 
-  /// Pressed wash for interactive rows.
-  final Color pressed;
-
   static const SaatyPalette dark = SaatyPalette(
     canvas: Color(0xFF0F172A),
     sidebar: Color(0xFF141E33),
@@ -84,7 +80,6 @@ class SaatyPalette {
     track: Color(0xFF516597),
     border: Color(0xFF23334F),
     hover: Color(0xFF1B2740),
-    pressed: Color(0xFF22314D),
   );
 
   static const SaatyPalette light = SaatyPalette(
@@ -100,7 +95,6 @@ class SaatyPalette {
     track: Color(0xFF918B7B),
     border: Color(0xFFD8D3C6),
     hover: Color(0xFFEAE7DF),
-    pressed: Color(0xFFE0DCD2),
   );
 
   static SaatyPalette of(Brightness brightness) =>
@@ -123,7 +117,6 @@ class SaatyPalette {
         track: track,
         border: border,
         hover: hover,
-        pressed: pressed,
       );
 
   @override
@@ -140,13 +133,12 @@ class SaatyPalette {
       other.accentText == accentText &&
       other.track == track &&
       other.border == border &&
-      other.hover == hover &&
-      other.pressed == pressed;
+      other.hover == hover;
 
   @override
   int get hashCode => Object.hash(canvas, sidebar, card, inkPrimary,
       inkSecondary, inkTertiary, accent, accentOn, accentText, track, border,
-      hover, pressed);
+      hover);
 }
 
 /// One accent choice, resolved for one brightness.
@@ -416,7 +408,6 @@ class SaatyMetrics {
     required this.countdownFontSize,
     required this.kpiFontSize,
     required this.cardPadding,
-    required this.slotPadding,
   });
 
   /// Window width at which the sidebar collapses to icons.
@@ -446,7 +437,6 @@ class SaatyMetrics {
   final double countdownFontSize;
   final double kpiFontSize;
   final double cardPadding;
-  final double slotPadding;
 
   /// Progress from the narrow band (0) to the widest band (1).
   static double tForWidth(double width) {
@@ -470,7 +460,6 @@ class SaatyMetrics {
       countdownFontSize: _lerp(40, 60, t),
       kpiFontSize: _lerp(22, 28, t),
       cardPadding: _lerp(16, 22, t),
-      slotPadding: _lerp(10, 14, t),
     );
   }
 
@@ -483,11 +472,10 @@ class SaatyMetrics {
       other.timerRingSize == timerRingSize &&
       other.countdownFontSize == countdownFontSize &&
       other.kpiFontSize == kpiFontSize &&
-      other.cardPadding == cardPadding &&
-      other.slotPadding == slotPadding;
+      other.cardPadding == cardPadding;
 
   @override
   int get hashCode => Object.hash(sidebarWidth, sidebarIconOnly,
       contentMaxWidth, timerRingSize, countdownFontSize, kpiFontSize,
-      cardPadding, slotPadding);
+      cardPadding);
 }

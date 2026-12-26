@@ -370,6 +370,7 @@ class _RestoreJsonDialog extends StatefulWidget {
 
 class _RestoreJsonDialogState extends State<_RestoreJsonDialog> {
   final TextEditingController _ctrl = TextEditingController();
+  bool _restoring = false;
 
   @override
   void dispose() {
@@ -395,21 +396,25 @@ class _RestoreJsonDialogState extends State<_RestoreJsonDialog> {
           child: const Text('إلغاء'),
         ),
         FilledButton(
-          onPressed: () async {
-            final res = await BackupService.restoreFromJson(_ctrl.text);
-            if (res.settings != null) {
-              await widget.onSettingsChanged(res.settings!);
-            }
-            if (res.ok) {
-              await widget.onBackupRestored?.call();
-            }
-            if (context.mounted) Navigator.of(context).pop();
-            if (widget.parentContext.mounted) {
-              ScaffoldMessenger.of(widget.parentContext).showSnackBar(
-                SnackBar(content: Text(res.message)),
-              );
-            }
-          },
+          onPressed: _restoring
+              ? null
+              : () async {
+                  setState(() => _restoring = true);
+                  try {
+                    final res = await BackupService.restoreFromJson(_ctrl.text);
+                    await applyBackupRestoreOutcome(
+                      res,
+                      parentContext: widget.parentContext,
+                      onSettingsChanged: widget.onSettingsChanged,
+                      onBackupRestored: widget.onBackupRestored,
+                      closeDialog: () {
+                        if (context.mounted) Navigator.of(context).pop();
+                      },
+                    );
+                  } finally {
+                    if (mounted) setState(() => _restoring = false);
+                  }
+                },
           child: const Text('استرجاع'),
         ),
       ],

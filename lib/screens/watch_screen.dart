@@ -4,6 +4,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../models/app_models.dart';
 import '../platform/platform.dart';
 import '../services/ai_autopilot_service.dart';
+import '../services/pomodoro_service.dart';
 import '../services/haptic_service.dart';
 
 class WatchScreen extends StatefulWidget {
@@ -127,8 +128,7 @@ class _WatchScreenState extends State<WatchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final m = (_remainingSec ~/ 60).toString().padLeft(2, '0');
-    final s = (_remainingSec % 60).toString().padLeft(2, '0');
+    final clock = PomodoroService.formatClock(_remainingSec);
     final total = widget.focusMinutes * 60;
     final pct = total > 0 ? _remainingSec / total : 1.0;
 
@@ -194,7 +194,7 @@ class _WatchScreenState extends State<WatchScreen> {
                         child: Directionality(
                           textDirection: TextDirection.ltr,
                           child: Text(
-                            '$m:$s',
+                            clock,
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w900,

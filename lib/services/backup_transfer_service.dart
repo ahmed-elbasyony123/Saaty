@@ -1,3 +1,4 @@
+import '../models/date_keys.dart';
 import '../platform/file_transfer_adapter.dart';
 
 /// Outcome of writing a backup through the platform file transfer seam.
@@ -23,12 +24,8 @@ class BackupTransferService {
 
   /// `saaty-backup-2026-12-24.json` — sorts chronologically in a folder of
   /// daily backups.
-  static String suggestedFileName(DateTime at) {
-    final year = at.year.toString().padLeft(4, '0');
-    final month = at.month.toString().padLeft(2, '0');
-    final day = at.day.toString().padLeft(2, '0');
-    return 'saaty-backup-$year-$month-$day.json';
-  }
+  static String suggestedFileName(DateTime at) =>
+      'saaty-backup-${dateKeyOfLocalDay(at)}.json';
 
   Future<BackupFileSave> saveJson(String jsonStr, {DateTime? now}) async {
     final name = suggestedFileName(now ?? DateTime.now());

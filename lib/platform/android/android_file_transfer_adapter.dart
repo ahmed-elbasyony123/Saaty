@@ -12,16 +12,17 @@ class AndroidFileTransferAdapter extends FileTransferAdapter {
     List<String> allowedExtensions = const [],
   }) async {
     try {
+      final safeName = sanitizeFileName(suggestedName);
       final dir = Directory.systemTemp.createTempSync('saaty_export');
-      final file = File('${dir.path}/$suggestedName');
+      final file = File('${dir.path}/$safeName');
       file.writeAsStringSync(content);
       await Share.shareXFiles(
         [XFile(file.path, mimeType: mimeType)],
-        subject: suggestedName,
+        subject: safeName,
       );
       return file.path;
     } catch (_) {
-      await Share.share(content, subject: suggestedName);
+      await Share.share(content, subject: sanitizeFileName(suggestedName));
       return null;
     }
   }

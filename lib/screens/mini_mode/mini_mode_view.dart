@@ -89,7 +89,9 @@ class _MiniModeViewState extends State<MiniModeView> {
   @override
   void initState() {
     super.initState();
-    if (widget.snapshot.locked) _surface = MiniModeSurface.locked;
+    if (widget.snapshot.locked) {
+      _surface = MiniModeSurface.locked;
+    }
   }
 
   @override
@@ -97,10 +99,17 @@ class _MiniModeViewState extends State<MiniModeView> {
     super.didUpdateWidget(oldWidget);
     // Locking the app while the check-in is open must not leave the private
     // panel on screen behind the lock.
+    MiniModeSurface? next;
     if (widget.snapshot.locked && _surface != MiniModeSurface.locked) {
-      _surface = MiniModeSurface.locked;
+      next = MiniModeSurface.locked;
     } else if (!widget.snapshot.locked && _surface == MiniModeSurface.locked) {
-      _surface = MiniModeSurface.timer;
+      next = MiniModeSurface.timer;
+    }
+    if (next != null) {
+      _surface = next;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onSurfaceChanged(_surface);
+      });
     }
   }
 

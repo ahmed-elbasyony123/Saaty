@@ -8,7 +8,7 @@ class _TourStep {
   final int tabIndex;
   final String title;
   final String body;
-  final IconData icon;
+  final List<String> highlights;
   final String mascotAsset;
   final Color accent;
 
@@ -16,14 +16,14 @@ class _TourStep {
     required this.tabIndex,
     required this.title,
     required this.body,
-    required this.icon,
+    required this.highlights,
     required this.mascotAsset,
     required this.accent,
   });
 }
 
-/// Interactive step-by-step tour overlay that switches the live app tabs so
-/// the user sees every screen while "ساعو" introduces its key features.
+/// Interactive 9-step tour overlay that switches the live app tabs so the user
+/// sees every core screen while "ساعو" explains features and the XP economy.
 class AppTourOverlay extends StatefulWidget {
   final ValueChanged<int> onSwitchTab;
   final VoidCallback onFinished;
@@ -42,75 +42,116 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
   static const List<_TourStep> _steps = [
     _TourStep(
       tabIndex: 0,
-      title: 'الرئيسية ومؤقت البومودورو ⏱️',
+      title: 'الرئيسية، البومودورو وساعة الـ Flip Clock ⏱️',
       body:
-          'من هنا تسجّل ساعتك الحالية، وتبدأ جلسات البومودورو مع اختيار الهدف والخطوة الفرعية، أو تضيف جلسة يدوياً وتفعّل الوضع الصارم 🔒 أو وضع OLED الدائم 🌙.',
-      icon: Icons.home_rounded,
+          'ابدأ جلسات التركيز بالحلقة الكلاسيكية أو بساعة الـ Flip Clock الميكانيكية ثلاثية الأبعاد بملء الشاشة، واربط كل جلسة بهدف وخطوة فرعية.',
+      highlights: [
+        '7 ألوان لساعة Flip Clock + وضع AMOLED آمن للشاشة',
+        'الوضع الصارم 🔒 وميزة الوقت الإضافي (Overtime) والعدّادات التنازلية',
+        'مزامنة واستكمال الجلسة بين ويندوز وأندرويد (Hand-off)',
+      ],
       mascotAsset: 'mascot_welcome.json',
       accent: Color(0xFF14B8A6),
     ),
     _TourStep(
       tabIndex: 1,
-      title: 'الجورنال والخط الزمني 📖',
+      title: 'الجورنال الساعي والخط الزمني 📖',
       body:
-          'راجع كل ما أنجزته ساعة بساعة خلال يومك وأيامك السابقة، وعدّل أي فترة أو ابحث في ملاحظاتك بسهولة.',
-      icon: Icons.menu_book_rounded,
+          'سجّل كل ساعة (أو كل 2–4 ساعات) في ثواني بالكتابة أو بالإملاء الصوتي بالعامية المصرية، وراجع يومك وأيامك السابقة كخط زمني واضح.',
+      highlights: [
+        'تصنيفات ومزاج اختياري لكل فترة مع بحث فوري في كل يومياتك',
+        'مزامنة اختيارية مع تقويم Google لظهور فترات انشغالك',
+      ],
       mascotAsset: 'mascot_hourly_nudge.json',
       accent: Color(0xFF0284C7),
     ),
     _TourStep(
       tabIndex: 2,
-      title: 'السلسلة والمهام اليومية 🔥',
+      title: 'إزاي تكسب XP وتعلى مستواك؟ ⚡',
       body:
-          'حافظ على سلسلتك اليومية وأنجز 3 مهام يومية متجددة ومناسبة لجدولك لتحصد نقاط XP وترفع مستواك باستمرار.',
-      icon: Icons.local_fire_department_rounded,
+          'كل خطوة تركيز أو تنظيم حقيقية بتتحسب لك نقاط خبرة (XP) ترفع مستواك وتصعدك في الدوري الأسبوعي:',
+      highlights: [
+        'جلسات البومودورو الحقيقية: 2 XP/دقيقة + بونص (+5 لـ 25د، +20 لـ 45د، +40 لـ 60د+) × مضاعف السلسلة (حتى 1.5×) + 25% للوضع الصارم 🔒',
+        'ساعة في الجورنال: +15 XP • إتمام خطوة فرعية في هدف: +50 XP • عادة يومية: +5 XP',
+        'المهام اليومية + صناديق الإنجازات + غرف التركيز الجماعية (+30 XP)',
+        'الجلسات اليدوية تسجّل وقتك في الأهداف والإحصائيات بدون XP عشان المنافسة تفضل عادلة',
+      ],
+      mascotAsset: 'mascot_chest_open.json',
+      accent: Color(0xFFF59E0B),
+    ),
+    _TourStep(
+      tabIndex: 2,
+      title: 'السلسلة، العادات والإنجازات 🔥',
+      body:
+          'حافظ على سلسلتك اليومية بجلسة بومودورو حقيقية يومياً، وتابع عاداتك الأسبوعية وإنجازاتك المتدرجة حتى 300 ساعة تركيز.',
+      highlights: [
+        'إصلاح مجاني للسلسلة مرة شهرياً + تجميد السلسلة ❄️ لحماية أيامك',
+        '3 مهام يومية متجددة مناسبة لجدولك لتجميع XP إضافي كل يوم',
+      ],
       mascotAsset: 'mascot_fire_streak.json',
       accent: Color(0xFFFF9600),
     ),
     _TourStep(
       tabIndex: 2,
-      title: 'الدوري الأسبوعي (Leaderboard) 🏆',
+      title: 'الدوري الأسبوعي وغرف التركيز 🏆',
       body:
-          'اضغط على تبويب "الدوري" أعلى شاشة السلسلة للمنافسة أسبوعياً عبر 8 دوريات من البرونزي حتى الأسطوري — أعلى 3 متسابقين يصعدون للدوري التالي!',
-      icon: Icons.emoji_events_rounded,
+          'نافس كل أسبوع عبر 12 دوري متدرج من الدوري البرونزي حتى دوري ساعو الأعظم، أو ذاكر واشتغل مع أصحابك لايف.',
+      highlights: [
+        'أعلى 3 متسابقين أسبوعياً يصعدون للدوري التالي تلقائياً',
+        'غرف تركيز جماعية بكود مشاركة، تشجيع لحظي، و+30 XP لكل جلسة',
+      ],
       mascotAsset: 'mascot_crown.json',
-      accent: Color(0xFFF59E0B),
-    ),
-    _TourStep(
-      tabIndex: 2,
-      title: 'غرف التركيز الجماعية 👥',
-      body:
-          'من زر "غرف التركيز" أعلى شاشة السلسلة أو الرئيسية يمكنك الانضمام لغرفة مذاكرة أو عمل حية مع أصدقائك بكود مشاركة وتحفيز بعضكم أثناء الجلسة.',
-      icon: Icons.groups_rounded,
-      mascotAsset: 'mascot_focus_zen.json',
       accent: Color(0xFF0EA5E9),
     ),
     _TourStep(
       tabIndex: 2,
       title: 'متجر الـ XP وساعو 🛍️',
       body:
-          'من زر "متجر الـ XP" استبدل نقاطك بتجميد السلسلة ❄️ وألوان ثيم للتطبيق وإكسسوارات لشخصية ساعو — بدون أن ينقص مستواك أو دوريك!',
-      icon: Icons.storefront_rounded,
-      mascotAsset: 'mascot_chest_open.json',
+          'استبدل نقاطك بتخصيص تجربة ساعتي بالكامل — الصرف من رصيد المتجر فقط ومبيقللش أبداً من مستواك أو ترتيبك في الدوري.',
+      highlights: [
+        '10 ثيمات ألوان (متوافقة مع الوضع الفاتح والداكن)',
+        'إكسسوارات لشخصية ساعو + تجميد السلسلة ❄️',
+      ],
+      mascotAsset: 'mascot_happy.json',
       accent: Color(0xFFEC4899),
     ),
     _TourStep(
-      tabIndex: 3,
-      title: 'الإحصائيات وسجل البومودورو 📊',
+      tabIndex: 4,
+      title: 'الأهداف، المشاريع ومصفوفة أيزنهاور 🎯',
       body:
-          'تعرّف على أكثر ساعات يومك إنتاجية، خريطة الطاقة، تحليل وقت كل هدف وخطواته الفرعية، وسجل جلسات البومودورو الكامل.',
-      icon: Icons.bar_chart_rounded,
+          'نظّم أهدافك تحت مشاريع ووسوم متعددة (Tags) مع خطوات فرعية (Subtasks) يحسب ساعتي وقتها تلقائياً.',
+      highlights: [
+        'إضافة سريعة بالعربي تفهم التاريخ والوقت والتكرار والأولوية (مثلاً: «مراجعة بكرة 5 العصر P1» + زر «+ أخرى»)',
+        'مصفوفة أيزنهاور (عاجل / مهم) تجيبك «أعمل إيه النهاردة؟» — مغلقة افتراضياً وتقدر تفعّلها من الإعدادات ← التبويبات السفلية',
+        'مشاريع/قوائم لتجميع أهدافك ووسوم حرة متعددة لتصنيف مرن',
+      ],
+      mascotAsset: 'mascot_pomo_done.json',
+      accent: Color(0xFF16A34A),
+    ),
+    _TourStep(
+      tabIndex: 3,
+      title: 'الإحصائيات والمدرب المحلي 📊',
+      body:
+          'افهم نمط تركيزك الحقيقي بناءً على بياناتك الفعلية فقط — لو البيانات قليلة بنقولك بصراحة بدل أرقام تقديرية.',
+      highlights: [
+        'ذروة التركيز، خريطة الطاقة، وتفصيل وقت كل هدف وخطوة فرعية',
+        'رادار التشتت والإرهاق + مدرب النوم والصحة المحلي (يعمل أوفلاين)',
+      ],
       mascotAsset: 'mascot_halo.json',
       accent: Color(0xFF7C3AED),
     ),
     _TourStep(
-      tabIndex: 4,
-      title: 'الأهداف والخطوات الفرعية 🎯',
+      tabIndex: 0,
+      title: 'المزامنة، الخصوصية، Notion ووضع سطح المكتب 🔒',
       body:
-          'أنشئ أهدافك بموعد نهائي اختياري وأضف خطوات فرعية (Subtasks) — وسيحسب التطبيق تلقائياً الوقت المستغرق في كل خطوة وكل هدف!',
-      icon: Icons.flag_rounded,
-      mascotAsset: 'mascot_pomo_done.json',
-      accent: Color(0xFF16A34A),
+          'شغلك متأمن ومحفوظ عبر أجهزتك: تحكم كامل في تشفير يومياتك، قفل التطبيق، واستخدام سريع على ويندوز.',
+      highlights: [
+        'مزامنة سحابية + مزامنة Notion في الاتجاهين للأهداف والمهام (بالإضافة لإرسال اليوميات)',
+        'تشفير AES-256 اختياري قبل الرفع للسحابة + قفل برمز PIN وبصمة',
+        'وضع Mini Mode على سطح المكتب (Ctrl+M) وتقدر تعيد الجولة من الإعدادات',
+      ],
+      mascotAsset: 'mascot_visor.json',
+      accent: Color(0xFF0F766E),
     ),
   ];
 
@@ -146,126 +187,200 @@ class _AppTourOverlayState extends State<AppTourOverlay> {
 
     return Positioned.fill(
       child: Material(
-        color: Colors.black.withOpacity(0.58),
+        color: Colors.black.withValues(alpha: 0.62),
         child: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 20, 18, 86),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 240),
-                  child: Container(
-                    key: ValueKey(_index),
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: cs.surface,
-                      borderRadius: BorderRadius.circular(26),
-                      border: Border.all(
-                        color: step.accent.withOpacity(0.75),
-                        width: 2,
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 520,
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+                ),
+                child: Container(
+                  key: ValueKey(_index),
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: cs.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: step.accent.withValues(alpha: 0.78),
+                      width: 2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.32),
+                        blurRadius: 24,
+                        offset: const Offset(0, 10),
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.3),
-                          blurRadius: 24,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            SaatyLottie(
-                              assetName: step.mascotAsset,
-                              size: 64,
-                              fallbackIcon: step.icon,
-                              fallbackColor: step.accent,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'جولة ساعتي (${_index + 1} من ${_steps.length})',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: step.accent,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    step.title,
-                                    style: const TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: _finish,
-                              child: const Text('تخطّي'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          step.body,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            height: 1.5,
-                            color: cs.onSurface.withOpacity(0.88),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SaatyLottie(
+                            assetName: step.mascotAsset,
+                            size: 58,
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: List.generate(
-                            _steps.length,
-                            (i) => AnimatedContainer(
-                              duration: const Duration(milliseconds: 220),
-                              margin: const EdgeInsets.symmetric(horizontal: 3),
-                              width: i == _index ? 22 : 7,
-                              height: 7,
-                              decoration: BoxDecoration(
-                                color: i == _index
-                                    ? step.accent
-                                    : cs.outlineVariant,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'جولة ساعتي (${_index + 1} من ${_steps.length})',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: step.accent,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  step.title,
+                                  style: const TextStyle(
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            if (_index > 0)
-                              OutlinedButton(
-                                onPressed: () => _goTo(_index - 1),
-                                child: const Text('السابق'),
-                              ),
-                            const Spacer(),
-                            TactileButton(
-                              label: isLast ? 'ابدأ الاستخدام 🚀' : 'التالي',
-                              color: step.accent,
-                              onPressed: isLast
-                                  ? _finish
-                                  : () => _goTo(_index + 1),
+                          TextButton(
+                            onPressed: _finish,
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
                             ),
-                          ],
+                            child: const Text('تخطّي'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                step.body,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  height: 1.48,
+                                  color: cs.onSurface.withValues(alpha: 0.9),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: step.accent.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: step.accent.withValues(alpha: 0.22),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (var i = 0;
+                                        i < step.highlights.length;
+                                        i++) ...[
+                                      if (i > 0) const SizedBox(height: 6),
+                                      Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Padding(
+                                            padding:
+                                                const EdgeInsets.only(top: 6),
+                                            child: Container(
+                                              width: 6,
+                                              height: 6,
+                                              decoration: BoxDecoration(
+                                                color: step.accent,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              step.highlights[i],
+                                              style: TextStyle(
+                                                fontSize: 12.2,
+                                                height: 1.4,
+                                                color: cs.onSurface
+                                                    .withValues(alpha: 0.88),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(
+                          _steps.length,
+                          (i) => AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            margin:
+                                const EdgeInsets.symmetric(horizontal: 2.5),
+                            width: i == _index ? 20 : 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: i == _index
+                                  ? step.accent
+                                  : cs.outlineVariant,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        alignment: _index > 0
+                            ? WrapAlignment.spaceBetween
+                            : WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (_index > 0)
+                            OutlinedButton(
+                              onPressed: () => _goTo(_index - 1),
+                              child: const Text('السابق'),
+                            ),
+                          TactileButton(
+                            label: isLast ? 'ابدأ الاستخدام 🚀' : 'التالي',
+                            color: step.accent,
+                            onPressed: isLast
+                                ? _finish
+                                : () => _goTo(_index + 1),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),

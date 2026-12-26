@@ -9,34 +9,8 @@ class CategoryDonutCard extends StatelessWidget {
 
   const CategoryDonutCard({super.key, required this.entries});
 
-  static const _catColors = <String, Color>{
-    'عمل': Color(0xFF0F766E),
-    'دراسة': Color(0xFF4F46E5),
-    'شخصي': Color(0xFFD97706),
-    'صحة': Color(0xFF16A34A),
-    'راحة': Color(0xFF78716C),
-    'تشتت': Color(0xFFEF4444),
-    TaxonomyService.uncategorized: Color(0xFF6B7280),
-  };
-
-  /// Palette for custom categories. The pick is stable for the same name.
-  static const _customPalette = <Color>[
-    Color(0xFF0284C7),
-    Color(0xFF9333EA),
-    Color(0xFFDB2777),
-    Color(0xFFCA8A04),
-    Color(0xFF0D9488),
-    Color(0xFFEA580C),
-    Color(0xFF65A30D),
-    Color(0xFF7C3AED),
-  ];
-
-  Color _colorFor(String category) {
-    final known = _catColors[category];
-    if (known != null) return known;
-    final sum = category.codeUnits.fold<int>(0, (a, b) => a + b);
-    return _customPalette[sum % _customPalette.length];
-  }
+  Color _colorFor(String category) =>
+      Color(TaxonomyService.colorValueForCategory(category));
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +19,7 @@ class CategoryDonutCard extends StatelessWidget {
     // day and not in number of entries.
     final slotKeys = <String, Set<String>>{};
     for (final e in entries) {
-      slotKeys.putIfAbsent(e.category, () => <String>{}).add('${e.date}#${e.hour}');
+      slotKeys.putIfAbsent(e.category, () => <String>{}).add(e.slotKey);
     }
     final catCounts = <String, int>{
       for (final entry in slotKeys.entries) entry.key: entry.value.length,

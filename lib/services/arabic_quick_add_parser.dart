@@ -1,4 +1,5 @@
 import '../models/app_models.dart';
+import '../models/date_keys.dart';
 import 'arabic_text_normalizer.dart';
 
 /// One thing the quick add understood, and the phrase it came from.
@@ -14,6 +15,7 @@ class QuickAddFact {
     this.date,
     this.time,
     this.recurrence,
+    this.priority,
   });
 
   final QuickAddFactKind kind;
@@ -33,9 +35,12 @@ class QuickAddFact {
 
   /// The rule for a recurrence fact.
   final RecurrenceRule? recurrence;
+
+  /// Explicit priority rank (1..4) for a priority fact.
+  final int? priority;
 }
 
-enum QuickAddFactKind { date, time, recurrence }
+enum QuickAddFactKind { date, time, recurrence, priority }
 
 /// What the parser made of one line.
 ///
@@ -72,6 +77,7 @@ class QuickAddParse {
   String? get time => factOf(QuickAddFactKind.time)?.time;
   RecurrenceRule? get recurrence =>
       factOf(QuickAddFactKind.recurrence)?.recurrence;
+  int? get priority => factOf(QuickAddFactKind.priority)?.priority;
 
   /// The title as it should be saved: trimmed, with the gaps the removed
   /// phrases left collapsed into single spaces.
@@ -139,6 +145,7 @@ class ArabicQuickAddParser {
             date: value.date,
             time: value.time,
             recurrence: value.recurrence,
+            priority: value.priority,
           ),
         );
         for (var i = match.start; i < match.end; i++) {
@@ -153,6 +160,7 @@ class ArabicQuickAddParser {
     applyRules(_recurrenceRules, QuickAddFactKind.recurrence);
     applyRules(_dateRules, QuickAddFactKind.date);
     applyRules(_timeRules, QuickAddFactKind.time);
+    applyRules(_priorityRules, QuickAddFactKind.priority);
 
     facts.sort((a, b) => a.start.compareTo(b.start));
     return QuickAddParse(
@@ -223,11 +231,12 @@ class _Rule {
 }
 
 class _FactValue {
-  const _FactValue({this.date, this.time, this.recurrence});
+  const _FactValue({this.date, this.time, this.recurrence, this.priority});
 
   final String? date;
   final String? time;
   final RecurrenceRule? recurrence;
+  final int? priority;
 }
 
 // ---------------------------------------------------------------- vocabulary
@@ -290,7 +299,7 @@ DateTime _nextWeekday(DateTime now, int weekday) {
   final delta = (weekday - today.weekday) % 7;
   // «the next Saturday strictly after today»: on a Saturday it means the one a
   // week away, not today.
-  return today.add(Duration(days: delta == 0 ? 7 : delta));
+  return addLocalDays(today, delta == 0 ? 7 : delta);
 }
 
 DateTime? _twoPartDate(DateTime now, int day, int month) {
@@ -308,17 +317,17 @@ DateTime? _twoPartDate(DateTime now, int day, int month) {
 final List<_Rule> _dateRules = [
   // «بعد بكرة» before «بكرة», or the +1 rule would eat half of it.
   _Rule(_rx('بعد\\s+بكره'), (m, now) => _FactValue(
-        date: dateKey(_dayOnly(now).add(const Duration(days: 2))),
+        date: dateKey(addLocalDays(now, 2)),
       )),
   _Rule(_rx('بعد\\s+(\\d+)\\s+(?:يوم|ايام)'), (m, now) {
     final n = int.tryParse(m.group(1)!);
     if (n == null || n < 1 || n > 3650) return null;
-    return _FactValue(date: dateKey(_dayOnly(now).add(Duration(days: n))));
+    return _FactValue(date: dateKey(addLocalDays(now, n)));
   }),
   _Rule(_rx('بعد\\s+(\\d+)\\s+(?:اسبوع|اسابيع)'), (m, now) {
     final n = int.tryParse(m.group(1)!);
     if (n == null || n < 1 || n > 520) return null;
-    return _FactValue(date: dateKey(_dayOnly(now).add(Duration(days: 7 * n))));
+    return _FactValue(date: dateKey(addLocalDays(now, 7 * n)));
   }),
   _Rule(_rx('بعد\\s+(\\d+)\\s+(?:شهر|شهور|اشهر)'), (m, now) {
     final n = int.tryParse(m.group(1)!);
@@ -326,19 +335,19 @@ final List<_Rule> _dateRules = [
     return _FactValue(date: dateKey(_addMonths(_dayOnly(now), n)));
   }),
   _Rule(_rx('بعد\\s+يومين'), (m, now) => _FactValue(
-        date: dateKey(_dayOnly(now).add(const Duration(days: 2))),
+        date: dateKey(addLocalDays(now, 2)),
       )),
   _Rule(_rx('بعد\\s+يوم'), (m, now) => _FactValue(
-        date: dateKey(_dayOnly(now).add(const Duration(days: 1))),
+        date: dateKey(addLocalDays(now, 1)),
       )),
   _Rule(_rx('بعد\\s+اسبوعين'), (m, now) => _FactValue(
-        date: dateKey(_dayOnly(now).add(const Duration(days: 14))),
+        date: dateKey(addLocalDays(now, 14)),
       )),
   _Rule(_rx('بعد\\s+اسبوع'), (m, now) => _FactValue(
-        date: dateKey(_dayOnly(now).add(const Duration(days: 7))),
+        date: dateKey(addLocalDays(now, 7)),
       )),
   _Rule(_rx('الاسبوع\\s+(?:$_nextSuffix)'), (m, now) => _FactValue(
-        date: dateKey(_dayOnly(now).add(const Duration(days: 7))),
+        date: dateKey(addLocalDays(now, 7)),
       )),
   _Rule(_rx('الشهر\\s+(?:$_nextSuffix)'), (m, now) => _FactValue(
         date: dateKey(_addMonths(_dayOnly(now), 1)),
@@ -359,10 +368,10 @@ final List<_Rule> _dateRules = [
     return _FactValue(date: dateKey(_dayOnly(now)));
   }),
   _Rule(_rx('بكره|غدا'), (m, now) => _FactValue(
-        date: dateKey(_dayOnly(now).add(const Duration(days: 1))),
+        date: dateKey(addLocalDays(now, 1)),
       )),
   _Rule(_rx('امس|امبارح'), (m, now) => _FactValue(
-        date: dateKey(_dayOnly(now).subtract(const Duration(days: 1))),
+        date: dateKey(addLocalDays(now, -1)),
       )),
   _Rule(_rx('(\\d{1,2})/(\\d{1,2})/(\\d{4})'), (m, now) {
     final day = int.tryParse(m.group(1)!);
@@ -575,3 +584,29 @@ int? _weekdayIn(String matched) {
   }
   return null;
 }
+
+// ---------------------------------------------------------------- priority
+
+/// Only unmistakable explicit markers trigger a priority chip, so ordinary
+/// Arabic words like «مهمة» stay in the task title untouched.
+final List<_Rule> _priorityRules = [
+  _Rule(_rx('اولويه\\s*([1-4])'), (m, now) {
+    final rank = int.tryParse(m.group(1)!);
+    return rank == null ? null : _FactValue(priority: rank);
+  }),
+  _Rule(
+    RegExp('(?<![$_word])p([1-4])(?![$_word])', caseSensitive: false),
+    (m, now) {
+      final rank = int.tryParse(m.group(1)!);
+      return rank == null ? null : _FactValue(priority: rank);
+    },
+  ),
+  _Rule(
+    RegExp('(?<![$_word])!([1-4])(?![$_word])'),
+    (m, now) {
+      final rank = int.tryParse(m.group(1)!);
+      return rank == null ? null : _FactValue(priority: rank);
+    },
+  ),
+  _Rule(_rx('عاجل(?:ه)?'), (m, now) => const _FactValue(priority: 1)),
+];

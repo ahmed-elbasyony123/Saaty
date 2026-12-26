@@ -4,6 +4,28 @@ import '../../models/app_models.dart';
 import '../../services/backup_service.dart';
 import '../../services/haptic_service.dart';
 
+/// Shared post-restore flow for both file and JSON-paste restore dialogs.
+Future<void> applyBackupRestoreOutcome(
+  ({bool ok, String message, AppSettings? settings}) res, {
+  required BuildContext parentContext,
+  required Future<void> Function(AppSettings) onSettingsChanged,
+  Future<void> Function()? onBackupRestored,
+  VoidCallback? closeDialog,
+}) async {
+  if (res.settings != null) {
+    await onSettingsChanged(res.settings!);
+  }
+  if (res.ok) {
+    await onBackupRestored?.call();
+  }
+  closeDialog?.call();
+  if (parentContext.mounted) {
+    ScaffoldMessenger.of(parentContext).showSnackBar(
+      SnackBar(content: Text(res.message)),
+    );
+  }
+}
+
 /// Desktop backup row: Save File and Open File through the native dialogs
 /// (#37).
 ///
@@ -51,13 +73,12 @@ class _BackupFileActionsState extends State<BackupFileActions> {
     setState(() => _busy = true);
     try {
       final res = await BackupService.restoreFromFile();
-      if (res.settings != null) {
-        await widget.onSettingsChanged(res.settings!);
-      }
-      if (res.ok) {
-        await widget.onBackupRestored?.call();
-      }
-      _snack(res.message);
+      await applyBackupRestoreOutcome(
+        res,
+        parentContext: context,
+        onSettingsChanged: widget.onSettingsChanged,
+        onBackupRestored: widget.onBackupRestored,
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }

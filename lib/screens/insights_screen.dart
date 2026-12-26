@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/desktop_theme.dart';
 import '../theme/desktop_tokens.dart';
+import '../widgets/desktop/desktop_grid.dart';
 
 import '../models/app_models.dart';
 import '../widgets/saaty_lottie.dart';
@@ -283,16 +284,11 @@ class _InsightsScreenState extends State<InsightsScreen> {
   }
 
   Widget _row(BuildContext context, List<(int, Widget)> cells) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < cells.length; i++) ...[
-            if (i > 0) const SizedBox(width: SaatyMetrics.gridGutter),
-            Expanded(flex: cells[i].$1, child: cells[i].$2),
-          ],
-        ],
-      ),
+    return DesktopGridRow(
+      equalHeight: true,
+      cells: [
+        for (final cell in cells) DesktopCell(cell.$1, cell.$2),
+      ],
     );
   }
 }

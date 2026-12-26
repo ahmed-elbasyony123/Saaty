@@ -12,9 +12,11 @@ import 'sync_stamp_service.dart';
 
 class SettingsService implements SettingsStore {
   SettingsService({SecureSecretStore? secrets})
-      : _passphrases =
+      : _secrets = secrets ?? FlutterSecureSecretStore(),
+        _passphrases =
             E2eePassphraseService(secrets ?? FlutterSecureSecretStore());
 
+  final SecureSecretStore _secrets;
   final E2eePassphraseService _passphrases;
 
   static const _settingsKey = 'saaty_settings_v2';
@@ -42,20 +44,83 @@ class SettingsService implements SettingsStore {
       }
 
       var loaded = AppSettings.fromJson(map);
-      // The passphrase lives in the OS secret store, never in this JSON. A
-      // build before #35 wrote it here, so the first load after the upgrade
-      // moves it out and rewrites the settings without it.
+      // The passphrase and Notion integration credentials live in the OS
+      // secret store, never in this JSON. Older builds wrote them here, so the
+      // first load after upgrade migrates them out and rewrites without them.
       final fromPrefs = (map['e2eePassphrase'] as String?)?.trim() ?? '';
       final stored = await _passphrases.load();
+      var dirty = false;
       if (fromPrefs.isNotEmpty || stored.isNotEmpty) {
         final passphrase = stored.isNotEmpty ? stored : fromPrefs;
         if (stored.isEmpty) await _passphrases.saveVerified(fromPrefs);
-        if (fromPrefs.isNotEmpty) {
-          final cleaned = Map<String, dynamic>.from(map)
-            ..remove('e2eePassphrase');
-          await prefs.setString(_settingsKey, jsonEncode(cleaned));
-        }
+        if (fromPrefs.isNotEmpty) dirty = true;
         loaded = loaded.copyWith(e2eePassphrase: passphrase);
+      }
+      final notionTokenFromPrefs =
+          (map['notionToken'] as String?)?.trim() ?? '';
+      var storedNotionToken = '';
+      try {
+        storedNotionToken =
+            (await _secrets.read(SecretKeys.notionToken) ?? '').trim();
+      } catch (_) {}
+      if (notionTokenFromPrefs.isNotEmpty || storedNotionToken.isNotEmpty) {
+        final token = storedNotionToken.isNotEmpty
+            ? storedNotionToken
+            : notionTokenFromPrefs;
+        if (storedNotionToken.isEmpty) {
+          try {
+            await _secrets.write(SecretKeys.notionToken, token);
+          } catch (_) {}
+        }
+        if (notionTokenFromPrefs.isNotEmpty) dirty = true;
+        loaded = loaded.copyWith(notionToken: token);
+      }
+      final notionDbFromPrefs =
+          (map['notionDatabaseId'] as String?)?.trim() ?? '';
+      var storedNotionDb = '';
+      try {
+        storedNotionDb =
+            (await _secrets.read(SecretKeys.notionDatabaseId) ?? '').trim();
+      } catch (_) {}
+      if (notionDbFromPrefs.isNotEmpty || storedNotionDb.isNotEmpty) {
+        final dbId =
+            storedNotionDb.isNotEmpty ? storedNotionDb : notionDbFromPrefs;
+        if (storedNotionDb.isEmpty) {
+          try {
+            await _secrets.write(SecretKeys.notionDatabaseId, dbId);
+          } catch (_) {}
+        }
+        if (notionDbFromPrefs.isNotEmpty) dirty = true;
+        loaded = loaded.copyWith(notionDatabaseId: dbId);
+      }
+      final notionTasksDbFromPrefs =
+          (map['notionTasksDatabaseId'] as String?)?.trim() ?? '';
+      var storedNotionTasksDb = '';
+      try {
+        storedNotionTasksDb =
+            (await _secrets.read(SecretKeys.notionTasksDatabaseId) ?? '')
+                .trim();
+      } catch (_) {}
+      if (notionTasksDbFromPrefs.isNotEmpty ||
+          storedNotionTasksDb.isNotEmpty) {
+        final tasksDbId = storedNotionTasksDb.isNotEmpty
+            ? storedNotionTasksDb
+            : notionTasksDbFromPrefs;
+        if (storedNotionTasksDb.isEmpty) {
+          try {
+            await _secrets.write(SecretKeys.notionTasksDatabaseId, tasksDbId);
+          } catch (_) {}
+        }
+        if (notionTasksDbFromPrefs.isNotEmpty) dirty = true;
+        loaded = loaded.copyWith(notionTasksDatabaseId: tasksDbId);
+      }
+      if (dirty) {
+        final cleaned = Map<String, dynamic>.from(map)
+          ..remove('e2eePassphrase')
+          ..remove('notionToken')
+          ..remove('notionDatabaseId')
+          ..remove('notionTasksDatabaseId');
+        await prefs.setString(_settingsKey, jsonEncode(cleaned));
       }
       // Every install needs its own sync id, otherwise all users share one
       // cloud row and one leaderboard row.
@@ -133,7 +198,12 @@ class SettingsService implements SettingsStore {
         'saaty_last_update_check_ms_v1',
         'saaty_dismissed_update_ver_v1',
         'saaty_claimed_achievements_v1',
+        'saaty_claimed_chests_v1',
+        'saaty_friend_quest_week_v1',
         'saaty_daily_quests_claimed_v1',
+        'saaty_pomo_flip_clock_mode',
+        'saaty_pomo_flip_clock_theme',
+        'saaty_pomo_show_clock_battery',
         'saaty_last_fired_slot_keys_v1',
         'saaty_last_fired_goal_deadline_keys_v1',
         SharedPreferencesSyncStampStore.storageKey,
@@ -147,6 +217,30 @@ class SettingsService implements SettingsStore {
 
   Future<void> saveSettings(AppSettings settings) async {
     try {
+      final token = settings.notionToken.trim();
+      try {
+        if (token.isEmpty) {
+          await _secrets.delete(SecretKeys.notionToken);
+        } else {
+          await _secrets.write(SecretKeys.notionToken, token);
+        }
+      } catch (_) {}
+      final dbId = settings.notionDatabaseId.trim();
+      try {
+        if (dbId.isEmpty) {
+          await _secrets.delete(SecretKeys.notionDatabaseId);
+        } else {
+          await _secrets.write(SecretKeys.notionDatabaseId, dbId);
+        }
+      } catch (_) {}
+      final tasksDbId = settings.notionTasksDatabaseId.trim();
+      try {
+        if (tasksDbId.isEmpty) {
+          await _secrets.delete(SecretKeys.notionTasksDatabaseId);
+        } else {
+          await _secrets.write(SecretKeys.notionTasksDatabaseId, tasksDbId);
+        }
+      } catch (_) {}
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_settingsKey, encodeForPrefs(settings));
     } catch (e, st) {
@@ -155,15 +249,16 @@ class SettingsService implements SettingsStore {
   }
 
   /// The settings JSON as it is written to SharedPreferences: everything
-  /// except the passphrase the secret store owns.
+  /// except the secrets owned by the OS secret store.
   ///
-  /// Stripping it here is the second half of the guard that makes a silent
-  /// passphrase change impossible: `E2eePassphraseService` is the only writer
-  /// of the secret, and this write cannot smuggle a different value into the
-  /// settings file where the next load would pick it up.
+  /// Stripping them here is the second half of the guard that makes a silent
+  /// passphrase change or plaintext token leak impossible.
   static String encodeForPrefs(AppSettings settings) => jsonEncode(
         Map<String, dynamic>.from(settings.toJson())
-          ..remove('e2eePassphrase'),
+          ..remove('e2eePassphrase')
+          ..remove('notionToken')
+          ..remove('notionDatabaseId')
+          ..remove('notionTasksDatabaseId'),
       );
 
   Future<Map<String, int>> loadTodayStats() async {

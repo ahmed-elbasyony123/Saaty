@@ -370,6 +370,8 @@ class CloudSyncService {
       loggedMinutes: effectiveMinutes,
       deadline: row['deadline'] as String?,
       lastWorkedDate: row['last_worked_date'] as String?,
+      project: Goal.parseProject(row['project']),
+      tags: Goal.parseTags(row['tags'] ?? row['tags_json']),
       milestones: milestones,
       updatedAt: (row['updated_at'] as num?)?.toInt() ?? 0,
       deletedAt: (row['deleted_at'] as num?)?.toInt(),
@@ -581,33 +583,49 @@ class CloudSyncService {
         deletedAt: (row['deleted_at'] as num?)?.toInt(),
       );
 
+  static List<T> _planLwwPull<T>({
+    required List<Map<String, dynamic>> remoteRows,
+    required Iterable<T> localItems,
+    required String Function(T) idOf,
+    required int Function(T) updatedAtOf,
+    required T Function(Map<String, dynamic>) fromRemote,
+  }) {
+    final localById = <String, T>{
+      for (final item in localItems) idOf(item): item,
+    };
+    final toWrite = <T>[];
+    for (final row in remoteRows) {
+      final id = row['id'] as String?;
+      if (id == null) continue;
+      final remoteUpdatedAt = (row['updated_at'] as num?)?.toInt() ?? 0;
+      final localItem = localById[id];
+      if (!shouldApplyRemote(
+        remoteUpdatedAt: remoteUpdatedAt,
+        localUpdatedAt: localItem == null ? null : updatedAtOf(localItem),
+        localId: id,
+        remoteId: id,
+      )) {
+        continue;
+      }
+      toWrite.add(fromRemote(row));
+    }
+    return toWrite;
+  }
+
   /// The countdowns a pull should write, given what this device already holds.
   /// The last-write-wins rule is the shared one, so a remote tombstone removes
   /// the local row exactly like a local delete travels the other way.
   static List<Countdown> planCountdownPull({
     required List<Map<String, dynamic>> remoteRows,
     required List<Countdown> localCountdowns,
-  }) {
-    final localById = <String, Countdown>{
-      for (final countdown in localCountdowns) countdown.id: countdown,
-    };
-    final toWrite = <Countdown>[];
-    for (final row in remoteRows) {
-      final id = row['id'] as String?;
-      if (id == null) continue;
-      final remoteUpdatedAt = (row['updated_at'] as num?)?.toInt() ?? 0;
-      if (!shouldApplyRemote(
-        remoteUpdatedAt: remoteUpdatedAt,
-        localUpdatedAt: localById[id]?.updatedAt,
-        localId: id,
-        remoteId: id,
-      )) {
-        continue;
-      }
-      toWrite.add(countdownFromRemote(row));
-    }
-    return toWrite;
-  }
+  }) =>
+      _planLwwPull<Countdown>(
+        remoteRows: remoteRows,
+        localItems: localCountdowns,
+        idOf: (c) => c.id,
+        updatedAtOf: (c) => c.updatedAt,
+        fromRemote: countdownFromRemote,
+      );
 
   /// Converts one local habit into a server row.
   ///
@@ -636,27 +654,14 @@ class CloudSyncService {
   static List<Habit> planHabitPull({
     required List<Map<String, dynamic>> remoteRows,
     required List<Habit> localHabits,
-  }) {
-    final localById = <String, Habit>{
-      for (final habit in localHabits) habit.id: habit,
-    };
-    final toWrite = <Habit>[];
-    for (final row in remoteRows) {
-      final id = row['id'] as String?;
-      if (id == null) continue;
-      final remoteUpdatedAt = (row['updated_at'] as num?)?.toInt() ?? 0;
-      if (!shouldApplyRemote(
-        remoteUpdatedAt: remoteUpdatedAt,
-        localUpdatedAt: localById[id]?.updatedAt,
-        localId: id,
-        remoteId: id,
-      )) {
-        continue;
-      }
-      toWrite.add(habitFromRemote(row));
-    }
-    return toWrite;
-  }
+  }) =>
+      _planLwwPull<Habit>(
+        remoteRows: remoteRows,
+        localItems: localHabits,
+        idOf: (h) => h.id,
+        updatedAtOf: (h) => h.updatedAt,
+        fromRemote: habitFromRemote,
+      );
 
   /// Converts one local habit check-in into a server row.
   static Map<String, dynamic> habitCheckinToRemote(
@@ -683,27 +688,14 @@ class CloudSyncService {
   static List<HabitCheckin> planHabitCheckinPull({
     required List<Map<String, dynamic>> remoteRows,
     required List<HabitCheckin> localCheckins,
-  }) {
-    final localById = <String, HabitCheckin>{
-      for (final checkin in localCheckins) checkin.id: checkin,
-    };
-    final toWrite = <HabitCheckin>[];
-    for (final row in remoteRows) {
-      final id = row['id'] as String?;
-      if (id == null) continue;
-      final remoteUpdatedAt = (row['updated_at'] as num?)?.toInt() ?? 0;
-      if (!shouldApplyRemote(
-        remoteUpdatedAt: remoteUpdatedAt,
-        localUpdatedAt: localById[id]?.updatedAt,
-        localId: id,
-        remoteId: id,
-      )) {
-        continue;
-      }
-      toWrite.add(habitCheckinFromRemote(row));
-    }
-    return toWrite;
-  }
+  }) =>
+      _planLwwPull<HabitCheckin>(
+        remoteRows: remoteRows,
+        localItems: localCheckins,
+        idOf: (c) => c.id,
+        updatedAtOf: (c) => c.updatedAt,
+        fromRemote: habitCheckinFromRemote,
+      );
 
   static bool _asBool(Object? value) {
     if (value is bool) return value;
@@ -1139,6 +1131,7 @@ class CloudSyncService {
           lastWalletDigest: stamps.walletDigest,
           now: DateTime.now().millisecondsSinceEpoch,
         );
+        var prefsPushFailed = false;
         if (plan.push) {
           final res = await http.post(
             Uri.parse('$baseUrl/rest/v1/saaty_user_prefs?on_conflict=user_id'),
@@ -1154,6 +1147,7 @@ class CloudSyncService {
             ]),
           ).timeout(const Duration(seconds: 15));
           if (res.statusCode >= 300) {
+            prefsPushFailed = true;
             logError('cloudSyncPrefsPush', '${res.statusCode}', null);
             pushErrors.add('الإعدادات (${res.statusCode})');
           } else {
@@ -1164,14 +1158,16 @@ class CloudSyncService {
           mergedSettings = plan.settings;
           prefsChanges++;
         }
-        await stampStore.save(
-          SyncStamps(
-            prefsUpdatedAt: plan.prefsUpdatedAt,
-            prefsDigest: plan.prefsDigest,
-            walletUpdatedAt: plan.walletUpdatedAt,
-            walletDigest: plan.walletDigest,
-          ),
-        );
+        if (!prefsPushFailed) {
+          await stampStore.save(
+            SyncStamps(
+              prefsUpdatedAt: plan.prefsUpdatedAt,
+              prefsDigest: plan.prefsDigest,
+              walletUpdatedAt: plan.walletUpdatedAt,
+              walletDigest: plan.walletDigest,
+            ),
+          );
+        }
       }
 
       // ---------- 5. Pomodoro sessions ----------

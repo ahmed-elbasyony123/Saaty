@@ -36,6 +36,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   late int _startHour;
   late int _endHour;
   bool _lockEnabled = false;
+  bool _accountRestoredFromCloud = false;
+  bool _nameEditedAfterRestore = false;
+  bool _settingNameProgrammatically = false;
 
   @override
   void initState() {
@@ -45,7 +48,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ? ''
           : widget.initialSettings.displayName,
     );
-    _nameCtrl.addListener(_persistDraft);
+    _nameCtrl.addListener(_onNameChanged);
     _pinCtrl = TextEditingController();
     _mode = widget.initialSettings.reminderMode;
     _interval = normalizeCheckinInterval(
@@ -118,9 +121,57 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     } catch (_) {}
   }
 
+  void _onNameChanged() {
+    if (_accountRestoredFromCloud && !_settingNameProgrammatically) {
+      _nameEditedAfterRestore = true;
+    }
+    _persistDraft();
+  }
+
+  void _setNameProgrammatically(String value) {
+    _settingNameProgrammatically = true;
+    try {
+      _nameCtrl.text = value;
+    } finally {
+      _settingNameProgrammatically = false;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant OnboardingScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final incomingSyncAt = widget.initialSettings.lastCloudSyncAt;
+    if (incomingSyncAt > oldWidget.initialSettings.lastCloudSyncAt &&
+        incomingSyncAt > 0) {
+      final incoming = widget.initialSettings;
+      final cloudName = incoming.displayName.trim();
+      final hasCloudName = cloudName.isNotEmpty && cloudName != 'أنت';
+      setState(() {
+        _mode = incoming.reminderMode;
+        _interval = normalizeCheckinInterval(incoming.checkinIntervalHours);
+        _startHour = incoming.startHour;
+        _endHour = incoming.endHour;
+        _accountRestoredFromCloud = true;
+        _nameEditedAfterRestore = false;
+        if (hasCloudName) {
+          _setNameProgrammatically(cloudName);
+        }
+      });
+      _persistDraft();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text('تم استعادة اسم وإعدادات حسابك من السحابة ✓'),
+          ),
+        );
+      });
+    }
+  }
+
   @override
   void dispose() {
-    _nameCtrl.removeListener(_persistDraft);
+    _nameCtrl.removeListener(_onNameChanged);
     _nameCtrl.dispose();
     _pinCtrl.dispose();
     super.dispose();
@@ -150,7 +201,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     } else {
       pinHash = '';
     }
-    final name = _nameCtrl.text.trim().isEmpty ? 'أنت' : _nameCtrl.text.trim();
+    final typedName = _nameCtrl.text.trim();
+    final cloudName = widget.initialSettings.displayName.trim();
+    final name = (_accountRestoredFromCloud &&
+            !_nameEditedAfterRestore &&
+            cloudName.isNotEmpty &&
+            cloudName != 'أنت')
+        ? cloudName
+        : (typedName.isEmpty
+            ? (cloudName.isNotEmpty ? cloudName : 'أنت')
+            : typedName);
     unawaited(_clearDraft());
     widget.onCompleted(
       widget.initialSettings.copyWith(
@@ -465,25 +525,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     1 => SaatyLottie(
       assetName: 'mascot_hourly_nudge.json',
       size: size,
-      fallbackIcon: Icons.alarm_on_rounded,
     ),
     2 => SaatyLottie(
       assetName: 'mascot_thinking.json',
       size: size,
-      fallbackIcon: Icons.cloud_sync_rounded,
-      fallbackColor: const Color(0xFF1B9CE5),
     ),
     3 => SaatyLottie(
       assetName: 'mascot_visor.json',
       size: size,
-      fallbackIcon: Icons.lock_rounded,
-      fallbackColor: const Color(0xFF0F766E),
     ),
     _ => SaatyLottie(
       assetName: 'mascot_welcome.json',
       size: size,
-      fallbackIcon: Icons.local_fire_department_rounded,
-      fallbackColor: const Color(0xFFFF9600),
     ),
   };
 
@@ -512,7 +565,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         );
       case 2:
         return Text(
-          'الحساب: اختياري — تقدر تربطه بعدين من الإعدادات',
+          _accountRestoredFromCloud
+              ? 'تم تسجيل الدخول واستعادة بيانات حسابك ✓'
+              : 'الحساب: اختياري — تقدر تربطه بعدين من الإعدادات',
           style: style,
           textAlign: textAlign,
         );
@@ -590,6 +645,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       default:
         return _welcomeStep(
           cs,
+          showClerk: showClerk,
           showMascot: showMascot,
           showHeader: showHeader,
           headerAlign: headerAlign,
@@ -599,6 +655,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   List<Widget> _welcomeStep(
     ColorScheme cs, {
+    bool showClerk = false,
     bool showMascot = true,
     bool showHeader = true,
     TextAlign headerAlign = TextAlign.center,
@@ -608,8 +665,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: SaatyLottie(
           assetName: 'mascot_welcome.json',
           size: 150,
-          fallbackIcon: Icons.local_fire_department_rounded,
-          fallbackColor: Color(0xFFFF9600),
         ),
       ),
     if (showMascot) const SizedBox(height: 12),
@@ -634,6 +689,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
       ),
     ),
+    if (showClerk) ...[
+      const SizedBox(height: 12),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          key: const ValueKey('onboarding-have-account-btn'),
+          onPressed: () {
+            setState(() => _step = 2);
+            _persistDraft();
+          },
+          icon: const Icon(Icons.login_rounded, size: 18),
+          label: const Text('لديك حساب بالفعل؟ سجّل الدخول الآن'),
+        ),
+      ),
+    ],
   ];
 
   List<Widget> _intervalStep(
@@ -646,7 +716,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: SaatyLottie(
           assetName: 'mascot_hourly_nudge.json',
           size: 120,
-          fallbackIcon: Icons.alarm_on_rounded,
         ),
       ),
     if (showMascot) const SizedBox(height: 8),
@@ -763,8 +832,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: SaatyLottie(
           assetName: 'mascot_thinking.json',
           size: 110,
-          fallbackIcon: Icons.cloud_sync_rounded,
-          fallbackColor: Color(0xFF1B9CE5),
         ),
       ),
     if (showMascot) const SizedBox(height: 8),
@@ -812,8 +879,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: SaatyLottie(
           assetName: 'mascot_visor.json',
           size: 110,
-          fallbackIcon: Icons.lock_rounded,
-          fallbackColor: Color(0xFF0F766E),
         ),
       ),
     if (showMascot) const SizedBox(height: 8),

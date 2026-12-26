@@ -18,6 +18,9 @@ class JournalEntry {
   final String text;
   final String category;
 
+  /// Stable identifier for the calendar day and hour this entry occupies.
+  String get slotKey => '$date#$hour';
+
   /// How the user felt, when they said. Optional on purpose: collecting data
   /// is our concern, not something to force on them, so an entry with no mood
   /// is complete and simply contributes nothing to the focus figures.
@@ -506,6 +509,12 @@ class Goal {
   final int loggedMinutes;
   final String? deadline;
   final String? lastWorkedDate;
+
+  /// Optional project/list grouping (e.g. "تخرج", "تطوير ساعتي").
+  final String? project;
+
+  /// Free-form user tags attached to this goal.
+  final List<String> tags;
   final List<GoalMilestone> milestones;
   final int updatedAt;
   final int? deletedAt;
@@ -519,11 +528,43 @@ class Goal {
     int? loggedMinutes,
     this.deadline,
     this.lastWorkedDate,
+    String? project,
+    List<String> tags = const [],
     this.milestones = const [],
     int? updatedAt,
     this.deletedAt,
-  })  : loggedMinutes = loggedMinutes ?? (loggedHours * 60),
+  })  : project = parseProject(project),
+        tags = parseTags(tags),
+        loggedMinutes = loggedMinutes ?? (loggedHours * 60),
         updatedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
+
+  static String? parseProject(Object? raw) {
+    if (raw is! String) return null;
+    final trimmed = raw.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
+  static List<String> parseTags(Object? raw) {
+    Iterable<dynamic>? items;
+    if (raw is List) {
+      items = raw;
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) items = decoded;
+      } catch (_) {}
+    }
+    if (items == null) return const [];
+    final seen = <String>{};
+    final out = <String>[];
+    for (final item in items) {
+      final cleaned = item?.toString().trim().replaceFirst(RegExp(r'^#+'), '') ?? '';
+      if (cleaned.isNotEmpty && seen.add(cleaned)) {
+        out.add(cleaned);
+      }
+    }
+    return List.unmodifiable(out);
+  }
 
   bool get isDeleted => deletedAt != null;
 
@@ -575,6 +616,9 @@ class Goal {
     String? deadline,
     bool clearDeadline = false,
     String? lastWorkedDate,
+    String? project,
+    bool clearProject = false,
+    List<String>? tags,
     List<GoalMilestone>? milestones,
     int? updatedAt,
     int? deletedAt,
@@ -589,6 +633,8 @@ class Goal {
           (loggedHours != null ? loggedHours * 60 : this.loggedMinutes),
       deadline: clearDeadline ? null : (deadline ?? this.deadline),
       lastWorkedDate: lastWorkedDate ?? this.lastWorkedDate,
+      project: clearProject ? null : (project ?? this.project),
+      tags: tags ?? this.tags,
       milestones: milestones ?? this.milestones,
       updatedAt: updatedAt ?? DateTime.now().millisecondsSinceEpoch,
       deletedAt: deletedAt ?? this.deletedAt,
@@ -604,6 +650,8 @@ class Goal {
         'logged_minutes': loggedMinutes,
         'deadline': deadline,
         'last_worked_date': lastWorkedDate,
+        'project': project,
+        'tags_json': tags.isEmpty ? null : jsonEncode(tags),
         'updated_at': updatedAt,
         'deleted_at': deletedAt,
       };
@@ -618,6 +666,8 @@ class Goal {
         'logged_minutes': loggedMinutes,
         'deadline': deadline,
         'last_worked_date': lastWorkedDate,
+        'project': project,
+        'tags': tags,
         'milestones': milestones.map((m) => m.toDbMap()).toList(),
         'updated_at': updatedAt,
         'deleted_at': deletedAt,
@@ -637,6 +687,8 @@ class Goal {
             (((map['logged_hours'] as num?)?.toInt() ?? 0) * 60),
         deadline: map['deadline'] as String?,
         lastWorkedDate: map['last_worked_date'] as String?,
+        project: parseProject(map['project']),
+        tags: parseTags(map['tags_json'] ?? map['tags']),
         milestones: milestones,
         updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
         deletedAt: (map['deleted_at'] as num?)?.toInt(),
@@ -1268,12 +1320,12 @@ class AppSettings {
   final List<String> ownedShopItems;
   final String notionToken;
   final String notionDatabaseId;
+  final String notionTasksDatabaseId;
   final bool onboardingDone;
   final String avatarEmoji;
   final String friendQuestCode;
   final String friendQuestPartner;
   final int friendQuestTargetHours;
-  final bool autoPilotEnabled;
   final bool appLockEnabled;
   final String pinHash;
   final bool e2eeEnabled;
@@ -1291,6 +1343,7 @@ class AppSettings {
   final bool insightsEnabled;
   final bool streaksEnabled;
   final bool goalsEnabled;
+  final bool eisenhowerEnabled;
 
   // Bottom-tab personalization: the saved order of the tab ids and the tabs
   // the user hid. Home is pinned first and can never be hidden.
@@ -1341,12 +1394,12 @@ class AppSettings {
     this.ownedShopItems = const [],
     this.notionToken = '',
     this.notionDatabaseId = '',
+    this.notionTasksDatabaseId = '',
     this.onboardingDone = false,
     this.avatarEmoji = '🔥',
     this.friendQuestCode = 'SAATY-2027',
     this.friendQuestPartner = '',
     this.friendQuestTargetHours = 12,
-    this.autoPilotEnabled = true,
     this.appLockEnabled = false,
     this.pinHash = '',
     this.e2eeEnabled = false,
@@ -1359,16 +1412,28 @@ class AppSettings {
     this.insightsEnabled = true,
     this.streaksEnabled = true,
     this.goalsEnabled = true,
+    this.eisenhowerEnabled = false,
     this.bottomTabOrder = const [],
     this.hiddenBottomTabs = const [],
   });
+
+  /// Trimmed Supabase base URL with any trailing slash removed.
+  String get supabaseBaseUrl =>
+      supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
+
+  /// True when both Supabase URL and anon/publishable key are configured.
+  bool get hasSupabaseConfig =>
+      supabaseBaseUrl.isNotEmpty && supabaseAnonKey.trim().isNotEmpty;
 
   /// Headers for Supabase REST calls.
   /// New publishable keys (sb_publishable_...) are not JWTs, so they must go
   /// only in `apikey`. When a Clerk [accessToken] is given it is sent as the
   /// Bearer token so Supabase uses the `authenticated` role for RLS.
   /// Legacy anon keys go in both `apikey` and `Authorization`.
-  Map<String, String> supabaseHeaders({String? accessToken}) {
+  Map<String, String> supabaseHeaders({
+    String? accessToken,
+    String? prefer = 'resolution=merge-duplicates',
+  }) {
     final key = supabaseAnonKey.trim();
     final token = accessToken?.trim() ?? '';
     final isLegacyJwt =
@@ -1380,7 +1445,7 @@ class AppSettings {
       else if (isLegacyJwt)
         'Authorization': 'Bearer $key',
       'Content-Type': 'application/json',
-      'Prefer': 'resolution=merge-duplicates',
+      if (prefer != null) 'Prefer': prefer,
     };
   }
 
@@ -1428,12 +1493,12 @@ class AppSettings {
     List<String>? ownedShopItems,
     String? notionToken,
     String? notionDatabaseId,
+    String? notionTasksDatabaseId,
     bool? onboardingDone,
     String? avatarEmoji,
     String? friendQuestCode,
     String? friendQuestPartner,
     int? friendQuestTargetHours,
-    bool? autoPilotEnabled,
     bool? appLockEnabled,
     String? pinHash,
     bool? e2eeEnabled,
@@ -1446,6 +1511,7 @@ class AppSettings {
     bool? insightsEnabled,
     bool? streaksEnabled,
     bool? goalsEnabled,
+    bool? eisenhowerEnabled,
     List<String>? bottomTabOrder,
     List<String>? hiddenBottomTabs,
   }) {
@@ -1498,12 +1564,13 @@ class AppSettings {
       ownedShopItems: ownedShopItems ?? this.ownedShopItems,
       notionToken: notionToken ?? this.notionToken,
       notionDatabaseId: notionDatabaseId ?? this.notionDatabaseId,
+      notionTasksDatabaseId:
+          notionTasksDatabaseId ?? this.notionTasksDatabaseId,
       onboardingDone: onboardingDone ?? this.onboardingDone,
       avatarEmoji: avatarEmoji ?? this.avatarEmoji,
       friendQuestCode: friendQuestCode ?? this.friendQuestCode,
       friendQuestPartner: friendQuestPartner ?? this.friendQuestPartner,
       friendQuestTargetHours: friendQuestTargetHours ?? this.friendQuestTargetHours,
-      autoPilotEnabled: autoPilotEnabled ?? this.autoPilotEnabled,
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
       pinHash: pinHash ?? this.pinHash,
       e2eeEnabled: e2eeEnabled ?? this.e2eeEnabled,
@@ -1516,6 +1583,7 @@ class AppSettings {
       insightsEnabled: insightsEnabled ?? this.insightsEnabled,
       streaksEnabled: streaksEnabled ?? this.streaksEnabled,
       goalsEnabled: goalsEnabled ?? this.goalsEnabled,
+      eisenhowerEnabled: eisenhowerEnabled ?? this.eisenhowerEnabled,
       bottomTabOrder: bottomTabOrder ?? this.bottomTabOrder,
       hiddenBottomTabs: hiddenBottomTabs ?? this.hiddenBottomTabs,
     );
@@ -1565,12 +1633,12 @@ class AppSettings {
         'ownedShopItems': ownedShopItems,
         'notionToken': notionToken,
         'notionDatabaseId': notionDatabaseId,
+        'notionTasksDatabaseId': notionTasksDatabaseId,
         'onboardingDone': onboardingDone,
         'avatarEmoji': avatarEmoji,
         'friendQuestCode': friendQuestCode,
         'friendQuestPartner': friendQuestPartner,
         'friendQuestTargetHours': friendQuestTargetHours,
-        'autoPilotEnabled': autoPilotEnabled,
         'appLockEnabled': appLockEnabled,
         'pinHash': pinHash,
         'e2eeEnabled': e2eeEnabled,
@@ -1583,6 +1651,7 @@ class AppSettings {
         'insightsEnabled': insightsEnabled,
         'streaksEnabled': streaksEnabled,
         'goalsEnabled': goalsEnabled,
+        'eisenhowerEnabled': eisenhowerEnabled,
         'bottomTabOrder': bottomTabOrder,
         'hiddenBottomTabs': hiddenBottomTabs,
       };
@@ -1642,12 +1711,12 @@ class AppSettings {
             : const [],
         notionToken: json['notionToken'] as String? ?? '',
         notionDatabaseId: json['notionDatabaseId'] as String? ?? '',
+        notionTasksDatabaseId: json['notionTasksDatabaseId'] as String? ?? '',
         onboardingDone: json['onboardingDone'] as bool? ?? false,
         avatarEmoji: json['avatarEmoji'] as String? ?? '🔥',
         friendQuestCode: json['friendQuestCode'] as String? ?? 'SAATY-2027',
         friendQuestPartner: json['friendQuestPartner'] as String? ?? '',
         friendQuestTargetHours: (json['friendQuestTargetHours'] as num?)?.toInt() ?? 12,
-        autoPilotEnabled: json['autoPilotEnabled'] as bool? ?? true,
         appLockEnabled: json['appLockEnabled'] as bool? ?? false,
         pinHash: json['pinHash'] as String? ?? '',
         e2eeEnabled: json['e2eeEnabled'] as bool? ?? false,
@@ -1660,6 +1729,7 @@ class AppSettings {
         insightsEnabled: json['insightsEnabled'] as bool? ?? true,
         streaksEnabled: json['streaksEnabled'] as bool? ?? true,
         goalsEnabled: json['goalsEnabled'] as bool? ?? true,
+        eisenhowerEnabled: json['eisenhowerEnabled'] as bool? ?? false,
         bottomTabOrder: (json['bottomTabOrder'] is List)
             ? (json['bottomTabOrder'] as List).whereType<String>().toList()
             : const [],
@@ -1681,18 +1751,18 @@ String? dateKeyOrNull(Object? raw) {
   return trimmed.isEmpty ? null : trimmed;
 }
 
-String formatDateKey(DateTime dt) {
-  final y = dt.year.toString().padLeft(4, '0');
-  final m = dt.month.toString().padLeft(2, '0');
-  final d = dt.day.toString().padLeft(2, '0');
-  return '$y-$m-$d';
+String formatDateKey(DateTime dt) => dateKeyOfLocalDay(dt);
+
+String formatMinutesOfDayArabic(int totalMinutes) {
+  final wrapped = ((totalMinutes % (24 * 60)) + (24 * 60)) % (24 * 60);
+  final h = wrapped ~/ 60;
+  final m = wrapped % 60;
+  final suffix = h >= 12 ? 'م' : 'ص';
+  final h12 = h % 12 == 0 ? 12 : h % 12;
+  return '$h12:${m.toString().padLeft(2, '0')} $suffix';
 }
 
-String formatHourArabic(int hour24) {
-  final suffix = hour24 >= 12 ? 'م' : 'ص';
-  final h12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
-  return '$h12:00 $suffix';
-}
+String formatHourArabic(int hour24) => formatMinutesOfDayArabic(hour24 * 60);
 
 const List<String> kArabicWeekdayNames = [
   'الاثنين',
@@ -1702,6 +1772,16 @@ const List<String> kArabicWeekdayNames = [
   'الجمعة',
   'السبت',
   'الأحد',
+];
+
+const List<String> kArabicWeekdayNamesBare = [
+  'اثنين',
+  'ثلاثاء',
+  'أربعاء',
+  'خميس',
+  'جمعة',
+  'سبت',
+  'أحد',
 ];
 
 const List<String> kArabicMonthNames = [
@@ -2056,20 +2136,21 @@ HabitWeek buildHabitWeek({
 }) {
   final ref = now ?? DateTime.now();
   final today = DateTime(ref.year, ref.month, ref.day);
-  final weekStart = today.subtract(Duration(days: today.weekday - 1));
+  final todayKey = formatDateKey(today);
+  final weekStart = mondayOfLocalWeek(today);
   final done = <String>{
     for (final c in checkins)
       if (c.habitId == habit.id && !c.isDeleted) c.date,
   };
   final days = <HabitDay>[];
   for (var i = 0; i < 7; i++) {
-    final day = weekStart.add(Duration(days: i));
+    final day = addLocalDays(weekStart, i);
     final key = formatDateKey(day);
     days.add(
       HabitDay(
         dateKey: key,
         done: done.contains(key),
-        isToday: key == formatDateKey(today),
+        isToday: key == todayKey,
         isFuture: day.isAfter(today),
       ),
     );

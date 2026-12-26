@@ -406,8 +406,6 @@ void main() {
                     selectedGoal: null,
                     selectedMilestone: null,
                     settings: AppSettings(),
-                    showClockAndBattery: true,
-                    clockPill: const Text('13:30'),
                     flipTheme: FlipClockTheme.amoled,
                     onSelectFlipTheme: (_) {},
                     onToggleAmoledTheme: () {},

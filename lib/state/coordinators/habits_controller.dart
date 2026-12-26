@@ -43,13 +43,6 @@ class HabitsController {
           ),
       ];
 
-  /// Whether [habit] is ticked on the day of [now].
-  bool isTickedToday(Habit habit, {DateTime? now}) {
-    final key = formatDateKey(now ?? DateTime.now());
-    return state.habitCheckins
-        .any((c) => c.habitId == habit.id && c.date == key && !c.isDeleted);
-  }
-
   Future<Habit> createHabit({
     required String name,
     String? emoji,
@@ -93,11 +86,6 @@ class HabitsController {
     await dependencies.data.upsertHabit(
       habit.copyWith(archivedAt: DateTime.now().millisecondsSinceEpoch),
     );
-    await _reload();
-  }
-
-  Future<void> restoreHabit(Habit habit) async {
-    await dependencies.data.upsertHabit(habit.copyWith(clearArchivedAt: true));
     await _reload();
   }
 

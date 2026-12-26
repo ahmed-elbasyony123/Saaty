@@ -14,7 +14,6 @@ class AchievementsSection extends StatelessWidget {
   final List<AchievementProgress> achievements;
   final int filter;
   final ValueChanged<int> onFilterChanged;
-  final Set<String> claimedKeys;
   final Future<void> Function(AchievementProgress ach, int tierIndex)
   onClaimTier;
   final GlobalKey badgeKey;
@@ -25,7 +24,6 @@ class AchievementsSection extends StatelessWidget {
     required this.achievements,
     required this.filter,
     required this.onFilterChanged,
-    required this.claimedKeys,
     required this.onClaimTier,
     required this.badgeKey,
     required this.settings,

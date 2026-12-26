@@ -32,9 +32,10 @@ import 'home/manual_pomodoro_modal.dart';
 import 'home/home_oled_aod_view.dart';
 import '../widgets/saaty_cutscene_overlay.dart';
 
-/// Opens an update link in the system browser. On Windows the installer asset
-/// downloads there, which is also where SmartScreen asks for confirmation.
+/// Opens a trusted update link in the system browser. On Windows the installer
+/// asset downloads there, which is also where SmartScreen asks for confirmation.
 Future<void> _openUpdateUrl(String url) async {
+  if (!UpdateCheckService.isTrustedUpdateUrl(url)) return;
   final uri = Uri.tryParse(url);
   if (uri == null) return;
   await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -273,7 +274,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.cinemaMode != widget.cinemaMode) {
       _applyOrientation();
-      _syncFullScreenChrome();
+      _syncFullScreenChrome(deferSessionNotify: true);
     }
     if (oldWidget.currentTask != widget.currentTask &&
         _taskCtrl.text != widget.currentTask) {
@@ -385,19 +386,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (res.action == 'start_break') {
       _toggleStartPause();
     } else if (res.action == 'journal') {
-      final summaryText = done.taskText.isNotEmpty
-          ? '${done.taskText} (${done.durationMinutes} دقيقة)'
-          : 'جلسة تركيز لمدة ${done.durationMinutes} دقيقة';
-      final target = sessionCheckinTarget(
+      _openSessionJournalCheckin(
+        taskText: done.taskText,
+        durationMinutes: done.durationMinutes,
         startedAt: done.startedAt,
-        startHour: widget.settings.startHour,
-        interval: widget.settings.checkinIntervalHours,
-      );
-      widget.onOpenCheckin(
-        hour: target.hour,
-        dateKey: target.dateKey,
-        prefillText: summaryText,
-        prefillGoalId: activeGoal?.id,
+        goalId: activeGoal?.id,
       );
     }
   }
@@ -643,10 +636,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _syncFullScreenChrome() {
+  void _syncFullScreenChrome({bool deferSessionNotify = false}) {
     final flipFullScreen = widget.cinemaMode && _flipClockMode && !_oledAodMode;
     _lastSyncedFlipFullScreen = flipFullScreen;
-    _session.setFlipClockFullScreen(flipFullScreen);
+    if (deferSessionNotify) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _session.setFlipClockFullScreen(_lastSyncedFlipFullScreen);
+        }
+      });
+    } else {
+      _session.setFlipClockFullScreen(flipFullScreen);
+    }
 
     final wantImmersive = _oledAodMode || flipFullScreen;
     if (wantImmersive != _lastImmersiveChrome) {
@@ -1006,6 +1007,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  void _openSessionJournalCheckin({
+    required String taskText,
+    required int durationMinutes,
+    required DateTime startedAt,
+    required String? goalId,
+  }) {
+    final trimmed = taskText.trim();
+    final summaryText = trimmed.isNotEmpty
+        ? '$trimmed ($durationMinutes دقيقة)'
+        : 'جلسة تركيز لمدة $durationMinutes دقيقة';
+    final target = sessionCheckinTarget(
+      startedAt: startedAt,
+      startHour: widget.settings.startHour,
+      interval: widget.settings.checkinIntervalHours,
+    );
+    widget.onOpenCheckin(
+      hour: target.hour,
+      dateKey: target.dateKey,
+      prefillText: summaryText,
+      prefillGoalId: goalId,
+    );
+  }
+
   Future<void> _saveSessionToJournal() async {
     HapticService.tap();
     // With overtime on, nothing ends the session but the user, so the end
@@ -1020,23 +1044,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       sessionTotalSec: _phaseTotalSec(),
       remainingSec: _remainingSec,
     ).clamp(1, 24 * 60);
-    final task = _taskCtrl.text.trim();
-    final text = task.isNotEmpty
-        ? '$task ($workedMin دقيقة)'
-        : 'جلسة تركيز لمدة $workedMin دقيقة';
     final startedAt =
         _session.sessionStartedAt ??
         DateTime.now().subtract(Duration(minutes: workedMin));
-    final target = sessionCheckinTarget(
+    _openSessionJournalCheckin(
+      taskText: _taskCtrl.text,
+      durationMinutes: workedMin,
       startedAt: startedAt,
-      startHour: widget.settings.startHour,
-      interval: widget.settings.checkinIntervalHours,
-    );
-    widget.onOpenCheckin(
-      hour: target.hour,
-      dateKey: target.dateKey,
-      prefillText: text,
-      prefillGoalId: widget.currentGoalId,
+      goalId: widget.currentGoalId,
     );
   }
 

@@ -396,6 +396,7 @@ class JournalGoalsController {
     String? dueDate,
     String? dueTime,
     RecurrenceRule? recurrence,
+    int? priority,
   }) async {
     final text = title.trim();
     if (text.isEmpty) return null;
@@ -417,6 +418,7 @@ class JournalGoalsController {
       dueDate: dueDate,
       dueTime: dueTime,
       recurrence: recurrence,
+      priority: priority,
     );
     await dependencies.data.upsertGoal(
       goal.copyWith(milestones: [...goal.milestones, milestone]),

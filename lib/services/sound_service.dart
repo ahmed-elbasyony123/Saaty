@@ -203,11 +203,6 @@ class SoundService {
     }
   }
 
-  static Future<void> stopBigYahuThemeImmediate() async {
-    instance._bigYahuGen++;
-    await _stopBigYahuInternal();
-  }
-
   static Future<void> _stopBigYahuInternal() async {
     instance._bigYahuPlaying = false;
     await instance._cancelBigYahuComplete();

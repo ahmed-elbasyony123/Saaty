@@ -59,3 +59,24 @@ int? daysUntilDateKey(String? dateKey, {DateTime? now}) {
   final today = dateKeyOfLocalDay(now ?? DateTime.now());
   return daysBetweenDateKeys(today, dateKey);
 }
+
+/// The local calendar midnight a `YYYY-MM-DD` key names, or null when the key
+/// is malformed or names a day that does not exist.
+DateTime? dateKeyToLocalMidnight(String? key) {
+  final utc = dateKeyToUtc(key);
+  if (utc == null) return null;
+  return DateTime(utc.year, utc.month, utc.day);
+}
+
+/// Adds [days] whole calendar days in local time without shifting across DST
+/// transitions (unlike `add(Duration(days: ...))`, which adds 24h elapsed).
+DateTime addLocalDays(DateTime dt, int days) =>
+    DateTime(dt.year, dt.month, dt.day + days);
+
+/// The Monday local midnight of the week containing [at].
+DateTime mondayOfLocalWeek(DateTime at) =>
+    DateTime(at.year, at.month, at.day - (at.weekday - 1));
+
+/// The `YYYY-MM-DD` key for the Monday starting [at]'s week.
+String weekStartDateKey(DateTime at) =>
+    dateKeyOfLocalDay(mondayOfLocalWeek(at));

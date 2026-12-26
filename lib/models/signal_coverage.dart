@@ -110,18 +110,6 @@ class SignalCoverage {
     this.totalEntries = 0,
   });
 
-  static const SignalCoverage empty = SignalCoverage(
-    windowDays: SignalThresholds.windowDays,
-    loggedDays: 0,
-    workStudyEntries: 0,
-    workStudyDays: 0,
-    consecutiveRunDays: 0,
-    sleepDays: 0,
-    distractionEntries: 0,
-    distractionDays: 0,
-    totalEntries: 0,
-  );
-
   /// Whether a peak-hour claim may be made.
   bool get peakHourReady =>
       busiestHourEntries >= SignalThresholds.peakHourEntries &&
@@ -133,16 +121,6 @@ class SignalCoverage {
       workStudyDays >= SignalThresholds.burnoutWorkDays &&
       consecutiveRunDays >= SignalThresholds.burnoutConsecutiveDays &&
       sleepDays >= SignalThresholds.burnoutSleepDays;
-
-  /// Whether the distraction radar may name a worst hour.
-  bool get distractionReady =>
-      distractionEntries >= SignalThresholds.distractionEntries &&
-      distractionDays >= SignalThresholds.distractionDistinctDays;
-
-  /// Whether the category donut may show a distribution. Counted over the
-  /// entries the card is given, not over the 14-day window.
-  bool get categoryDonutReady =>
-      totalEntries >= SignalThresholds.categoryDonutEntries;
 
   /// Builds the snapshot from everything the screens already hold.
   ///
@@ -234,4 +212,22 @@ class SignalCoverage {
       totalEntries: live.length,
     );
   }
+}
+
+/// Counts distinct `(date, hour)` slots represented by [entries].
+int countDistinctSlots(Iterable<JournalEntry> entries) =>
+    {for (final e in entries) e.slotKey}.length;
+
+/// Mean `focusScore` over entries carrying a mood/focus score, or null when
+/// none do.
+double? averageFocusScore(Iterable<JournalEntry> entries) {
+  var count = 0;
+  var total = 0;
+  for (final e in entries) {
+    final s = e.focusScore;
+    if (s == null) continue;
+    total += s;
+    count++;
+  }
+  return count == 0 ? null : total / count;
 }

@@ -33,12 +33,6 @@ class CountdownController {
     return sorted.take(visibleCount).toList();
   }
 
-  /// How many rows the card is not showing.
-  int hiddenCount({DateTime? now}) {
-    final total = sortCountdownsForDisplay(all, now: now).length;
-    return total > visibleCount ? total - visibleCount : 0;
-  }
-
   Future<void> reload() async {
     state.countdowns = await dependencies.data.getAllCountdowns();
     hooks.onChanged();

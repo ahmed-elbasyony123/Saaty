@@ -99,7 +99,9 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    unawaited(NotificationService.instance.cancelPomodoroEnd());
+    if (_activeRoom != null || _running) {
+      unawaited(NotificationService.instance.cancelPomodoroEnd());
+    }
     _ticker?.cancel();
     _heartbeatTimer?.cancel();
     _membersTimer?.cancel();
@@ -235,7 +237,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
     final title = _titleCtrl.text.trim().isEmpty ? 'غرفة ${widget.userName} الخاصة' : _titleCtrl.text.trim();
     _titleCtrl.clear();
     final res = await FocusRoomService.createRoom(
@@ -254,10 +256,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
     final room = res.data!;
     final code = res.message;
     if (mounted) {
-      await shareTextWithFeedback(
-        context,
-        'انضم معي الآن في غرفة التركيز "${room.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/$code\nالكود: $code',
-      );
+      await shareTextWithFeedback(context, _roomInviteText(room, code));
     }
     if (!mounted) return;
     await _enterRoom(room);
@@ -283,6 +282,30 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
     await _enterRoom(res.data!);
   }
 
+  String _roomInviteText(FocusRoom room, String code) =>
+      'انضم معي الآن في غرفة التركيز "${room.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/$code\nالكود: $code';
+
+  PreferredSizeWidget _buildRoomAppBar(BuildContext context, FocusRoom room) =>
+      AppBar(
+        title: Text('${room.emoji} ${room.title}'),
+        leading: IconButton(
+          onPressed: _leaveRoom,
+          icon: const Icon(Icons.arrow_back),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'مشاركة كود الغرفة',
+            onPressed: () async {
+              await shareTextWithFeedback(
+                context,
+                _roomInviteText(room, room.code),
+              );
+            },
+            icon: const Icon(Icons.share_outlined),
+          ),
+        ],
+      );
+
   Future<void> _sendCheer(String status) async {
     HapticService.tap();
     final room = _activeRoom;
@@ -306,27 +329,11 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
 
     if (_activeRoom != null) {
       final r = _activeRoom!;
-      final m = (_remainingSec ~/ 60).toString().padLeft(2, '0');
-      final s = (_remainingSec % 60).toString().padLeft(2, '0');
+      final clock = PomodoroService.formatClock(_remainingSec);
       final pct = (r.durationMin * 60) > 0 ? _remainingSec / (r.durationMin * 60) : 1.0;
 
       return Scaffold(
-        appBar: AppBar(
-          title: Text('${r.emoji} ${r.title}'),
-          leading: IconButton(onPressed: _leaveRoom, icon: const Icon(Icons.arrow_back)),
-          actions: [
-            IconButton(
-              tooltip: 'مشاركة كود الغرفة',
-              onPressed: () async {
-                await shareTextWithFeedback(
-                  context,
-                  'انضم معي الآن في غرفة التركيز "${r.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/${r.code}\nالكود: ${r.code}',
-                );
-              },
-              icon: const Icon(Icons.share_outlined),
-            ),
-          ],
-        ),
+        appBar: _buildRoomAppBar(context, r),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.all(20),
@@ -354,7 +361,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
                         child: Directionality(
                           textDirection: TextDirection.ltr,
                           child: Text(
-                            '$m:$s',
+                            clock,
                             style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w900),
                           ),
                         ),
@@ -653,8 +660,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
   Widget _buildDesktopRoom(BuildContext context) {
     final palette = SaatyPaletteScope.paletteOf(context);
     final r = _activeRoom!;
-    final m = (_remainingSec ~/ 60).toString().padLeft(2, '0');
-    final s = (_remainingSec % 60).toString().padLeft(2, '0');
+    final clock = PomodoroService.formatClock(_remainingSec);
     final pct = (r.durationMin * 60) > 0
         ? _remainingSec / (r.durationMin * 60)
         : 1.0;
@@ -662,25 +668,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
         .where((mem) => mem.userId != widget.settings.syncUserId)
         .toList();
     return Scaffold(
-      appBar: AppBar(
-        title: Text('${r.emoji} ${r.title}'),
-        leading: IconButton(
-          onPressed: _leaveRoom,
-          icon: const Icon(Icons.arrow_back),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'مشاركة كود الغرفة',
-            onPressed: () async {
-              await shareTextWithFeedback(
-                context,
-                'انضم معي الآن في غرفة التركيز "${r.title}" على تطبيق ساعتي!\nالرابط المباشر: saaty://room/${r.code}\nالكود: ${r.code}',
-              );
-            },
-            icon: const Icon(Icons.share_outlined),
-          ),
-        ],
-      ),
+      appBar: _buildRoomAppBar(context, r),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: 20),
         child: Column(
@@ -721,7 +709,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
                                 child: Directionality(
                                   textDirection: TextDirection.ltr,
                                   child: Text(
-                                    '$m:$s',
+                                    clock,
                                     style: SaatyType.clockStyle(
                                       palette.inkPrimary,
                                       size: SaatyPaletteScope.metricsOf(context)

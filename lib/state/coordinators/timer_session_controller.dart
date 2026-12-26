@@ -670,14 +670,6 @@ class TimerSessionController extends ChangeNotifier {
     // signal that the user stopped. It is not a session: no XP, no goal
     // credit, no counter, no streak (#92).
     if (startedAtMs != null && elapsedSec >= _minimumEndedSessionSec) {
-      final prevSessionsBefore = _sessionsTodayBefore;
-      final prevFocusBefore = _focusMinutesTodayBefore;
-      final prevUtcOffset = _utcOffsetMinAtStart;
-      final prevPlatform = _platformAtStart;
-      _sessionsTodayBefore = sessionsTodayBefore;
-      _focusMinutesTodayBefore = focusMinutesTodayBefore;
-      _utcOffsetMinAtStart = utcOffsetMinAtStart;
-      _platformAtStart = platformAtStart;
       unawaited(
         recordPomodoroSession(
           sessionId: sessionIdForRow,
@@ -692,20 +684,11 @@ class TimerSessionController extends ChangeNotifier {
           signals: signals,
           alreadyCountedMinutesInTodayStats: true,
           segments: segments,
-        ).whenComplete(() {
-          if (_sessionsTodayBefore == sessionsTodayBefore) {
-            _sessionsTodayBefore = prevSessionsBefore;
-          }
-          if (_focusMinutesTodayBefore == focusMinutesTodayBefore) {
-            _focusMinutesTodayBefore = prevFocusBefore;
-          }
-          if (_utcOffsetMinAtStart == utcOffsetMinAtStart) {
-            _utcOffsetMinAtStart = prevUtcOffset;
-          }
-          if (_platformAtStart == platformAtStart) {
-            _platformAtStart = prevPlatform;
-          }
-        }),
+          sessionsTodayBefore: sessionsTodayBefore,
+          focusMinutesTodayBefore: focusMinutesTodayBefore,
+          utcOffsetMin: utcOffsetMinAtStart,
+          platform: platformAtStart,
+        ),
       );
     }
   }
@@ -1663,6 +1646,10 @@ class TimerSessionController extends ChangeNotifier {
         );
         _syncKeepAwake();
         unawaited(_persist());
+        if (_canUseCrossDevice &&
+            _crossDeviceRole == CrossDeviceSessionRole.owner) {
+          unawaited(_publishOwnerUpdate(nowMs));
+        }
         _notifyFloatingTimer();
         _notify();
         return true;
@@ -1692,6 +1679,10 @@ class TimerSessionController extends ChangeNotifier {
         );
         _syncKeepAwake();
         unawaited(_persist());
+        if (_canUseCrossDevice &&
+            _crossDeviceRole == CrossDeviceSessionRole.owner) {
+          unawaited(_publishOwnerUpdate(nowMs));
+        }
         _scheduleAlarm();
         _startTicker();
         _notifyFloatingTimer();
@@ -2673,6 +2664,10 @@ class TimerSessionController extends ChangeNotifier {
     SessionSignals? signals,
     bool alreadyCountedMinutesInTodayStats = false,
     List<PomodoroSegment> segments = const [],
+    int? sessionsTodayBefore,
+    int? focusMinutesTodayBefore,
+    int? utcOffsetMin,
+    String? platform,
   }) async {
     final reason = endedReason ??
         (isManual
@@ -2744,13 +2739,17 @@ class TimerSessionController extends ChangeNotifier {
           : PomodoroSession.sourceLive,
       longestFocusSec: signals?.longestFocusSec,
       timeToFirstPauseSec: signals?.timeToFirstPauseSec,
-      sessionsTodayBefore: isManual ? null : _sessionsTodayBefore,
-      focusMinutesTodayBefore: isManual ? null : _focusMinutesTodayBefore,
-      utcOffsetMin: _utcOffsetMinAtStart ?? beganAt.timeZoneOffset.inMinutes,
+      sessionsTodayBefore:
+          isManual ? null : (sessionsTodayBefore ?? _sessionsTodayBefore),
+      focusMinutesTodayBefore: isManual
+          ? null
+          : (focusMinutesTodayBefore ?? _focusMinutesTodayBefore),
+      utcOffsetMin:
+          utcOffsetMin ?? _utcOffsetMinAtStart ?? beganAt.timeZoneOffset.inMinutes,
       telemetryVersion: PomodoroSession.telemetryVersionCurrent,
       unfocusedSec:
           signals == null || !hasDesktopTelemetry ? null : signals.unfocusedSec,
-      platform: _platformAtStart ?? _platformName(),
+      platform: platform ?? _platformAtStart ?? _platformName(),
       handoffCount: isManual ? null : handoffCount,
       xpEarned: xpEarned,
       hardMode: effectiveHardMode,
@@ -2770,30 +2769,11 @@ class TimerSessionController extends ChangeNotifier {
             milestoneId: milestoneId,
           )
         : (byGoal: <String, int>{}, byMilestone: <String, int>{});
-    for (final entry in attribution.byGoal.entries) {
-      final idx = state.goals.indexWhere((g) => g.id == entry.key);
-      if (idx < 0) continue;
-      final g = state.goals[idx];
-      final newMin = g.totalLoggedMinutes + entry.value;
-      final updatedMilestones = g.milestones
-          .map(
-            (m) => attribution.byMilestone.containsKey(m.id)
-                ? m.copyWith(
-                    spentMinutes:
-                        m.spentMinutes + attribution.byMilestone[m.id]!,
-                  )
-                : m,
-          )
-          .toList();
-      await dependencies.data.upsertGoal(
-        g.copyWith(
-          loggedMinutes: newMin,
-          loggedHours: newMin ~/ 60,
-          lastWorkedDate: sessionDate,
-          milestones: updatedMilestones,
-        ),
-      );
-    }
+    await _applyGoalMinuteAttribution(
+      attribution,
+      sign: 1,
+      lastWorkedDate: sessionDate,
+    );
 
     if (sessionDate == todayKey && countsAsSession) {
       if (!alreadyCountedMinutesInTodayStats) {
@@ -2829,6 +2809,40 @@ class TimerSessionController extends ChangeNotifier {
     return xpEarned;
   }
 
+  /// Applies or reverses goal & milestone minute attributions from a session.
+  Future<void> _applyGoalMinuteAttribution(
+    ({Map<String, int> byGoal, Map<String, int> byMilestone}) attribution, {
+    required int sign,
+    String? lastWorkedDate,
+  }) async {
+    for (final entry in attribution.byGoal.entries) {
+      final idx = state.goals.indexWhere((g) => g.id == entry.key);
+      if (idx < 0) continue;
+      final g = state.goals[idx];
+      final newMin =
+          (g.totalLoggedMinutes + sign * entry.value).clamp(0, 6000000);
+      final updatedMilestones = g.milestones
+          .map(
+            (m) => attribution.byMilestone.containsKey(m.id)
+                ? m.copyWith(
+                    spentMinutes:
+                        (m.spentMinutes + sign * attribution.byMilestone[m.id]!)
+                            .clamp(0, 6000000),
+                  )
+                : m,
+          )
+          .toList();
+      await dependencies.data.upsertGoal(
+        g.copyWith(
+          loggedMinutes: newMin,
+          loggedHours: newMin ~/ 60,
+          lastWorkedDate: lastWorkedDate ?? g.lastWorkedDate,
+          milestones: updatedMilestones,
+        ),
+      );
+    }
+  }
+
   Future<void> deletePomodoroSession(PomodoroSession session) async {
     await dependencies.data.deletePomodoroSession(session.id);
 
@@ -2854,30 +2868,7 @@ class TimerSessionController extends ChangeNotifier {
       goalId: session.goalId,
       milestoneId: session.milestoneId,
     );
-    for (final entry in attribution.byGoal.entries) {
-      final idx = state.goals.indexWhere((g) => g.id == entry.key);
-      if (idx < 0) continue;
-      final g = state.goals[idx];
-      final newMin = (g.totalLoggedMinutes - entry.value).clamp(0, 6000000);
-      final updatedMilestones = g.milestones
-          .map(
-            (m) => attribution.byMilestone.containsKey(m.id)
-                ? m.copyWith(
-                    spentMinutes:
-                        (m.spentMinutes - attribution.byMilestone[m.id]!)
-                            .clamp(0, 6000000),
-                  )
-                : m,
-          )
-          .toList();
-      await dependencies.data.upsertGoal(
-        g.copyWith(
-          loggedMinutes: newMin,
-          loggedHours: newMin ~/ 60,
-          milestones: updatedMilestones,
-        ),
-      );
-    }
+    await _applyGoalMinuteAttribution(attribution, sign: -1);
 
     final todayKey = formatDateKey(_clock());
     if (session.date == todayKey) {

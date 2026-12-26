@@ -60,8 +60,9 @@ class TabsSection extends StatelessWidget {
     ];
     final switchedOff = [
       for (final tab in SaatyTab.values)
-        if (!tab.isEnabled(settings)) tab,
+        if (!tab.isEnabled(settings) && tab != SaatyTab.eisenhower) tab,
     ];
+    final showEisenhowerOptIn = !settings.eisenhowerEnabled;
 
     return SettingsSectionCard(
       title: 'التبويبات السفلية',
@@ -159,6 +160,57 @@ class TabsSection extends StatelessWidget {
                       ),
                     );
                   },
+                ),
+              ],
+              if (showEisenhowerOptIn) ...[
+                const Divider(height: 22),
+                Padding(
+                  key: const ValueKey('settings-tab-row-eisenhower'),
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      Icon(
+                        SaatyTab.eisenhower.icon,
+                        color: cs.outline,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              SaatyTab.eisenhower.label,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: cs.outline,
+                              ),
+                            ),
+                            Text(
+                              'مغلقة افتراضياً — فعّلها لإظهار مصفوفة عاجل/مهم',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        value: false,
+                        onChanged: (v) async {
+                          if (!v) return;
+                          HapticService.select();
+                          await onSettingsChanged(
+                            settings.copyWith(
+                              eisenhowerEnabled: true,
+                              hiddenBottomTabs: [
+                                for (final id in settings.hiddenBottomTabs)
+                                  if (id != SaatyTab.eisenhower.id) id,
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ],
               if (switchedOff.isNotEmpty) ...[

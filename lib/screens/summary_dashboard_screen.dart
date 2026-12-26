@@ -45,19 +45,12 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
 
     // Hours are distinct (date, hour) slots: two entries inside one slot are
     // one hour of the day, not two.
-    final slots = <String>{};
-    for (final e in scoped) {
-      slots.add('${e.date}#${e.hour}');
-    }
-    final totalHours = slots.length;
-    final distractionHours = scoped.where((e) => e.category == 'تشتت').length;
+    final totalHours = countDistinctSlots(scoped);
+    final distractionHours =
+        scoped.where((e) => e.category == kDistractionCategory).length;
     final productiveHours = (totalHours - distractionHours).clamp(0, 999);
     // No 0.0 average for an empty day: the number is absent, not zero.
-    final focusScores =
-        scoped.map((e) => e.focusScore).whereType<int>().toList();
-    final double? avgFocus = focusScores.isEmpty
-        ? null
-        : focusScores.fold<int>(0, (s, v) => s + v) / focusScores.length;
+    final double? avgFocus = averageFocusScore(scoped);
 
     // Peak hour needs the same minimum as everywhere else: work/study hours
     // only, several of them, on more than one day.
@@ -254,7 +247,9 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
                               child: LinearProgressIndicator(
                                 value: pct,
                                 minHeight: 8,
-                                color: entry.key == 'تشتت' ? Colors.redAccent : cs.primary,
+                                color: entry.key == kDistractionCategory
+                                    ? Colors.redAccent
+                                    : cs.primary,
                               ),
                             ),
                           ],

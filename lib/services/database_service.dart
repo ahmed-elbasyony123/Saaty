@@ -23,7 +23,7 @@ class DatabaseService implements AppDataStore {
   /// v14 is quick add (#104), v15 is the recurrence rule (#102), v16 is the
   /// habit tracker (#103), v17 is passive focus telemetry (#92), and v18 is
   /// cross-device Pomodoro hand-off count.
-  static const int schemaVersion = 18;
+  static const int schemaVersion = 19;
 
   /// True when a deleted row is older than the retention window.
   static bool isTombstoneExpired(int? deletedAtMs, int nowMs) {
@@ -38,12 +38,27 @@ class DatabaseService implements AppDataStore {
       );
 
   Database? _db;
+  Future<Database>? _opening;
 
-  Future<Database> get database async {
-    if (_db != null) return _db!;
+  Future<Database> get database {
+    final existing = _db;
+    if (existing != null) return Future.value(existing);
+    return _opening ??= _open().then(
+      (db) {
+        _db = db;
+        return db;
+      },
+      onError: (Object error, StackTrace stack) {
+        _opening = null;
+        Error.throwWithStackTrace(error, stack);
+      },
+    );
+  }
+
+  Future<Database> _open() async {
     final dbPath = await getDatabasesPath();
     final fullPath = p.join(dbPath, 'saaty_v2.db');
-    _db = await openDatabase(
+    return openDatabase(
       fullPath,
       // The ladder is append-only. v11 is the countdown table (#101), v12 is
       // the planned length of a session (#98), v13 is subtask priority (#100),
@@ -83,6 +98,8 @@ class DatabaseService implements AppDataStore {
             logged_minutes INTEGER NOT NULL DEFAULT 0,
             deadline TEXT,
             last_worked_date TEXT,
+            project TEXT,
+            tags_json TEXT,
             updated_at INTEGER NOT NULL DEFAULT 0,
             deleted_at INTEGER
           )
@@ -372,9 +389,11 @@ class DatabaseService implements AppDataStore {
         if (oldVersion < 18) {
           await applyV18Upgrade(db);
         }
+        if (oldVersion < 19) {
+          await applyV19Upgrade(db);
+        }
       },
     );
-    return _db!;
   }
 
   /// Schema v10: a mood and sleep hours are optional, and an entry says where
@@ -596,6 +615,18 @@ class DatabaseService implements AppDataStore {
     }
   }
 
+  /// Schema v19: optional project grouping and free-form tags on `goals`.
+  static Future<void> applyV19Upgrade(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(goals)');
+    final present = columns.map((c) => c['name']).toSet();
+    if (!present.contains('project')) {
+      await db.execute('ALTER TABLE goals ADD COLUMN project TEXT');
+    }
+    if (!present.contains('tags_json')) {
+      await db.execute('ALTER TABLE goals ADD COLUMN tags_json TEXT');
+    }
+  }
+
   static Future<void> applyV13Upgrade(DatabaseExecutor db) async {
     final columns = await db.rawQuery('PRAGMA table_info(goal_milestones)');
     final alreadyThere = columns.any((c) => c['name'] == 'priority');
@@ -658,33 +689,41 @@ class DatabaseService implements AppDataStore {
     return rows.map(JournalEntry.fromDbMap).toList();
   }
 
-  Future<void> upsertEntry(JournalEntry entry) async {
-    final db = await database;
-    if (entry.deletedAt == null) {
-      await db.delete(
-        'journal_entries',
-        where: '(date = ? AND hour = ?) AND id != ? AND deleted_at IS NULL',
-        whereArgs: [entry.date, entry.hour, entry.id],
-      );
-    }
-    await db.insert(
-      'journal_entries',
-      entry.toDbMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
-
-  /// Soft delete. The row stays as a tombstone so other devices get the delete.
-  Future<void> deleteEntry(String id) async {
+  Future<void> _softDelete(String table, String id) async {
     final db = await database;
     final now = DateTime.now().millisecondsSinceEpoch;
     await db.update(
-      'journal_entries',
+      table,
       {'deleted_at': now, 'updated_at': now},
       where: 'id = ?',
       whereArgs: [id],
     );
   }
+
+  Future<void> upsertEntry(JournalEntry entry) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      if (entry.deletedAt == null) {
+        // Soft-delete slot collisions so the displaced row becomes a tombstone
+        // that propagates to Supabase instead of resurrecting on future syncs.
+        final now = entry.updatedAt;
+        await txn.update(
+          'journal_entries',
+          {'text': '', 'deleted_at': now, 'updated_at': now},
+          where: '(date = ? AND hour = ?) AND id != ? AND deleted_at IS NULL',
+          whereArgs: [entry.date, entry.hour, entry.id],
+        );
+      }
+      await txn.insert(
+        'journal_entries',
+        entry.toDbMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
+  }
+
+  /// Soft delete. The row stays as a tombstone so other devices get the delete.
+  Future<void> deleteEntry(String id) => _softDelete('journal_entries', id);
 
   Future<List<Goal>> _goalsWhere({required bool includeDeleted}) async {
     final db = await database;
@@ -734,16 +773,7 @@ class DatabaseService implements AppDataStore {
   }
 
   /// Soft delete. The row stays as a tombstone so other devices get the delete.
-  Future<void> deleteGoal(String goalId) async {
-    final db = await database;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    await db.update(
-      'goals',
-      {'deleted_at': now, 'updated_at': now},
-      where: 'id = ?',
-      whereArgs: [goalId],
-    );
-  }
+  Future<void> deleteGoal(String goalId) => _softDelete('goals', goalId);
 
   /// Hard delete of tombstones older than [tombstoneRetentionDays].
   /// Returns the number of removed journal entries and goals.
@@ -754,31 +784,19 @@ class DatabaseService implements AppDataStore {
     );
     var removed = 0;
     await db.transaction((txn) async {
-      removed += await txn.delete(
+      for (final table in const [
         'journal_entries',
-        where: 'deleted_at IS NOT NULL AND deleted_at < ?',
-        whereArgs: [cutoff],
-      );
-      removed += await txn.delete(
         'pomodoro_sessions',
-        where: 'deleted_at IS NOT NULL AND deleted_at < ?',
-        whereArgs: [cutoff],
-      );
-      removed += await txn.delete(
         'countdowns',
-        where: 'deleted_at IS NOT NULL AND deleted_at < ?',
-        whereArgs: [cutoff],
-      );
-      removed += await txn.delete(
         'habit_checkins',
-        where: 'deleted_at IS NOT NULL AND deleted_at < ?',
-        whereArgs: [cutoff],
-      );
-      removed += await txn.delete(
         'habits',
-        where: 'deleted_at IS NOT NULL AND deleted_at < ?',
-        whereArgs: [cutoff],
-      );
+      ]) {
+        removed += await txn.delete(
+          table,
+          where: 'deleted_at IS NOT NULL AND deleted_at < ?',
+          whereArgs: [cutoff],
+        );
+      }
       final oldGoalIds = await txn.query(
         'goals',
         columns: ['id'],
@@ -886,16 +904,8 @@ class DatabaseService implements AppDataStore {
 
   /// Soft-deletes a session: the row stays as a tombstone so the deletion can
   /// travel to other devices before [purgeOldTombstones] removes it.
-  Future<void> deletePomodoroSession(String id) async {
-    final db = await database;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    await db.update(
-      'pomodoro_sessions',
-      {'deleted_at': now, 'updated_at': now},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  }
+  Future<void> deletePomodoroSession(String id) =>
+      _softDelete('pomodoro_sessions', id);
 
   /// Schema v15 (number to be assigned by the shipper): the habit tracker
   /// (#103).
@@ -971,16 +981,7 @@ class DatabaseService implements AppDataStore {
   }
 
   /// Soft delete. The row stays as a tombstone so other devices get the delete.
-  Future<void> deleteHabit(String habitId) async {
-    final db = await database;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    await db.update(
-      'habits',
-      {'deleted_at': now, 'updated_at': now},
-      where: 'id = ?',
-      whereArgs: [habitId],
-    );
-  }
+  Future<void> deleteHabit(String habitId) => _softDelete('habits', habitId);
 
   /// The check-ins this device holds: live rows only, unless [includeDeleted].
   Future<List<HabitCheckin>> getAllHabitCheckins({
@@ -1006,16 +1007,8 @@ class DatabaseService implements AppDataStore {
   }
 
   /// Un-ticks a day: a tombstone, so the removal reaches the other device.
-  Future<void> deleteHabitCheckin(String id) async {
-    final db = await database;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    await db.update(
-      'habit_checkins',
-      {'deleted_at': now, 'updated_at': now},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  }
+  Future<void> deleteHabitCheckin(String id) =>
+      _softDelete('habit_checkins', id);
 
   /// The countdowns the user sees: nearest date first, tombstones dropped.
   Future<List<Countdown>> getAllCountdowns() async {
@@ -1045,14 +1038,5 @@ class DatabaseService implements AppDataStore {
   }
 
   /// Soft delete. The row stays as a tombstone so other devices get the delete.
-  Future<void> deleteCountdown(String id) async {
-    final db = await database;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    await db.update(
-      'countdowns',
-      {'deleted_at': now, 'updated_at': now},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  }
+  Future<void> deleteCountdown(String id) => _softDelete('countdowns', id);
 }

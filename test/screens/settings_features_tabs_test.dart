@@ -63,8 +63,8 @@ void main() {
         ),
       );
 
-      // #103 added the habits module, so there are five toggles, not four.
-      expect(find.byType(SwitchListTile), findsNWidgets(5));
+      // #103 added habits, and Eisenhower Matrix adds a sixth opt-in toggle.
+      expect(find.byType(SwitchListTile), findsNWidgets(6));
 
       await tester.tap(find.text('الأهداف'));
       await tester.pumpAndSettle();
@@ -92,8 +92,8 @@ void main() {
       );
 
       expect(find.text('مثبّتة في أول التبويبات'), findsOneWidget);
-      // Four movable tabs, Home is not one of them.
-      expect(find.byType(Switch), findsNWidgets(4));
+      // Four movable tabs + opt-in Eisenhower switch; Home is pinned.
+      expect(find.byType(Switch), findsNWidgets(5));
     });
 
     testWidgets('hiding a tab reports the new hidden list', (tester) async {
@@ -135,7 +135,27 @@ void main() {
         find.byKey(const ValueKey('settings-tab-row-insights')),
         findsNothing,
       );
-      expect(find.byType(Switch), findsNWidgets(3));
+      expect(find.byType(Switch), findsNWidgets(4));
+    });
+
+    testWidgets('opt-in Eisenhower row enables eisenhowerEnabled', (tester) async {
+      await pumpSection(
+        tester,
+        TabsSection(
+          settings: AppSettings(),
+          onSettingsChanged: (value) async => changes.add(value),
+        ),
+      );
+      final row = find.byKey(const ValueKey('settings-tab-row-eisenhower'));
+      await tester.tap(find.descendant(of: row, matching: find.byType(Switch)));
+      await tester.pumpAndSettle();
+
+      expect(changes, hasLength(1));
+      expect(changes.single.eisenhowerEnabled, isTrue);
+      expect(
+        BottomTabLayout.isVisible(changes.single, SaatyTab.eisenhower),
+        isTrue,
+      );
     });
   });
 }

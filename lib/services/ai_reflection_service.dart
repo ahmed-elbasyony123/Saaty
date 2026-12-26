@@ -3,8 +3,8 @@ import 'package:http/http.dart' as http;
 import '../models/app_models.dart';
 import '../models/signal_coverage.dart';
 import 'app_log.dart';
-import 'clerk_auth_service.dart';
 import 'health_coach_service.dart';
+import 'supabase_request_context.dart';
 
 class WeeklyReflection {
   final String headline;
@@ -44,19 +44,16 @@ class AiReflectionService {
     final enoughForCloud = weekEntries.length >= minEntriesForCloud &&
         weekDays >= minDaysForCloud;
 
-    // Try Supabase Edge Function (Gemini API) if configured
-    final baseUrl = settings.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
-    final anonKey = settings.supabaseAnonKey.trim();
-    final token = await ClerkAuthService.instance.sessionToken();
-    final canCallCloud = !ClerkAuthService.isConfigured || token != null;
-    if (canCallCloud &&
-        baseUrl.isNotEmpty &&
-        anonKey.isNotEmpty &&
-        enoughForCloud) {
+    // Never transmit decrypted journal entries or goals to Supabase / Gemini
+    // when the user enabled end-to-end encryption.
+    final req = (!settings.e2eeEnabled && enoughForCloud)
+        ? await SupabaseRequestContext.resolve(settings)
+        : null;
+    if (req != null) {
       try {
         final res = await http.post(
-          Uri.parse('$baseUrl/functions/v1/weekly-reflection'),
-          headers: settings.supabaseHeaders(accessToken: token),
+          Uri.parse('${req.baseUrl}/functions/v1/weekly-reflection'),
+          headers: req.headers,
           body: jsonEncode({
             'entries': weekEntries
                 .map((e) => {

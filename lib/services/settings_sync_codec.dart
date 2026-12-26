@@ -42,7 +42,6 @@ class SettingsSyncCodec {
     'goalDeadlineHour',
     'goalDeadlineLeadDays',
     'smartDndEnabled',
-    'autoPilotEnabled',
     'friendQuestCode',
     'friendQuestPartner',
     'friendQuestTargetHours',
@@ -51,6 +50,7 @@ class SettingsSyncCodec {
     'insightsEnabled',
     'streaksEnabled',
     'goalsEnabled',
+    'eisenhowerEnabled',
   };
 
   static const Set<String> walletFields = {
@@ -96,6 +96,7 @@ class SettingsSyncCodec {
     'e2eePassphrase',
     'notionToken',
     'notionDatabaseId',
+    'notionTasksDatabaseId',
   };
 
   static final Map<String, SettingsSyncBucket> fieldBuckets = Map.unmodifiable({

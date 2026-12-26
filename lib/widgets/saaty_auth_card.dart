@@ -21,29 +21,6 @@ enum SaatyAuthMode {
   forgotPasswordReset,
 }
 
-/// Resolves the active [SaatyPalette] for [context], preserving both the
-/// brightness and the user's selected accent even when the login screen is
-/// pushed onto the root [Navigator] outside `MainShell`'s [SaatyPaletteScope].
-SaatyPalette resolveSaatyAuthPalette(BuildContext context) {
-  final scope = context
-      .dependOnInheritedWidgetOfExactType<SaatyPaletteScope>();
-  if (scope != null) return scope.palette;
-
-  final theme = Theme.of(context);
-  final brightness = theme.brightness;
-  final base = SaatyPalette.of(brightness);
-  final table = brightness == Brightness.dark
-      ? SaatyAccents.dark
-      : SaatyAccents.light;
-  final primary = theme.colorScheme.primary;
-  for (final accent in table.values) {
-    if (accent.graphical.toARGB32() == primary.toARGB32()) {
-      return base.withAccent(accent);
-    }
-  }
-  return base;
-}
-
 /// Maps Clerk errors, platform exceptions, and cancellations into clear Arabic
 /// copy without exposing raw English SDK strings.
 String mapSaatyAuthErrorToArabic(Object error) {
@@ -1408,7 +1385,7 @@ class _SaatyAuthCardState extends State<SaatyAuthCard> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = resolveSaatyAuthPalette(context);
+    final palette = SaatyPaletteScope.paletteOf(context);
     final brightness = Theme.of(context).brightness;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isPhone = screenWidth < 600;

@@ -32,6 +32,7 @@ class SettingsScreen extends StatelessWidget {
   final Future<void> Function() onCloudSyncNow;
   final Future<void> Function() onExportObsidian;
   final Future<void> Function() onSendToNotion;
+  final Future<void> Function()? onSyncNotionTwoWay;
   final VoidCallback onTestRecap;
   final VoidCallback onOpenPro;
   final Future<void> Function() onRescheduleReminders;
@@ -80,6 +81,7 @@ class SettingsScreen extends StatelessWidget {
     required this.onCloudSyncNow,
     required this.onExportObsidian,
     required this.onSendToNotion,
+    this.onSyncNotionTwoWay,
     required this.onTestRecap,
     required this.onOpenPro,
     required this.onRescheduleReminders,
@@ -169,6 +171,7 @@ class SettingsScreen extends StatelessWidget {
           settings: s,
           onSettingsChanged: onChanged,
           onSendToNotion: onSendToNotion,
+          onSyncNotionTwoWay: onSyncNotionTwoWay,
         );
       case SettingsCategory.desktop:
         return DesktopSection(

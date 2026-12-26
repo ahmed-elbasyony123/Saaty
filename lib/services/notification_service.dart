@@ -4,6 +4,7 @@ import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/app_models.dart';
 import '../platform/platform.dart';
+import '../platform/secure_secret_store.dart';
 import 'ai_autopilot_service.dart';
 import 'app_log.dart';
 import 'database_service.dart';
@@ -14,6 +15,7 @@ import 'recap_service.dart';
 import 'reminder_copy.dart';
 import 'reminder_sound.dart';
 import 'reminder_toast_plan.dart';
+import 'settings_service.dart';
 import 'widget_service.dart';
 
 // Payloads, sound keys and the reminder wording live in pure files so the
@@ -43,7 +45,14 @@ Future<void> notificationTapBackground(NotificationResponse response) async {
       );
       await DatabaseService.instance.upsertEntry(entry);
       final all = await DatabaseService.instance.getAllEntries();
-      await WidgetService.updateHomeWidget(entries: all, focusMinutesToday: 0, preserveFocusWidget: true);
+      final savedSettings =
+          await SettingsService(secrets: InMemorySecretStore()).loadSettings();
+      await WidgetService.updateHomeWidget(
+        entries: all,
+        focusMinutesToday: 0,
+        preserveFocusWidget: true,
+        privacyLocked: savedSettings.appLockEnabled,
+      );
     }
   } catch (e, st) {
     logError('notificationTapBackground', e, st);
@@ -225,20 +234,21 @@ class NotificationService {
       // reminder even when the hourly toggle is still on.
       if (settings.journalEnabled && settings.hourlyEnabled) {
         for (int h = settings.startHour; h <= settings.endHour; h += interval) {
+          var busyToday = false;
           if (settings.smartDndEnabled) {
-            var busy = false;
             for (int x = h; x < h + interval && x <= settings.endHour; x++) {
               if (busyHours.contains(x)) {
-                busy = true;
+                busyToday = true;
                 break;
               }
             }
-            if (busy) continue;
           }
           final slotStart = (h - interval >= settings.startHour)
               ? h - interval
               : settings.startHour;
           for (int wd = 1; wd <= 7; wd++) {
+            // Google Calendar busy hours reflect today only, never other weekdays.
+            if (busyToday && wd == nowLocal.weekday) continue;
             if (quietWindows.any((w) => w.blocksSlot(wd, h))) continue;
             var targetLocal = _nextWeekdayHour(nowLocal, wd, h);
             if (muteUntil != null && targetLocal.isBefore(muteUntil)) {

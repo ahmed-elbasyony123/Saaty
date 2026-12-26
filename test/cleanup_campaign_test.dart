@@ -1,0 +1,750 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:saaty_journal/app/app_deep_link_router.dart';
+import 'package:saaty_journal/models/app_models.dart';
+import 'package:saaty_journal/models/date_keys.dart';
+import 'package:saaty_journal/platform/secure_secret_store.dart';
+import 'package:saaty_journal/screens/eisenhower_screen.dart';
+import 'package:saaty_journal/screens/onboarding_screen.dart';
+import 'package:saaty_journal/services/active_session_service.dart';
+import 'package:saaty_journal/services/ai_reflection_service.dart';
+import 'package:saaty_journal/services/achievement_service.dart';
+import 'package:saaty_journal/services/arabic_quick_add_parser.dart';
+import 'package:saaty_journal/services/cloud_sync_service.dart';
+import 'package:saaty_journal/services/notion_service.dart';
+import 'package:saaty_journal/services/security_service.dart';
+import 'package:saaty_journal/services/settings_service.dart';
+import 'package:saaty_journal/services/social_league_service.dart';
+import 'package:saaty_journal/services/streak_service.dart';
+import 'package:saaty_journal/services/update_check_service.dart';
+import 'package:saaty_journal/widgets/app_tour_overlay.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Security & Privacy cleanup regressions', () {
+    test('SettingsService strips Notion secrets from prefs and migrates them to SecureSecretStore', () async {
+      SharedPreferences.setMockInitialValues({
+        'saaty_settings_v2': jsonEncode({
+          'syncUserId': 'u_test123',
+          'notionToken': 'secret_notion_abc',
+          'notionDatabaseId': 'db_12345',
+        }),
+      });
+      final secrets = InMemorySecretStore();
+      final service = SettingsService(secrets: secrets);
+
+      final loaded = await service.loadSettings();
+      expect(loaded.notionToken, 'secret_notion_abc');
+      expect(loaded.notionDatabaseId, 'db_12345');
+      expect(await secrets.read(SecretKeys.notionToken), 'secret_notion_abc');
+      expect(await secrets.read(SecretKeys.notionDatabaseId), 'db_12345');
+
+      final prefs = await SharedPreferences.getInstance();
+      final raw = jsonDecode(prefs.getString('saaty_settings_v2')!) as Map<String, dynamic>;
+      expect(raw.containsKey('notionToken'), isFalse);
+      expect(raw.containsKey('notionDatabaseId'), isFalse);
+
+      final encoded = jsonDecode(SettingsService.encodeForPrefs(loaded)) as Map<String, dynamic>;
+      expect(encoded.containsKey('e2eePassphrase'), isFalse);
+      expect(encoded.containsKey('notionToken'), isFalse);
+      expect(encoded.containsKey('notionDatabaseId'), isFalse);
+    });
+
+    test('AiReflectionService stays local when e2eeEnabled is true', () async {
+      final now = DateTime.now();
+      final entries = List<JournalEntry>.generate(
+        8,
+        (i) => JournalEntry(
+          id: 'e_$i',
+          date: dateKeyOfLocalDay(addLocalDays(now, -(i % 4))),
+          hour: 9 + (i % 3),
+          text: 'ملاحظة سرية رقم $i',
+          category: 'عمل',
+          mood: 'مركز 🔥',
+        ),
+      );
+      final settings = AppSettings(
+        e2eeEnabled: true,
+        e2eePassphrase: 'strong-passphrase-value',
+        // Even with a bogus Supabase URL, E2EE must never attempt a cloud call.
+        supabaseUrl: 'https://invalid.example.invalid',
+        supabaseAnonKey: 'sb_publishable_fake',
+      );
+
+      final reflection = await AiReflectionService.generate(
+        settings: settings,
+        entries: entries,
+        goals: const [],
+      );
+      expect(reflection.fromCloudAi, isFalse);
+    });
+
+    test('UpdateCheckService.isTrustedUpdateUrl accepts only trusted GitHub HTTPS URLs', () {
+      expect(
+        UpdateCheckService.isTrustedUpdateUrl(
+          'https://github.com/ahmed-elbasyony123/Saaty/releases/tag/v1.8.6',
+          repo: 'ahmed-elbasyony123/Saaty',
+        ),
+        isTrue,
+      );
+      expect(
+        UpdateCheckService.isTrustedUpdateUrl(
+          'https://objects.githubusercontent.com/some/asset.exe',
+          repo: 'ahmed-elbasyony123/Saaty',
+        ),
+        isTrue,
+      );
+      expect(
+        UpdateCheckService.isTrustedUpdateUrl(
+          'http://github.com/ahmed-elbasyony123/Saaty/releases/tag/v1.8.6',
+          repo: 'ahmed-elbasyony123/Saaty',
+        ),
+        isFalse,
+      );
+      expect(
+        UpdateCheckService.isTrustedUpdateUrl(
+          'file:///C:/Windows/System32/cmd.exe',
+          repo: 'ahmed-elbasyony123/Saaty',
+        ),
+        isFalse,
+      );
+      expect(
+        UpdateCheckService.isTrustedUpdateUrl(
+          'https://evil.example.com/Saaty-Windows-Setup.exe',
+          repo: 'ahmed-elbasyony123/Saaty',
+        ),
+        isFalse,
+      );
+    });
+
+    test('SupabaseActiveSessionRealtime.toRealtimeWsUrl rejects cleartext http', () {
+      expect(
+        SupabaseActiveSessionRealtime.toRealtimeWsUrl('http://example.supabase.co'),
+        isNull,
+      );
+      expect(
+        SupabaseActiveSessionRealtime.toRealtimeWsUrl('https://example.supabase.co/'),
+        'wss://example.supabase.co/realtime/v1',
+      );
+    });
+
+    test('AppDeepLinkRouter.extractFocusRoomCode validates code format', () {
+      expect(
+        AppDeepLinkRouter.extractFocusRoomCode(Uri.parse('saaty://room/ROOM-AB12CD34')),
+        'ROOM-AB12CD34',
+      );
+      expect(
+        AppDeepLinkRouter.extractFocusRoomCode(Uri.parse('saaty://room/a')),
+        isNull,
+      );
+      expect(
+        AppDeepLinkRouter.extractFocusRoomCode(Uri.parse('saaty://room/bad%20code!')),
+        isNull,
+      );
+    });
+
+    test('SecurityService.decryptText rejects malformed v3/v2 salt and IV lengths', () {
+      final shortB64 = base64.encode(List<int>.filled(4, 1));
+      final cipherB64 = base64.encode(List<int>.filled(16, 2));
+      final tagB64 = base64.encode(List<int>.filled(32, 3));
+
+      expect(
+        SecurityService.decryptText(
+          'ENC3::20000:$shortB64:$cipherB64:$cipherB64:$tagB64',
+          'passphrase',
+        ),
+        SecurityService.failedDecryptMessage,
+      );
+      expect(
+        SecurityService.decryptText(
+          'ENC2::$shortB64:$cipherB64:$cipherB64',
+          'passphrase',
+        ),
+        SecurityService.failedDecryptMessage,
+      );
+    });
+  });
+
+  group('DST-safe calendar helpers', () {
+    test('date_keys helpers compute Monday weeks and calendar days cleanly', () {
+      final sat = DateTime(2026, 4, 25); // Egypt DST spring-forward weekend
+      expect(dateKeyOfLocalDay(addLocalDays(sat, 1)), '2026-04-26');
+      expect(dateKeyOfLocalDay(mondayOfLocalWeek(sat)), '2026-04-20');
+      expect(weekStartDateKey(sat), '2026-04-20');
+      expect(dateKeyToLocalMidnight('2026-02-30'), isNull);
+      expect(dateKeyToLocalMidnight('2026-04-25'), DateTime(2026, 4, 25));
+    });
+
+    test('buildHabitWeek produces 7 distinct consecutive dates across DST', () {
+      final habit = Habit(id: 'h1', name: 'قراءة');
+      final week = buildHabitWeek(
+        habit: habit,
+        checkins: const [],
+        now: DateTime(2026, 10, 30), // Egypt DST fall-back week
+      );
+      final keys = week.days.map((d) => d.dateKey).toList();
+      expect(keys.toSet().length, 7);
+      expect(keys.first, '2026-10-26');
+      expect(keys.last, '2026-11-01');
+    });
+
+    test('ArabicQuickAddParser resolves tomorrow cleanly on DST fall-back day', () {
+      final parsed = ArabicQuickAddParser().parse(
+        'مراجعة بكره',
+        now: DateTime(2026, 10, 29, 23, 30),
+      );
+      expect(parsed.date, '2026-10-30');
+    });
+
+    test('ArabicQuickAddParser extracts explicit priority without eating ordinary words', () {
+      final parser = ArabicQuickAddParser();
+      final now = DateTime(2026, 12, 26, 10, 0);
+
+      final p1 = parser.parse('مراجعة التقرير P1', now: now);
+      expect(p1.priority, 1);
+      expect(p1.cleanTitle, 'مراجعة التقرير');
+
+      final bang2 = parser.parse('تسليم المشروع !2 بكره', now: now);
+      expect(bang2.priority, 2);
+      expect(bang2.date, '2026-12-27');
+      expect(bang2.cleanTitle, 'تسليم المشروع');
+
+      final urgent = parser.parse('إرسال الإيميل عاجل', now: now);
+      expect(urgent.priority, 1);
+      expect(urgent.cleanTitle, 'إرسال الإيميل');
+
+      final ordinary = parser.parse('مهمة بكرة', now: now);
+      expect(ordinary.priority, isNull);
+      expect(ordinary.cleanTitle, 'مهمة');
+    });
+  });
+
+  group('Copy & leaderboard fixes', () {
+    test('total focus achievement replaces old tier-1 label', () {
+      final summary = StreakService.compute(
+        entries: const [],
+        goals: const [],
+        totalPomodoros: 0,
+        bonusXp: 0,
+      );
+      final list = AchievementService.compute(
+        summary: summary,
+        settings: AppSettings(),
+        entries: const [],
+        goals: const [],
+        pomodoroSessions: const [],
+        claimedKeys: const {},
+      );
+      final deep = list.firstWhere((a) => a.id == 'deep_minutes');
+      expect(deep.tiers.first.customTitle, 'انطلاقة قوية');
+      expect(deep.description.contains('طير حديد'), isFalse);
+      expect(deep.description.contains('انطلاقة قوية'), isTrue);
+    });
+
+    test('SocialLeagueService avoids publishing placeholder أنت name', () {
+      expect(SocialLeagueService.publicDisplayName(''), 'مستخدم ساعتي');
+      expect(SocialLeagueService.publicDisplayName('أنت'), 'مستخدم ساعتي');
+      expect(SocialLeagueService.publicDisplayName('أحمد'), 'أحمد');
+    });
+  });
+
+  group('Onboarding & App Tour upgrades', () {
+    testWidgets('OnboardingScreen restores cloud name and schedule after sync update', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      AppSettings? completed;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: OnboardingScreen(
+              initialSettings: AppSettings(),
+              onCompleted: (s) => completed = s,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // User types a temporary different name on Step 0 before signing in.
+      await tester.enterText(find.byType(TextField).first, 'اسم مؤقت');
+      await tester.pump();
+
+      // Simulate signing in and cloud sync pulling the existing account profile.
+      final cloudSynced = AppSettings(
+        displayName: 'أحمد البسيوني',
+        checkinIntervalHours: 2,
+        startHour: 9,
+        endHour: 22,
+        lastCloudSyncAt: 1700000001000,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: OnboardingScreen(
+              initialSettings: cloudSynced,
+              onCompleted: (s) => completed = s,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.text('أحمد البسيوني'), findsWidgets);
+      expect(find.text('تم استعادة اسم وإعدادات حسابك من السحابة ✓'), findsOneWidget);
+
+      // Step through to finish and confirm cloud name & interval were preserved.
+      await tester.tap(find.text('التالي'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('التالي'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('التالي'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('ابدأ الآن 🚀'));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(completed, isNotNull);
+      expect(completed!.displayName, 'أحمد البسيوني');
+      expect(completed!.checkinIntervalHours, 2);
+      expect(completed!.startHour, 9);
+      expect(completed!.endHour, 22);
+    });
+
+    for (final size in [const Size(360, 780), const Size(1280, 800)]) {
+      testWidgets('AppTourOverlay navigates all 9 steps cleanly at ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        var finished = false;
+        final tabs = <int>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                body: Stack(
+                  children: [
+                    AppTourOverlay(
+                      onSwitchTab: tabs.add,
+                      onFinished: () => finished = true,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('جولة ساعتي (1 من 9)'), findsOneWidget);
+
+        // Navigate through all 9 steps and confirm the XP breakdown step appears.
+        var sawXpStep = false;
+        for (var step = 1; step < 9; step++) {
+          await tester.tap(find.text('التالي'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 260));
+          expect(find.text('جولة ساعتي (${step + 1} من 9)'), findsOneWidget);
+          if (find.text('إزاي تكسب XP وتعلى مستواك؟ ⚡').evaluate().isNotEmpty) {
+            sawXpStep = true;
+            expect(find.textContaining('2 XP/دقيقة'), findsOneWidget);
+            expect(find.textContaining('+15 XP'), findsOneWidget);
+            expect(find.textContaining('+50 XP'), findsOneWidget);
+          }
+          expect(tester.takeException(), isNull);
+        }
+        expect(sawXpStep, isTrue);
+
+        await tester.tap(find.text('ابدأ الاستخدام 🚀'));
+        await tester.pump();
+        expect(finished, isTrue);
+        expect(tabs, isNotEmpty);
+      });
+    }
+  });
+
+  group('Batch C: Goal Projects & Tags, Notion 2-Way Sync, Eisenhower Matrix', () {
+    test('Goal project & tags round-trip through DB and Cloud JSON', () {
+      final original = Goal(
+        id: 'g_proj_1',
+        title: 'إطلاق تطبيق ساعتي',
+        category: 'عمل',
+        targetHours: 40,
+        project: '  إطلاق النسخة 2  ',
+        tags: const ['تطوير', '#موبايل', 'تطوير', '  '],
+        updatedAt: 1700000005000,
+      );
+
+      expect(original.project, 'إطلاق النسخة 2');
+      expect(original.tags, ['تطوير', 'موبايل']);
+
+      final fromDb = Goal.fromDbMap(original.toDbMap());
+      expect(fromDb.project, 'إطلاق النسخة 2');
+      expect(fromDb.tags, ['تطوير', 'موبايل']);
+
+      final fromCloud = CloudSyncService.goalFromRemote(
+        original.toCloudJson(userId: 'u_1'),
+      );
+      expect(fromCloud.project, 'إطلاق النسخة 2');
+      expect(fromCloud.tags, ['تطوير', 'موبايل']);
+
+      final fromLegacyString = CloudSyncService.goalFromRemote({
+        'id': 'g_legacy',
+        'title': 'هدف قديم',
+        'project': '',
+        'tags_json': jsonEncode(['دراسة', 'تركيز']),
+      });
+      expect(fromLegacyString.project, isNull);
+      expect(fromLegacyString.tags, ['دراسة', 'تركيز']);
+    });
+
+    test('NotionService.syncGoalsAndTasksTwoWay pulls, updates (LWW), and pushes', () async {
+      final requests = <String>[];
+      final postedBodies = <Map<String, dynamic>>[];
+      final patchedBodies = <Map<String, dynamic>>[];
+
+      final mockClient = MockClient((req) async {
+        requests.add('${req.method} ${req.url.path}');
+        final utf8Headers = const {
+          'content-type': 'application/json; charset=utf-8',
+        };
+        if (req.method == 'GET' && req.url.path == '/v1/databases/db_tasks') {
+          return http.Response(
+            jsonEncode({
+              'properties': {
+                'Name': {'type': 'title'},
+                'Done': {'type': 'checkbox'},
+                'Due': {'type': 'date'},
+                'Priority': {'type': 'select'},
+                'Project': {'type': 'select'},
+                'Tags': {'type': 'multi_select'},
+                'SaatyID': {'type': 'rich_text'},
+              },
+            }),
+            200,
+            headers: utf8Headers,
+          );
+        }
+        if (req.method == 'POST' && req.url.path == '/v1/databases/db_tasks/query') {
+          return http.Response(
+            jsonEncode({
+              'results': [
+                // 1. Newer remote milestone matched by SaatyID -> updates local.
+                {
+                  'id': 'page-ms-1',
+                  'last_edited_time': '2026-12-26T12:00:00.000Z',
+                  'properties': {
+                    'Name': {
+                      'title': [
+                        {'plain_text': 'مراجعة الواجهة المحدّثة'},
+                      ],
+                    },
+                    'Done': {'checkbox': true},
+                    'Due': {
+                      'date': {'start': '2026-12-30'},
+                    },
+                    'Priority': {
+                      'select': {'name': 'P1'},
+                    },
+                    'Project': {
+                      'select': {'name': 'المشروع أ'},
+                    },
+                    'Tags': {
+                      'multi_select': [
+                        {'name': 'تصميم'},
+                      ],
+                    },
+                    'SaatyID': {
+                      'rich_text': [
+                        {'plain_text': 'ms_existing'},
+                      ],
+                    },
+                  },
+                },
+                // 2. Unmatched remote task -> pulled into matching project goal.
+                {
+                  'id': 'page-new-2',
+                  'last_edited_time': '2026-12-26T13:00:00.000Z',
+                  'properties': {
+                    'Name': {
+                      'title': [
+                        {'plain_text': 'مهمة قادمة من Notion'},
+                      ],
+                    },
+                    'Done': {'checkbox': false},
+                    'Due': {
+                      'date': {'start': '2026-12-28'},
+                    },
+                    'Priority': {
+                      'select': {'name': 'P2'},
+                    },
+                    'Project': {
+                      'select': {'name': 'المشروع أ'},
+                    },
+                    'Tags': {
+                      'multi_select': [
+                        {'name': 'تخطيط'},
+                      ],
+                    },
+                  },
+                },
+                // 3. Older remote goal page -> local is newer so Saaty patches Notion.
+                {
+                  'id': 'page-goal-old',
+                  'last_edited_time': '2026-12-20T10:00:00.000Z',
+                  'properties': {
+                    'Name': {
+                      'title': [
+                        {'plain_text': 'هدف محلي أحدث'},
+                      ],
+                    },
+                    'SaatyID': {
+                      'rich_text': [
+                        {'plain_text': 'g_newer_local'},
+                      ],
+                    },
+                  },
+                },
+              ],
+            }),
+            200,
+            headers: utf8Headers,
+          );
+        }
+        if (req.method == 'POST' && req.url.path == '/v1/pages') {
+          postedBodies.add(jsonDecode(req.body) as Map<String, dynamic>);
+          return http.Response(
+            jsonEncode({'id': 'created-page'}),
+            200,
+            headers: utf8Headers,
+          );
+        }
+        if (req.method == 'PATCH' && req.url.path.startsWith('/v1/pages/')) {
+          patchedBodies.add(jsonDecode(req.body) as Map<String, dynamic>);
+          return http.Response(
+            jsonEncode({'id': 'patched-page'}),
+            200,
+            headers: utf8Headers,
+          );
+        }
+        return http.Response('{}', 404, headers: utf8Headers);
+      });
+
+      final olderMs = DateTime.parse('2026-12-26T09:00:00.000Z').millisecondsSinceEpoch;
+      final newerMs = DateTime.parse('2026-12-26T15:00:00.000Z').millisecondsSinceEpoch;
+
+      final localGoals = [
+        Goal(
+          id: 'g_proj_a',
+          title: 'تطوير المنتج',
+          category: 'عمل',
+          targetHours: 20,
+          project: 'المشروع أ',
+          tags: const ['أساسي'],
+          updatedAt: olderMs,
+          milestones: [
+            GoalMilestone(
+              id: 'ms_existing',
+              goalId: 'g_proj_a',
+              text: 'مراجعة الواجهة',
+              done: false,
+            ),
+          ],
+        ),
+        Goal(
+          id: 'g_newer_local',
+          title: 'هدف محلي أحدث',
+          category: 'دراسة',
+          targetHours: 10,
+          project: 'بحث',
+          updatedAt: newerMs,
+        ),
+        Goal(
+          id: 'g_push_only',
+          title: 'هدف جديد يُرسل لـ Notion',
+          category: 'شخصي',
+          targetHours: 5,
+          tags: const ['عاجل'],
+          updatedAt: newerMs,
+        ),
+      ];
+
+      final res = await NotionService.syncGoalsAndTasksTwoWay(
+        settings: AppSettings(
+          notionToken: 'ntn_test_token',
+          notionTasksDatabaseId: 'db_tasks',
+        ),
+        goals: localGoals,
+        client: mockClient,
+      );
+
+      expect(res.ok, isTrue);
+      expect(res.pulledCount, 1);
+      expect(res.pushedCount, 1);
+      // 1 pulled LWW update (ms_existing) + 1 pushed LWW PATCH (g_newer_local)
+      expect(res.updatedCount, 2);
+
+      final updatedProjA = res.updatedGoals.firstWhere((g) => g.id == 'g_proj_a');
+      final existingMs = updatedProjA.milestones.firstWhere((m) => m.id == 'ms_existing');
+      expect(existingMs.text, 'مراجعة الواجهة المحدّثة');
+      expect(existingMs.done, isTrue);
+      expect(existingMs.priority, 1);
+      expect(
+        updatedProjA.milestones.any((m) => m.text == 'مهمة قادمة من Notion'),
+        isTrue,
+      );
+      expect(updatedProjA.tags, contains('تخطيط'));
+
+      expect(postedBodies.length, 1);
+      expect(
+        postedBodies.first['properties']['Name']['title'][0]['text']['content'],
+        'هدف جديد يُرسل لـ Notion',
+      );
+      expect(patchedBodies.length, 1);
+      expect(
+        patchedBodies.first['properties']['SaatyID']['rich_text'][0]['text']['content'],
+        'g_newer_local',
+      );
+      expect(requests, contains('GET /v1/databases/db_tasks'));
+    });
+
+    test('classifyMilestoneForEisenhower covers all 4 quadrants', () {
+      final now = DateTime(2026, 12, 26, 10, 0);
+
+      expect(
+        classifyMilestoneForEisenhower(
+          GoalMilestone(id: '1', goalId: 'g', text: 'P1', priority: 1),
+          now: now,
+        ),
+        EisenhowerQuadrant.doNow,
+      );
+      expect(
+        classifyMilestoneForEisenhower(
+          GoalMilestone(
+            id: '2',
+            goalId: 'g',
+            text: 'P2 urgent',
+            priority: 2,
+            dueDate: '2026-12-27',
+          ),
+          now: now,
+        ),
+        EisenhowerQuadrant.doNow,
+      );
+      expect(
+        classifyMilestoneForEisenhower(
+          GoalMilestone(
+            id: '3',
+            goalId: 'g',
+            text: 'P2 planned',
+            priority: 2,
+            dueDate: '2027-01-10',
+          ),
+          now: now,
+        ),
+        EisenhowerQuadrant.schedule,
+      );
+      expect(
+        classifyMilestoneForEisenhower(
+          GoalMilestone(id: '4', goalId: 'g', text: 'P3', priority: 3),
+          now: now,
+        ),
+        EisenhowerQuadrant.delegate,
+      );
+      expect(
+        classifyMilestoneForEisenhower(
+          GoalMilestone(
+            id: '5',
+            goalId: 'g',
+            text: 'No priority due soon',
+            dueDate: '2026-12-26',
+          ),
+          now: now,
+        ),
+        EisenhowerQuadrant.delegate,
+      );
+      expect(
+        classifyMilestoneForEisenhower(
+          GoalMilestone(id: '6', goalId: 'g', text: 'P4', priority: 4),
+          now: now,
+        ),
+        EisenhowerQuadrant.eliminate,
+      );
+      expect(
+        classifyMilestoneForEisenhower(
+          GoalMilestone(id: '7', goalId: 'g', text: 'Unranked no date'),
+          now: now,
+        ),
+        EisenhowerQuadrant.eliminate,
+      );
+    });
+
+    for (final size in [const Size(360, 780), const Size(1280, 800)]) {
+      testWidgets('EisenhowerScreen renders cleanly at ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final goals = [
+          Goal(
+            id: 'g1',
+            title: 'مشروع التخرج',
+            category: 'دراسة',
+            targetHours: 30,
+            milestones: [
+              GoalMilestone(id: 'm1', goalId: 'g1', text: 'تسليم الملخص', priority: 1),
+              GoalMilestone(id: 'm2', goalId: 'g1', text: 'تنظيم المراجع', priority: 2, dueDate: '2027-01-15'),
+              GoalMilestone(id: 'm3', goalId: 'g1', text: 'الرد على البريد', priority: 3),
+              GoalMilestone(id: 'm4', goalId: 'g1', text: 'ترتيب الأرشيف', priority: 4),
+            ],
+          ),
+        ];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                body: EisenhowerScreen(
+                  goals: goals,
+                  now: DateTime(2026, 12, 26, 10, 0),
+                  onToggleMilestone: (_, __, ___) {},
+                  onSetMilestonePriority: (_, __, ___) {},
+                  onFocusGoal: (_) {},
+                  onAddForQuadrant: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('مصفوفة أيزنهاور'), findsOneWidget);
+        expect(find.textContaining('افعل الآن'), findsWidgets);
+        expect(find.textContaining('خطّط له'), findsWidgets);
+        expect(find.textContaining('فوّض / قلّص'), findsWidgets);
+        expect(find.textContaining('لاحقاً / احذف'), findsWidgets);
+        expect(find.text('تسليم الملخص'), findsOneWidget);
+        if (find.byType(ListView).evaluate().isNotEmpty) {
+          await tester.scrollUntilVisible(
+            find.text('ترتيب الأرشيف'),
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          expect(find.text('ترتيب الأرشيف'), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+}

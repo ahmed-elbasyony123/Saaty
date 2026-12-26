@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
 import '../../services/haptic_service.dart';
 import '../../services/pomodoro_service.dart';
-import '../../services/sound_service.dart';
 import '../../theme/desktop_theme.dart';
 import '../../theme/desktop_tokens.dart';
 import '../../widgets/saaty_flip_clock.dart';
 import '../../widgets/saaty_lottie.dart';
+import 'focus_session_chrome.dart';
 import 'home_flip_clock_view.dart';
 
 /// Formats a second count as mm:ss for the cinema timer.
@@ -165,8 +165,6 @@ class HomeCinemaView extends StatelessWidget {
         selectedGoal: selectedGoal,
         selectedMilestone: selectedMilestone,
         settings: settings,
-        showClockAndBattery: showClockAndBattery,
-        clockPill: clockPill,
         flipTheme: flipClockTheme,
         onSelectFlipTheme: onSelectFlipClockTheme ?? (_) {},
         onToggleAmoledTheme: onToggleFlipClockAmoled ?? () {},
@@ -193,22 +191,8 @@ class HomeCinemaView extends StatelessWidget {
     final progress = total > 0 ? (remainingSec / total).clamp(0.0, 1.0) : 0.0;
     final label = PomodoroService.phaseLabelArabic(phase);
     final task = taskText;
-    return PopScope(
-      canPop: !(effectiveHardMode && running && phase == PomodoroPhase.focus),
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && effectiveHardMode && running) {
-          SoundService.warning();
-          HapticService.error();
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                '🔒 الوضع الصارم مفعّل — لا يمكنك الخروج قبل انتهاء الجلسة',
-              ),
-              duration: Duration(seconds: 2),
-            ),
-          );
-        }
-      },
+    return HardModePopGuard(
+      blockPop: effectiveHardMode && running && phase == PomodoroPhase.focus,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onDoubleTap: doubleTapToAmoled && !oledAodMode
@@ -412,7 +396,6 @@ class HomeCinemaView extends StatelessWidget {
       animate: true,
       interactive: true,
       accessoryEmoji: settings.mascotAccessory,
-      fallbackIcon: Icons.timer_rounded,
     );
   }
 

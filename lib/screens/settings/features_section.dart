@@ -29,6 +29,7 @@ class FeaturesSection extends StatelessWidget {
         SaatyTab.insights => s.copyWith(insightsEnabled: enabled),
         SaatyTab.streaks => s.copyWith(streaksEnabled: enabled),
         SaatyTab.goals => s.copyWith(goalsEnabled: enabled),
+        SaatyTab.eisenhower => s.copyWith(eisenhowerEnabled: enabled),
         SaatyTab.home => s,
       },
     );
@@ -103,6 +104,17 @@ class FeaturesSection extends StatelessWidget {
                 subtitle: const Text('لو مقفولة: يختفي تبويب الأهداف.'),
                 value: s.goalsEnabled,
                 onChanged: (v) => _setEnabled(SaatyTab.goals, v),
+              ),
+              const Divider(),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: Icon(SaatyTab.eisenhower.icon),
+                title: const Text('مصفوفة أيزنهاور (عاجل / مهم)'),
+                subtitle: const Text(
+                  'مغلقة افتراضياً — فعّلها لإظهار تبويب أيزنهاور وتنظيم مهامك حسب الأهمية والاستعجال.',
+                ),
+                value: s.eisenhowerEnabled,
+                onChanged: (v) => _setEnabled(SaatyTab.eisenhower, v),
               ),
             ],
           ),

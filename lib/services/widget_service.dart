@@ -15,6 +15,7 @@ class WidgetService {
     int checkinIntervalHours = 1,
     bool isFocusingNow = false,
     bool preserveFocusWidget = false,
+    bool privacyLocked = false,
   }) async {
     if (!AppDependencies.current.capabilities.supportsHomeWidgets) return;
     try {
@@ -23,9 +24,11 @@ class WidgetService {
       final todayEntries = entries.where((e) => e.date == today).toList()
         ..sort((a, b) => b.hour.compareTo(a.hour));
 
-      final lastSummary = todayEntries.isNotEmpty
-          ? '${formatHourArabic(todayEntries.first.hour)}: ${todayEntries.first.text}'
-          : 'لم تسجّل أي ساعة اليوم بعد — اضغط للتسجيل';
+      final lastSummary = privacyLocked
+          ? 'التطبيق مقفول — افتحه لعرض يومياتك'
+          : (todayEntries.isNotEmpty
+              ? '${formatHourArabic(todayEntries.first.hour)}: ${todayEntries.first.text}'
+              : 'لم تسجّل أي ساعة اليوم بعد — اضغط للتسجيل');
       final interval = normalizeCheckinInterval(checkinIntervalHours);
       final currentSlot = slotStartForHour(now.hour, startHour, interval);
       var nextHour = currentSlot + interval;
@@ -98,8 +101,14 @@ class WidgetService {
         'التنبيه القادم: ${formatHourArabic(nextHour)}',
       );
       if (!preserveFocusWidget) {
-        await HomeWidget.saveWidgetData<String>('saaty_current_task', currentTask);
-        await HomeWidget.saveWidgetData<String>('saaty_current_subtask', currentSubtask);
+        await HomeWidget.saveWidgetData<String>(
+          'saaty_current_task',
+          privacyLocked ? 'التطبيق مقفول' : currentTask,
+        );
+        await HomeWidget.saveWidgetData<String>(
+          'saaty_current_subtask',
+          privacyLocked ? '' : currentSubtask,
+        );
         await HomeWidget.saveWidgetData<int>('saaty_focus_minutes', focusMinutes);
       }
 

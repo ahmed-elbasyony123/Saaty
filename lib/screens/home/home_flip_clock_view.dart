@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
 import '../../services/haptic_service.dart';
 import '../../services/pomodoro_service.dart';
-import '../../services/sound_service.dart';
 import '../../theme/desktop_theme.dart';
 import '../../widgets/saaty_flip_clock.dart';
+import 'focus_session_chrome.dart';
 
 /// True full-screen mechanical Flip Clock surface for focus sessions.
 ///
@@ -28,8 +28,6 @@ class HomeFlipClockView extends StatefulWidget {
   final Goal? selectedGoal;
   final GoalMilestone? selectedMilestone;
   final AppSettings settings;
-  final bool showClockAndBattery;
-  final Widget clockPill;
   final FlipClockTheme flipTheme;
   final ValueChanged<FlipClockTheme> onSelectFlipTheme;
   final VoidCallback onToggleAmoledTheme;
@@ -65,8 +63,6 @@ class HomeFlipClockView extends StatefulWidget {
     required this.selectedGoal,
     required this.selectedMilestone,
     required this.settings,
-    required this.showClockAndBattery,
-    required this.clockPill,
     required this.flipTheme,
     required this.onSelectFlipTheme,
     required this.onToggleAmoledTheme,
@@ -246,27 +242,12 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
     final displayTask =
         widget.selectedGoal?.title ??
         (widget.taskText.isEmpty ? 'ركّز على مهمتك الحالية' : widget.taskText);
-    final shiftIdx = (widget.remainingSec.abs() ~/ 60) % _burnInOffsets.length;
 
-    return PopScope(
-      canPop:
-          !(widget.effectiveHardMode &&
-              widget.running &&
-              widget.phase == PomodoroPhase.focus),
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && widget.effectiveHardMode && widget.running) {
-          SoundService.warning();
-          HapticService.error();
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                '🔒 الوضع الصارم مفعّل — لا يمكنك الخروج قبل انتهاء الجلسة',
-              ),
-              duration: Duration(seconds: 2),
-            ),
-          );
-        }
-      },
+    return HardModePopGuard(
+      blockPop:
+          widget.effectiveHardMode &&
+          widget.running &&
+          widget.phase == PomodoroPhase.focus,
       child: MouseRegion(
         onHover: widget.isDesktop ? (_) => _revealChrome() : null,
         child: GestureDetector(
@@ -357,10 +338,9 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
                             heroClearanceBottom,
                           ),
                           child: isAmoledDim
-                              ? AnimatedAlign(
-                                  duration: const Duration(milliseconds: 1400),
-                                  curve: Curves.easeInOut,
-                                  alignment: _burnInOffsets[shiftIdx],
+                              ? OledBurnInShift(
+                                  remainingSec: widget.remainingSec,
+                                  offsets: _burnInOffsets,
                                   child: heroContent,
                                 )
                               : Center(child: heroContent),

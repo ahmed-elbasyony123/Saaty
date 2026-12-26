@@ -10,7 +10,7 @@ import '../services/sound_service.dart';
 import '../widgets/milestone_priority.dart';
 import '../widgets/milestone_recurrence.dart';
 
-class GoalsScreen extends StatelessWidget {
+class GoalsScreen extends StatefulWidget {
   final List<Goal> goals;
   final List<JournalEntry> entries;
 
@@ -56,11 +56,144 @@ class GoalsScreen extends StatelessWidget {
     this.onOpenQuickAdd,
   });
 
+  @override
+  State<GoalsScreen> createState() => _GoalsScreenState();
+}
+
+class _GoalsScreenState extends State<GoalsScreen> {
+  String? _selectedProject;
+  String? _selectedTag;
+  bool _onlyNoProject = false;
+
+  List<Goal> get goals => widget.goals;
+  List<JournalEntry> get entries => widget.entries;
+  List<PomodoroSession> get pomodoroSessions => widget.pomodoroSessions;
+  void Function(Goal goal) get onSaveGoal => widget.onSaveGoal;
+  ValueChanged<String> get onDeleteGoal => widget.onDeleteGoal;
+  void Function(String goalId, String milestoneId, bool done)
+  get onToggleMilestone => widget.onToggleMilestone;
+  ValueChanged<String> get onAddHour => widget.onAddHour;
+  ValueChanged<Goal> get onFocusGoal => widget.onFocusGoal;
+  void Function(String goalId, int oldIndex, int newIndex)
+  get onReorderMilestones => widget.onReorderMilestones;
+  void Function(String goalId, String milestoneId, int? priority)?
+  get onSetMilestonePriority => widget.onSetMilestonePriority;
+  VoidCallback? get onOpenQuickAdd => widget.onOpenQuickAdd;
+  void Function(String goalId, String milestoneId, RecurrenceRule? rule)?
+  get onSetMilestoneRecurrence => widget.onSetMilestoneRecurrence;
+
+  List<String> get _allProjects {
+    final set = <String>{};
+    for (final g in goals) {
+      if (g.project != null && g.project!.isNotEmpty) set.add(g.project!);
+    }
+    return set.toList()..sort();
+  }
+
+  List<String> get _allTags {
+    final set = <String>{};
+    for (final g in goals) {
+      set.addAll(g.tags);
+    }
+    return set.toList()..sort();
+  }
+
+  List<Goal> get _filteredGoals => goals.where((g) {
+        if (_onlyNoProject && g.project != null) return false;
+        if (_selectedProject != null && g.project != _selectedProject) {
+          return false;
+        }
+        if (_selectedTag != null && !g.tags.contains(_selectedTag)) {
+          return false;
+        }
+        return true;
+      }).toList();
+
+  Widget _buildFilterStrip(BuildContext context) {
+    final projects = _allProjects;
+    final tags = _allTags;
+    if (projects.isEmpty && tags.isEmpty) return const SizedBox.shrink();
+    final hasUnassigned = goals.any((g) => g.project == null);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (projects.isNotEmpty)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  ChoiceChip(
+                    label: const Text('الكل'),
+                    selected: _selectedProject == null && !_onlyNoProject,
+                    onSelected: (_) => setState(() {
+                      _selectedProject = null;
+                      _onlyNoProject = false;
+                    }),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  const SizedBox(width: 6),
+                  for (final proj in projects) ...[
+                    ChoiceChip(
+                      avatar: const Icon(Icons.folder_outlined, size: 16),
+                      label: Text(proj),
+                      selected: _selectedProject == proj,
+                      onSelected: (_) => setState(() {
+                        _selectedProject =
+                            _selectedProject == proj ? null : proj;
+                        _onlyNoProject = false;
+                      }),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  if (hasUnassigned)
+                    ChoiceChip(
+                      label: const Text('بدون مشروع'),
+                      selected: _onlyNoProject,
+                      onSelected: (_) => setState(() {
+                        _onlyNoProject = !_onlyNoProject;
+                        _selectedProject = null;
+                      }),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                ],
+              ),
+            ),
+          if (tags.isNotEmpty) ...[
+            if (projects.isNotEmpty) const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final tag in tags) ...[
+                    FilterChip(
+                      label: Text('#$tag'),
+                      selected: _selectedTag == tag,
+                      onSelected: (_) => setState(() {
+                        _selectedTag = _selectedTag == tag ? null : tag;
+                      }),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   void _openGoalDialog(BuildContext context, {Goal? existing}) {
     showDialog<void>(
       context: context,
       builder: (_) => _GoalEditorDialog(
         existing: existing,
+        existingProjects: _allProjects,
+        existingTags: _allTags,
         onSaveGoal: onSaveGoal,
       ),
     );
@@ -188,25 +321,92 @@ class GoalsScreen extends StatelessWidget {
       ),
       body: goals.isEmpty
           ? const Center(child: Text('أضف أول هدف لك للبدء 🎯'))
-          : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 112),
-              itemCount: goals.length,
-              itemBuilder: (context, index) => Card(
-                elevation: 0,
-                margin: const EdgeInsets.only(bottom: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: _goalBody(context, goals[index]),
-                ),
-              ),
+          : Builder(
+              builder: (context) {
+                final visible = _filteredGoals;
+                final showGrouped = _selectedProject == null &&
+                    !_onlyNoProject &&
+                    _allProjects.isNotEmpty;
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 112),
+                  children: [
+                    _buildFilterStrip(context),
+                    if (visible.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(
+                          child: Text('لا توجد أهداف مطابقة لهذا الفلتر.'),
+                        ),
+                      )
+                    else if (showGrouped)
+                      ..._buildGroupedMobile(context, visible)
+                    else
+                      for (final g in visible) _mobileGoalCard(context, g),
+                  ],
+                );
+              },
             ),
     );
+  }
+
+  Widget _mobileGoalCard(BuildContext context, Goal g) => Card(
+        elevation: 0,
+        margin: const EdgeInsets.only(bottom: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: _goalBody(context, g),
+        ),
+      );
+
+  List<Widget> _buildGroupedMobile(BuildContext context, List<Goal> list) {
+    final grouped = <String?, List<Goal>>{};
+    for (final g in list) {
+      grouped.putIfAbsent(g.project, () => []).add(g);
+    }
+    final keys = grouped.keys.toList()
+      ..sort((a, b) {
+        if (a == null) return 1;
+        if (b == null) return -1;
+        return a.compareTo(b);
+      });
+    final widgets = <Widget>[];
+    for (final key in keys) {
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+          child: Row(
+            children: [
+              Icon(
+                key == null
+                    ? Icons.inbox_outlined
+                    : Icons.folder_outlined,
+                size: 17,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                key ?? 'أهداف عامة',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      for (final g in grouped[key]!) {
+        widgets.add(_mobileGoalCard(context, g));
+      }
+    }
+    return widgets;
   }
 
   /// The desktop goals screen: the shell hosts it, so it draws no Scaffold and
@@ -214,6 +414,10 @@ class GoalsScreen extends StatelessWidget {
   /// goals sit two to a grid row, each card as tall as its own milestones.
   Widget _buildDesktop(BuildContext context) {
     final palette = SaatyPaletteScope.paletteOf(context);
+    final visible = _filteredGoals;
+    final showGrouped = _selectedProject == null &&
+        !_onlyNoProject &&
+        _allProjects.isNotEmpty;
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(vertical: 20),
       child: Column(
@@ -244,6 +448,7 @@ class GoalsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: SaatyMetrics.gridGutter),
+          if (goals.isNotEmpty) _buildFilterStrip(context),
           if (goals.isEmpty)
             DesktopCard(
               child: Text(
@@ -251,17 +456,75 @@ class GoalsScreen extends StatelessWidget {
                 style: SaatyType.bodyStyle(palette.inkSecondary),
               ),
             )
+          else if (visible.isEmpty)
+            DesktopCard(
+              child: Text(
+                'لا توجد أهداف مطابقة لهذا الفلتر.',
+                style: SaatyType.bodyStyle(palette.inkSecondary),
+              ),
+            )
+          else if (showGrouped)
+            ..._buildGroupedDesktop(context, visible)
           else
             DesktopGridFlow(
               span: 6,
               children: [
-                for (final g in goals)
+                for (final g in visible)
                   DesktopCard(child: _goalBody(context, g)),
               ],
             ),
         ],
       ),
     );
+  }
+
+  List<Widget> _buildGroupedDesktop(BuildContext context, List<Goal> list) {
+    final grouped = <String?, List<Goal>>{};
+    for (final g in list) {
+      grouped.putIfAbsent(g.project, () => []).add(g);
+    }
+    final keys = grouped.keys.toList()
+      ..sort((a, b) {
+        if (a == null) return 1;
+        if (b == null) return -1;
+        return a.compareTo(b);
+      });
+    final widgets = <Widget>[];
+    for (final key in keys) {
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 10),
+          child: Row(
+            children: [
+              Icon(
+                key == null ? Icons.inbox_outlined : Icons.folder_outlined,
+                size: 18,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                key ?? 'أهداف عامة',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      widgets.add(
+        DesktopGridFlow(
+          span: 6,
+          children: [
+            for (final g in grouped[key]!)
+              DesktopCard(child: _goalBody(context, g)),
+          ],
+        ),
+      );
+    }
+    return widgets;
   }
 
   int _totalMinutes() =>
@@ -318,6 +581,64 @@ class GoalsScreen extends StatelessWidget {
             ),
           ],
         ),
+        if (g.project != null || g.tags.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              if (g.project != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.primaryContainer.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.folder_outlined,
+                        size: 13,
+                        color: cs.onPrimaryContainer,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        g.project!,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onPrimaryContainer,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              for (final tag in g.tags)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '#$tag',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 6),
         LinearProgressIndicator(
           value: g.progress,
@@ -457,10 +778,14 @@ class GoalsScreen extends StatelessWidget {
 class _GoalEditorDialog extends StatefulWidget {
   const _GoalEditorDialog({
     required this.existing,
+    this.existingProjects = const [],
+    this.existingTags = const [],
     required this.onSaveGoal,
   });
 
   final Goal? existing;
+  final List<String> existingProjects;
+  final List<String> existingTags;
   final ValueChanged<Goal> onSaveGoal;
 
   @override
@@ -471,10 +796,13 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
   late final String _goalId;
   late final TextEditingController _titleCtrl;
   late final TextEditingController _hoursCtrl;
+  late final TextEditingController _projectCtrl;
+  final TextEditingController _newTagCtrl = TextEditingController();
   final TextEditingController _newSubtaskCtrl = TextEditingController();
   final FocusNode _newSubtaskFocus = FocusNode();
   late final List<GoalMilestone> _editableMilestones;
   late final List<GlobalKey> _milestoneKeys;
+  late final List<String> _tags;
   late String _category;
   String? _deadline;
 
@@ -487,6 +815,8 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
     _hoursCtrl = TextEditingController(
       text: (existing?.targetHours ?? 10).toString(),
     );
+    _projectCtrl = TextEditingController(text: existing?.project ?? '');
+    _tags = <String>[...(existing?.tags ?? const [])];
     _category = existing?.category ?? 'عمل';
     _deadline = existing?.deadline;
     _editableMilestones = <GoalMilestone>[...(existing?.milestones ?? [])];
@@ -500,9 +830,21 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
   void dispose() {
     _titleCtrl.dispose();
     _hoursCtrl.dispose();
+    _projectCtrl.dispose();
+    _newTagCtrl.dispose();
     _newSubtaskCtrl.dispose();
     _newSubtaskFocus.dispose();
     super.dispose();
+  }
+
+  void _addTag([String? preset]) {
+    final raw = (preset ?? _newTagCtrl.text).trim().replaceFirst(RegExp(r'^#+'), '');
+    if (raw.isEmpty) return;
+    if (!_tags.contains(raw)) {
+      HapticService.tap();
+      setState(() => _tags.add(raw));
+    }
+    if (preset == null) _newTagCtrl.clear();
   }
 
   void _addSubtask() {
@@ -575,7 +917,13 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
                   labelText: 'التصنيف',
                   border: OutlineInputBorder(),
                 ),
-                items: const ['عمل', 'دراسة', 'شخصي', 'صحة']
+                items: {
+                  'عمل',
+                  'دراسة',
+                  'شخصي',
+                  'صحة',
+                  if (_category.trim().isNotEmpty) _category,
+                }
                     .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                     .toList(),
                 onChanged: (v) {
@@ -640,6 +988,92 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
                   ),
                 ),
               ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _projectCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'المشروع / القائمة (اختياري)',
+                  hintText: 'مثلاً: مشروع التخرج، الشغل',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.folder_outlined),
+                ),
+              ),
+              if (widget.existingProjects.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final proj in widget.existingProjects)
+                      ActionChip(
+                        label: Text(proj),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          HapticService.tap();
+                          setState(() => _projectCtrl.text = proj);
+                        },
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _newTagCtrl,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _addTag(),
+                      decoration: const InputDecoration(
+                        labelText: 'الوسوم (Tags)',
+                        hintText: 'أضف وسماً مثل: برمجة',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.tag_rounded),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    tooltip: 'إضافة وسم',
+                    onPressed: _addTag,
+                    icon: const Icon(Icons.add_rounded),
+                  ),
+                ],
+              ),
+              if (_tags.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final tag in _tags)
+                      InputChip(
+                        label: Text('#$tag'),
+                        visualDensity: VisualDensity.compact,
+                        onDeleted: () {
+                          HapticService.tap();
+                          setState(() => _tags.remove(tag));
+                        },
+                      ),
+                  ],
+                ),
+              ],
+              if (widget.existingTags.any((t) => !_tags.contains(t))) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final tag in widget.existingTags)
+                      if (!_tags.contains(tag))
+                        ActionChip(
+                          label: Text('+#$tag'),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _addTag(tag),
+                        ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 14),
               Row(
                 children: [
@@ -785,6 +1219,14 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
               );
             }
             final targetH = int.tryParse(_hoursCtrl.text.trim()) ?? 10;
+            final pendingTag = _newTagCtrl.text
+                .trim()
+                .replaceFirst(RegExp(r'^#+'), '');
+            final finalTags = <String>[
+              ..._tags,
+              if (pendingTag.isNotEmpty && !_tags.contains(pendingTag))
+                pendingTag,
+            ];
             final goal = Goal(
               id: _goalId,
               title: title,
@@ -794,6 +1236,8 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
               loggedMinutes: existing?.totalLoggedMinutes ?? 0,
               deadline: _deadline,
               lastWorkedDate: existing?.lastWorkedDate,
+              project: Goal.parseProject(_projectCtrl.text),
+              tags: finalTags,
               milestones: _editableMilestones,
             );
             widget.onSaveGoal(goal);

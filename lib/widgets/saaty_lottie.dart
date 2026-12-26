@@ -89,8 +89,6 @@ class SaatyLottie extends StatefulWidget {
   final bool repeat;
   final bool animate;
   final String accessoryKey; // '' | 'crown' | 'visor' | 'halo'
-  final IconData fallbackIcon;
-  final Color fallbackColor;
   final SaatyMood? moodOverride;
   final SaatyRigPose? rigOverride;
   final bool interactive;
@@ -103,8 +101,6 @@ class SaatyLottie extends StatefulWidget {
     this.animate = true,
     this.accessoryKey = '',
     String accessoryEmoji = '',
-    this.fallbackIcon = Icons.auto_awesome_rounded,
-    this.fallbackColor = const Color(0xFF0F766E),
     this.moodOverride,
     this.rigOverride,
     this.interactive = false,

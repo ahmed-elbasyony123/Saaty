@@ -194,6 +194,7 @@ class PrivacySecuritySectionState extends State<PrivacySecuritySection> {
               TextField(
                 controller: _pinCtrl,
                 keyboardType: TextInputType.number,
+                obscureText: true,
                 maxLength: 4,
                 onChanged: (_) {
                   HapticService.medium();

@@ -7,7 +7,7 @@ import 'app_models.dart';
 /// The enum index is the stable tab id kept in `AppSessionState.tabIndex` and
 /// handed to `AppController.setTab`, so a reordered or trimmed bar still
 /// addresses the same screen by number.
-enum SaatyTab { home, journal, streaks, insights, goals }
+enum SaatyTab { home, journal, streaks, insights, goals, eisenhower }
 
 extension SaatyTabInfo on SaatyTab {
   String get id => name;
@@ -18,6 +18,7 @@ extension SaatyTabInfo on SaatyTab {
     SaatyTab.streaks => 'السلسلة',
     SaatyTab.insights => 'الإحصائيات',
     SaatyTab.goals => 'الأهداف',
+    SaatyTab.eisenhower => 'أيزنهاور',
   };
 
   String get description => switch (this) {
@@ -26,6 +27,7 @@ extension SaatyTabInfo on SaatyTab {
     SaatyTab.streaks => 'السلسلة والدوري والكويستات',
     SaatyTab.insights => 'التحليلات والرسوم البيانية',
     SaatyTab.goals => 'أهدافك ومهامك الفرعية',
+    SaatyTab.eisenhower => 'مصفوفة الأولويات (عاجل ومهم)',
   };
 
   IconData get icon => switch (this) {
@@ -34,6 +36,7 @@ extension SaatyTabInfo on SaatyTab {
     SaatyTab.streaks => Icons.local_fire_department_outlined,
     SaatyTab.insights => Icons.bar_chart_outlined,
     SaatyTab.goals => Icons.flag_outlined,
+    SaatyTab.eisenhower => Icons.grid_view_outlined,
   };
 
   IconData get selectedIcon => switch (this) {
@@ -42,6 +45,7 @@ extension SaatyTabInfo on SaatyTab {
     SaatyTab.streaks => Icons.local_fire_department_rounded,
     SaatyTab.insights => Icons.bar_chart_rounded,
     SaatyTab.goals => Icons.flag,
+    SaatyTab.eisenhower => Icons.grid_view_rounded,
   };
 
   /// Home anchors the bar: it can never be hidden or moved.
@@ -54,6 +58,7 @@ extension SaatyTabInfo on SaatyTab {
     SaatyTab.streaks => settings.streaksEnabled,
     SaatyTab.insights => settings.insightsEnabled,
     SaatyTab.goals => settings.goalsEnabled,
+    SaatyTab.eisenhower => settings.eisenhowerEnabled,
   };
 }
 

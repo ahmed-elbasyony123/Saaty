@@ -60,20 +60,20 @@ def build_signing_block(is_kts):
         return (
             '    signingConfigs {\n'
             '        create("release") {\n'
-            f'            keyAlias = "{key_alias}"\n'
-            f'            keyPassword = "{key_password}"\n'
-            f'            storeFile = file("{store_file}")\n'
-            f'            storePassword = "{store_password}"\n'
+            '            keyAlias = keystoreProperties.getProperty("keyAlias")\n'
+            '            keyPassword = keystoreProperties.getProperty("keyPassword")\n'
+            '            storeFile = file(keystoreProperties.getProperty("storeFile"))\n'
+            '            storePassword = keystoreProperties.getProperty("storePassword")\n'
             '        }\n'
             '    }\n\n'
         )
     return (
         '    signingConfigs {\n'
         '        release {\n'
-        f'            keyAlias "{key_alias}"\n'
-        f'            keyPassword "{key_password}"\n'
-        f'            storeFile file("{store_file}")\n'
-        f'            storePassword "{store_password}"\n'
+        '            keyAlias keystoreProperties.getProperty("keyAlias")\n'
+        '            keyPassword keystoreProperties.getProperty("keyPassword")\n'
+        '            storeFile file(keystoreProperties.getProperty("storeFile"))\n'
+        '            storePassword keystoreProperties.getProperty("storePassword")\n'
         '        }\n'
         '    }\n\n'
     )

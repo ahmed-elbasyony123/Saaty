@@ -26,19 +26,13 @@ class BurnoutReport {
   final int recommendedFocusMin;
   final int recommendedBreakMin;
 
-  /// Null when there is no consecutive-hour data to compare.
-  final double? avgFirstHourFocus;
-  final double? avgLaterHoursFocus;
-
   /// Null when no day has two consecutive work/study hours.
   final int? fatigueDropPercent;
 
   /// Null when there is no sleep log inside the window.
   final double? avgSleepHours;
 
-  final int lateNightHours;
   final int restHours;
-  final int sampleSize;
   final List<String> mathBreakdown;
 
   BurnoutReport({
@@ -47,13 +41,9 @@ class BurnoutReport {
     required this.explanation,
     required this.recommendedFocusMin,
     required this.recommendedBreakMin,
-    this.avgFirstHourFocus,
-    this.avgLaterHoursFocus,
     this.fatigueDropPercent,
     this.avgSleepHours,
-    this.lateNightHours = 0,
     this.restHours = 0,
-    this.sampleSize = 0,
     this.mathBreakdown = const [],
   });
 }
@@ -329,13 +319,9 @@ class AiAutoPilotService {
         explanation: explanation,
         recommendedFocusMin: recFocus,
         recommendedBreakMin: recBreak,
-        avgFirstHourFocus: avgFirst,
-        avgLaterHoursFocus: avgLater,
         fatigueDropPercent: decayPct,
         avgSleepHours: avgSleep,
-        lateNightHours: lateNightCount,
         restHours: restCount,
-        sampleSize: recent.length,
         mathBreakdown: breakdown,
       ),
       coverage: coverage,

@@ -79,10 +79,37 @@ function json(body: unknown, status = 200) {
   });
 }
 
+const MAX_BODY_BYTES = 64 * 1024;
+const MAX_ENTRIES = 200;
+const MAX_GOALS = 50;
+const MAX_TEXT_LEN = 300;
+
+function truncate(v: unknown, max = MAX_TEXT_LEN): string {
+  return typeof v === "string" ? v.trim().slice(0, max) : "";
+}
+
 serve(async (req) => {
   try {
-    const { entries, goals } = await req.json();
-    const list: Entry[] = Array.isArray(entries) ? entries : [];
+    const rawBody = await req.text();
+    if (rawBody.length > MAX_BODY_BYTES) {
+      return json({ error: "Payload too large" }, 413);
+    }
+    const { entries, goals } = JSON.parse(rawBody);
+    const list: Entry[] = (Array.isArray(entries) ? entries : [])
+      .slice(0, MAX_ENTRIES)
+      .map((e) => ({
+        date: truncate(e?.date, 16),
+        hour: Number.isFinite(Number(e?.hour)) ? Number(e.hour) : 0,
+        category: truncate(e?.category, 40),
+        mood: truncate(e?.mood, 40),
+        text: truncate(e?.text, MAX_TEXT_LEN),
+      }));
+    const safeGoals = (Array.isArray(goals) ? goals : [])
+      .slice(0, MAX_GOALS)
+      .map((g) => ({
+        title: truncate(g?.title, MAX_TEXT_LEN),
+        progress: Number.isFinite(Number(g?.progress)) ? Number(g.progress) : 0,
+      }));
     const coverage = computeCoverage(list);
 
     // Below the minimum: no model call, no invented reflection.
@@ -120,13 +147,16 @@ serve(async (req) => {
 البيانات: ${coverage.entries} ساعة مسجّلة في ${coverage.days} يوم.
 توزيع التصنيفات: ${JSON.stringify(coverage.categories)}
 الساعات: ${JSON.stringify(list)}
-الأهداف: ${JSON.stringify(Array.isArray(goals) ? goals : [])}`;
+الأهداف: ${JSON.stringify(safeGoals)}`;
 
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: { responseMimeType: "application/json" },
@@ -163,7 +193,7 @@ serve(async (req) => {
       peakInsight,
       nextWeekTip,
     });
-  } catch (err) {
-    return json({ error: String(err) }, 400);
+  } catch {
+    return json({ error: "Invalid request" }, 400);
   }
 });

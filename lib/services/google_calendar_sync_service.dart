@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
+import '../models/date_keys.dart';
 import '../platform/platform.dart';
 import 'app_log.dart';
 
@@ -187,24 +188,13 @@ class GoogleCalendarSyncService implements CalendarGateway {
     );
   }
 
-  Future<bool> pushEntryToCalendar(JournalEntry entry) async {
-    final res = await syncEntryToCalendar(entry);
-    return res.synced;
-  }
-
   static Future<bool> openEntryInGoogleCalendar(JournalEntry entry) async {
-    final parts = entry.date.split('-');
-    if (parts.length != 3) return false;
-    final yi = int.tryParse(parts[0]);
-    final mi = int.tryParse(parts[1]);
-    final di = int.tryParse(parts[2]);
-    if (yi == null || mi == null || di == null) return false;
-    final startDt = DateTime(yi, mi, di, entry.hour);
+    final day = dateKeyToLocalMidnight(entry.date);
+    if (day == null) return false;
+    final startDt = DateTime(day.year, day.month, day.day, entry.hour);
     final endDt = startDt.add(const Duration(hours: 1));
     String fmtCal(DateTime dt) =>
-        '${dt.year.toString().padLeft(4, '0')}'
-        '${dt.month.toString().padLeft(2, '0')}'
-        '${dt.day.toString().padLeft(2, '0')}'
+        '${dateKeyOfLocalDay(dt).replaceAll('-', '')}'
         'T${dt.hour.toString().padLeft(2, '0')}0000';
     final dates = '${fmtCal(startDt)}/${fmtCal(endDt)}';
 

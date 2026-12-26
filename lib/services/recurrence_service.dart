@@ -1,4 +1,5 @@
 import '../models/app_models.dart';
+import '../models/date_keys.dart';
 
 /// When a repeating subtask comes round again (#102).
 ///
@@ -124,22 +125,8 @@ class RecurrenceService {
     }
   }
 
-  static DateTime? _parseDateKey(String? key) {
-    final raw = dateKeyOrNull(key);
-    if (raw == null) return null;
-    final parts = raw.split('-');
-    if (parts.length != 3) return null;
-    final y = int.tryParse(parts[0]);
-    final m = int.tryParse(parts[1]);
-    final d = int.tryParse(parts[2]);
-    if (y == null || m == null || d == null) return null;
-    if (m < 1 || m > 12 || d < 1 || d > 31) return null;
-    final date = DateTime(y, m, d);
-    // DateTime normalises 31 February into March; a key that does not survive
-    // the round trip was never a real date.
-    if (date.year != y || date.month != m || date.day != d) return null;
-    return date;
-  }
+  static DateTime? _parseDateKey(String? key) =>
+      dateKeyToLocalMidnight(dateKeyOrNull(key));
 
   /// The last day of the month [month] of [year].
   static int daysInMonth(int year, int month) => DateTime(year, month + 1, 0).day;

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'package:flutter/services.dart';
 import '../models/app_models.dart';
 import '../platform/platform.dart';
 import 'app_log.dart';
@@ -31,6 +30,8 @@ class BackupService {
       ..remove('pinHash')
       ..remove('e2eePassphrase')
       ..remove('notionToken')
+      ..remove('notionDatabaseId')
+      ..remove('notionTasksDatabaseId')
       ..remove('syncUserId')
       ..remove('supabaseUrl')
       ..remove('supabaseAnonKey');
@@ -122,9 +123,6 @@ class BackupService {
 
   static Future<void> shareBackup(AppSettings settings) async {
     final jsonStr = await exportAllToJson(settings);
-    if (!AppDependencies.current.capabilities.isDesktop) {
-      await Clipboard.setData(ClipboardData(text: jsonStr));
-    }
     await AppDependencies.current.files.shareText(
       jsonStr,
       subject: 'نسخة احتياطية — تطبيق ساعتي',

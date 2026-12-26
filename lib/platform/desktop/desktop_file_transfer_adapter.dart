@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import '../file_transfer_adapter.dart';
+export '../file_transfer_adapter.dart' show sanitizeFileName;
 import 'desktop_file_dialogs.dart';
 
 /// Writes [text] to the OS clipboard. Injected so a test can prove the
@@ -84,16 +85,6 @@ class DesktopFileTransferAdapter extends FileTransferAdapter {
       return false;
     }
   }
-}
-
-/// Makes [name] safe to hand to a Windows Save dialog: no directory
-/// separators, none of `\ / : * ? " < > |`, no trailing dot or space, and
-/// never empty.
-String sanitizeFileName(String name) {
-  var cleaned = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '_').trim();
-  cleaned = cleaned.replaceFirst(RegExp(r'[. ]+$'), '');
-  if (cleaned.isEmpty) return 'saaty-export';
-  return cleaned;
 }
 
 /// Adds the expected extension to [path] when the user typed a bare name.
