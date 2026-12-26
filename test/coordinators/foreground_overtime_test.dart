@@ -216,4 +216,88 @@ void main() {
     expect(args['overtime'], isTrue);
     expect(args['totalSec'], 1500);
   });
+
+  test('backgrounding while counting down passes overtime: false to the service '
+      '(#154)', () async {
+    state.settings = state.settings.copyWith(
+      overtimeEnabled: true,
+      foregroundTimerServiceEnabled: true,
+    );
+    final timer = build();
+    addTearDown(timer.dispose);
+    timer.start();
+
+    final fgArgs = calls
+        .lastWhere((c) => c.method == 'startForegroundTimer')
+        .arguments as Map;
+    expect(fgArgs['overtime'], isTrue);
+
+    advance(60);
+    await timer.handleAppPaused();
+    final bgArgs = calls
+        .lastWhere((c) => c.method == 'startForegroundTimer')
+        .arguments as Map;
+    expect(bgArgs['overtime'], isFalse);
+
+    // Returning before zero re-enables overtime on the foreground service.
+    advance(60);
+    await timer.handleAppResumed();
+    final resumedArgs = calls
+        .lastWhere((c) => c.method == 'startForegroundTimer')
+        .arguments as Map;
+    expect(resumedArgs['overtime'], isTrue);
+  });
+
+  test('backgrounding while already in foreground overtime stops the service '
+      '(#154)', () async {
+    state.settings = state.settings.copyWith(
+      overtimeEnabled: true,
+      foregroundTimerServiceEnabled: true,
+    );
+    final timer = build();
+    addTearDown(timer.dispose);
+    timer.start();
+    advance(state.settings.focusMinutes * 60 + 30);
+    await timer.handleAppResumed();
+    calls.clear();
+
+    await timer.handleAppPaused();
+    expect(
+      calls.any((c) => c.method == 'stopForegroundTimer'),
+      isTrue,
+      reason: 'the lock-screen chronometer must not keep counting up in the '
+          'background',
+    );
+    expect(calls.any((c) => c.method == 'startForegroundTimer'), isFalse);
+  });
+
+  test('shade resume from before zero whose end passed while backgrounded does '
+      'not absorb the gap as overtime (#154)', () async {
+    state.settings = state.settings.copyWith(
+      overtimeEnabled: true,
+      foregroundTimerServiceEnabled: true,
+    );
+    final timer = build();
+    addTearDown(timer.dispose);
+    timer.start();
+    final plannedEndMs = timer.endTimeEpochMs!;
+    advance(60);
+    await timer.handleAppPaused();
+
+    // User resumed in shade while still before zero, then left app for 10h.
+    await writeAction({
+      'action': 'resume',
+      'remainingSec': state.settings.focusMinutes * 60 - 60,
+      'endTimeMs': plannedEndMs,
+      'ts': now.millisecondsSinceEpoch,
+    });
+    advance(10 * 3600);
+    await timer.handleAppResumed();
+
+    expect(timer.running, isFalse);
+    final row = state.pomodoroSessions.single;
+    expect(row.durationMinutes, state.settings.focusMinutes);
+    expect(row.plannedMinutes, state.settings.focusMinutes);
+    expect(row.endedReason, 'completed');
+  });
 }

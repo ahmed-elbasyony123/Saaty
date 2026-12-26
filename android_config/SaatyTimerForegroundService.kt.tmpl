@@ -131,6 +131,8 @@ class SaatyTimerForegroundService : Service() {
                 handler.removeCallbacks(tickRunnable)
                 if (remSec > 0 || overtimeEnabled) {
                     handler.postDelayed(tickRunnable, 1000L)
+                } else {
+                    stopServiceClean()
                 }
                 return START_STICKY
             }
@@ -322,7 +324,7 @@ class SaatyTimerForegroundService : Service() {
         // end. Counting down to it is the countdown; counting up from it is the
         // overtime, which is why one anchor serves both and the notification
         // never has to be told the elapsed time (#112).
-        if (!isPaused && endTimeMs > 0L) {
+        if (!isPaused && endTimeMs > 0L && (remainingSec > 0 || overtimeEnabled)) {
             builder.setUsesChronometer(true)
             builder.setWhen(endTimeMs)
             builder.setShowWhen(true)

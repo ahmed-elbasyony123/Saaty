@@ -254,20 +254,15 @@ void main() {
     });
   });
 
-  group('an abandoned session', () {
-    test('is recorded as abandoned, not completed, with its real start',
+  group('an expired restored session (#154)', () {
+    test('is recorded as completed at planned length, with its real start',
         () async {
-      // With overtime on, a session that ran past its end is not interrupted:
-      // it resumes and keeps counting up. Abandonment is the other case, where
-      // the phase was meant to end and the app was not there to see it.
       state.settings = state.settings.copyWith(overtimeEnabled: false);
       final timer = build();
       timer.start();
       final startedAtMs = now.millisecondsSinceEpoch;
+      final planned = timer.plannedMinutes;
       advance(300);
-      // The tick is what credits focus minutes, and the snapshot carries what
-      // was credited, so it has to run before the process "dies".
-      await timer.handleAppResumed();
       // Snapshot the running session, then simulate the process dying: a new
       // controller restores the snapshot after the end time has gone by.
       await timer.handleAppPaused();
@@ -280,12 +275,14 @@ void main() {
       final rows = await data.getAllPomodoroSessions();
       expect(rows, hasLength(1));
       final row = rows.single;
-      expect(row.endedReason, PomodoroSession.reasonAbandoned);
+      expect(row.endedReason, PomodoroSession.reasonCompleted);
+      expect(row.durationMinutes, planned);
+      expect(row.plannedMinutes, planned);
       expect(row.startedAt, startedAtMs);
-      expect(row.countsAsSession, isFalse);
-      expect(row.xpEarned, 0);
-      expect(state.pomodorosToday, 0);
-      expect(state.settings.totalPomodoros, 0);
+      expect(row.countsAsSession, isTrue);
+      expect(row.xpEarned, greaterThan(0));
+      expect(state.pomodorosToday, 1);
+      expect(state.settings.totalPomodoros, 1);
     });
   });
 }
