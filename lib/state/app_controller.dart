@@ -975,6 +975,9 @@ class AppController extends ChangeNotifier {
 
   Future<void> deleteGoal(String id) => journal.deleteGoal(id);
 
+  Future<void> deleteMilestone(String goalId, String milestoneId) =>
+      journal.deleteMilestone(goalId, milestoneId);
+
   Future<void> toggleMilestone(String goalId, String milestoneId, bool done) =>
       journal.toggleMilestone(goalId, milestoneId, done);
 

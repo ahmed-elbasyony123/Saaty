@@ -329,12 +329,88 @@ class JournalGoalsController {
   }
 
   Future<void> deleteGoal(String id) async {
+    Goal? removed;
+    for (final g in state.goals) {
+      if (g.id == id) {
+        removed = g;
+        break;
+      }
+    }
     await dependencies.data.deleteGoal(id);
     state.goals = await dependencies.data.getAllGoals();
     if (state.currentGoalId == id) {
       state.currentGoalId = null;
       state.currentMilestoneId = null;
     }
+    hooks.onChanged();
+    hooks.scheduleCloudSync();
+    unawaited(hooks.syncGoalDeadlineReminders());
+
+    final deleted = removed;
+    hooks.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 5),
+        content: const Text('تم حذف الهدف'),
+        action: deleted == null
+            ? null
+            : SnackBarAction(
+                label: 'تراجع',
+                onPressed: () {
+                  unawaited(saveGoal(deleted));
+                },
+              ),
+      ),
+    );
+  }
+
+  /// Removes a single subtask from [goalId] and offers a 5-second undo SnackBar.
+  Future<void> deleteMilestone(String goalId, String milestoneId) async {
+    final idx = state.goals.indexWhere((g) => g.id == goalId);
+    if (idx < 0) return;
+    final goal = state.goals[idx];
+    final mIdx = goal.milestones.indexWhere((m) => m.id == milestoneId);
+    if (mIdx < 0) return;
+    final removed = goal.milestones[mIdx];
+    final updatedMs = [...goal.milestones]..removeAt(mIdx);
+    await dependencies.data.upsertGoal(goal.copyWith(milestones: updatedMs));
+    state.goals = await dependencies.data.getAllGoals();
+    if (state.currentGoalId == goalId &&
+        state.currentMilestoneId == milestoneId) {
+      state.currentMilestoneId = null;
+    }
+    hooks.onChanged();
+    hooks.scheduleCloudSync();
+    unawaited(hooks.syncGoalDeadlineReminders());
+
+    hooks.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 5),
+        content: const Text('تم حذف المهمة'),
+        action: SnackBarAction(
+          label: 'تراجع',
+          onPressed: () {
+            unawaited(restoreMilestone(goalId, removed, index: mIdx));
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Re-inserts a previously deleted subtask into [goalId] at [index] (or end).
+  Future<void> restoreMilestone(
+    String goalId,
+    GoalMilestone milestone, {
+    int? index,
+  }) async {
+    final idx = state.goals.indexWhere((g) => g.id == goalId);
+    if (idx < 0) return;
+    final goal = state.goals[idx];
+    if (goal.milestones.any((m) => m.id == milestone.id)) return;
+    final updatedMs = [...goal.milestones];
+    final insertAt = (index ?? updatedMs.length).clamp(0, updatedMs.length);
+    updatedMs.insert(insertAt, milestone);
+    await dependencies.data.upsertGoal(goal.copyWith(milestones: updatedMs));
+    state.goals = await dependencies.data.getAllGoals();
     hooks.onChanged();
     hooks.scheduleCloudSync();
     unawaited(hooks.syncGoalDeadlineReminders());

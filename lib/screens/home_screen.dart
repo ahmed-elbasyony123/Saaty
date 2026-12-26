@@ -75,6 +75,7 @@ class HomeScreen extends StatefulWidget {
   final ValueChanged<String?>? onMilestoneChanged;
   final void Function(String goalId, String milestoneId, bool done)?
   onToggleMilestone;
+  final ValueChanged<bool>? onFlipToFocusChanged;
   final void Function({
     int? hour,
     String? dateKey,
@@ -112,6 +113,7 @@ class HomeScreen extends StatefulWidget {
     required this.onGoalChanged,
     this.onMilestoneChanged,
     this.onToggleMilestone,
+    this.onFlipToFocusChanged,
     required this.onOpenCheckin,
     this.autoStartPomodoroSignal = 0,
     this.pomodoroControlSignal = 0,
@@ -553,6 +555,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _session.startFocusSessionNow();
   }
 
+  bool get _hasCrossDeviceBanner =>
+      _session.isRemoteControlled ||
+      _session.isHandoffRequestedByMe ||
+      _session.canRequestHandoff;
+
   Widget _buildCrossDeviceBanner(
     BuildContext context, {
     bool showClockAndTask = false,
@@ -854,7 +861,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ? () => unawaited(AppDependencies.current.miniMode.toggle())
               : null,
           isRemoteControlled: _session.isRemoteControlled,
-          crossDeviceBanner: _buildCrossDeviceBanner(context),
+          crossDeviceBanner: _hasCrossDeviceBanner
+              ? _buildCrossDeviceBanner(context)
+              : null,
+          footerChips: _buildTabletFocusChips(context),
           flipClockMode: _flipClockMode,
           flipClockTheme: _flipClockTheme,
           onToggleFlipClock: () {
@@ -1026,8 +1036,118 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onSaveSession: _saveSessionToJournal,
       onMinimizeTimer: _session.minimizeTimer,
       isRemoteControlled: _session.isRemoteControlled,
-      crossDeviceBanner: _buildCrossDeviceBanner(context),
+      crossDeviceBanner: _hasCrossDeviceBanner
+          ? _buildCrossDeviceBanner(context)
+          : null,
       onExitRemoteView: () => _session.setCinemaMode(false),
+    );
+  }
+
+  /// Android-only focus controls (Strict Mode & Flip to Focus) rendered inside
+  /// the wide card layout so tablets keep full parity with phones while Windows
+  /// desktop remains untouched.
+  Widget? _buildTabletFocusChips(BuildContext context) {
+    final showHardMode = _supportsHardMode;
+    final showFlipToFocus =
+        _caps.supportsFlipToFocus &&
+        (widget.onFlipToFocusChanged != null ||
+            widget.settings.flipToFocusEnabled);
+    if (!showHardMode && !showFlipToFocus) return null;
+
+    final palette = SaatyPaletteScope.paletteOf(context);
+    final hardMode = _session.hardMode;
+    final flipEnabled = widget.settings.flipToFocusEnabled;
+
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        if (showHardMode)
+          FilterChip(
+            key: const Key('tablet_hard_mode_chip'),
+            selected: hardMode,
+            onSelected: (v) {
+              HapticService.select();
+              SoundService.select();
+              _session.setHardMode(v);
+            },
+            avatar: Icon(
+              hardMode ? Icons.lock_rounded : Icons.lock_open_rounded,
+              size: 15,
+              color: hardMode ? Colors.white : palette.accent,
+            ),
+            label: Text(
+              hardMode ? 'الوضع الصارم مفعّل (+25% XP)' : 'الوضع الصارم',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: hardMode ? Colors.white : palette.inkPrimary,
+              ),
+            ),
+            selectedColor: const Color(0xFFDC2626),
+            backgroundColor: palette.sidebar,
+            side: BorderSide(
+              color: hardMode ? const Color(0xFFDC2626) : palette.border,
+            ),
+            checkmarkColor: Colors.white,
+            visualDensity: VisualDensity.compact,
+          ),
+        if (showFlipToFocus)
+          widget.onFlipToFocusChanged != null
+              ? FilterChip(
+                  key: const Key('tablet_flip_to_focus_chip'),
+                  selected: flipEnabled,
+                  onSelected: (v) {
+                    HapticService.select();
+                    SoundService.select();
+                    widget.onFlipToFocusChanged!(v);
+                  },
+                  avatar: Icon(
+                    Icons.screen_rotation_rounded,
+                    size: 15,
+                    color: flipEnabled ? palette.accentOn : palette.accent,
+                  ),
+                  label: Text(
+                    flipEnabled
+                        ? 'اقلب الجهاز للتركيز مفعّل ↻'
+                        : 'اقلب الجهاز للتركيز ↻',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: flipEnabled
+                          ? palette.accentOn
+                          : palette.inkPrimary,
+                    ),
+                  ),
+                  selectedColor: palette.accent,
+                  backgroundColor: palette.sidebar,
+                  side: BorderSide(
+                    color: flipEnabled ? palette.accent : palette.border,
+                  ),
+                  checkmarkColor: palette.accentOn,
+                  visualDensity: VisualDensity.compact,
+                )
+              : Chip(
+                  key: const Key('tablet_flip_to_focus_chip'),
+                  avatar: Icon(
+                    Icons.screen_rotation_rounded,
+                    size: 15,
+                    color: palette.accent,
+                  ),
+                  label: Text(
+                    'اقلب الجهاز للتركيز ↻',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: palette.inkPrimary,
+                    ),
+                  ),
+                  backgroundColor: palette.sidebar,
+                  side: BorderSide(color: palette.border),
+                  visualDensity: VisualDensity.compact,
+                ),
+      ],
     );
   }
 

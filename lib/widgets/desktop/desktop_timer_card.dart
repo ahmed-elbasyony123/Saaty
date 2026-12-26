@@ -49,6 +49,7 @@ class DesktopTimerCard extends StatefulWidget {
     this.flipClockTheme = FlipClockTheme.app,
     this.onToggleFlipClock,
     this.onOpenFlipClockFullScreen,
+    this.footerChips,
   });
 
   /// e.g. "جلسة تركيز".
@@ -120,6 +121,10 @@ class DesktopTimerCard extends StatefulWidget {
 
   /// Optional callback to launch the full-screen Flip Clock view.
   final VoidCallback? onOpenFlipClockFullScreen;
+
+  /// Optional platform-gated chips (e.g. Android tablet Hard Mode and
+  /// Flip to Focus controls) rendered under the timer metadata.
+  final Widget? footerChips;
 
   @override
   State<DesktopTimerCard> createState() => _DesktopTimerCardState();
@@ -389,6 +394,10 @@ class _DesktopTimerCardState extends State<DesktopTimerCard> {
               textAlign: TextAlign.center,
               style: SaatyType.bodyStyle(palette.inkTertiary, size: 10.5),
             ),
+          ],
+          if (widget.footerChips != null) ...[
+            const SizedBox(height: 10),
+            Center(child: widget.footerChips!),
           ],
           const SizedBox(height: 14),
           if (widget.isRemoteControlled) ...[

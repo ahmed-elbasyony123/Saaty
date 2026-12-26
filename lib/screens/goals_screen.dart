@@ -9,6 +9,7 @@ import '../services/haptic_service.dart';
 import '../services/sound_service.dart';
 import '../widgets/milestone_priority.dart';
 import '../widgets/milestone_recurrence.dart';
+import '../widgets/swipe_reveal_delete.dart';
 
 class GoalsScreen extends StatefulWidget {
   final List<Goal> goals;
@@ -21,6 +22,7 @@ class GoalsScreen extends StatefulWidget {
   final ValueChanged<String> onDeleteGoal;
   final void Function(String goalId, String milestoneId, bool done)
   onToggleMilestone;
+  final void Function(String goalId, String milestoneId)? onDeleteMilestone;
   final ValueChanged<String> onAddHour;
   final ValueChanged<Goal> onFocusGoal;
   final void Function(String goalId, int oldIndex, int newIndex)
@@ -47,6 +49,7 @@ class GoalsScreen extends StatefulWidget {
     this.pomodoroSessions = const [],
     required this.onSaveGoal,
     required this.onDeleteGoal,
+    this.onDeleteMilestone,
     required this.onToggleMilestone,
     required this.onAddHour,
     required this.onFocusGoal,
@@ -61,9 +64,16 @@ class GoalsScreen extends StatefulWidget {
 }
 
 class _GoalsScreenState extends State<GoalsScreen> {
+  final SwipeRevealController _swipeController = SwipeRevealController();
   String? _selectedProject;
   String? _selectedTag;
   bool _onlyNoProject = false;
+
+  @override
+  void dispose() {
+    _swipeController.dispose();
+    super.dispose();
+  }
 
   List<Goal> get goals => widget.goals;
   List<JournalEntry> get entries => widget.entries;
@@ -297,71 +307,96 @@ class _GoalsScreenState extends State<GoalsScreen> {
   @override
   Widget build(BuildContext context) {
     final desktop = SaatyPaletteScope.maybeMetricsOf(context);
-    if (desktop != null) return _buildDesktop(context);
-    return Scaffold(
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          if (onOpenQuickAdd != null) ...[
-            FloatingActionButton.small(
-              heroTag: 'quick-add',
-              tooltip: 'إضافة سريعة',
-              onPressed: onOpenQuickAdd,
-              child: const Icon(Icons.bolt_rounded),
+    if (desktop != null) {
+      return SwipeRevealScope(
+        controller: _swipeController,
+        child: _buildDesktop(context),
+      );
+    }
+    return SwipeRevealScope(
+      controller: _swipeController,
+      child: Scaffold(
+        floatingActionButton: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (onOpenQuickAdd != null) ...[
+              FloatingActionButton.small(
+                heroTag: 'quick-add',
+                tooltip: 'إضافة سريعة',
+                onPressed: onOpenQuickAdd,
+                child: const Icon(Icons.bolt_rounded),
+              ),
+              const SizedBox(height: 10),
+            ],
+            FloatingActionButton.extended(
+              onPressed: () => _openGoalDialog(context),
+              icon: const Icon(Icons.add),
+              label: const Text('هدف جديد'),
             ),
-            const SizedBox(height: 10),
           ],
-          FloatingActionButton.extended(
-            onPressed: () => _openGoalDialog(context),
-            icon: const Icon(Icons.add),
-            label: const Text('هدف جديد'),
-          ),
-        ],
+        ),
+        body: goals.isEmpty
+            ? const Center(child: Text('أضف أول هدف لك للبدء 🎯'))
+            : Builder(
+                builder: (context) {
+                  final visible = _filteredGoals;
+                  final showGrouped = _selectedProject == null &&
+                      !_onlyNoProject &&
+                      _allProjects.isNotEmpty;
+                  return ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 112),
+                    children: [
+                      _buildFilterStrip(context),
+                      if (visible.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(
+                            child: Text('لا توجد أهداف مطابقة لهذا الفلتر.'),
+                          ),
+                        )
+                      else if (showGrouped)
+                        ..._buildGroupedMobile(context, visible)
+                      else
+                        for (final g in visible) _mobileGoalCard(context, g),
+                    ],
+                  );
+                },
+              ),
       ),
-      body: goals.isEmpty
-          ? const Center(child: Text('أضف أول هدف لك للبدء 🎯'))
-          : Builder(
-              builder: (context) {
-                final visible = _filteredGoals;
-                final showGrouped = _selectedProject == null &&
-                    !_onlyNoProject &&
-                    _allProjects.isNotEmpty;
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 112),
-                  children: [
-                    _buildFilterStrip(context),
-                    if (visible.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(
-                          child: Text('لا توجد أهداف مطابقة لهذا الفلتر.'),
-                        ),
-                      )
-                    else if (showGrouped)
-                      ..._buildGroupedMobile(context, visible)
-                    else
-                      for (final g in visible) _mobileGoalCard(context, g),
-                  ],
-                );
-              },
-            ),
     );
   }
 
-  Widget _mobileGoalCard(BuildContext context, Goal g) => Card(
-        elevation: 0,
-        margin: const EdgeInsets.only(bottom: 12),
-        shape: RoundedRectangleBorder(
+  Widget _mobileGoalCard(BuildContext context, Goal g) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: SwipeRevealDelete(
+          itemId: 'goal_${g.id}',
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant,
+          deleteButtonKey: Key('goal_swipe_delete_${g.id}'),
+          onDelete: () => onDeleteGoal(g.id),
+          child: Card(
+            elevation: 0,
+            margin: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: _goalBody(context, g),
+            ),
           ),
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: _goalBody(context, g),
-        ),
+      );
+
+  Widget _desktopGoalCard(BuildContext context, Goal g) => SwipeRevealDelete(
+        itemId: 'goal_${g.id}',
+        borderRadius: BorderRadius.circular(SaatyShape.cardRadius),
+        deleteButtonKey: Key('goal_swipe_delete_${g.id}'),
+        onDelete: () => onDeleteGoal(g.id),
+        child: DesktopCard(child: _goalBody(context, g)),
       );
 
   List<Widget> _buildGroupedMobile(BuildContext context, List<Goal> list) {
@@ -469,8 +504,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
             DesktopGridFlow(
               span: 6,
               children: [
-                for (final g in visible)
-                  DesktopCard(child: _goalBody(context, g)),
+                for (final g in visible) _desktopGoalCard(context, g),
               ],
             ),
         ],
@@ -518,8 +552,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
         DesktopGridFlow(
           span: 6,
           children: [
-            for (final g in grouped[key]!)
-              DesktopCard(child: _goalBody(context, g)),
+            for (final g in grouped[key]!) _desktopGoalCard(context, g),
           ],
         ),
       );
@@ -664,83 +697,92 @@ class _GoalsScreenState extends State<GoalsScreen> {
               return ReorderableDelayedDragStartListener(
                 key: ValueKey('${g.id}_${m.id}'),
                 index: i,
-                child: CheckboxListTile(
-                  value: m.done,
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: Text(
-                    m.text,
-                    style: TextStyle(
-                      decoration: m.done ? TextDecoration.lineThrough : null,
+                child: SwipeRevealDelete(
+                  itemId: 'ms_${g.id}_${m.id}',
+                  enabled: widget.onDeleteMilestone != null,
+                  actionWidth: 76,
+                  borderRadius: BorderRadius.circular(10),
+                  deleteButtonKey: Key('milestone_swipe_delete_${g.id}_${m.id}'),
+                  onDelete: () =>
+                      widget.onDeleteMilestone?.call(g.id, m.id),
+                  child: CheckboxListTile(
+                    value: m.done,
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Text(
+                      m.text,
+                      style: TextStyle(
+                        decoration: m.done ? TextDecoration.lineThrough : null,
+                      ),
                     ),
-                  ),
-                  secondary: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // The rank rides on the row itself: one tap opens the
-                      // five options, and picking one is the write. The list
-                      // keeps the user's manual order here; only the timer's
-                      // picker sorts by priority (#100).
-                      MilestonePriorityChip(
-                        priority: m.priority,
-                        onChanged: onSetMilestonePriority == null
-                            ? null
-                            : (picked) => onSetMilestonePriority!(
-                                g.id,
-                                m.id,
-                                picked,
+                    secondary: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // The rank rides on the row itself: one tap opens the
+                        // five options, and picking one is the write. The list
+                        // keeps the user's manual order here; only the timer's
+                        // picker sorts by priority (#100).
+                        MilestonePriorityChip(
+                          priority: m.priority,
+                          onChanged: onSetMilestonePriority == null
+                              ? null
+                              : (picked) => onSetMilestonePriority!(
+                                  g.id,
+                                  m.id,
+                                  picked,
+                                ),
+                        ),
+                        const SizedBox(width: 4),
+                        // The repeat rule rides on the row too: a tap opens the
+                        // picker, and saving is the write (#102).
+                        MilestoneRecurrenceChip(
+                          recurrence: m.recurrence,
+                          onChanged: onSetMilestoneRecurrence == null
+                              ? null
+                              : (picked) => onSetMilestoneRecurrence!(
+                                  g.id,
+                                  m.id,
+                                  picked,
+                                ),
+                        ),
+                        if (m.spentMinutes > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cs.primaryContainer.withValues(alpha: 0.6),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '⏱ ${formatDurationMinutesArabic(m.spentMinutes)}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: cs.onPrimaryContainer,
                               ),
-                      ),
-                      const SizedBox(width: 4),
-                      // The repeat rule rides on the row too: a tap opens the
-                      // picker, and saving is the write (#102).
-                      MilestoneRecurrenceChip(
-                        recurrence: m.recurrence,
-                        onChanged: onSetMilestoneRecurrence == null
-                            ? null
-                            : (picked) => onSetMilestoneRecurrence!(
-                                g.id,
-                                m.id,
-                                picked,
-                              ),
-                      ),
-                      if (m.spentMinutes > 0)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cs.primaryContainer.withOpacity(0.6),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '⏱ ${formatDurationMinutesArabic(m.spentMinutes)}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: cs.onPrimaryContainer,
                             ),
                           ),
+                        const SizedBox(width: 2),
+                        Icon(
+                          Icons.drag_indicator_rounded,
+                          size: 18,
+                          color: cs.outline,
                         ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        Icons.drag_indicator_rounded,
-                        size: 18,
-                        color: cs.outline,
-                      ),
-                    ],
+                      ],
+                    ),
+                    onChanged: (v) {
+                      if (v == true) {
+                        HapticService.success();
+                        SoundService.milestoneDone();
+                      } else {
+                        HapticService.tap();
+                      }
+                      onToggleMilestone(g.id, m.id, v ?? false);
+                    },
                   ),
-                  onChanged: (v) {
-                    if (v == true) {
-                      HapticService.success();
-                      SoundService.milestoneDone();
-                    } else {
-                      HapticService.tap();
-                    }
-                    onToggleMilestone(g.id, m.id, v ?? false);
-                  },
                 ),
               );
             },

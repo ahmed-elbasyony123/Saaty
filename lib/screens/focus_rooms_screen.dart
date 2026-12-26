@@ -218,31 +218,85 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
       );
       return;
     }
+    const presetDurations = [15, 25, 45, 50, 60, 90];
+    int selectedDuration = widget.settings.focusMinutes.clamp(5, 120);
     final ok = await showDialog<bool>(
       context: context,
-      builder: (dCtx) => AlertDialog(
-        title: const Text('إنشاء غرفة خاصة'),
-        content: TextField(
-          controller: _titleCtrl,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'اسم الغرفة',
-            border: OutlineInputBorder(),
-            isDense: true,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (dCtx, setDialogState) => AlertDialog(
+          title: const Text('إنشاء غرفة خاصة'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: _titleCtrl,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'اسم الغرفة',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'مدة الجلسة: $selectedDuration دقيقة',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final min in presetDurations)
+                      ChoiceChip(
+                        key: Key('focus_room_duration_$min'),
+                        label: Text('$min د'),
+                        selected: selectedDuration == min,
+                        onSelected: (_) {
+                          HapticService.select();
+                          setDialogState(() => selectedDuration = min);
+                        },
+                      ),
+                  ],
+                ),
+                Slider(
+                  key: const Key('focus_room_duration_slider'),
+                  value: selectedDuration.toDouble().clamp(5, 120),
+                  min: 5,
+                  max: 120,
+                  divisions: 23,
+                  label: '$selectedDuration دقيقة',
+                  onChanged: (v) {
+                    setDialogState(() => selectedDuration = v.round());
+                  },
+                ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dCtx).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dCtx).pop(true),
+              child: const Text('إنشاء'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dCtx).pop(false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.of(dCtx).pop(true), child: const Text('إنشاء')),
-        ],
       ),
     );
     if (ok != true || !mounted) return;
-    final title = _titleCtrl.text.trim().isEmpty ? 'غرفة ${widget.userName} الخاصة' : _titleCtrl.text.trim();
+    final title = _titleCtrl.text.trim().isEmpty
+        ? 'غرفة ${widget.userName} الخاصة'
+        : _titleCtrl.text.trim();
     _titleCtrl.clear();
     final res = await FocusRoomService.createRoom(
       widget.settings,
       title: title,
+      durationMin: selectedDuration,
       isPrivate: true,
     );
     if (!res.ok || res.data == null) {

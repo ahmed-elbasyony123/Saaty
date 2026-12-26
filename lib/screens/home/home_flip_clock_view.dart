@@ -288,8 +288,28 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
                     maxTileHeight = 410;
                   }
 
+                  final showMeta = maxH >= 520 && !widget.isRemoteControlled;
+                  final hasBanner = widget.crossDeviceBanner != null;
                   final heroClearanceTop = isCompactHeight ? 52.0 : 68.0;
-                  final heroClearanceBottom = isCompactHeight ? 58.0 : 96.0;
+                  final double heroClearanceBottom;
+                  if (isCompactHeight) {
+                    heroClearanceBottom = 58.0;
+                  } else if (!showMeta) {
+                    heroClearanceBottom = hasBanner ? 140.0 : 96.0;
+                  } else {
+                    // Reserve full room for rounds + subtask chip (which wraps
+                    // on narrow portrait phones) + controls + optional banner
+                    // so the progress bar never overlaps the bottom chrome.
+                    final metaReserve = maxW < 480 ? 78.0 : 46.0;
+                    const controlsReserve = 58.0;
+                    final bannerReserve = hasBanner ? 58.0 : 0.0;
+                    heroClearanceBottom =
+                        edgeVPad +
+                        metaReserve +
+                        controlsReserve +
+                        bannerReserve +
+                        12.0;
+                  }
 
                   final heroContent = Column(
                     mainAxisSize: MainAxisSize.min,
@@ -392,7 +412,7 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
                             ignoring: !_chromeVisible,
                             child: _bottomChrome(
                               colors,
-                              showMeta: maxH >= 520 && !widget.isRemoteControlled,
+                              showMeta: showMeta,
                             ),
                           ),
                         ),
@@ -414,6 +434,18 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
     required bool isAmoled,
     required bool narrow,
   }) {
+    final compactPadding = narrow ? const EdgeInsets.all(6) : null;
+    final compactConstraints = narrow
+        ? const BoxConstraints(minWidth: 36, minHeight: 36)
+        : null;
+    final compactDensity = narrow ? VisualDensity.compact : null;
+    final compactStyle = narrow
+        ? IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: const Size(36, 36),
+            padding: const EdgeInsets.all(6),
+          )
+        : null;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -496,12 +528,20 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
             IconButton(
               key: const Key('flip_clock_palette_btn'),
               tooltip: 'تغيير ألوان الساعة',
+              padding: compactPadding,
+              constraints: compactConstraints,
+              visualDensity: compactDensity,
               style: _paletteOpen
                   ? IconButton.styleFrom(
                       backgroundColor: colors.accent.withValues(alpha: 0.2),
                       foregroundColor: colors.accent,
+                      tapTargetSize: narrow
+                          ? MaterialTapTargetSize.shrinkWrap
+                          : null,
+                      minimumSize: narrow ? const Size(36, 36) : null,
+                      padding: compactPadding,
                     )
-                  : null,
+                  : compactStyle,
               onPressed: _togglePalette,
               icon: Icon(
                 Icons.palette_outlined,
@@ -512,12 +552,20 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
             IconButton(
               key: const Key('flip_clock_amoled_btn'),
               tooltip: isAmoled ? 'إيقاف وضع AMOLED' : 'وضع AMOLED الأسود',
+              padding: compactPadding,
+              constraints: compactConstraints,
+              visualDensity: compactDensity,
               style: isAmoled
                   ? IconButton.styleFrom(
                       backgroundColor: colors.accent.withValues(alpha: 0.2),
                       foregroundColor: colors.accent,
+                      tapTargetSize: narrow
+                          ? MaterialTapTargetSize.shrinkWrap
+                          : null,
+                      minimumSize: narrow ? const Size(36, 36) : null,
+                      padding: compactPadding,
                     )
-                  : null,
+                  : compactStyle,
               onPressed: _handleToggleAmoled,
               icon: Icon(
                 Icons.nights_stay_rounded,
@@ -528,6 +576,10 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
             IconButton(
               key: const Key('flip_clock_toggle_btn'),
               tooltip: 'العودة للمؤقت الدائري',
+              padding: compactPadding,
+              constraints: compactConstraints,
+              visualDensity: compactDensity,
+              style: compactStyle,
               onPressed: () {
                 HapticService.select();
                 widget.onExitFlipClock();
@@ -543,6 +595,10 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
                 widget.onMinimizeTimer != null)
               IconButton(
                 tooltip: 'تصغير للشريط العائم',
+                padding: compactPadding,
+                constraints: compactConstraints,
+                visualDensity: compactDensity,
+                style: compactStyle,
                 onPressed: () {
                   HapticService.tap();
                   widget.onNotifyFloatingTimer();
@@ -557,6 +613,10 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
             if (narrow)
               IconButton(
                 tooltip: 'إنهاء الجلسة',
+                padding: compactPadding,
+                constraints: compactConstraints,
+                visualDensity: compactDensity,
+                style: compactStyle,
                 onPressed: () {
                   _revealChrome();
                   widget.onCancelSession();

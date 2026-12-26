@@ -327,6 +327,11 @@ class _MainShellState extends State<MainShell> {
                               onGoalChanged: c.setGoal,
                               onMilestoneChanged: c.setMilestone,
                               onToggleMilestone: c.toggleMilestone,
+                              onFlipToFocusChanged: (v) => unawaited(
+                                c.updateSettings(
+                                  c.settings.copyWith(flipToFocusEnabled: v),
+                                ),
+                              ),
                               onOpenCheckin:
                                   ({
                                     hour,
@@ -479,6 +484,9 @@ class _MainShellState extends State<MainShell> {
                               onDeleteGoal: (id) async {
                                 await c.deleteGoal(id);
                               },
+                              onDeleteMilestone: (goalId, mId) async {
+                                await c.deleteMilestone(goalId, mId);
+                              },
                               onToggleMilestone: (goalId, mId, done) async {
                                 await c.toggleMilestone(goalId, mId, done);
                               },
@@ -509,6 +517,9 @@ class _MainShellState extends State<MainShell> {
                                 await c.toggleMilestone(goalId, mId, done);
                               },
                               onSetMilestonePriority: c.setMilestonePriority,
+                              onDeleteMilestone: (goalId, mId) async {
+                                await c.deleteMilestone(goalId, mId);
+                              },
                               onFocusGoal: c.focusGoal,
                               onAddForQuadrant: (priority) => showQuickAddSheet(
                                 context: ctx,
