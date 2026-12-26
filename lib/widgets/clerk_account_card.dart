@@ -642,6 +642,84 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_flow.isCancelled)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                            child: Card(
+                              key: const Key('clerk-cancelled-banner'),
+                              margin: EdgeInsets.zero,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.surfaceContainerHighest,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  8,
+                                  12,
+                                  8,
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Text(
+                                        'تم إلغاء انتظار تسجيل الدخول من المتصفح.',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => setState(_flow.retry),
+                                      child: const Text('إعادة المحاولة'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (_lastError != null && !_confirming)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                            child: Card(
+                              key: const Key('clerk-error-banner'),
+                              margin: EdgeInsets.zero,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.errorContainer,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.error_outline_rounded,
+                                      size: 18,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onErrorContainer,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        _lastError!,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onErrorContainer,
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 16,
+                                      ),
+                                      onPressed: () =>
+                                          setState(() => _lastError = null),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                         (_session?.isUnavailable == true)
                             ? _buildUnavailableCard(context)
                             : (widget.authContentOverride ??
@@ -694,69 +772,6 @@ class _ClerkLoginScreenState extends State<ClerkLoginScreen>
                 ),
               ),
             ),
-            if (_lastError != null && !_confirming)
-              Positioned(
-                left: 16,
-                right: 16,
-                top: _flow.isCancelled ? 64 : 8,
-                child: Card(
-                  color: Theme.of(context).colorScheme.errorContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.error_outline_rounded,
-                          size: 18,
-                          color: Theme.of(context).colorScheme.onErrorContainer,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _lastError!,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onErrorContainer,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 16),
-                          onPressed: () => setState(() => _lastError = null),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            if (_flow.isCancelled)
-              Positioned(
-                left: 16,
-                right: 16,
-                top: 8,
-                child: Card(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                    child: Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'تم إلغاء انتظار تسجيل الدخول من المتصفح.',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => setState(_flow.retry),
-                          child: const Text('إعادة المحاولة'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
             if (_confirming)
               Positioned.fill(
                 child: ColoredBox(
