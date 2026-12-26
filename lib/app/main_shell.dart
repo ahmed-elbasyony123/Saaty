@@ -24,7 +24,6 @@ import '../screens/streaks_screen.dart';
 import '../services/pomodoro_service.dart';
 import '../screens/summary_dashboard_screen.dart';
 import '../screens/watch_screen.dart';
-import '../services/clerk_auth_service.dart';
 import '../services/export_service.dart';
 import '../services/haptic_service.dart';
 import '../services/notification_service.dart';
@@ -157,7 +156,7 @@ class _MainShellState extends State<MainShell> {
           onClearLocalData: ({required bool onboardingDone}) =>
               c.resetLocalData(
                 onboardingDone: onboardingDone,
-                keepSyncUserId: ClerkAuthService.instance.userId,
+                clearSession: true,
               ),
           onResetCloudAccount: c.resetCloudAccount,
           syncStatus: c.syncStatus,

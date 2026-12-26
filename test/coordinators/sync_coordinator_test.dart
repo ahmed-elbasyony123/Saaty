@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:saaty_journal/models/app_models.dart';
 import 'package:saaty_journal/platform/platform.dart';
+import 'package:saaty_journal/services/sync_stamp_service.dart';
 import 'package:saaty_journal/services/sync_status.dart';
 import 'package:saaty_journal/state/app_session_state.dart';
 import 'package:saaty_journal/state/coordinators/sync_coordinator.dart';
@@ -29,6 +31,7 @@ void main() {
   SyncCoordinator build({
     CloudSyncGateway? gateway,
     ClerkSessionGateway? clerk,
+    SecureSecretStore? secrets,
   }) {
     final hooks = SessionHooks(
       onChanged: () => changed++,
@@ -52,6 +55,7 @@ void main() {
         reminders: reminders,
         cloudSync: gateway ?? cloudSync,
         clerk: clerk,
+        secrets: secrets,
       ),
       state: state,
       hooks: hooks,
@@ -145,6 +149,59 @@ void main() {
 
     expect(state.settings.syncUserId, isNotEmpty);
     expect(state.settings.onboardingDone, isFalse);
+  });
+
+  test('clearSession wipes clerk session, secrets, stamps, and sync id',
+      () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({
+      SharedPreferencesSyncStampStore.storageKey: '{"prefs":"stale"}',
+    });
+    final secrets = InMemorySecretStore();
+    var clearedClerk = 0;
+    await secrets.write(SecretKeys.e2eePassphrase, 'secret');
+    state.settings = AppSettings(syncUserId: 'old-user', displayName: 'Ahmed');
+    state.lastSyncMessage = 'synced';
+    state.consecutiveSyncFailures = 3;
+    state.syncStatus = SyncStatus.error;
+    state.passphraseBannerDismissed = true;
+    await data.upsertEntry(
+      JournalEntry(
+        id: 'e1',
+        date: '2020-01-01',
+        hour: 9,
+        text: 'old',
+        category: 'work',
+        mood: '😊',
+      ),
+    );
+    final sync = build(
+      secrets: secrets,
+      clerk: FakeClerkSessionGateway(
+        isConfigured: true,
+        isSignedIn: true,
+        userId: 'clerk_1',
+        onClearSession: () async => clearedClerk++,
+      ),
+    );
+
+    await sync.resetLocalData(
+      onboardingDone: false,
+      keepSyncUserId: 'old-user',
+      clearSession: true,
+    );
+
+    expect(clearedClerk, 1);
+    expect(await secrets.read(SecretKeys.e2eePassphrase), isNull);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(SharedPreferencesSyncStampStore.storageKey), isNull);
+    expect(await data.getAllEntries(), isEmpty);
+    expect(state.settings.syncUserId, isNot('old-user'));
+    expect(state.settings.onboardingDone, isFalse);
+    expect(state.lastSyncMessage, isEmpty);
+    expect(state.consecutiveSyncFailures, 0);
+    expect(state.syncStatus, SyncStatus.idle);
+    expect(state.passphraseBannerDismissed, isFalse);
   });
 
   test('deleting the cloud account keeps the current sync id', () async {

@@ -476,21 +476,39 @@ class SyncCoordinator {
   // ---------- Reset ----------
 
   /// Wipes all local data (rows + Saaty preferences) and returns the app to a
-  /// fresh session. Clerk sign-in is kept because Clerk has its own storage.
+  /// fresh session.
   ///
-  /// The passphrase stays: the cloud copy is still encrypted with it, and the
-  /// user needs it to read the account again.
+  /// When [clearSession] is true (a full device wipe from Settings), Clerk is
+  /// signed out, `clerk_sdk.json` is deleted, sync stamps and OS secrets are
+  /// cleared, and a fresh `syncUserId` is generated so nothing remains on the
+  /// device. When [clearSession] is false (used by cloud account reset), the
+  /// Clerk session and E2EE passphrase stay intact.
   Future<void> resetLocalData({
     required bool onboardingDone,
     String? keepSyncUserId,
+    bool clearSession = false,
   }) async {
+    if (clearSession) {
+      _clerkWasSignedIn = false;
+      try {
+        await dependencies.clerk.signOutAndClearSession();
+      } catch (e, st) {
+        logError('resetLocalData.clerk', e, st);
+      }
+      await _stampStore.clear();
+      try {
+        await dependencies.secrets.deleteAll();
+      } catch (e, st) {
+        logError('resetLocalData.secrets', e, st);
+      }
+    }
     try {
       await dependencies.data.clearAllData();
       await dependencies.settings.resetLocalPrefs();
     } catch (e, st) {
       logError('resetLocalData', e, st);
     }
-    final uid = keepSyncUserId?.trim() ?? '';
+    final uid = clearSession ? '' : (keepSyncUserId?.trim() ?? '');
     final fresh = AppSettings(
       syncUserId: uid.isEmpty ? SettingsService.newSyncId() : uid,
       onboardingDone: onboardingDone,
@@ -511,6 +529,12 @@ class SyncCoordinator {
     state.currentGoalId = null;
     state.currentMilestoneId = null;
     state.lastStreakRepairMonth = null;
+    if (clearSession) {
+      state.lastSyncMessage = '';
+      state.consecutiveSyncFailures = 0;
+      state.syncStatus = SyncStatus.idle;
+      state.passphraseBannerDismissed = false;
+    }
     state.tabIndex = 0;
     state.cinemaMode = false;
     state.unlocked = true;

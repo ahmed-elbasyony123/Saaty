@@ -117,6 +117,25 @@ class SaatyClerkPersistor implements clerk.Persistor {
     }
   }
 
+  /// Drops the in-memory cache, cancels any pending debounced write, and
+  /// deletes the persisted session file (`clerk_sdk.json`) from disk.
+  Future<void> clear() async {
+    _timer?.cancel();
+    _timer = null;
+    _cache.clear();
+    final target = _file ??
+        File(p.join((await _resolveDirectory()).path, ClerkSessionDirectory.fileName));
+    try {
+      if (await target.exists()) {
+        await target.delete();
+      }
+      _lastWriteFailed = false;
+    } catch (error, stack) {
+      _lastWriteFailed = true;
+      _report(error, stack);
+    }
+  }
+
   void _scheduleSave() {
     _timer?.cancel();
     _timer = Timer(writeDelay, () {

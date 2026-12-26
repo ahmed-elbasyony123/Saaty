@@ -51,8 +51,11 @@ app.
   enough: the app hides to the tray on `WM_CLOSE`, so `PrepareToInstall` ends
   the process explicitly (it checks the runner's single-instance mutex first)
   and waits for it to exit.
-- Never touches `%APPDATA%\Saaty\Saaty\`, which holds the SQLite database, the
-  Clerk session and settings. Upgrades and uninstalls leave it alone.
+- Upgrades never touch `%APPDATA%\Saaty\Saaty\`, which holds the SQLite
+  database, the Clerk session, settings, and secure-storage files. On
+  uninstall, the uninstaller deletes `%APPDATA%\Saaty\` and
+  `%LOCALAPPDATA%\Saaty\` unless the user opts into the unchecked-by-default
+  "Keep my Saaty data" checkbox.
 
 ## What is not verified
 

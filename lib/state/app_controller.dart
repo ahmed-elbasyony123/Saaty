@@ -895,10 +895,12 @@ class AppController extends ChangeNotifier {
   Future<void> resetLocalData({
     required bool onboardingDone,
     String? keepSyncUserId,
+    bool clearSession = false,
   }) =>
       sync.resetLocalData(
         onboardingDone: onboardingDone,
         keepSyncUserId: keepSyncUserId,
+        clearSession: clearSession,
       );
 
   /// Deletes the signed-in user's cloud rows, then wipes local data.

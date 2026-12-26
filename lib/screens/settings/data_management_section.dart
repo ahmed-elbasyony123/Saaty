@@ -71,7 +71,7 @@ class DataManagementSection extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
-                                'هيتم مسح كل السجلات والأهداف وسجلات النوم والـ XP والسلسلة من الموبايل فقط. حساب السحابة وتسجيل الدخول مش هيتأثروا.',
+                                'هيتم مسح كل السجلات والأهداف وسجلات النوم والإعدادات والـ XP والسلسلة، وتسجيل الخروج من الحساب على هذا الجهاز فقط. بياناتك المزامنة على السحابة مش هتتأثر.',
                               ),
                               const SizedBox(height: 8),
                               CheckboxListTile(

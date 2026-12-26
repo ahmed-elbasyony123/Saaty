@@ -1,7 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/widgets.dart';
+import 'package:path/path.dart' as p;
+
+import '../platform/clerk_session_directory.dart';
+import 'app_log.dart';
+import 'clerk_session_persistor.dart';
 
 /// Holds the current Clerk session so services can read the user id and token.
 class ClerkAuthService {
@@ -91,6 +97,36 @@ class ClerkAuthService {
       return jwt.isEmpty ? null : jwt;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Signs out of Clerk (best-effort when offline) and wipes the persisted
+  /// `clerk_sdk.json` session file so a local device reset leaves no account
+  /// behind.
+  Future<void> signOutAndClearSession() async {
+    final auth = _auth;
+    if (auth != null) {
+      try {
+        if (auth.user != null) {
+          await auth.signOut();
+        }
+      } catch (e, st) {
+        logError('clerkSignOut', e, st);
+      }
+      final persistor = auth.config.persistor;
+      if (persistor is SaatyClerkPersistor) {
+        await persistor.clear();
+        return;
+      }
+    }
+    try {
+      final dir = await ClerkSessionDirectory.resolve();
+      final file = File(p.join(dir.path, ClerkSessionDirectory.fileName));
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (e, st) {
+      logError('clerkSessionDelete', e, st);
     }
   }
 }
