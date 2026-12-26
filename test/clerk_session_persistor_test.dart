@@ -119,5 +119,28 @@ void main() {
       await persistor.initialize();
       expect(persistor.read<String>('session'), isNull);
     });
+
+    test('clear cancels pending writes and deletes clerk_sdk.json', () async {
+      final directory = Directory(p.join(tmp.path, 'clerk'));
+      final persistor = SaatyClerkPersistor(
+        resolveDirectory: () async => directory,
+        writeDelay: const Duration(milliseconds: 50),
+      );
+      await persistor.initialize();
+      persistor.write('session', 'abc');
+      await persistor.flush();
+
+      final file = File(p.join(directory.path, ClerkSessionDirectory.fileName));
+      expect(file.existsSync(), isTrue);
+
+      // Schedule a pending write, then clear before it fires.
+      persistor.write('session', 'should-not-persist');
+      await persistor.clear();
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      expect(persistor.read<String>('session'), isNull);
+      expect(file.existsSync(), isFalse);
+      expect(persistor.lastWriteFailed, isFalse);
+    });
   });
 }

@@ -1,4 +1,4 @@
-; Saaty Desktop — per-user Inno Setup installer (#38).
+; Saaty Desktop - per-user Inno Setup installer (#38).
 ;
 ; The app identity is not repeated here. The release workflow reads
 ; kSaatyWindowsAppUserModelId and kSaatyWindowsToastActivatorClsid from
@@ -86,7 +86,8 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 [InstallDelete]
 ; Old builds leave stale files behind (renamed assets, dropped DLLs). Drop the
 ; generated payload before copying so an upgrade is never a mix of two builds.
-; User data lives in %APPDATA%\Saaty\Saaty and is never touched here.
+; This section runs on install/upgrade only; uninstall data cleanup is handled
+; in [Code] by CurUninstallStepChanged, with an opt-in checkbox to keep data.
 Type: filesandordirs; Name: "{app}\data"
 
 [Icons]
@@ -169,5 +170,112 @@ begin
   begin
     if not StopRunningSaaty() then
       Result := 'Saaty is still running. Quit it from the tray and run this installer again.';
+  end;
+end;
+
+var
+  KeepUserData: Boolean;
+
+function InitializeUninstall(): Boolean;
+var
+  Form: TSetupForm;
+  PromptLabel: TNewStaticText;
+  NoteLabel: TNewStaticText;
+  KeepCheck: TNewCheckBox;
+  ContinueButton: TNewButton;
+  CancelButton: TNewButton;
+begin
+  KeepUserData := False;
+  Result := True;
+
+  if not UninstallSilent() then
+  begin
+#if VER >= EncodeVer(6, 6)
+    Form := CreateCustomForm(440, 170, False, True);
+#else
+    Form := CreateCustomForm();
+    Form.ClientWidth := ScaleX(440);
+    Form.ClientHeight := ScaleY(170);
+    Form.KeepSizeY := True;
+#endif
+    try
+      Form.Caption := 'Uninstall Saaty';
+      Form.Position := poScreenCenter;
+
+      PromptLabel := TNewStaticText.Create(Form);
+      PromptLabel.Parent := Form;
+      PromptLabel.Left := ScaleX(18);
+      PromptLabel.Top := ScaleY(16);
+      PromptLabel.Width := ScaleX(404);
+      PromptLabel.WordWrap := True;
+      PromptLabel.Caption := 'Removing Saaty will also delete local app data on this PC (database, settings, cache, and sign-in session).';
+
+      NoteLabel := TNewStaticText.Create(Form);
+      NoteLabel.Parent := Form;
+      NoteLabel.Left := ScaleX(18);
+      NoteLabel.Top := ScaleY(52);
+      NoteLabel.Width := ScaleX(404);
+      NoteLabel.WordWrap := True;
+      NoteLabel.Caption := 'Synced cloud data stays safe in your account. Unsynced guest data will be lost.';
+
+      KeepCheck := TNewCheckBox.Create(Form);
+      KeepCheck.Parent := Form;
+      KeepCheck.Left := ScaleX(18);
+      KeepCheck.Top := ScaleY(92);
+      KeepCheck.Width := ScaleX(404);
+      KeepCheck.Caption := 'Keep my Saaty data (journals, goals, settings)';
+      KeepCheck.Checked := False;
+
+      ContinueButton := TNewButton.Create(Form);
+      ContinueButton.Parent := Form;
+      ContinueButton.Left := ScaleX(248);
+      ContinueButton.Top := ScaleY(128);
+      ContinueButton.Width := ScaleX(82);
+      ContinueButton.Height := ScaleY(26);
+      ContinueButton.Caption := 'Continue';
+      ContinueButton.ModalResult := mrOk;
+      ContinueButton.Default := True;
+
+      CancelButton := TNewButton.Create(Form);
+      CancelButton.Parent := Form;
+      CancelButton.Left := ScaleX(340);
+      CancelButton.Top := ScaleY(128);
+      CancelButton.Width := ScaleX(82);
+      CancelButton.Height := ScaleY(26);
+      CancelButton.Caption := 'Cancel';
+      CancelButton.ModalResult := mrCancel;
+      CancelButton.Cancel := True;
+
+      if Form.ShowModal() <> mrOk then
+      begin
+        Result := False;
+        Exit;
+      end;
+
+      KeepUserData := KeepCheck.Checked;
+    finally
+      Form.Free;
+    end;
+  end;
+
+  if IsSaatyRunning() then
+  begin
+    if not StopRunningSaaty() then
+    begin
+      if not UninstallSilent() then
+        MsgBox('Saaty is still running. Quit it from the tray and run the uninstaller again.',
+          mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usPostUninstall) and (not KeepUserData) then
+  begin
+    DelTree(ExpandConstant('{userappdata}\Saaty'), True, True, True);
+    DelTree(ExpandConstant('{localappdata}\Saaty'), True, True, True);
   end;
 end;
