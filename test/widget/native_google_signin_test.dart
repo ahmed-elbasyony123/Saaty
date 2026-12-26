@@ -7,11 +7,7 @@ import 'package:saaty_journal/services/clerk_auth_service.dart';
 import 'package:saaty_journal/widgets/clerk_account_card.dart';
 
 class _FakeGoogleIdTokenProvider extends GoogleIdTokenProvider {
-  _FakeGoogleIdTokenProvider({
-    this.configured = true,
-    this.result,
-    this.error,
-  });
+  _FakeGoogleIdTokenProvider({this.configured = true, this.result, this.error});
 
   final bool configured;
   final GoogleIdTokenResult? result;
@@ -78,7 +74,9 @@ void main() {
                           sessionOverride: session,
                           googleIdTokenProviderOverride: provider,
                           nativeGoogleSignInEnabledOverride: flagEnabled,
-                          authContentOverride: const Text('email-password-form'),
+                          authContentOverride: const Text(
+                            'email-password-form',
+                          ),
                         ),
                       ),
                     );
@@ -104,10 +102,10 @@ void main() {
     expect(GoogleIdTokenResult.splitDisplayName(null), (null, null));
     expect(GoogleIdTokenResult.splitDisplayName('   '), (null, null));
     expect(GoogleIdTokenResult.splitDisplayName('Ahmed'), ('Ahmed', null));
-    expect(
-      GoogleIdTokenResult.splitDisplayName('Ahmed El Basyony'),
-      ('Ahmed', 'El Basyony'),
-    );
+    expect(GoogleIdTokenResult.splitDisplayName('Ahmed El Basyony'), (
+      'Ahmed',
+      'El Basyony',
+    ));
   });
 
   testWidgets('button is hidden when feature flag is off on Android', (
@@ -223,8 +221,9 @@ void main() {
                             sessionOverride: session,
                             googleIdTokenProviderOverride: provider,
                             nativeGoogleSignInEnabledOverride: true,
-                            authContentOverride:
-                                const Text('email-password-form'),
+                            authContentOverride: const Text(
+                              'email-password-form',
+                            ),
                           ),
                         ),
                       );
@@ -250,6 +249,31 @@ void main() {
       expect(session.receivedToken?.idToken, 'fake-google-id-token');
       expect(session.receivedToken?.firstName, 'Ahmed');
       expect(poppedResult, isTrue);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('native Google button sits below the Clerk card', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await pumpLogin(
+        tester,
+        session: _FakeClerkSession(),
+        provider: _FakeGoogleIdTokenProvider(
+          result: const GoogleIdTokenResult(idToken: 'fake-google-id-token'),
+        ),
+        flagEnabled: true,
+      );
+      final button = tester.getTopLeft(
+        find.byKey(const Key('native-google-sign-in-button')),
+      );
+      final card = tester.getTopLeft(find.text('email-password-form'));
+      expect(
+        button.dy,
+        greaterThan(card.dy),
+        reason: 'the native button belongs under the Clerk card, not above it',
+      );
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
