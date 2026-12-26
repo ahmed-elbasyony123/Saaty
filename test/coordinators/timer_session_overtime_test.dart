@@ -260,8 +260,8 @@ void main() {
   });
 
   group('restore', () {
-    test('a snapshot with overtime in flight restores and keeps counting up',
-        () async {
+    test('a snapshot whose planned end already passed completes with zero '
+        'overtime instead of resuming (#154)', () async {
       final first = build();
       first.startFocusSessionNow();
       final total = first.sessionTotalSec;
@@ -271,21 +271,23 @@ void main() {
       await first.handleAppPaused();
       first.dispose();
 
-      // Reopened 20 seconds later: still the same session, still counting up.
+      // Reopened 20 seconds later: must complete at planned length, zero overtime.
       now = now.add(const Duration(seconds: 20));
       final second = build();
       addTearDown(second.dispose);
       await second.restorePersistedSession();
       await pumpEventQueue();
 
-      expect(second.timer.running, isTrue);
-      expect(second.remainingSec, -30);
-      expect(state.pomodoroSessions, isEmpty,
-          reason: 'a restored overtime session is not a finished session');
+      expect(second.timer.running, isFalse);
+      final row = state.pomodoroSessions.single;
+      expect(row.plannedMinutes, 50);
+      expect(row.durationMinutes, 50);
+      expect(row.endedReason, PomodoroSession.reasonCompleted);
+      expect(row.isManual, isFalse);
     });
 
-    test('a snapshot whose end is two hours past records the overtime rather '
-        'than silently completing', () async {
+    test('a snapshot whose end is two hours past completes at planned length '
+        'with zero overtime (#154)', () async {
       final first = build();
       final startedAt = now;
       first.startFocusSessionNow();
@@ -302,26 +304,17 @@ void main() {
       await second.restorePersistedSession();
       await pumpEventQueue();
 
-      expect(state.pomodoroSessions, isEmpty,
-          reason: 'the session never reached its end by itself; the user owns '
-              'that decision once overtime is on');
-      expect(second.timer.running, isTrue);
-      expect(second.remainingSec, -2 * 60 * 60,
-          reason: 'the count-up measures the gap from the end time');
-
-      await second.endSession();
+      expect(second.timer.running, isFalse);
       final row = state.pomodoroSessions.single;
       expect(row.plannedMinutes, 50);
-      expect(
-        row.durationMinutes,
-        50 + 2 * 60,
-        reason: 'the planned fifty minutes plus the two hours it ran past '
-            'them, rounded up',
-      );
+      expect(row.durationMinutes, 50);
+      expect(row.endedReason, PomodoroSession.reasonCompleted);
+      expect(row.isManual, isFalse);
+      expect(row.xpEarned, greaterThan(0));
     });
 
-    test('with overtime off an end that went by is still closed as '
-        'interrupted', () async {
+    test('with overtime off an end that went by also completes at planned '
+        'length (#154)', () async {
       state.settings = state.settings.copyWith(overtimeEnabled: false);
       final first = build(tickInterval: const Duration(milliseconds: 10));
       first.startFocusSessionNow();
@@ -337,9 +330,10 @@ void main() {
       await pumpEventQueue();
 
       final row = state.pomodoroSessions.single;
-      expect(row.durationMinutes, 7);
+      expect(row.durationMinutes, 50);
       expect(row.plannedMinutes, 50);
-      expect(row.isManual, isTrue, reason: 'an interrupted row is not a Pomodoro');
+      expect(row.endedReason, PomodoroSession.reasonCompleted);
+      expect(row.isManual, isFalse);
       expect(second.timer.running, isFalse);
     });
   });

@@ -342,6 +342,14 @@ class TimerSessionController extends ChangeNotifier {
   bool _hardModeBroken = false;
   int? _leftAppAtMs;
 
+  /// The instant the app went to the background during a running session.
+  ///
+  /// Used on resume to prevent background time from accruing as overtime (#154):
+  /// if the planned end passed while backgrounded, the session completes at its
+  /// planned length with zero overtime; if it was already in foreground overtime
+  /// before backgrounding, overtime freezes at this instant.
+  int? _backgroundedAtMs;
+
   /// The instant the focus phase on screen actually began, captured when the
   /// user started it and carried in the persisted snapshot.
   ///
@@ -576,6 +584,7 @@ class TimerSessionController extends ChangeNotifier {
     timer.pauseAt(pausedAtMs, overtime: overtimeApplies);
     _stopTicker();
     _leftAppAtMs = null;
+    _backgroundedAtMs = null;
     unawaited(HardModeService.stopScreenPinning());
     unawaited(HardModeService.stopForegroundTimer());
     unawaited(alarm.cancel());
@@ -630,6 +639,7 @@ class TimerSessionController extends ChangeNotifier {
     _handoffCount = 0;
     _hardModeBroken = false;
     _leftAppAtMs = null;
+    _backgroundedAtMs = null;
     unawaited(HardModeService.stopScreenPinning());
     unawaited(HardModeService.stopForegroundTimer());
     unawaited(alarm.cancel());
@@ -875,12 +885,15 @@ class TimerSessionController extends ChangeNotifier {
     await _finishPhase(endedByUser: true);
   }
 
-  Future<void> _finishPhase({required bool endedByUser}) async {
+  Future<void> _finishPhase({
+    required bool endedByUser,
+    int? endedAtMsOverride,
+  }) async {
     if (_disposed || _completing || isRemoteControlled) return;
     if (endedByUser && timer.phase != PomodoroPhase.focus) return;
     _completing = true;
     try {
-      final finishMs = _clock().millisecondsSinceEpoch;
+      final finishMs = endedAtMsOverride ?? _clock().millisecondsSinceEpoch;
       if (endedByUser && timer.running && timer.endTimeEpochMs != null) {
         final liveRemaining = PomodoroService.computeLiveSeconds(
           endTimeEpochMs: timer.endTimeEpochMs!,
@@ -912,6 +925,7 @@ class TimerSessionController extends ChangeNotifier {
       final effectiveHard = effectiveHardMode && !_hardModeBroken;
       _hardModeBroken = false;
       _leftAppAtMs = null;
+      _backgroundedAtMs = null;
       unawaited(HardModeService.stopScreenPinning());
       unawaited(HardModeService.stopForegroundTimer());
       unawaited(alarm.cancel());
@@ -1076,7 +1090,20 @@ class TimerSessionController extends ChangeNotifier {
     // finishes. Without this flag the away stretch would open after the app
     // was already back, and stay open until the session ended.
     _appInBackground = true;
-    if (timer.running) _startForegroundTimer();
+    final pausedAtMs = _clock().millisecondsSinceEpoch;
+    if (timer.running) {
+      _backgroundedAtMs ??= pausedAtMs;
+      final endMs = timer.endTimeEpochMs;
+      if (endMs != null && endMs <= _backgroundedAtMs!) {
+        // Already in foreground overtime: stop the native service so the
+        // lock-screen notification never keeps counting up in the background.
+        unawaited(HardModeService.stopForegroundTimer());
+      } else {
+        // Passing overtime: false guarantees the Android foreground service and
+        // lock-screen chronometer stop cleanly at zero while backgrounded (#154).
+        _startForegroundTimer(overtime: false);
+      }
+    }
     await _persist();
     await _noteLeftApp();
     // Away is Android only: the app went to the background with the screen
@@ -1088,6 +1115,7 @@ class TimerSessionController extends ChangeNotifier {
       final screenOn = await HardModeService.isScreenInteractive();
       if (screenOn && _appInBackground) {
         _telemetry.awayStart(atMs: _clock().millisecondsSinceEpoch);
+        await _persist();
       }
     }
   }
@@ -1099,12 +1127,85 @@ class TimerSessionController extends ChangeNotifier {
   /// Returns true when hard mode was broken, so the caller can say so.
   Future<bool> handleAppResumed() async {
     _appInBackground = false;
-    _telemetry.awayEnd();
-    _telemetry.unfocusedEnd();
+    final backgroundedAtMs = _backgroundedAtMs;
+    _backgroundedAtMs = null;
+    final nowMs = _clock().millisecondsSinceEpoch;
+    final endMs = timer.endTimeEpochMs;
+    final endedWhileBackgrounded =
+        timer.running &&
+        endMs != null &&
+        endMs <= nowMs &&
+        backgroundedAtMs != null &&
+        backgroundedAtMs < endMs;
+    final frozenInBackgroundOvertime =
+        timer.running &&
+        endMs != null &&
+        endMs <= nowMs &&
+        backgroundedAtMs != null &&
+        backgroundedAtMs >= endMs;
+
+    _telemetry.awayEnd(atMs: endedWhileBackgrounded ? endMs : nowMs);
+    _telemetry.unfocusedEnd(atMs: endedWhileBackgrounded ? endMs : nowMs);
     _rollCycleDate();
     final broke = _checkHardModeAway();
-    final handled = await consumeForegroundTimerAction();
-    if (!handled) _onTick();
+    final handled = await consumeForegroundTimerAction(
+      backgroundedAtMs: backgroundedAtMs,
+    );
+    if (handled) return broke;
+
+    if (endedWhileBackgrounded) {
+      if (timer.phase == PomodoroPhase.focus) {
+        final deltaMin = timer.creditFocusMinutes(0, allowOvertime: false);
+        if (deltaMin > 0) unawaited(addFocusStats(deltaMin, false));
+      }
+      timer.setRemaining(0);
+      await _finishPhase(endedByUser: false, endedAtMsOverride: endMs);
+      return broke;
+    }
+
+    if (frozenInBackgroundOvertime) {
+      if (!overtimeApplies) {
+        timer.setRemaining(0);
+        await _finishPhase(endedByUser: false, endedAtMsOverride: endMs);
+        return broke;
+      }
+      final frozenRemaining = PomodoroService.computeLiveSeconds(
+        endTimeEpochMs: endMs,
+        nowEpochMs: backgroundedAtMs,
+        overtime: true,
+      );
+      if (timer.phase == PomodoroPhase.focus) {
+        final deltaMin = timer.creditFocusMinutes(
+          frozenRemaining,
+          allowOvertime: true,
+        );
+        if (deltaMin > 0) unawaited(addFocusStats(deltaMin, false));
+      }
+      // Re-anchor the deadline forward across the background gap so live
+      // foreground count-up resumes cleanly from the frozen overtime value
+      // without absorbing background time (#154).
+      final reanchoredEndMs = nowMs - (backgroundedAtMs - endMs);
+      timer.restore(
+        phase: timer.phase,
+        sessionTotalSec: timer.sessionTotalSec,
+        remainingSec: frozenRemaining,
+        loggedFocusMinutes: timer.loggedFocusMinutes,
+        endTimeEpochMs: reanchoredEndMs,
+      );
+      unawaited(_persist());
+      _notifyFloatingTimer();
+      _notify();
+      return broke;
+    }
+
+    _onTick();
+    if (timer.running &&
+        backgroundedAtMs != null &&
+        timer.endTimeEpochMs != null &&
+        timer.endTimeEpochMs! > nowMs &&
+        overtimeApplies) {
+      _startForegroundTimer();
+    }
     return broke;
   }
 
@@ -1282,29 +1383,34 @@ class TimerSessionController extends ChangeNotifier {
 
       final resumed = wasRunning && savedEndMs != null;
       final nowMs = _clock().millisecondsSinceEpoch;
-      // Overtime in flight is not an interrupted session. The end time went by
-      // while the app was away, but the phase was never meant to stop there, so
-      // the honest restore is to resume and let the count-up measure the gap
-      // (#92 §8.2 is the same trap one field over, for the start time).
-      final overtimeResumable =
-          state.settings.overtimeEnabled &&
-          restoredPhase == PomodoroPhase.focus;
-      if (wasRunning &&
-          savedEndMs != null &&
-          savedEndMs <= nowMs &&
-          !overtimeResumable) {
-        // The snapshot says the phase was running and its end time is already
-        // behind us: the app was not running when that end arrived, so it never
-        // saw the session finish. Completing it here would stamp the row with a
-        // start derived from "now" and claim a session that never happened.
-        await _closeInterruptedSession(
+      if (wasRunning && savedEndMs != null && savedEndMs <= nowMs) {
+        // A session whose planned end is already in the past must never resume
+        // into runaway overtime or be closed as abandoned (#154). Record focus
+        // sessions as completed at their planned length with zero overtime,
+        // keeping the original start, session id, segments and telemetry,
+        // clear the persisted snapshot, and tombstone any owned remote row.
+        await _completeExpiredRestoredSession(
+          restoredPhase: restoredPhase,
           startedAtMs: restoredStartMs ?? savedEndMs - restoredTotal * 1000,
-          focusedMinutes: restoredLogged,
+          endedAtMs: savedEndMs,
+          restoredCycle: restoredCycle,
+          restoredLogged: restoredLogged,
           plannedMinutes: (restoredTotal / 60).round().clamp(1, 360),
+          sessionId: localSessionId,
+          handoffCount: (map['handoffCount'] as num?)?.toInt() ?? 0,
+          hardMode: restoredHardMode,
+          hardModeBroken: restoredHardBroken,
           goalId: map['goalId'] as String?,
           milestoneId: map['milestoneId'] as String?,
           taskText: (map['taskText'] as String?) ?? '',
           segments: restoredSegments,
+          segmentStartLoggedMinutes: restoredSegmentStart,
+          rawTelemetry: map['telemetry'],
+          sessionsTodayBefore: (map['sessionsTodayBefore'] as num?)?.toInt(),
+          focusMinutesTodayBefore:
+              (map['focusMinutesTodayBefore'] as num?)?.toInt(),
+          utcOffsetMinAtStart: (map['utcOffsetMinAtStart'] as num?)?.toInt(),
+          platformAtStart: map['platformAtStart'] as String?,
         );
         if (matchedOwnedRemote != null) {
           await _tombstoneOwnedRemote(nowMs);
@@ -1361,53 +1467,145 @@ class TimerSessionController extends ChangeNotifier {
     }
   }
 
-  /// Closes a session the app was killed in the middle of.
+  /// Completes a persisted session whose planned end already passed while the
+  /// app was closed, killed, or restored from backup (#154).
   ///
-  /// The snapshot said the phase was running and its end time is already in the
-  /// past, so the app never saw it finish. The row keeps the instant the session
-  /// really began and the minutes that were actually credited before the app
-  /// went away, and it is recorded as not completed: no XP, and it does not
-  /// count as a Pomodoro. A session that was killed before its first whole
-  /// minute was credited leaves no row at all.
-  Future<void> _closeInterruptedSession({
+  /// Focus sessions are recorded as `completed` at their planned length with
+  /// zero overtime, preserving their original start instant, session id,
+  /// segments and in-flight telemetry (capped at [endedAtMs]). Breaks simply
+  /// clear the snapshot and advance to focus.
+  Future<void> _completeExpiredRestoredSession({
+    required PomodoroPhase restoredPhase,
     required int startedAtMs,
-    required int focusedMinutes,
+    required int endedAtMs,
+    required int restoredCycle,
+    required int restoredLogged,
     required int plannedMinutes,
+    required String? sessionId,
+    required int handoffCount,
+    required bool hardMode,
+    required bool hardModeBroken,
     required String? goalId,
     required String? milestoneId,
     required String taskText,
     required List<PomodoroSegment> segments,
+    required int segmentStartLoggedMinutes,
+    required Object? rawTelemetry,
+    required int? sessionsTodayBefore,
+    required int? focusMinutesTodayBefore,
+    required int? utcOffsetMinAtStart,
+    required String? platformAtStart,
   }) async {
     await _clearPersisted();
     resetSegments();
     _sessionStartedAtMs = null;
-    timer.advanceTo(PomodoroPhase.focus, phaseTotalSec());
+    _sessionId = null;
+    _handoffCount = 0;
+    _hardModeBroken = false;
+    _leftAppAtMs = null;
+    _backgroundedAtMs = null;
+    unawaited(HardModeService.stopScreenPinning());
+    unawaited(HardModeService.stopForegroundTimer());
+    unawaited(alarm.cancel());
+
+    final next = PomodoroService.advance(
+      finished: restoredPhase,
+      focusDoneInCycle: restoredCycle,
+      roundsPerCycle: state.settings.pomodoroRounds,
+    );
+    _focusDoneInCycle = next.focusDoneInCycle;
+    timer.advanceTo(
+      next.phase,
+      PomodoroService.durationSeconds(
+        next.phase,
+        focusMinutes: state.settings.focusMinutes,
+        shortBreakMinutes: state.settings.shortBreakMinutes,
+        longBreakMinutes: state.settings.longBreakMinutes,
+      ),
+    );
     setCinemaMode(false);
     _syncKeepAwake();
     _notifyFloatingTimer();
-    if (focusedMinutes < 1) {
+
+    if (restoredPhase != PomodoroPhase.focus) {
+      _clearTelemetry();
       _notify();
       return;
     }
-    await recordPomodoroSession(
-      durationMinutes: focusedMinutes,
-      plannedMinutes: plannedMinutes,
-      startedAt: DateTime.fromMillisecondsSinceEpoch(startedAtMs),
-      goalId: goalId,
-      milestoneId: milestoneId,
-      taskText: taskText,
-      endedReason: PomodoroSession.reasonAbandoned,
-      // The ticks already credited these minutes to today's counters; crediting
-      // them again here would count the same work twice.
-      alreadyCountedMinutesInTodayStats: true,
-      segments: segments,
-    );
+
+    final finalSegments = <PomodoroSegment>[...segments];
+    final finalSegmentMinutes = plannedMinutes - segmentStartLoggedMinutes;
+    if (finalSegments.isNotEmpty && finalSegmentMinutes > 0) {
+      finalSegments.add(
+        PomodoroSegment(
+          goalId: goalId,
+          milestoneId: milestoneId,
+          minutes: finalSegmentMinutes,
+        ),
+      );
+    }
+
+    final prevSessionsBefore = _sessionsTodayBefore;
+    final prevFocusBefore = _focusMinutesTodayBefore;
+    final prevUtcOffset = _utcOffsetMinAtStart;
+    final prevPlatform = _platformAtStart;
+    _sessionsTodayBefore = sessionsTodayBefore;
+    _focusMinutesTodayBefore = focusMinutesTodayBefore;
+    _utcOffsetMinAtStart = utcOffsetMinAtStart;
+    _platformAtStart = platformAtStart;
+
+    SessionSignals? signals;
+    if (rawTelemetry is Map && rawTelemetry.isNotEmpty) {
+      final recorder = FocusTelemetryRecorder(clock: _clock);
+      recorder.restoreFromJson(Map<String, dynamic>.from(rawTelemetry));
+      signals = recorder.freeze(endedAtMs: endedAtMs);
+    }
+
+    final startedAt = DateTime.fromMillisecondsSinceEpoch(startedAtMs);
+    final isToday = formatDateKey(startedAt) == formatDateKey(_clock());
+    if (isToday) {
+      final missingMinutes = (plannedMinutes - restoredLogged).clamp(
+        0,
+        plannedMinutes,
+      );
+      if (missingMinutes > 0) {
+        state.focusMinutesToday += missingMinutes;
+      }
+    }
+
+    final effectiveHard =
+        dependencies.capabilities.effectiveHardMode(hardMode) &&
+        !hardModeBroken;
+    try {
+      await recordPomodoroSession(
+        sessionId: sessionId,
+        handoffCount: handoffCount,
+        durationMinutes: plannedMinutes,
+        plannedMinutes: plannedMinutes,
+        startedAt: startedAt,
+        goalId: goalId,
+        milestoneId: milestoneId,
+        taskText: taskText.isNotEmpty ? taskText : (_goalTitle(goalId) ?? ''),
+        isManual: false,
+        hardMode: effectiveHard,
+        endedReason: PomodoroSession.reasonCompleted,
+        signals: signals,
+        alreadyCountedMinutesInTodayStats: true,
+        segments: finalSegments,
+      );
+    } finally {
+      _sessionsTodayBefore = prevSessionsBefore;
+      _focusMinutesTodayBefore = prevFocusBefore;
+      _utcOffsetMinAtStart = prevUtcOffset;
+      _platformAtStart = prevPlatform;
+      _clearTelemetry();
+    }
     _notify();
   }
 
   /// Applies a start/pause/cancel the notification's actions asked for while
   /// the app was away. Returns true when one was consumed.
-  Future<bool> consumeForegroundTimerAction() async {
+  Future<bool> consumeForegroundTimerAction({int? backgroundedAtMs}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
@@ -1462,7 +1660,10 @@ class TimerSessionController extends ChangeNotifier {
       // that is the anchor the count-up runs from, so a resume there is not
       // stale: it is the normal case (#112). Only a countdown whose end time
       // has gone by is ignored.
-      if (action == 'resume' && (newEndMs > nowMs || overtimeApplies)) {
+      if (action == 'resume' &&
+          (newEndMs > nowMs ||
+              (overtimeApplies &&
+                  (backgroundedAtMs == null || backgroundedAtMs >= newEndMs)))) {
         // Back from the pause, measured from the tap that resumed it.
         _telemetry.resume(atMs: atMs);
         final computedRem = PomodoroService.computeLiveSeconds(
@@ -1521,7 +1722,7 @@ class TimerSessionController extends ChangeNotifier {
 
   /// The Android foreground service that keeps the countdown alive under
   /// battery optimisation. Inert everywhere else.
-  void _startForegroundTimer() {
+  void _startForegroundTimer({bool? overtime}) {
     final endMs = timer.endTimeEpochMs;
     if (endMs == null) return;
     if (!state.settings.foregroundTimerServiceEnabled) return;
@@ -1541,8 +1742,10 @@ class TimerSessionController extends ChangeNotifier {
         totalSec: timer.sessionTotalSec,
         // The native service has no idea the session can run past its end: it
         // is given an end time and counts down to it. Passing the setting is
-        // what lets it count up instead of freezing at 00:00 (#112).
-        overtime: overtimeApplies,
+        // what lets it count up instead of freezing at 00:00 (#112). In the
+        // background callers pass overtime: false so the lock-screen
+        // chronometer always stops cleanly at zero (#154).
+        overtime: overtime ?? overtimeApplies,
       ),
     );
   }
@@ -1975,6 +2178,7 @@ class TimerSessionController extends ChangeNotifier {
     _handoffCount = 0;
     _hardModeBroken = false;
     _leftAppAtMs = null;
+    _backgroundedAtMs = null;
     _remoteRecord = null;
     _crossDeviceRole = CrossDeviceSessionRole.local;
     unawaited(HardModeService.stopScreenPinning());
@@ -2035,6 +2239,7 @@ class TimerSessionController extends ChangeNotifier {
     _clearTelemetry();
     _hardModeBroken = false;
     _leftAppAtMs = null;
+    _backgroundedAtMs = null;
     _remoteRecord = record;
     _crossDeviceRole = CrossDeviceSessionRole.yielded;
     _applyMirrorSnapshot(record);

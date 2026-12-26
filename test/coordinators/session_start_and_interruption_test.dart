@@ -104,11 +104,8 @@ void main() {
     expect(row.durationMinutes, 25);
   });
 
-  test('a session the app was killed in is recorded with its real start and '
-      'is not a completed Pomodoro', () async {
-    // Overtime off, because with it on the session never reached its end by
-    // itself: the app reopening finds a session in overtime, not a session
-    // that was interrupted (#98).
+  test('a session the app was killed in is recorded as completed at its '
+      'planned length with its real start (#154)', () async {
     state.settings = state.settings.copyWith(overtimeEnabled: false);
     final first = build(tickInterval: const Duration(milliseconds: 10));
     first.start(); // 23:50, a 25 minute Pomodoro
@@ -137,21 +134,19 @@ void main() {
     );
     expect(
       row.durationMinutes,
-      7,
-      reason: 'the minutes actually credited before the app went away',
+      25,
+      reason: 'completed at its planned length with zero overtime',
     );
+    expect(row.plannedMinutes, 25);
+    expect(row.endedReason, 'completed');
+    expect(row.isManual, isFalse);
+    expect(row.xpEarned, greaterThan(0));
     expect(
-      row.isManual,
-      isTrue,
-      reason: 'it never finished, so it must not count as a live Pomodoro',
+      state.pomodorosToday,
+      0,
+      reason: 'it started on the previous day, so today stays 0',
     );
-    expect(row.xpEarned, 0, reason: 'a session that never finished earns no XP');
-    expect(state.pomodorosToday, 0);
-    expect(
-      state.focusMinutesToday,
-      7,
-      reason: 'the running session already credited those minutes once',
-    );
+    expect(state.settings.totalPomodoros, 1);
     expect(second.timer.running, isFalse, reason: 'nothing is left running');
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('saaty_active_pomo_v1'), isNull,
