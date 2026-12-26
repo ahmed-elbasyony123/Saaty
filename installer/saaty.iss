@@ -60,7 +60,6 @@ UninstallDisplayName=Saaty
 WizardImageFile=assets\wizard_side.bmp
 WizardSmallImageFile=assets\wizard_small.bmp
 WizardImageStretch=yes
-WizardImageAlphaFormat=ignored
 WizardSizePercent=115,110
 WizardResizable=no
 Compression=lzma2/max
