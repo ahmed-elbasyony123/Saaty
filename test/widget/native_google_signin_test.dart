@@ -77,6 +77,7 @@ void main() {
                           authContentOverride: const Text(
                             'email-password-form',
                           ),
+                          showFallbackInitially: true,
                         ),
                       ),
                     );
@@ -224,6 +225,7 @@ void main() {
                             authContentOverride: const Text(
                               'email-password-form',
                             ),
+                            showFallbackInitially: true,
                           ),
                         ),
                       );
