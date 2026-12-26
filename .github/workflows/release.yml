@@ -585,6 +585,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The release-notes guard below reads docs/release-notes/v<tag>.md and
+      # pubspec.yaml from the working tree, so this job has to check the repo
+      # out first. Without this step it saw an empty directory and refused to
+      # publish every release after the guard landed in #146.
+      - uses: actions/checkout@v4
       - name: Download the built artifacts
         uses: actions/download-artifact@v4
         with:
