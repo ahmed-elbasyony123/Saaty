@@ -322,6 +322,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('ApiException: 10'), findsOneWidget);
+      final banner = tester.getRect(
+        find.byKey(const Key('clerk-error-banner')),
+      );
+      final button = tester.getRect(
+        find.byKey(const Key('native-google-sign-in-button')),
+      );
+      expect(
+        banner.bottom,
+        lessThanOrEqualTo(button.top),
+        reason:
+            'the error banner must sit above the form without overlapping it',
+      );
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
