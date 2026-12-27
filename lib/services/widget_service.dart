@@ -131,30 +131,16 @@ class WidgetService {
   static Future<void> syncFocusWidget(FocusWidgetSnapshot snapshot) async {
     if (!AppDependencies.current.capabilities.supportsHomeWidgets) return;
     try {
-      await HomeWidget.saveWidgetData<String>(
-        'saaty_focus_state',
-        snapshot.state.name,
-      );
-      await HomeWidget.saveWidgetData<String>(
-        'saaty_focus_kicker',
-        snapshot.kicker,
-      );
-      await HomeWidget.saveWidgetData<String>(
-        'saaty_focus_button',
-        snapshot.button,
-      );
-      await HomeWidget.saveWidgetData<int>(
-        'saaty_focus_end_ms',
-        snapshot.endEpochMs ?? 0,
-      );
-      await HomeWidget.saveWidgetData<int>(
-        'saaty_focus_remaining_sec',
-        snapshot.remainingSec,
-      );
-      await HomeWidget.saveWidgetData<int>(
-        'saaty_focus_show_countdown',
-        snapshot.showCountdown ? 1 : 0,
-      );
+      for (final entry in focusWidgetPrefs(snapshot).entries) {
+        final value = entry.value;
+        if (value is String) {
+          await HomeWidget.saveWidgetData<String>(entry.key, value);
+        } else if (value is int) {
+          await HomeWidget.saveWidgetData<int>(entry.key, value);
+        } else if (value is bool) {
+          await HomeWidget.saveWidgetData<bool>(entry.key, value);
+        }
+      }
       await HomeWidget.updateWidget(androidName: 'SaatyFocusWidgetProvider');
     } catch (e, st) {
       logError('syncFocusWidget', e, st);

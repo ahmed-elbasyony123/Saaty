@@ -58,11 +58,15 @@ void main() {
       );
     });
 
-    test('a longer session keeps the existing wording', () {
+    test('a longer session is recorded as cancelled, not lost', () {
+      final body = cancelSessionConfirmBody(isShortSession: false);
+      expect(body, contains('ملغية'));
       expect(
-        cancelSessionConfirmBody(isShortSession: false),
-        isNot(contains('كوقت بس')),
+        body,
+        isNot(contains('لن يتم حفظها')),
+        reason: 'the row is written, so the copy may not claim otherwise',
       );
+      expect(body, isNot(contains('كوقت بس')));
     });
   });
 }
