@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
+import '../models/review_schedule.dart';
 import '../theme/desktop_theme.dart';
 import '../theme/desktop_tokens.dart';
 import '../widgets/desktop/desktop_grid.dart';
@@ -213,6 +214,87 @@ class _GoalsScreenState extends State<GoalsScreen> {
   ///
   /// Pomodoro/Focus sessions count as well: finishing a session on a goal adds
   /// minutes to that goal without creating a journal entry, so counting only
+  /// The lectures whose spaced repetition has come round (#175).
+  ///
+  /// One card per due goal, above the list, with the one action that matters:
+  /// the review was done. Completing it moves the goal to its next gap, so the
+  /// card disappears until that gap is up.
+  Widget _buildReviewStrip(BuildContext context) {
+    final due = goalsDueForReview(goals, DateTime.now());
+    if (due.isEmpty) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              'مراجعة مستحقة اليوم',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ),
+          for (final goal in due)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          goal.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _reviewSubtitle(goal),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        widget.onSaveGoal(advanceReview(goal, DateTime.now())),
+                    child: const Text('تمت المراجعة'),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _reviewSubtitle(Goal goal) {
+    final schedule = goal.reviewSchedule;
+    final overdue = schedule.daysOverdue(DateTime.now());
+    final round = schedule.stage + 1;
+    final total = schedule.intervals.length;
+    final base = 'المراجعة $round من $total';
+    return overdue > 0 ? '$base • متأخرة $overdue يوم' : base;
+  }
+
   /// [entries] used to flag actively worked goals as stale.
   double _weeklyPace(Goal goal) {
     final cutoff = DateTime.now().subtract(const Duration(days: 14));
@@ -347,6 +429,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
                   return ListView(
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 112),
                     children: [
+                      _buildReviewStrip(context),
                       _buildFilterStrip(context),
                       if (visible.isEmpty)
                         const Padding(
@@ -1281,6 +1364,15 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
               project: Goal.parseProject(_projectCtrl.text),
               tags: finalTags,
               milestones: _editableMilestones,
+              // A new goal starts its review schedule today; an edited one
+              // keeps whatever it already had (#175).
+              reviewStartedDate: existing?.reviewStartedDate ??
+                  (_goalId.isEmpty
+                      ? formatDateKey(DateTime.now())
+                      : existing?.reviewStartedDate),
+              reviewIntervals: existing?.reviewIntervals ?? const <int>[],
+              reviewStage: existing?.reviewStage ?? 0,
+              lastReviewedDate: existing?.lastReviewedDate,
             );
             widget.onSaveGoal(goal);
             Navigator.of(context).pop();
