@@ -1,7 +1,7 @@
 name: saaty_journal
 description: تطبيق ساعتي — تصميم مطوّر بخط عربي احترافي، أنميشنات ساعو التفاعلية، أزرار ثلاثية الأبعاد، ونظام الإنجازات الأسطوري.
 publish_to: 'none'
-version: 1.9.6+29
+version: 1.9.7+30
 
 environment:
   sdk: '>=3.9.0 <4.0.0'
