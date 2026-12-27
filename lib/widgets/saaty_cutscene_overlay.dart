@@ -567,7 +567,7 @@ class _SaatyCutsceneOverlayState extends State<SaatyCutsceneOverlay>
             ),
             const SizedBox(height: 8),
             Text(
-              '$shownDays يوم متتالي',
+              '$shownDays يوم متتالي',
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 30,
@@ -602,7 +602,7 @@ class _SaatyCutsceneOverlayState extends State<SaatyCutsceneOverlay>
             const SizedBox(height: 8),
             Text(
               restored
-                  ? 'ساعو رجّع العقارب لورا وأشعل سلسلتك (${widget.streakDays} يوم) من جديد!'
+                  ? 'ساعو رجّع العقارب لورا وأشعل سلسلتك (${widget.streakDays} يوم) من جديد!'
                   : 'ساعو بيلف العقارب عكس الزمن عشان ينقذ يومك...',
               textAlign: TextAlign.center,
               style: const TextStyle(
@@ -677,7 +677,7 @@ class _SaatyCutsceneOverlayState extends State<SaatyCutsceneOverlay>
             ),
             const SizedBox(height: 6),
             Text(
-              'أنهيت ${widget.durationMinutes} دقيقة تركيز • جولة ${widget.roundIndex} من ${widget.totalRounds}',
+              'أنهيت ${widget.durationMinutes} دقيقة تركيز • جولة ${widget.roundIndex} من ${widget.totalRounds}',
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 13.5,

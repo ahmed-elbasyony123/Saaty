@@ -470,7 +470,7 @@ class NotificationService {
       final planned = plannedMinutes > 0 ? plannedMinutes : 0;
       final overtimeFocus = overtime && isFocus;
       final title = overtimeFocus
-          ? '⏱ خلصت الـ $planned دقيقة — لسه مكمل؟'
+          ? '⏱ خلصت الـ $planned دقيقة — لسه مكمل؟'
           : (isFocus ? '🎉 انتهت جلسة التركيز!' : '⏰ انتهت الاستراحة!');
       final body = overtimeFocus
           ? 'ساعتي بيكمّل معاك — الجلسة مش هتتسجل غير لما توقفها.'

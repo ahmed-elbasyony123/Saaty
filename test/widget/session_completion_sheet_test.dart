@@ -49,9 +49,9 @@ void main() {
   testWidgets('it shows the three chips and the two actions', (tester) async {
     await open(tester);
 
-    expect(find.text('+1 دقيقة'), findsOneWidget);
-    expect(find.text('+5 دقيقة'), findsOneWidget);
-    expect(find.text('+10 دقيقة'), findsOneWidget);
+    expect(find.text('+1 دقيقة'), findsOneWidget);
+    expect(find.text('+5 دقيقة'), findsOneWidget);
+    expect(find.text('+10 دقيقة'), findsOneWidget);
     expect(find.textContaining('متابعة للراحة'), findsOneWidget);
     expect(find.text('تخطي الراحة'), findsOneWidget);
     expect(find.textContaining('جولة 3 من 4'), findsOneWidget);
@@ -61,14 +61,14 @@ void main() {
     await open(tester, nextPhaseLabel: 'راحة طويلة', nextPhaseMinutes: 15);
 
     expect(
-      find.textContaining('متابعة للراحة (راحة طويلة 15 دقيقة)'),
+      find.textContaining('متابعة للراحة (راحة طويلة 15 دقيقة)'),
       findsOneWidget,
     );
   });
 
   testWidgets('a chip grants whole minutes', (tester) async {
     await open(tester);
-    await tester.tap(find.text('+5 دقيقة'));
+    await tester.tap(find.text('+5 دقيقة'));
     await tester.pumpAndSettle();
 
     expect(result?.action, SessionDecisionAction.extend);
@@ -79,7 +79,7 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    await tester.tap(find.text('+1 دقيقة'));
+    await tester.tap(find.text('+1 دقيقة'));
     await tester.pumpAndSettle();
 
     expect(result?.action, SessionDecisionAction.extend);

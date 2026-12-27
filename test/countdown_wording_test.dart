@@ -18,21 +18,21 @@ void main() {
   });
 
   test('three to ten takes أيام', () {
-    expect(countdownWording(3), 'باقي 3 أيام');
-    expect(countdownWording(10), 'باقي 10 أيام');
+    expect(countdownWording(3), 'باقي 3 أيام');
+    expect(countdownWording(10), 'باقي 10 أيام');
   });
 
   test('eleven and up goes back to يوم', () {
-    expect(countdownWording(11), 'باقي 11 يوم');
-    expect(countdownWording(12), 'باقي 12 يوم');
-    expect(countdownWording(100), 'باقي 100 يوم');
+    expect(countdownWording(11), 'باقي 11 يوم');
+    expect(countdownWording(12), 'باقي 12 يوم');
+    expect(countdownWording(100), 'باقي 100 يوم');
   });
 
   test('a passed date says how long ago, in the same plural forms', () {
     expect(countdownWording(-1), 'فات يوم');
     expect(countdownWording(-2), 'فات يومين');
-    expect(countdownWording(-3), 'فات 3 أيام');
-    expect(countdownWording(-10), 'فات 10 أيام');
-    expect(countdownWording(-11), 'فات 11 يوم');
+    expect(countdownWording(-3), 'فات 3 أيام');
+    expect(countdownWording(-10), 'فات 10 أيام');
+    expect(countdownWording(-11), 'فات 11 يوم');
   });
 }

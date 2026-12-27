@@ -53,7 +53,7 @@ class ExportService {
     buf.writeln('## تقدم الأهداف النشطة');
     for (final g in goals) {
       buf.writeln(
-        '- [${g.progressPercent >= 100 ? "x" : " "}] **${g.title}** (${g.progressPercent}% • ${g.loggedHours}/${g.targetHours} ساعة)',
+        '- [${g.progressPercent >= 100 ? "x" : " "}] **${g.title}** (${g.progressPercent}% • ${g.loggedHours}/${g.targetHours} ساعة)',
       );
     }
     return buf.toString();

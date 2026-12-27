@@ -104,7 +104,7 @@ const List<({String title, String body})> _eveningMessages = [
   final picked = pool[(hour + weekday * 3) % pool.length];
   final prefix = mode == ReminderMode.alarm ? '⏰ ' : '📝 ';
   if (interval > 1) {
-    final span = interval == 2 ? 'ساعتين' : '$interval ساعات';
+    final span = interval == 2 ? 'ساعتين' : '$interval ساعات';
     return (
       title: '$prefix${picked.title}',
       body: 'مرّت $span — ${picked.body}',
@@ -115,7 +115,7 @@ const List<({String title, String body})> _eveningMessages = [
 
 /// The 9:00 PM streak-risk copy for a streak of [streakDays] days.
 ({String title, String body}) streakRiskMessage(int streakDays) => (
-      title: '🔥 سلسلتك ($streakDays أيام) في خطر!',
+      title: '🔥 سلسلتك ($streakDays أيام) في خطر!',
       body: 'ساعو قلقان عليك! سجّل ساعة واحدة قبل منتصف الليل للحفاظ على سلسلتك.',
     );
 
@@ -131,14 +131,14 @@ const List<({String title, String body})> _eveningMessages = [
   int daysLeft = 0,
 }) {
   final percent = percentDone.clamp(0, 100);
-  final hours = hoursLeft <= 0 ? 'أقل من ساعة' : '$hoursLeft ساعة';
+  final hours = hoursLeft <= 0 ? 'أقل من ساعة' : '$hoursLeft ساعة';
   if (daysLeft <= 0) {
     return (
       title: '⏳ النهاردة آخر يوم في «$goalTitle»',
       body: 'خلصت $percent% وفاضل $hours. اقفل الهدف قبل ما اليوم يخلص.',
     );
   }
-  final left = daysLeft == 1 ? 'باقي يوم واحد' : 'باقي $daysLeft أيام';
+  final left = daysLeft == 1 ? 'باقي يوم واحد' : 'باقي $daysLeft أيام';
   return (
     title: '📅 $left على «$goalTitle»',
     body: 'خلصت $percent% وفاضل $hours على الموعد النهائي.',

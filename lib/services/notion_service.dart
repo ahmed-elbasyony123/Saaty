@@ -225,7 +225,7 @@ class NotionService {
       if (res.statusCode >= 200 && res.statusCode < 300) {
         return NotionSyncResult(
           true,
-          'تم إرسال ${dayEntries.length} ساعات إلى Notion بنجاح ✓',
+          'تم إرسال ${dayEntries.length} ساعات إلى Notion بنجاح ✓',
         );
       }
       return NotionSyncResult(

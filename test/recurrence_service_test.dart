@@ -201,7 +201,7 @@ void main() {
         'كل الاثنين والخميس',
       );
       expect(RecurrenceService.label(RecurrenceRule.everyNDays(2)), 'كل يومين');
-      expect(RecurrenceService.label(RecurrenceRule.everyNDays(5)), 'كل 5 أيام');
+      expect(RecurrenceService.label(RecurrenceRule.everyNDays(5)), 'كل 5 أيام');
       expect(RecurrenceService.label(RecurrenceRule.monthly(1)), 'كل شهر يوم 1');
     });
 

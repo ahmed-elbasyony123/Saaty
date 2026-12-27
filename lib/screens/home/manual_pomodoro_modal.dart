@@ -147,7 +147,7 @@ class _ManualPomodoroSheetState extends State<_ManualPomodoroSheet> {
                     runSpacing: 6,
                     children: [15, 25, 45, 60, 90].map((m) {
                       return ChoiceChip(
-                        label: Text('$m د'),
+                        label: Text('$m د'),
                         selected: durationMin == m,
                         onSelected: (_) {
                           HapticService.select();
@@ -316,7 +316,7 @@ class _ManualPomodoroSheetState extends State<_ManualPomodoroSheet> {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
-                                    'تمت إضافة جلسة $mins دقيقة للسجل (جلسة يدوية • بدون XP) ✓',
+                                    'تمت إضافة جلسة $mins دقيقة للسجل (جلسة يدوية • بدون XP) ✓',
                                   ),
                                 ),
                               );

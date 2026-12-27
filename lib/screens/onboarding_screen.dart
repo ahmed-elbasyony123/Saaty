@@ -240,7 +240,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     2 => 'كل ساعتين',
     3 => 'كل 3 ساعات',
     4 => 'كل 4 ساعات',
-    _ => 'كل $v ساعات',
+    _ => 'كل $v ساعات',
   };
 
   /// Window width at which onboarding becomes the two-column composition.

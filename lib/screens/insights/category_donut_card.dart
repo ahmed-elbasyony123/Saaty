@@ -49,8 +49,8 @@ class CategoryDonutCard extends StatelessWidget {
                 child: Center(
                   child: Text(
                     catCounts.isEmpty
-                        ? 'محتاجين ${SignalThresholds.categoryDonutEntries} ساعات مسجّلة على الأقل عشان نوريك التوزيع. عندك: 0.'
-                        : 'محتاجين ${SignalThresholds.categoryDonutEntries} ساعات مسجّلة على الأقل عشان نوريك التوزيع. عندك: $totalSlots.',
+                        ? 'محتاجين ${SignalThresholds.categoryDonutEntries} ساعات مسجّلة على الأقل عشان نوريك التوزيع. عندك: 0.'
+                        : 'محتاجين ${SignalThresholds.categoryDonutEntries} ساعات مسجّلة على الأقل عشان نوريك التوزيع. عندك: $totalSlots.',
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -102,7 +102,7 @@ class CategoryDonutCard extends StatelessWidget {
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                '${entry.key} (${entry.value} ساعة)',
+                                '${entry.key} (${entry.value} ساعة)',
                                 style: const TextStyle(fontSize: 12),
                               ),
                             ],

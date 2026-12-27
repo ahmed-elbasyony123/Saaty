@@ -48,7 +48,7 @@ class RadarCardsSection extends StatelessWidget {
             child: ListTile(
               leading: Icon(Icons.bolt_rounded, color: Colors.amber.shade800),
               title: Text(
-                'تنبيه ذكي: "${staleGoals.first.title}" متوقف منذ ${staleGoals.first.staleDays} أيام',
+                'تنبيه ذكي: "${staleGoals.first.title}" متوقف منذ ${staleGoals.first.staleDays} أيام',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
@@ -191,7 +191,7 @@ class RadarCardsSection extends StatelessWidget {
                 },
                 icon: const Icon(Icons.auto_fix_high, size: 18),
                 label: Text(
-                  'تطبيق ${report.recommendedFocusMin} د تركيز / ${report.recommendedBreakMin} د راحة',
+                  'تطبيق ${report.recommendedFocusMin} د تركيز / ${report.recommendedBreakMin} د راحة',
                 ),
               ),
             ),
@@ -251,7 +251,7 @@ class RadarCardsSection extends StatelessWidget {
 
     final hoursText = hoursDelta == 0
         ? 'ثابت'
-        : '${hoursDelta > 0 ? '▲ +' : '▼ '}$hoursDelta س';
+        : '${hoursDelta > 0 ? '▲ +' : '▼ '}$hoursDelta س';
     final focusText = focusDelta == null
         ? '—'
         : focusDelta.abs() < 0.05
@@ -278,7 +278,7 @@ class RadarCardsSection extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               'آخر 7 أيام مقارنة بالـ 7 أيام السابقة — '
-              '${c.thisWeek.loggedDays} و${c.lastWeek.loggedDays} يوم مسجّل',
+              '${c.thisWeek.loggedDays} و${c.lastWeek.loggedDays} يوم مسجّل',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
@@ -341,10 +341,10 @@ class RadarCardsSection extends StatelessWidget {
         worstDays >= SignalThresholds.distractionDistinctDays;
 
     final body = ready
-        ? 'أكتر وقت بيحصل فيه تشتت: ${formatHourArabic(worstHour)} ($worstCount ساعة في $worstDays أيام) — جرّب تفعيل وضع Zen فيه.'
+        ? 'أكتر وقت بيحصل فيه تشتت: ${formatHourArabic(worstHour)} ($worstCount ساعة في $worstDays أيام) — جرّب تفعيل وضع Zen فيه.'
         : distractions.isEmpty
             ? 'مفيش ساعات تشتت مسجّلة في الفترة دي. ده مش دليل إنك مش بتتشتت — سجّل ساعتك عشان نعرف.'
-            : 'سجّلت ${distractions.length} ساعة تشتت. لما توصل ${SignalThresholds.distractionEntries} في نفس الساعة هنقولك أكتر وقت بتتشتت فيه.';
+            : 'سجّلت ${distractions.length} ساعة تشتت. لما توصل ${SignalThresholds.distractionEntries} في نفس الساعة هنقولك أكتر وقت بتتشتت فيه.';
 
     return Card(
       elevation: 0,
@@ -369,7 +369,7 @@ class RadarCardsSection extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'رادار التشتت (${distractions.length} ساعة مسجّلة)',
+                    'رادار التشتت (${distractions.length} ساعة مسجّلة)',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,

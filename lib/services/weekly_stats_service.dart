@@ -54,7 +54,7 @@ class WeekCompare {
 
   /// The honest "collecting data" state (audit section 7).
   String get collectingMessage =>
-      'مفيش بيانات كفاية للمقارنة. محتاجين ${SignalThresholds.weekCompareDaysPerWeek} أيام مسجّلة في الأسبوع ده و${SignalThresholds.weekCompareDaysPerWeek} في اللي فات.\n'
+      'مفيش بيانات كفاية للمقارنة. محتاجين ${SignalThresholds.weekCompareDaysPerWeek} أيام مسجّلة في الأسبوع ده و${SignalThresholds.weekCompareDaysPerWeek} في اللي فات.\n'
       'عندك: ${thisWeek.loggedDays} و${lastWeek.loggedDays}.';
 }
 

@@ -227,7 +227,7 @@ class _HomeHorizonViewState extends State<HomeHorizonView> {
     final milestone = widget.selectedMilestone;
     if (milestone != null) {
       return widget.segmentMinutes > 0
-          ? 'الخطوة: ${milestone.text} • ${widget.segmentMinutes} د'
+          ? 'الخطوة: ${milestone.text} • ${widget.segmentMinutes} د'
           : 'الخطوة: ${milestone.text}';
     }
     return widget.selectedGoal != null

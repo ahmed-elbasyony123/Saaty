@@ -154,7 +154,7 @@ class HomeCinemaView extends StatelessWidget {
     final milestone = selectedMilestone;
     if (milestone != null) {
       return segmentMinutes > 0
-          ? 'الخطوة: ${milestone.text} • $segmentMinutes د'
+          ? 'الخطوة: ${milestone.text} • $segmentMinutes د'
           : 'الخطوة: ${milestone.text}';
     }
     return selectedGoal != null ? 'اختر خطوة فرعية' : 'ربط بهدف وخطوة فرعية';

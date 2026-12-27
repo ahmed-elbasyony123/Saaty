@@ -21,10 +21,10 @@ class RecapService {
     } else if (hoursToday == 1) {
       parts.add('سجّلت ساعة واحدة اليوم.');
     } else {
-      parts.add('سجّلت $hoursToday ساعات اليوم.');
+      parts.add('سجّلت $hoursToday ساعات اليوم.');
     }
     if (streakDays > 0) {
-      parts.add('سلسلتك $streakDays يوم — حافظ عليها.');
+      parts.add('سلسلتك $streakDays يوم — حافظ عليها.');
     }
     if (hoursToday < 3) {
       parts.add('لو قدرت، سجّل ساعة إضافية قبل النوم.');

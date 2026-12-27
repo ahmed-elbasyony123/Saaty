@@ -83,7 +83,7 @@ class RecurrenceService {
       case RecurrenceKind.everyNDays:
         if (rule.intervalDays <= 1) return 'كل يوم';
         if (rule.intervalDays == 2) return 'كل يومين';
-        return 'كل ${rule.intervalDays} أيام';
+        return 'كل ${rule.intervalDays} أيام';
       case RecurrenceKind.weekly:
         final names = [
           for (final d in rule.weekdays)
@@ -111,7 +111,7 @@ class RecurrenceService {
       case RecurrenceKind.daily:
         return 'يومي';
       case RecurrenceKind.everyNDays:
-        return rule.intervalDays <= 1 ? 'يومي' : 'كل ${rule.intervalDays} يوم';
+        return rule.intervalDays <= 1 ? 'يومي' : 'كل ${rule.intervalDays} يوم';
       case RecurrenceKind.weekly:
         if (rule.weekdays.length == 1) {
           final d = rule.weekdays.first;

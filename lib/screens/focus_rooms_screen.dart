@@ -241,7 +241,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'مدة الجلسة: $selectedDuration دقيقة',
+                  'مدة الجلسة: $selectedDuration دقيقة',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
@@ -252,7 +252,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
                     for (final min in presetDurations)
                       ChoiceChip(
                         key: Key('focus_room_duration_$min'),
-                        label: Text('$min د'),
+                        label: Text('$min د'),
                         selected: selectedDuration == min,
                         onSelected: (_) {
                           HapticService.select();
@@ -267,7 +267,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
                   min: 5,
                   max: 120,
                   divisions: 23,
-                  label: '$selectedDuration دقيقة',
+                  label: '$selectedDuration دقيقة',
                   onChanged: (v) {
                     setDialogState(() => selectedDuration = v.round());
                   },
@@ -601,7 +601,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
           children: [
             DesktopScreenHeader(
               title: 'غرف التركيز الجماعي',
-              subtitle: '${_rooms.length} غرفة مفتوحة الآن',
+              subtitle: '${_rooms.length} غرفة مفتوحة الآن',
               trailing: IconButton(
                 tooltip: 'تحديث',
                 onPressed: _loadRooms,
@@ -869,7 +869,7 @@ class _FocusRoomsScreenState extends State<FocusRoomsScreen> with WidgetsBinding
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         subtitle: Text(
-          '${r.durationMin} دقيقة • ${r.activeMembers} مشاركين الآن • الكود: ${r.code}',
+          '${r.durationMin} دقيقة • ${r.activeMembers} مشاركين الآن • الكود: ${r.code}',
         ),
         trailing: FilledButton(
           onPressed: () => _enterRoom(r),

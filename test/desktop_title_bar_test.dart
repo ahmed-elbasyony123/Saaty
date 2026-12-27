@@ -60,7 +60,7 @@ void main() {
     );
 
     final brand = tester.getCenter(find.text('ساعتي'));
-    final streak = tester.getCenter(find.text('12 يوم'));
+    final streak = tester.getCenter(find.text('12 يوم'));
     final title = tester.getCenter(find.text('الإحصائيات'));
 
     // Right of everything else, in RTL.
