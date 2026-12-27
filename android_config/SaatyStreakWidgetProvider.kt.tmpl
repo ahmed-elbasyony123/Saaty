@@ -39,6 +39,19 @@ class SaatyStreakWidgetProvider : HomeWidgetProvider() {
         widgetData: SharedPreferences
     ) {
         try {
+            // An update that names no widget must still draw. Some launchers -
+            // Honor's card manager among them - answer getAppWidgetIds with an
+            // empty list while still holding live cards, and a broadcast that
+            // carries an empty id array would then repaint nothing at all.
+            val ids = if (appWidgetIds.isNotEmpty()) {
+                appWidgetIds
+            } else {
+                appWidgetManager.getAppWidgetIds(
+                    android.content.ComponentName(context, SaatyStreakWidgetProvider::class.java)
+                )
+            }
+            if (ids.isEmpty()) return
+
             val openAppIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
             val hoursToday = widgetData.all["saaty_hours_today"]?.toString()?.toIntOrNull() ?: 0
             val streakShort = widgetData.getString("saaty_streak_short", null) ?: "🔥 0"
@@ -47,7 +60,7 @@ class SaatyStreakWidgetProvider : HomeWidgetProvider() {
                     ?: widgetData.getString("saaty_face_png", null)
             )
 
-            appWidgetIds.forEach { widgetId ->
+            ids.forEach { widgetId ->
                 val views = RemoteViews(context.packageName, R.layout.saaty_streak_widget).apply {
                     setTextViewText(R.id.streak_hours, hoursToday.toString())
                     setTextViewText(R.id.streak_badge, streakShort)
