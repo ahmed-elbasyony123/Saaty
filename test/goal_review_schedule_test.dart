@@ -116,4 +116,29 @@ void main() {
       expect(back.reviewDueOn(DateTime(2030)), isFalse);
     });
   });
+
+  group('the settings default (#175)', () {
+    test('a fresh install starts at 3 / 7 / 21', () {
+      expect(AppSettings().goalReviewIntervals, [3, 7, 21]);
+    });
+
+    test('the list survives a JSON round trip', () {
+      final settings =
+          AppSettings().copyWith(goalReviewIntervals: const [3, 5, 12, 20]);
+      final back = AppSettings.fromJson(settings.toJson());
+      expect(back.goalReviewIntervals, [3, 5, 12, 20]);
+    });
+
+    test('a saved list is cleaned on the way in and out', () {
+      final settings = AppSettings().copyWith(
+        goalReviewIntervals: const [21, 3, 0, 7, -2],
+      );
+      expect(settings.goalReviewIntervals, [3, 7, 21]);
+      expect(
+        AppSettings.fromJson(const {'goalReviewIntervals': [0]}).goalReviewIntervals,
+        defaultReviewIntervals,
+        reason: 'an empty result falls back rather than leaving a goal unscheduled',
+      );
+    });
+  });
 }

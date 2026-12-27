@@ -1361,6 +1361,10 @@ class AppSettings {
   /// only.
   final int goalDeadlineLeadDays;
 
+  /// The gaps a new goal starts its review schedule with (#175). Editable in
+  /// settings; 3/7/21 until the user says otherwise.
+  final List<int> goalReviewIntervals;
+
   final int checkinIntervalHours;
   final bool smartDndEnabled;
   final bool autoPushToCalendar;
@@ -1452,6 +1456,7 @@ class AppSettings {
     this.goalDeadlineReminderEnabled = true,
     this.goalDeadlineHour = 9,
     this.goalDeadlineLeadDays = 0,
+    this.goalReviewIntervals = const <int>[3, 7, 21],
     this.checkinIntervalHours = 1,
     this.smartDndEnabled = true,
     this.autoPushToCalendar = false,
@@ -1551,6 +1556,7 @@ class AppSettings {
     bool? goalDeadlineReminderEnabled,
     int? goalDeadlineHour,
     int? goalDeadlineLeadDays,
+    List<int>? goalReviewIntervals,
     int? checkinIntervalHours,
     bool? smartDndEnabled,
     bool? autoPushToCalendar,
@@ -1620,6 +1626,9 @@ class AppSettings {
           (goalDeadlineHour ?? this.goalDeadlineHour).clamp(0, 23),
       goalDeadlineLeadDays:
           (goalDeadlineLeadDays ?? this.goalDeadlineLeadDays).clamp(0, 30),
+      goalReviewIntervals: normalizeReviewIntervals(
+        goalReviewIntervals ?? this.goalReviewIntervals,
+      ),
       checkinIntervalHours:
           checkinIntervalHours ?? this.checkinIntervalHours,
       smartDndEnabled: smartDndEnabled ?? this.smartDndEnabled,
@@ -1691,6 +1700,7 @@ class AppSettings {
         'goalDeadlineReminderEnabled': goalDeadlineReminderEnabled,
         'goalDeadlineHour': goalDeadlineHour,
         'goalDeadlineLeadDays': goalDeadlineLeadDays,
+        'goalReviewIntervals': goalReviewIntervals,
         'checkinIntervalHours': checkinIntervalHours,
         'smartDndEnabled': smartDndEnabled,
         'autoPushToCalendar': autoPushToCalendar,
@@ -1763,6 +1773,12 @@ class AppSettings {
             ((json['goalDeadlineHour'] as num?)?.toInt() ?? 9).clamp(0, 23),
         goalDeadlineLeadDays:
             ((json['goalDeadlineLeadDays'] as num?)?.toInt() ?? 0).clamp(0, 30),
+        goalReviewIntervals: normalizeReviewIntervals(
+          (json['goalReviewIntervals'] as List?)?.whereType<num>().map(
+                (n) => n.toInt(),
+              ) ??
+              defaultReviewIntervals,
+        ),
         checkinIntervalHours: normalizeCheckinInterval(
           (json['checkinIntervalHours'] as num?)?.toInt() ?? 1,
         ),

@@ -476,6 +476,7 @@ class _MainShellState extends State<MainShell> {
                             ),
                             GoalsScreen(
                               goals: c.goals,
+                              reviewIntervals: c.settings.goalReviewIntervals,
                               entries: c.entries,
                               pomodoroSessions: c.pomodoroSessions,
                               onSaveGoal: (goal) async {
