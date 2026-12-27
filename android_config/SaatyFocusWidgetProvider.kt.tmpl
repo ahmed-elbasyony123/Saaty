@@ -44,7 +44,20 @@ class SaatyFocusWidgetProvider : HomeWidgetProvider() {
         widgetData: SharedPreferences
     ) {
         try {
-            val openFocusIntent = HomeWidgetLaunchIntent.getActivity(
+            // An update that names no widget must still draw. Some launchers -
+            // Honor's card manager among them - answer getAppWidgetIds with an
+            // empty list while still holding live cards, and a broadcast that
+            // carries an empty id array would then repaint nothing at all.
+            val ids = if (appWidgetIds.isNotEmpty()) {
+                appWidgetIds
+            } else {
+                appWidgetManager.getAppWidgetIds(
+                    android.content.ComponentName(context, SaatyFocusWidgetProvider::class.java)
+                )
+            }
+            if (ids.isEmpty()) return
+
+            val openAppIntent = HomeWidgetLaunchIntent.getActivity(
                 context,
                 MainActivity::class.java,
                 Uri.parse("saaty://focus")
@@ -90,7 +103,7 @@ class SaatyFocusWidgetProvider : HomeWidgetProvider() {
                 "⏱ $focusMinutes دقيقة تركيز"
             }
 
-            appWidgetIds.forEach { widgetId ->
+            ids.forEach { widgetId ->
                 val opts = appWidgetManager.getAppWidgetOptions(widgetId)
                 val minWidth = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280)
                 val isNarrow = minWidth in 1..255

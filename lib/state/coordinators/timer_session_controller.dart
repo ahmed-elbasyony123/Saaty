@@ -600,6 +600,11 @@ class TimerSessionController extends ChangeNotifier {
       unawaited(_publishOwnerStartOrUpdate(nowMs));
     }
     _notify();
+    // The widget face is pushed from the app-level notify, and setCinemaMode
+    // above short-circuits when cinema mode is already on - which is the
+    // normal case for a second session. Without this the home widget never
+    // learns that a session started (#168).
+    hooks.onChanged();
   }
 
   /// Pauses a running session where the wall clock says it is.
@@ -623,6 +628,8 @@ class TimerSessionController extends ChangeNotifier {
       unawaited(_publishOwnerUpdate(pausedAtMs));
     }
     _notify();
+    // A pause is a face of its own on the widget (#168).
+    hooks.onChanged();
   }
 
   void toggleStartPause() {

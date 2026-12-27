@@ -3,6 +3,7 @@ import '../models/app_models.dart';
 import '../platform/platform.dart';
 import 'app_log.dart';
 import 'focus_widget_state.dart';
+import 'widget_face.dart';
 
 class WidgetService {
   static Future<void> updateHomeWidget({
@@ -111,6 +112,39 @@ class WidgetService {
           privacyLocked ? '' : currentSubtask,
         );
         await HomeWidget.saveWidgetData<int>('saaty_focus_minutes', focusMinutes);
+      }
+
+      // The watch face (#168). Painted here rather than in the provider: a
+      // RemoteViews layout cannot draw an arc, so the ring, its ticks, the
+      // day's progress and the hour dots leave as one PNG. Skipped on the
+      // background-isolate path, which has no engine to paint with.
+      if (!preserveFocusWidget) {
+        final face = watchFaceGeometry(
+          loggedHours: todayEntries.map((e) => e.hour),
+          now: now,
+        );
+        final streakLine = streakDays <= 0
+            ? '🔥 ابدأ سلسلتك النهارده'
+            : '🔥 ${countWithUnit(streakDays, streakDays == 1 ? 'يوم' : 'أيام')} متتالية';
+        await HomeWidget.saveWidgetData<int>(
+          'saaty_hours_today',
+          face.hoursToday,
+        );
+        await HomeWidget.saveWidgetData<String>('saaty_streak_text', streakLine);
+        final large = await paintWatchFace(face: face, size: 264);
+        if (large != null) {
+          await HomeWidget.saveWidgetData<String>(
+            'saaty_face_png',
+            encodeWatchFace(large),
+          );
+        }
+        final small = await paintWatchFace(face: face, size: 176);
+        if (small != null) {
+          await HomeWidget.saveWidgetData<String>(
+            'saaty_face_png_small',
+            encodeWatchFace(small),
+          );
+        }
       }
 
       await HomeWidget.updateWidget(androidName: 'SaatyHomeWidgetProvider');
