@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:saaty_journal/services/spaced_repetition.dart';
+import 'package:saaty_journal/models/review_schedule.dart';
 
 void main() {
   final monday = DateTime(2026, 12, 28);

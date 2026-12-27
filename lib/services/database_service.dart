@@ -25,7 +25,7 @@ class DatabaseService implements AppDataStore {
   /// v14 is quick add (#104), v15 is the recurrence rule (#102), v16 is the
   /// habit tracker (#103), v17 is passive focus telemetry (#92), and v18 is
   /// cross-device Pomodoro hand-off count.
-  static const int schemaVersion = 19;
+  static const int schemaVersion = 20;
 
   /// True when a deleted row is older than the retention window.
   static bool isTombstoneExpired(int? deletedAtMs, int nowMs) {
@@ -94,7 +94,11 @@ class DatabaseService implements AppDataStore {
             project TEXT,
             tags_json TEXT,
             updated_at INTEGER NOT NULL DEFAULT 0,
-            deleted_at INTEGER
+            deleted_at INTEGER,
+            review_intervals_json TEXT,
+            review_stage INTEGER NOT NULL DEFAULT 0,
+            review_started_date TEXT,
+            last_reviewed_date TEXT
           )
         ''');
         await db.execute('''
@@ -387,6 +391,9 @@ class DatabaseService implements AppDataStore {
         if (oldVersion < 19) {
           await applyV19Upgrade(db);
         }
+        if (oldVersion < 20) {
+          await applyV20Upgrade(db);
+        }
     }
 
     final deps = AppDependencies.currentOrNull;
@@ -632,6 +639,28 @@ class DatabaseService implements AppDataStore {
   }
 
   /// Schema v19: optional project grouping and free-form tags on `goals`.
+  /// Spaced repetition for goals (#175): the gaps, the stage, and the two
+  /// days. Added with defaults so every existing goal reads as "not
+  /// scheduled" rather than as due today.
+  static Future<void> applyV20Upgrade(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(goals)');
+    final present = columns.map((c) => c['name']).toSet();
+    if (!present.contains('review_intervals_json')) {
+      await db.execute('ALTER TABLE goals ADD COLUMN review_intervals_json TEXT');
+    }
+    if (!present.contains('review_stage')) {
+      await db.execute(
+        'ALTER TABLE goals ADD COLUMN review_stage INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+    if (!present.contains('review_started_date')) {
+      await db.execute('ALTER TABLE goals ADD COLUMN review_started_date TEXT');
+    }
+    if (!present.contains('last_reviewed_date')) {
+      await db.execute('ALTER TABLE goals ADD COLUMN last_reviewed_date TEXT');
+    }
+  }
+
   static Future<void> applyV19Upgrade(DatabaseExecutor db) async {
     final columns = await db.rawQuery('PRAGMA table_info(goals)');
     final present = columns.map((c) => c['name']).toSet();

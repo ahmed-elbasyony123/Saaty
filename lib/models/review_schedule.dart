@@ -1,3 +1,5 @@
+import 'app_models.dart';
+
 /// Spaced repetition for goals (#175): a lecture comes back on a schedule the
 /// user sets, not on fixed numbers.
 ///
@@ -109,3 +111,37 @@ List<int> normalizeReviewIntervals(Iterable<int> raw) {
   }
   return cleaned;
 }
+
+/// The goals whose review is due at [now], soonest first.
+///
+/// This is the only thing that decides which lecture comes back today: the
+/// home screen and the task list both read it, so they cannot disagree.
+List<Goal> goalsDueForReview(List<Goal> goals, DateTime now) => <Goal>[
+      for (final goal in goals)
+        if (!goal.isDeleted && goal.reviewDueOn(now)) goal,
+    ]..sort((a, b) {
+        final aDue = a.nextReviewDate;
+        final bDue = b.nextReviewDate;
+        if (aDue == null && bDue == null) return 0;
+        if (aDue == null) return -1;
+        if (bDue == null) return 1;
+        return aDue.compareTo(bDue);
+      });
+
+/// The goal as it stands after its review was done on [completedAt].
+///
+/// The stage moves on and the day of this review anchors the next gap. A goal
+/// that has finished every gap keeps its last stage and stops being due.
+Goal advanceReview(Goal goal, DateTime completedAt) {
+  final schedule = goal.reviewSchedule.advance(completedAt);
+  return goal.copyWith(
+    reviewStage: schedule.stage,
+    lastReviewedDate: _dateKey(completedAt),
+    updatedAt: DateTime.now().millisecondsSinceEpoch,
+  );
+}
+
+String _dateKey(DateTime at) =>
+    '${at.year.toString().padLeft(4, '0')}-'
+    '${at.month.toString().padLeft(2, '0')}-'
+    '${at.day.toString().padLeft(2, '0')}';

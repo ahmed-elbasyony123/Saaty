@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'date_keys.dart';
+import 'review_schedule.dart';
 
 /// A number and its Arabic unit, kept together (#170).
 ///
@@ -528,6 +529,14 @@ class Goal {
   final int updatedAt;
   final int? deletedAt;
 
+  /// Spaced repetition (#175). The gaps are this goal's own; empty means the
+  /// app default. The two dates are day keys, because a lecture comes back on
+  /// a day, not at an hour.
+  final List<int> reviewIntervals;
+  final int reviewStage;
+  final String? reviewStartedDate;
+  final String? lastReviewedDate;
+
   Goal({
     required this.id,
     required this.title,
@@ -542,7 +551,12 @@ class Goal {
     this.milestones = const [],
     int? updatedAt,
     this.deletedAt,
+    List<int> reviewIntervals = const [],
+    this.reviewStage = 0,
+    this.reviewStartedDate,
+    this.lastReviewedDate,
   })  : project = parseProject(project),
+        reviewIntervals = List<int>.unmodifiable(reviewIntervals),
         tags = parseTags(tags),
         loggedMinutes = loggedMinutes ?? (loggedHours * 60),
         updatedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
@@ -615,6 +629,50 @@ class Goal {
     return days >= 3;
   }
 
+  /// Reads the stored gaps. Missing or unreadable means "not scheduled".
+  static List<int> parseReviewIntervals(Object? raw) {
+    Iterable<dynamic>? items;
+    if (raw is List) {
+      items = raw;
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) items = decoded;
+      } catch (_) {
+        return const <int>[];
+      }
+    }
+    if (items == null) return const <int>[];
+    return List<int>.unmodifiable(<int>[
+      for (final item in items)
+        if (item is num && item > 0) item.toInt(),
+    ]);
+  }
+
+  /// The spaced-repetition state of this goal (#175).
+  ///
+  /// A goal with no start date has never been scheduled: it is not due and it
+  /// is counted nowhere, so turning the feature on does not flood the list
+  /// with every goal that already exists.
+  ReviewSchedule get reviewSchedule {
+    final anchor = DateTime.tryParse(reviewStartedDate ?? '');
+    return ReviewSchedule(
+      intervals: reviewIntervals.isEmpty
+          ? const <int>[3, 7, 21]
+          : reviewIntervals,
+      stage: reviewStage,
+      lastReviewedAt: DateTime.tryParse(lastReviewedDate ?? '') ?? anchor,
+    );
+  }
+
+  bool get hasReviewSchedule => reviewStartedDate != null;
+
+  DateTime? get nextReviewDate =>
+      hasReviewSchedule ? reviewSchedule.nextDueAt : null;
+
+  bool reviewDueOn(DateTime now) =>
+      hasReviewSchedule && reviewSchedule.isDue(now);
+
   Goal copyWith({
     String? id,
     String? title,
@@ -631,6 +689,10 @@ class Goal {
     List<GoalMilestone>? milestones,
     int? updatedAt,
     int? deletedAt,
+    List<int>? reviewIntervals,
+    int? reviewStage,
+    String? reviewStartedDate,
+    String? lastReviewedDate,
   }) {
     return Goal(
       id: id ?? this.id,
@@ -647,6 +709,10 @@ class Goal {
       milestones: milestones ?? this.milestones,
       updatedAt: updatedAt ?? DateTime.now().millisecondsSinceEpoch,
       deletedAt: deletedAt ?? this.deletedAt,
+      reviewIntervals: reviewIntervals ?? this.reviewIntervals,
+      reviewStage: reviewStage ?? this.reviewStage,
+      reviewStartedDate: reviewStartedDate ?? this.reviewStartedDate,
+      lastReviewedDate: lastReviewedDate ?? this.lastReviewedDate,
     );
   }
 
@@ -663,6 +729,11 @@ class Goal {
         'tags_json': tags.isEmpty ? null : jsonEncode(tags),
         'updated_at': updatedAt,
         'deleted_at': deletedAt,
+        'review_intervals_json':
+            reviewIntervals.isEmpty ? null : jsonEncode(reviewIntervals),
+        'review_stage': reviewStage,
+        'review_started_date': reviewStartedDate,
+        'last_reviewed_date': lastReviewedDate,
       };
 
   Map<String, dynamic> toCloudJson({String? userId}) => {
@@ -680,6 +751,10 @@ class Goal {
         'milestones': milestones.map((m) => m.toDbMap()).toList(),
         'updated_at': updatedAt,
         'deleted_at': deletedAt,
+        'review_intervals': reviewIntervals,
+        'review_stage': reviewStage,
+        'review_started_date': reviewStartedDate,
+        'last_reviewed_date': lastReviewedDate,
       };
 
   factory Goal.fromDbMap(
@@ -698,6 +773,12 @@ class Goal {
         lastWorkedDate: map['last_worked_date'] as String?,
         project: parseProject(map['project']),
         tags: parseTags(map['tags_json'] ?? map['tags']),
+        reviewIntervals: parseReviewIntervals(
+          map['review_intervals_json'] ?? map['review_intervals'],
+        ),
+        reviewStage: (map['review_stage'] as num?)?.toInt() ?? 0,
+        reviewStartedDate: map['review_started_date'] as String?,
+        lastReviewedDate: map['last_reviewed_date'] as String?,
         milestones: milestones,
         updatedAt: (map['updated_at'] as num?)?.toInt() ?? 0,
         deletedAt: (map['deleted_at'] as num?)?.toInt(),
