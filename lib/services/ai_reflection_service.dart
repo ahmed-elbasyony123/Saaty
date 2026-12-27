@@ -153,13 +153,13 @@ class AiReflectionService {
 
     return WeeklyReflection(
       headline: tied
-          ? 'سجّلت ${slots.length} ساعة هذا الأسبوع'
-          : 'سجّلت ${slots.length} ساعة هذا الأسبوع — أكثرها في "${topCat.key}"',
+          ? 'سجّلت ${slots.length} ساعة هذا الأسبوع'
+          : 'سجّلت ${slots.length} ساعة هذا الأسبوع — أكثرها في "${topCat.key}"',
       highlights: highFocusLogs.isNotEmpty
           ? highFocusLogs
               .map((e) => '${e.mood ?? ''} ${e.text.length > 55 ? "${e.text.substring(0, 55)}..." : e.text}'.trim())
               .toList()
-          : ['أكملت ${topCat.value} ساعة مسجّلة في تصنيف ${topCat.key}.'],
+          : ['أكملت ${topCat.value} ساعة مسجّلة في تصنيف ${topCat.key}.'],
       peakInsight: HealthCoachService.peakHourInsight(
         entries: weekEntries,
         coverage: coverage,

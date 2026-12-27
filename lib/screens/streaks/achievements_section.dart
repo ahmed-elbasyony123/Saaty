@@ -78,7 +78,7 @@ class AchievementsSection extends StatelessWidget {
             ),
             if (tier.customTitle != null)
               Text(
-                '${(tier.target / 60).round()} س',
+                '${(tier.target / 60).round()} س',
                 style: TextStyle(fontSize: 8.8, color: cs.onSurfaceVariant),
               ),
           ],
@@ -146,7 +146,7 @@ class AchievementsSection extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Text(
-              'فتحت $unlockedTiers من أصل $totalTiers شارة • ${claimableList.length} مكافأة جاهزة للاستلام',
+              'فتحت $unlockedTiers من أصل $totalTiers شارة • ${claimableList.length} مكافأة جاهزة للاستلام',
               style: SaatyType.bodyStyle(palette.inkTertiary, size: 12),
             ),
             const Spacer(),
@@ -451,7 +451,7 @@ class AchievementsSection extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'فتحت $unlockedTiers من أصل $totalTiers شارة • ${claimableList.length} مكافأة جاهزة للاستلام',
+                      'فتحت $unlockedTiers من أصل $totalTiers شارة • ${claimableList.length} مكافأة جاهزة للاستلام',
                       style: TextStyle(
                         color: SaatyPaletteScope.paletteOf(context).inkSecondary,
                         fontSize: 12,

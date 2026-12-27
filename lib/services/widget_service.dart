@@ -50,12 +50,12 @@ class WidgetService {
             : 'وقت الراحة.. نتقابل بكرة بنشاط 🌙';
       } else if (focusMinutesToday >= 45 && todayEntries.isNotEmpty) {
         mood = 'focused';
-        moodText = 'أداء ناري! $focusMinutesToday د تركيز اليوم ⚡';
+        moodText = 'أداء ناري! $focusMinutesToday د تركيز اليوم ⚡';
       } else if (todayEntries.isNotEmpty) {
         mood = 'happy';
         moodText = streakDays > 0
             ? 'عاش! سلسلتك $streakDays $daysWord مستمرة 🔥'
-            : 'عاش! سجّلت ${todayEntries.length} ساعات اليوم 🔥';
+            : 'عاش! سجّلت ${todayEntries.length} ساعات اليوم 🔥';
       } else if (streakDays > 0 && now.hour >= 14) {
         mood = 'worried';
         moodText = 'سلسلتك $streakDays $daysWord في خطر! سجّل دلوقتي ⏳';
@@ -88,12 +88,12 @@ class WidgetService {
       await HomeWidget.saveWidgetData<String>('saaty_focus_mood', focusMood);
       await HomeWidget.saveWidgetData<String>('saaty_streak_mood', streakMood);
       await HomeWidget.saveWidgetData<String>('saaty_mood_text', moodText);
-      await HomeWidget.saveWidgetData<String>('saaty_streak', '🔥 $streakDays يوم');
+      await HomeWidget.saveWidgetData<String>('saaty_streak', '🔥 $streakDays يوم');
       await HomeWidget.saveWidgetData<String>('saaty_streak_short', '🔥 $streakDays');
-      await HomeWidget.saveWidgetData<String>('saaty_hours_short', '${todayEntries.length} ساعات اليوم');
+      await HomeWidget.saveWidgetData<String>('saaty_hours_short', '${todayEntries.length} ساعات اليوم');
       await HomeWidget.saveWidgetData<String>(
         'saaty_count',
-        '${todayEntries.length} ساعات مسجّلة • $focusMinutesToday د تركيز',
+        '${todayEntries.length} ساعات مسجّلة • $focusMinutesToday د تركيز',
       );
       await HomeWidget.saveWidgetData<String>('saaty_last_log', lastSummary);
       await HomeWidget.saveWidgetData<String>(

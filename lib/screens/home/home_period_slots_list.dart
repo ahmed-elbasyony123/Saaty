@@ -136,7 +136,7 @@ class HomePeriodSlotsList extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            _StatPill(label: 'تركيز اليوم', value: '${focusMinutesToday} د'),
+            _StatPill(label: 'تركيز اليوم', value: '${focusMinutesToday} د'),
             _StatPill(label: 'بومودورو', value: '${pomodorosToday}'),
             _StatPill(label: 'ساعات مسجّلة', value: '${todayLogs.length}'),
           ],

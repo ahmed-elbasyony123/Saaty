@@ -89,7 +89,7 @@ class AdvancedPreferencesSection extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                'مدة جلسة البومودورو: ${s.focusMinutes} دقيقة',
+                'مدة جلسة البومودورو: ${s.focusMinutes} دقيقة',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               Slider(
@@ -97,7 +97,7 @@ class AdvancedPreferencesSection extends StatelessWidget {
                 min: 10,
                 max: 60,
                 divisions: 10,
-                label: '${s.focusMinutes} د',
+                label: '${s.focusMinutes} د',
                 onChanged: (v) =>
                     onSettingsChanged(s.copyWith(focusMinutes: v.round())),
               ),
@@ -114,7 +114,7 @@ class AdvancedPreferencesSection extends StatelessWidget {
                 },
               ),
               Text(
-                'مدة الراحة القصيرة: ${s.shortBreakMinutes} دقيقة',
+                'مدة الراحة القصيرة: ${s.shortBreakMinutes} دقيقة',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               Slider(
@@ -122,13 +122,13 @@ class AdvancedPreferencesSection extends StatelessWidget {
                 min: 3,
                 max: 15,
                 divisions: 12,
-                label: '${s.shortBreakMinutes} د',
+                label: '${s.shortBreakMinutes} د',
                 onChanged: (v) =>
                     onSettingsChanged(s.copyWith(shortBreakMinutes: v.round())),
               ),
               const SizedBox(height: 6),
               Text(
-                'عدد جلسات البومودورو في الدورة: ${s.pomodoroRounds} جلسات (${s.pomodoroRounds > 1 ? 'بينهم ${s.pomodoroRounds - 1} راحة' : 'بدون راحة'})',
+                'عدد جلسات البومودورو في الدورة: ${s.pomodoroRounds} جلسات (${s.pomodoroRounds > 1 ? 'بينهم ${s.pomodoroRounds - 1} راحة' : 'بدون راحة'})',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               Slider(
@@ -136,7 +136,7 @@ class AdvancedPreferencesSection extends StatelessWidget {
                 min: 1,
                 max: 8,
                 divisions: 7,
-                label: '${s.pomodoroRounds} جلسات',
+                label: '${s.pomodoroRounds} جلسات',
                 onChanged: (v) {
                   HapticService.select();
                   onSettingsChanged(s.copyWith(pomodoroRounds: v.round()));

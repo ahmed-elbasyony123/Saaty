@@ -60,9 +60,9 @@ class BurnoutAnalysis {
 
   /// The honest "collecting data" state (audit section 7).
   String get collectingMessage =>
-      'كاشف الإرهاق بيجمع بيانات. محتاج ${SignalThresholds.burnoutWorkDays} أيام فيها ساعات عمل أو مذاكرة، '
-      'و${SignalThresholds.burnoutConsecutiveDays} أيام فيهم ساعتين متتاليتين، '
-      'و${SignalThresholds.burnoutSleepDays} أيام نوم مسجّل.\n'
+      'كاشف الإرهاق بيجمع بيانات. محتاج ${SignalThresholds.burnoutWorkDays} أيام فيها ساعات عمل أو مذاكرة، '
+      'و${SignalThresholds.burnoutConsecutiveDays} أيام فيهم ساعتين متتاليتين، '
+      'و${SignalThresholds.burnoutSleepDays} أيام نوم مسجّل.\n'
       'أيام العمل: ${coverage.workStudyDays}/${SignalThresholds.burnoutWorkDays} • '
       'ساعات متتالية: ${coverage.consecutiveRunDays}/${SignalThresholds.burnoutConsecutiveDays} • '
       'نوم: ${coverage.sleepDays}/${SignalThresholds.burnoutSleepDays}';
@@ -272,7 +272,7 @@ class AiAutoPilotService {
       recBreak = 8;
       final sleepPart = avgSleep == null
           ? ''
-          : ' مع متوسط نوم ${avgSleep.toStringAsFixed(1)} س';
+          : ' مع متوسط نوم ${avgSleep.toStringAsFixed(1)} س';
       final decayPart = decayPct == null
           ? 'من غير بيانات ساعات متتالية كفاية'
           : 'تركيزك يهبط بنسبة $decayPct% بعد الساعة الأولى المتواصلة';
@@ -302,13 +302,13 @@ class AiAutoPilotService {
       if (avgFirst != null && avgLater != null && decayPct != null)
         'منحنى التعب: الساعة 1 (${avgFirst.toStringAsFixed(1)}/4) ← الساعات التالية (${avgLater.toStringAsFixed(1)}/4) = هبوط $decayPct%'
       else
-        'منحنى التعب: محتاج ${SignalThresholds.burnoutConsecutiveDays} أيام فيها ساعتين متتاليتين (عندك ${coverage.consecutiveRunDays}).',
+        'منحنى التعب: محتاج ${SignalThresholds.burnoutConsecutiveDays} أيام فيها ساعتين متتاليتين (عندك ${coverage.consecutiveRunDays}).',
       if (avgSleep != null)
-        'متوسط النوم (${windowHealth.length} يوم داخل ${SignalThresholds.windowDays} يوم): ${avgSleep.toStringAsFixed(1)} ساعة (تأثير: +$sleepPenalty)'
+        'متوسط النوم (${windowHealth.length} يوم داخل ${SignalThresholds.windowDays} يوم): ${avgSleep.toStringAsFixed(1)} ساعة (تأثير: +$sleepPenalty)'
       else
-        'متوسط النوم: محتاج ${SignalThresholds.burnoutSleepDays} أيام نوم مسجّل (عندك ${coverage.sleepDays}).',
-      'العمل المتأخر (بعد 10 م): $lateNightCount ساعة • ساعات الراحة/الصحة: $restCount',
-      'نسبة التشتت: ${(distractionRatio * 100).round()}% • أطول سلسلة عمل متواصل: $maxConsecutiveBlock س',
+        'متوسط النوم: محتاج ${SignalThresholds.burnoutSleepDays} أيام نوم مسجّل (عندك ${coverage.sleepDays}).',
+      'العمل المتأخر (بعد 10 م): $lateNightCount ساعة • ساعات الراحة/الصحة: $restCount',
+      'نسبة التشتت: ${(distractionRatio * 100).round()}% • أطول سلسلة عمل متواصل: $maxConsecutiveBlock س',
       'الأوزان (0.45 للهبوط، 35 لنسبة التركيز المنخفض، 8 لكل ساعة متأخرة، 20 لنسبة التشتت) أوزان ثابتة، والنتيجة مؤشر مش احتمال.',
     ];
 

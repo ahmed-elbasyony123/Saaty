@@ -146,7 +146,7 @@ class DesktopSection extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'مدة الجلسة الافتراضية: ${s.focusMinutes} دقيقة',
+                        'مدة الجلسة الافتراضية: ${s.focusMinutes} دقيقة',
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -159,7 +159,7 @@ class DesktopSection extends StatelessWidget {
                           for (final minutes in sessionPresets)
                             ChoiceChip(
                               key: ValueKey('desktop-session-$minutes'),
-                              label: Text('$minutes د'),
+                              label: Text('$minutes د'),
                               selected: s.focusMinutes == minutes,
                               onSelected: (_) async {
                                 HapticService.select();

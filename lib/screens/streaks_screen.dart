@@ -463,7 +463,7 @@ class _StreaksScreenState extends State<StreaksScreen>
           DesktopScreenHeader(
             title: 'السلسلة',
             subtitle:
-                '${widget.summary.currentStreak} يوم متتالي • ${widget.summary.totalXp} XP',
+                '${widget.summary.currentStreak} يوم متتالي • ${widget.summary.totalXp} XP',
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -837,7 +837,7 @@ class _StreaksScreenState extends State<StreaksScreen>
                   ),
                 ),
                 Text(
-                  '🔥 سلسلة ${p.streakDays} أيام',
+                  '🔥 سلسلة ${p.streakDays} أيام',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],

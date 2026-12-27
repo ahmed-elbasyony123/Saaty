@@ -127,7 +127,7 @@ class _ShopScreenState extends State<ShopScreen> {
               DesktopScreenHeader(
                 title: 'متجر الـ XP',
                 subtitle:
-                    'الشراء لا يخفض مستواك أو دوريك • مملوك: ${widget.settings.ownedShopItems.length} عنصر',
+                    'الشراء لا يخفض مستواك أو دوريك • مملوك: ${widget.settings.ownedShopItems.length} عنصر',
                 trailing: _xpBadge(context),
               ),
               const SizedBox(height: SaatyMetrics.gridGutter),
@@ -200,7 +200,7 @@ class _ShopScreenState extends State<ShopScreen> {
         style: TextStyle(fontWeight: FontWeight.bold),
       ),
       subtitle: Text(
-        'معك حالياً: ${s.streakFreezes} تجميد • يحمي سلسلتك لو فاتك يوم',
+        'معك حالياً: ${s.streakFreezes} تجميد • يحمي سلسلتك لو فاتك يوم',
       ),
       trailing: TactileButton(
         label: '500 XP',
@@ -277,7 +277,7 @@ class _ShopScreenState extends State<ShopScreen> {
           const SizedBox(height: 6),
           Center(
             child: Text(
-              'الشراء لا يخفض مستواك أو دوريك — يُخصم فقط من رصيد المتجر • مملوك: ${s.ownedShopItems.length} عنصر',
+              'الشراء لا يخفض مستواك أو دوريك — يُخصم فقط من رصيد المتجر • مملوك: ${s.ownedShopItems.length} عنصر',
               style: Theme.of(context).textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),

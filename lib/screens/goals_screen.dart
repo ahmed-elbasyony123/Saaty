@@ -276,7 +276,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
       final days = (remaining / (pace / 7.0)).ceil();
       final forecastDate = now.add(Duration(days: days));
       forecastText =
-          'بالمعدل الحالي (${pace.toStringAsFixed(1)} س/أسبوع) '
+          'بالمعدل الحالي (${pace.toStringAsFixed(1)} س/أسبوع) '
           'ستكمله في ${_dateLabel(forecastDate)}';
       if (deadline != null && dayStart(forecastDate).isAfter(deadline)) {
         color = cs.error;
@@ -462,7 +462,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
             title: 'الأهداف',
             subtitle: goals.isEmpty
                 ? null
-                : '${goals.length} هدف • ${formatDurationMinutesArabic(_totalMinutes())} مسجّلة',
+                : '${goals.length} هدف • ${formatDurationMinutesArabic(_totalMinutes())} مسجّلة',
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -602,7 +602,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              '${g.category} • ${formatDurationMinutesArabic(g.totalLoggedMinutes)} / ${g.targetHours} ساعة',
+              '${g.category} • ${formatDurationMinutesArabic(g.totalLoggedMinutes)} / ${g.targetHours} ساعة',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             Text(

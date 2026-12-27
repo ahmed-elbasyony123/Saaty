@@ -1429,7 +1429,7 @@ class CloudSyncService {
       // to report, not a quiet partial sync.
       final encryptionNote = encryptionFailures == 0
           ? ''
-          : ' • تعذّر تشفير $encryptionFailures عنصر فما اترفعوش — مش هنرفعهم من غير تشفير.';
+          : ' • تعذّر تشفير $encryptionFailures عنصر فما اترفعوش — مش هنرفعهم من غير تشفير.';
       if (encryptionFailures > 0) {
         return CloudSyncResult(
           false,

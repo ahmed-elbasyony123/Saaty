@@ -49,7 +49,7 @@ class SleepFocusAnalysis {
 
   /// The honest "collecting data" state (audit section 7).
   String get collectingMessage =>
-      'لسه بنجمع بياناتك. محتاجين ${SignalThresholds.sleepFocusDaysPerBucket} أيام نوم مسجّل معاها ساعات تركيز عشان نقولك إيه علاقة نومك بتركيزك.\n'
+      'لسه بنجمع بياناتك. محتاجين ${SignalThresholds.sleepFocusDaysPerBucket} أيام نوم مسجّل معاها ساعات تركيز عشان نقولك إيه علاقة نومك بتركيزك.\n'
       'عندك: $progressDays من ${SignalThresholds.sleepFocusDaysPerBucket}. سجّل نومك من الكارت اللي فوق.';
 }
 
@@ -121,9 +121,9 @@ class HealthCoachService {
 
     final insight = diff > 0
         ? 'في الأيام التي نمت فيها 7 ساعات أو أكثر، متوسط تركيزك ${goodAvg.toStringAsFixed(1)} مقابل ${lowAvg.toStringAsFixed(1)} في أيام النوم الأقل '
-            '(فرق ${diff.toStringAsFixed(1)} نقطة على مقياس 4) — على أساس ${goodDates.length} يوم و${lowDates.length} يوم.'
+            '(فرق ${diff.toStringAsFixed(1)} نقطة على مقياس 4) — على أساس ${goodDates.length} يوم و${lowDates.length} يوم.'
         : 'متوسط تركيزك في أيام النوم 7 ساعات أو أكثر ${goodAvg.toStringAsFixed(1)} مقابل ${lowAvg.toStringAsFixed(1)} في أيام النوم الأقل '
-            '(فرق ${diff.toStringAsFixed(1)} نقطة على مقياس 4) — على أساس ${goodDates.length} يوم و${lowDates.length} يوم. مفيش فرق واضح لحد الآن.';
+            '(فرق ${diff.toStringAsFixed(1)} نقطة على مقياس 4) — على أساس ${goodDates.length} يوم و${lowDates.length} يوم. مفيش فرق واضح لحد الآن.';
 
     return SleepFocusAnalysis(
       report: SleepImpactReport(
@@ -153,7 +153,7 @@ class HealthCoachService {
       final hourPart = coverage.busiestHour == null
           ? 'عندك: 0 من ${SignalThresholds.peakHourEntries}.'
           : 'عندك: ${coverage.busiestHourEntries} من ${SignalThresholds.peakHourEntries} في الساعة ${formatHourArabic(coverage.busiestHour!)}.';
-      return 'مش عارفين وقت ذروتك لسه. محتاجين ${SignalThresholds.peakHourEntries} ساعات مذاكرة/شغل على الأقل في نفس الساعة، في يومين مختلفين.\n$hourPart';
+      return 'مش عارفين وقت ذروتك لسه. محتاجين ${SignalThresholds.peakHourEntries} ساعات مذاكرة/شغل على الأقل في نفس الساعة، في يومين مختلفين.\n$hourPart';
     }
 
     final hour = coverage.busiestHour!;
@@ -167,11 +167,11 @@ class HealthCoachService {
         .toList();
     if (scores.isEmpty) {
       return 'أعلى ذروة لتركيزك هي حول الساعة ${formatHourArabic(hour)} — '
-          'على أساس ${coverage.busiestHourEntries} ساعة في ${coverage.busiestHourDays} أيام. احجز هذه الساعة لأصعب مهمة يومياً!';
+          'على أساس ${coverage.busiestHourEntries} ساعة في ${coverage.busiestHourDays} أيام. احجز هذه الساعة لأصعب مهمة يومياً!';
     }
     final avg = scores.reduce((a, b) => a + b) / scores.length;
     return 'أعلى ذروة لتركيزك هي حول الساعة ${formatHourArabic(hour)} (متوسط تركيز ${avg.toStringAsFixed(1)}/4) — '
-        'على أساس ${coverage.busiestHourEntries} ساعة في ${coverage.busiestHourDays} أيام. احجز هذه الساعة لأصعب مهمة يومياً!';
+        'على أساس ${coverage.busiestHourEntries} ساعة في ${coverage.busiestHourDays} أيام. احجز هذه الساعة لأصعب مهمة يومياً!';
   }
 
   /// 100% On-Device Offline Arabic Productivity Coach (zero internet, instant SQLite reasoning)
@@ -219,7 +219,7 @@ class HealthCoachService {
       final avgSleep =
           sleepValues.fold<double>(0, (s, v) => s + v) / loggedDays;
       final prefix =
-          'متوسط نومك المسجّل هو ${avgSleep.toStringAsFixed(1)} ساعة يومياً على أساس $loggedDays يوم مسجّل.';
+          'متوسط نومك المسجّل هو ${avgSleep.toStringAsFixed(1)} ساعة يومياً على أساس $loggedDays يوم مسجّل.';
       return analysis.isCollecting
           ? '$prefix\n${analysis.collectingMessage}'
           : '$prefix ${analysis.report!.insight}';
@@ -233,11 +233,11 @@ class HealthCoachService {
       final stale = goals.where((g) => g.isStale).toList();
       if (stale.isNotEmpty) {
         final days = stale.first.staleDays;
-        final since = days == null ? '' : ' ولم تعمل عليه منذ $days يوم';
+        final since = days == null ? '' : ' ولم تعمل عليه منذ $days يوم';
         return 'أكثر هدف يحتاج انتباهك الآن هو "${stale.first.title}" (تقدمه ${stale.first.progressPercent}%$since). ابدأ به جلسة 25 دقيقة اليوم!';
       }
       final lowest = goals.reduce((a, b) => a.progressPercent <= b.progressPercent ? a : b);
-      return 'كل أهدافك نشطة! أقلها تقدماً حالياً هو "${lowest.title}" بنسبة ${lowest.progressPercent}% (${lowest.loggedHours}/${lowest.targetHours} ساعة).';
+      return 'كل أهدافك نشطة! أقلها تقدماً حالياً هو "${lowest.title}" بنسبة ${lowest.progressPercent}% (${lowest.loggedHours}/${lowest.targetHours} ساعة).';
     }
 
     // 4. Tomorrow plan / general summary
@@ -252,7 +252,7 @@ class HealthCoachService {
       slots.add('${e.date}#${e.hour}');
     }
     final topCat = topCats.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
-    return 'لديك ${slots.length} ساعة موثّقة محلياً وأكثرها في "$topCat". اقتراحي لغدٍ: ابدأ بأهم هدف في أول ساعتين من يومك.\n'
+    return 'لديك ${slots.length} ساعة موثّقة محلياً وأكثرها في "$topCat". اقتراحي لغدٍ: ابدأ بأهم هدف في أول ساعتين من يومك.\n'
         'نصيحة عامة مش من بياناتك: 7-8 ساعات نوم و30 دقيقة مشي لتثبيت طاقتك.';
   }
 }

@@ -187,7 +187,7 @@ class _StreakPill extends StatelessWidget {
         Icon(Icons.local_fire_department, size: 13, color: palette.accent),
         const SizedBox(width: 4),
         Text(
-          '$days يوم',
+          '$days يوم',
           style: SaatyType.labelStyle(palette.inkSecondary, size: 12),
         ),
       ],
