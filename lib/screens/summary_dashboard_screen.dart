@@ -160,7 +160,7 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
                           Text(
                             totalHours == 0
                                 ? 'لم تسجّل ساعات بعد — ابدأ الآن!'
-                                : 'أنجزت $productiveHours ساعة منتجة من أصل $totalHours س 🔥',
+                                : 'أنجزت $productiveHours ساعة منتجة من أصل $totalHours س 🔥',
                             style: TextStyle(
                               color: Colors.white.withOpacity(0.92),
                               fontSize: 13,
@@ -184,11 +184,11 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    _miniMetric('الساعات', '$totalHours س'),
+                    _miniMetric('الساعات', '$totalHours س'),
                     const SizedBox(width: 8),
                     _miniMetric('متوسط التركيز', avgFocus == null ? '—' : '${avgFocus.toStringAsFixed(1)}/4'),
                     const SizedBox(width: 8),
-                    _miniMetric('السلسلة', '${widget.streakDays} يوم 🔥'),
+                    _miniMetric('السلسلة', '${widget.streakDays} يوم 🔥'),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -199,7 +199,7 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
                       peakHour != null ? formatHourArabic(peakHour) : '—',
                     ),
                     const SizedBox(width: 8),
-                    _miniMetric('ساعات التشتت', '$distractionHours س ⚠️'),
+                    _miniMetric('ساعات التشتت', '$distractionHours س ⚠️'),
                   ],
                 ),
               ],
@@ -238,7 +238,7 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w700)),
-                                Text('${entry.value} س (${(pct * 100).round()}%)'),
+                                Text('${entry.value} س (${(pct * 100).round()}%)'),
                               ],
                             ),
                             const SizedBox(height: 4),
@@ -270,11 +270,11 @@ class _SummaryDashboardScreenState extends State<SummaryDashboardScreen> {
             onPressed: () async {
               final shareText = [
                 '⏱️ $titleLabel — تطبيق ساعتي',
-                '✅ ساعات منتجة: $productiveHours س (إجمالي: $totalHours س)',
-                '🔥 السلسلة الحالية: ${widget.streakDays} أيام',
+                '✅ ساعات منتجة: $productiveHours س (إجمالي: $totalHours س)',
+                '🔥 السلسلة الحالية: ${widget.streakDays} أيام',
                 if (peakHour != null) '⚡ أعلى ساعة تركيز: ${formatHourArabic(peakHour)}',
                 if (peakHour == null) '⚡ ساعة الذروة: محتاج 3 ساعات عمل/مذاكرة في نفس الساعة في يومين مختلفين',
-                if (distractionHours > 0) '⚠️ ساعات التشتت: $distractionHours س',
+                if (distractionHours > 0) '⚠️ ساعات التشتت: $distractionHours س',
                 if (avgFocus != null) '📊 متوسط التركيز: ${avgFocus.toStringAsFixed(1)} / 4',
               ].join('\n');
               await shareTextWithFeedback(context, shareText);

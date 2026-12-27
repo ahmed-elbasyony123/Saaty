@@ -33,12 +33,12 @@ void main() {
   test('body mentions one hour and the streak', () {
     final body = RecapService.buildBody(hoursToday: 1, streakDays: 5);
     expect(body, contains('ساعة واحدة اليوم'));
-    expect(body, contains('سلسلتك 5 يوم'));
+    expect(body, contains('سلسلتك 5 يوم'));
   });
 
   test('body praises a full day of three or more hours', () {
     final body = RecapService.buildBody(hoursToday: 4, streakDays: 2);
-    expect(body, contains('سجّلت 4 ساعات اليوم'));
+    expect(body, contains('سجّلت 4 ساعات اليوم'));
     expect(body, contains('أحسنت'));
   });
 }

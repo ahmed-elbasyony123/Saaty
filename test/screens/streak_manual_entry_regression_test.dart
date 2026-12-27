@@ -77,8 +77,8 @@ void main() {
     }
 
     await pumpStreaks();
-    expect(find.text('1 أيام متتالية'), findsOneWidget);
-    expect(find.text('أطول سلسلة: 1 أيام • 55 XP ⚡'), findsOneWidget);
+    expect(find.text('1 أيام متتالية'), findsOneWidget);
+    expect(find.text('أطول سلسلة: 1 أيام • 55 XP ⚡'), findsOneWidget);
 
     await journal.saveEntry(
       JournalEntry(
@@ -93,8 +93,8 @@ void main() {
     );
 
     await pumpStreaks();
-    expect(find.text('1 أيام متتالية'), findsOneWidget);
-    expect(find.text('2 أيام متتالية'), findsNothing);
-    expect(find.text('أطول سلسلة: 1 أيام • 70 XP ⚡'), findsOneWidget);
+    expect(find.text('1 أيام متتالية'), findsOneWidget);
+    expect(find.text('2 أيام متتالية'), findsNothing);
+    expect(find.text('أطول سلسلة: 1 أيام • 70 XP ⚡'), findsOneWidget);
   });
 }

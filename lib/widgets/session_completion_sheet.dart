@@ -93,7 +93,7 @@ class _SessionCompletionBody extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '$minutesSoFar دقيقة • جولة $roundIndex من $totalRounds',
+              '$minutesSoFar دقيقة • جولة $roundIndex من $totalRounds',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
             ),
@@ -115,14 +115,14 @@ class _SessionCompletionBody extends StatelessWidget {
                   OutlinedButton(
                     onPressed: () =>
                         _close(context, SessionDecision.extend(minutes)),
-                    child: Text('+$minutes دقيقة'),
+                    child: Text('+$minutes دقيقة'),
                   ),
               ],
             ),
             const SizedBox(height: 18),
             FilledButton(
               onPressed: () => _close(context, const SessionDecision.startBreak()),
-              child: Text('متابعة للراحة ($nextPhaseLabel $nextPhaseMinutes دقيقة)'),
+              child: Text('متابعة للراحة ($nextPhaseLabel $nextPhaseMinutes دقيقة)'),
             ),
             const SizedBox(height: 8),
             OutlinedButton(

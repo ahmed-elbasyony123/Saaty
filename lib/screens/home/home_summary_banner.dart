@@ -71,7 +71,7 @@ class HomeSummaryBanner extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'تقدّم اليوم: $loggedSlots من $totalSlots فترة',
+                  'تقدّم اليوم: $loggedSlots من $totalSlots فترة',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],

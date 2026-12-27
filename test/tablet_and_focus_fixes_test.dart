@@ -305,7 +305,7 @@ void main() {
       await tester.tap(find.text('إنشاء غرفة تركيز خاصة ومشاركتها (+30 XP)'));
       await tester.pumpAndSettle();
 
-      expect(find.text('مدة الجلسة: 45 دقيقة'), findsOneWidget);
+      expect(find.text('مدة الجلسة: 45 دقيقة'), findsOneWidget);
       expect(find.byKey(const Key('focus_room_duration_50')), findsOneWidget);
       expect(
         find.byKey(const Key('focus_room_duration_slider')),
@@ -314,7 +314,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('focus_room_duration_50')));
       await tester.pump();
-      expect(find.text('مدة الجلسة: 50 دقيقة'), findsOneWidget);
+      expect(find.text('مدة الجلسة: 50 دقيقة'), findsOneWidget);
 
       await tester.tap(find.text('إلغاء'));
       await tester.pumpAndSettle();

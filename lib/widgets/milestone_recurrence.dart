@@ -279,7 +279,7 @@ class _RecurrencePickerDialogState extends State<_RecurrencePickerDialog> {
                             setState(() => _intervalDays = v.round()),
                       ),
                     ),
-                    Text('كل $_intervalDays يوم'),
+                    Text('كل $_intervalDays يوم'),
                   ],
                 ),
               _kindTile('شهري', RecurrenceKind.monthly, Icons.calendar_month),

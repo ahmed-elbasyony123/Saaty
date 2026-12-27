@@ -1033,7 +1033,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           taskName: widget.currentTask.isEmpty
               ? 'ما الذي تعمل عليه؟'
               : widget.currentTask,
-          meta: '${widget.settings.focusMinutes} دقيقة',
+          meta: '${widget.settings.focusMinutes} دقيقة',
           progress: _sessionTotalSec == 0
               ? 0
               : (1 - _remainingSec / _sessionTotalSec).clamp(0.0, 1.0),
@@ -1166,7 +1166,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
               const Spacer(),
               Text(
-                '${slotStarts.length} فترة',
+                '${slotStarts.length} فترة',
                 style: SaatyType.bodyStyle(palette.inkTertiary, size: 11),
               ),
             ],
@@ -1378,8 +1378,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }) {
     final trimmed = taskText.trim();
     final summaryText = trimmed.isNotEmpty
-        ? '$trimmed ($durationMinutes دقيقة)'
-        : 'جلسة تركيز لمدة $durationMinutes دقيقة';
+        ? '$trimmed ($durationMinutes دقيقة)'
+        : 'جلسة تركيز لمدة $durationMinutes دقيقة';
     final target = sessionCheckinTarget(
       startedAt: startedAt,
       startHour: widget.settings.startHour,

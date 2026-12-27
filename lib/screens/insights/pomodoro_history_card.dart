@@ -72,7 +72,7 @@ class PomodoroHistoryCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      '${counted.length} جلسة • ${formatDurationMinutesArabic(totalMinutes)}',
+                      '${counted.length} جلسة • ${formatDurationMinutesArabic(totalMinutes)}',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
@@ -115,7 +115,7 @@ class PomodoroHistoryCard extends StatelessWidget {
                     : (goal?.title ?? 'جلسة تركيز');
                 final subtitleParts = <String>[
                   session.date,
-                  '${session.durationMinutes} د',
+                  countWithUnit(session.durationMinutes, 'د'),
                   if (goal != null && titleText != goal.title) goal.title,
                   if (milestone != null) milestone.text,
                 ];
@@ -215,7 +215,7 @@ class PomodoroHistoryCard extends StatelessWidget {
                                   builder: (dCtx) => AlertDialog(
                                     title: const Text('حذف جلسة البومودورو؟'),
                                     content: Text(
-                                      'سيتم حذف جلسة ${session.durationMinutes} دقيقة وخصم وقتها من الهدف المرتبط.',
+                                      'سيتم حذف جلسة ${session.durationMinutes} دقيقة وخصم وقتها من الهدف المرتبط.',
                                     ),
                                     actions: [
                                       TextButton(

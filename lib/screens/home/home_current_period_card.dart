@@ -52,12 +52,12 @@ class HomeCurrentPeriodCard extends StatelessWidget {
     if (minutesLeft > 60) {
       final hours = minutesLeft ~/ 60;
       final rest = minutesLeft % 60;
-      final hoursText = hours == 1 ? 'ساعة' : (hours == 2 ? 'ساعتين' : '$hours ساعات');
+      final hoursText = hours == 1 ? 'ساعة' : (hours == 2 ? 'ساعتين' : '$hours ساعات');
       return rest == 0
           ? 'لسه متسجّلتش — فاضل $hoursText'
-          : 'لسه متسجّلتش — فاضل $hoursText و$rest دقيقة';
+          : 'لسه متسجّلتش — فاضل $hoursText و$rest دقيقة';
     }
-    return 'لسه متسجّلتش — فاضل $minutesLeft دقيقة';
+    return 'لسه متسجّلتش — فاضل $minutesLeft دقيقة';
   }
 
   @override

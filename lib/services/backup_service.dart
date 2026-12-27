@@ -279,7 +279,7 @@ class BackupService {
       return (
         ok: true,
         message:
-            'تم استرجاع $entryCount ساعة و$goalCount أهداف و${categories.length} تصنيف و${quietWindows.length} وقت صمت بنجاح ✓',
+            'تم استرجاع $entryCount ساعة و$goalCount أهداف و${categories.length} تصنيف و${quietWindows.length} وقت صمت بنجاح ✓',
         settings: restoredSettings,
       );
     } catch (e, st) {

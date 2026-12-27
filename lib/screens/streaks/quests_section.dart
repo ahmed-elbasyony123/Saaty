@@ -289,7 +289,7 @@ class FriendQuestCard extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'الهدف المشترك: ${settings.friendQuestTargetHours} ساعة تركيز هذا الأسبوع (أنت: ${totalLoggedHours} س)',
+                'الهدف المشترك: ${settings.friendQuestTargetHours} ساعة تركيز هذا الأسبوع (أنت: ${totalLoggedHours} س)',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 10),

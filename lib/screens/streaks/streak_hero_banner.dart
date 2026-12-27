@@ -69,7 +69,7 @@ class StreakHeroBanner extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${summary.currentStreak} أيام متتالية',
+                      '${summary.currentStreak} أيام متتالية',
                       style: TextStyle(
                         color: palette.inkPrimary,
                         fontSize: 24,
@@ -78,7 +78,7 @@ class StreakHeroBanner extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'أطول سلسلة: ${summary.longestStreak} أيام • ${summary.totalXp} XP ⚡',
+                      'أطول سلسلة: ${summary.longestStreak} أيام • ${summary.totalXp} XP ⚡',
                       style: TextStyle(
                         color: palette.inkSecondary,
                         fontSize: 13,
@@ -100,7 +100,7 @@ class StreakHeroBanner extends StatelessWidget {
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
-                            '❄️ ${settings.streakFreezes} تجميد سلسلة',
+                            '❄️ ${settings.streakFreezes} تجميد سلسلة',
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 11,

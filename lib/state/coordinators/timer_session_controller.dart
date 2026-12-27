@@ -3037,7 +3037,7 @@ class TimerSessionController extends ChangeNotifier {
       ),
     );
     hooks.showSnack(
-      'تم تعديل البومودورو تلقائياً: $focusMin د تركيز / $breakMin د راحة ✓',
+      'تم تعديل البومودورو تلقائياً: $focusMin د تركيز / $breakMin د راحة ✓',
     );
   }
 }

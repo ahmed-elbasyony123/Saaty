@@ -30,7 +30,7 @@ void main() {
 
     expect(find.text('النهاردة'), findsOneWidget);
     expect(find.text('بكرة'), findsOneWidget);
-    expect(find.text('باقي 26 يوم'), findsOneWidget);
+    expect(find.text('باقي 26 يوم'), findsOneWidget);
 
     // Three rows are shown and the fourth is counted instead.
     expect(find.byKey(const Key('countdown-row-today')), findsOneWidget);

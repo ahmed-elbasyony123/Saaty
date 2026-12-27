@@ -2,13 +2,22 @@ import 'dart:convert';
 
 import 'date_keys.dart';
 
+/// A number and its Arabic unit, kept together (#170).
+///
+/// The pair is wrapped in a Unicode isolate and joined with a no-break space, so
+/// a line can never break between "76" and "د" and the digits keep a stable
+/// order next to a date, a Latin code or a percentage. An isolate on its own
+/// fixes direction only; the no-break space is what stops the break.
+String countWithUnit(Object count, String unit) =>
+    '\u2068$count\u00A0$unit\u2069';
+
 String formatDurationMinutesArabic(int totalMinutes) {
   final safe = totalMinutes < 0 ? 0 : totalMinutes;
   final h = safe ~/ 60;
   final m = safe % 60;
-  if (h == 0) return '$m د';
-  if (m == 0) return '$h س';
-  return '$h س $m د';
+  if (h == 0) return countWithUnit(m, 'د');
+  if (m == 0) return countWithUnit(h, 'س');
+  return '${countWithUnit(h, 'س')} ${countWithUnit(m, 'د')}';
 }
 
 class JournalEntry {
@@ -788,8 +797,8 @@ String arabicDayCount(int days) {
   final n = days.abs();
   if (n == 1) return 'يوم';
   if (n == 2) return 'يومين';
-  if (n >= 3 && n <= 10) return '$n أيام';
-  return '$n يوم';
+  if (n >= 3 && n <= 10) return '$n أيام';
+  return '$n يوم';
 }
 
 /// The wording under a countdown: today, tomorrow, days left, or how long ago

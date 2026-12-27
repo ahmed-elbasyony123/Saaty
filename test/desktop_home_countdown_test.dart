@@ -87,7 +87,7 @@ void main() {
 
     expect(find.text('النهاردة'), findsOneWidget);
     expect(find.text('بكرة'), findsOneWidget);
-    expect(find.text('باقي 38 يوم'), findsOneWidget);
+    expect(find.text('باقي 38 يوم'), findsOneWidget);
     // The fourth row is counted, not drawn.
     expect(find.byKey(const Key('desktop-countdown-row-past')), findsNothing);
     expect(find.text('و1 كمان'), findsOneWidget);

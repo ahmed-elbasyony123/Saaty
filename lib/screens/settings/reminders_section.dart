@@ -157,7 +157,7 @@ class RemindersSectionState extends State<RemindersSection> {
                     2 => 'كل ساعتين',
                     3 => 'كل 3 ساعات',
                     4 => 'كل 4 ساعات',
-                    _ => 'كل $v ساعات',
+                    _ => 'كل $v ساعات',
                   };
                   return ChoiceChip(
                     label: Text(label),
@@ -424,7 +424,7 @@ class RemindersSectionState extends State<RemindersSection> {
                   spacing: 6,
                   runSpacing: 6,
                   children: [0, 1, 3, 7].map((d) {
-                    final label = d == 0 ? 'يوم التسليم فقط' : 'قبلها بـ $d أيام';
+                    final label = d == 0 ? 'يوم التسليم فقط' : 'قبلها بـ $d أيام';
                     return ChoiceChip(
                       label: Text(label),
                       selected: s.goalDeadlineLeadDays == d,
