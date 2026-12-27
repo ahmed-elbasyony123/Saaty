@@ -202,8 +202,9 @@ class DesktopMiniModeController implements MiniModeController {
       final y = double.tryParse(parts[1]);
       if (x == null || y == null) return null;
       return WindowBounds(x: x, y: y, width: 0, height: 0);
-    } catch (e, st) {
-      logError('miniModeSavedBounds', e, st);
+    } catch (_) {
+      // No store on this host (a test binding, or a platform without
+      // preferences): Mini Mode simply opens at its default place.
       return null;
     }
   }
@@ -233,11 +234,16 @@ class DesktopMiniModeController implements MiniModeController {
       if (clamped.x != bounds.x || clamped.y != bounds.y) {
         await window.restoreBounds(clamped);
       }
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        miniBoundsPrefsKey,
-        '${clamped.x.toStringAsFixed(0)},${clamped.y.toStringAsFixed(0)}',
-      );
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          miniBoundsPrefsKey,
+          '${clamped.x.toStringAsFixed(0)},${clamped.y.toStringAsFixed(0)}',
+        );
+      } catch (_) {
+        // Remembering the position is a nicety; failing to store it must not
+        // break the drag that just happened.
+      }
     } catch (e, st) {
       logError('miniModeDragEnd', e, st);
     }
