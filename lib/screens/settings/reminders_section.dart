@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/app_models.dart';
+import '../../models/review_schedule.dart';
 import '../../widgets/settings_section_card.dart';
 import '../../platform/platform.dart';
 import '../../services/haptic_service.dart';
@@ -382,6 +383,26 @@ class RemindersSectionState extends State<RemindersSection> {
                 ),
               ],
               const Divider(),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('فترات مراجعة الأهداف'),
+                subtitle: Text(
+                  'الهدف الجديد بيرجع للمراجعة بعد الفترات دي بالأيام: '
+                  '${s.goalReviewIntervals.join(' / ')}',
+                ),
+                trailing: const Icon(Icons.edit_outlined, size: 18),
+                onTap: () async {
+                  final edited = await showReviewIntervalsDialog(
+                    context,
+                    current: s.goalReviewIntervals,
+                  );
+                  if (edited == null) return;
+                  onSettingsChanged(
+                    s.copyWith(goalReviewIntervals: edited),
+                  );
+                },
+              ),
+              const Divider(),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('تذكير الموعد النهائي للأهداف'),
@@ -675,4 +696,64 @@ class _AddQuietWindowDialogState extends State<_AddQuietWindowDialog> {
       ],
     );
   }
+}
+
+/// Edits the gaps a new goal starts its review schedule with (#175).
+///
+/// Typed as a list — `3 / 7 / 21` or `3, 5, 12, 20` — because that is how he
+/// described it. [normalizeReviewIntervals] cleans whatever comes back, so a
+/// half-typed entry still schedules something sensible instead of being
+/// rejected.
+Future<List<int>?> showReviewIntervalsDialog(
+  BuildContext context, {
+  required List<int> current,
+}) {
+  final controller = TextEditingController(text: current.join(' / '));
+  return showDialog<List<int>>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('فترات المراجعة'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'اكتب الأيام بين كل مراجعة واللي بعدها، مفصولة بـ / أو فاصلة. '
+            'مثال: ٣ / ٧ / ٢١',
+            style: TextStyle(fontSize: 12.5),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: TextInputType.text,
+            decoration: const InputDecoration(
+              labelText: 'الفترات بالأيام',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final parts = controller.text
+                .split(RegExp(r'[^0-9]+'))
+                .where((p) => p.isNotEmpty)
+                .map(int.tryParse)
+                .whereType<int>();
+            Navigator.of(dialogContext).pop(
+              normalizeReviewIntervals(parts),
+            );
+          },
+          child: const Text('حفظ'),
+        ),
+      ],
+    ),
+  );
 }

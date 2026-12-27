@@ -58,7 +58,11 @@ class GoalsScreen extends StatefulWidget {
     this.onSetMilestonePriority,
     this.onSetMilestoneRecurrence,
     this.onOpenQuickAdd,
+    this.reviewIntervals = const <int>[3, 7, 21],
   });
+
+  /// The gaps a new goal starts its review schedule with (#175), from settings.
+  final List<int> reviewIntervals;
 
   @override
   State<GoalsScreen> createState() => _GoalsScreenState();
@@ -205,6 +209,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
         existing: existing,
         existingProjects: _allProjects,
         existingTags: _allTags,
+        reviewIntervals: widget.reviewIntervals,
         onSaveGoal: onSaveGoal,
       ),
     );
@@ -909,12 +914,14 @@ class _GoalEditorDialog extends StatefulWidget {
     required this.existing,
     this.existingProjects = const [],
     this.existingTags = const [],
+    this.reviewIntervals = const <int>[3, 7, 21],
     required this.onSaveGoal,
   });
 
   final Goal? existing;
   final List<String> existingProjects;
   final List<String> existingTags;
+  final List<int> reviewIntervals;
   final ValueChanged<Goal> onSaveGoal;
 
   @override
@@ -1374,7 +1381,8 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
                   (_goalId.isEmpty
                       ? formatDateKey(DateTime.now())
                       : existing?.reviewStartedDate),
-              reviewIntervals: existing?.reviewIntervals ?? const <int>[],
+              reviewIntervals:
+                  existing?.reviewIntervals ?? widget.reviewIntervals,
               reviewStage: existing?.reviewStage ?? 0,
               lastReviewedDate: existing?.lastReviewedDate,
             );

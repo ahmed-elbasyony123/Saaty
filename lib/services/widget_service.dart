@@ -131,19 +131,27 @@ class WidgetService {
           face.hoursToday,
         );
         await HomeWidget.saveWidgetData<String>('saaty_streak_text', streakLine);
-        final large = await paintWatchFace(face: face, size: 264);
-        if (large != null) {
-          await HomeWidget.saveWidgetData<String>(
-            'saaty_face_png',
-            encodeWatchFace(large),
-          );
-        }
-        final small = await paintWatchFace(face: face, size: 176);
-        if (small != null) {
-          await HomeWidget.saveWidgetData<String>(
-            'saaty_face_png_small',
-            encodeWatchFace(small),
-          );
+        // Painting is the one step that needs an engine. It is boxed off on
+        // purpose: a failure here must not take the rest of the push with it,
+        // or a widget whose face cannot be drawn would also stop updating its
+        // text - and every card would keep whatever it last showed.
+        try {
+          final large = await paintWatchFace(face: face, size: 264);
+          if (large != null) {
+            await HomeWidget.saveWidgetData<String>(
+              'saaty_face_png',
+              encodeWatchFace(large),
+            );
+          }
+          final small = await paintWatchFace(face: face, size: 176);
+          if (small != null) {
+            await HomeWidget.saveWidgetData<String>(
+              'saaty_face_png_small',
+              encodeWatchFace(small),
+            );
+          }
+        } catch (e, st) {
+          logError('paintWatchFace', e, st);
         }
       }
 
