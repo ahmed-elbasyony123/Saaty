@@ -71,7 +71,11 @@ class HomeCinemaView extends StatelessWidget {
   final VoidCallback onSwitchSubtask;
   final VoidCallback onCompleteSubtaskAndSwitch;
   final VoidCallback onReset;
-  final VoidCallback onCancelSession;
+  final VoidCallback onEndSession;
+
+  /// Text of the end control: "إنهاء الجلسة" when ending banks the session,
+  /// "إلغاء الجلسة" when it discards it (#169).
+  final String endLabel;
   final VoidCallback onSaveSession;
   final VoidCallback? onMinimizeTimer;
 
@@ -135,7 +139,8 @@ class HomeCinemaView extends StatelessWidget {
     required this.onSwitchSubtask,
     required this.onCompleteSubtaskAndSwitch,
     required this.onReset,
-    required this.onCancelSession,
+    required this.onEndSession,
+    required this.endLabel,
     required this.onSaveSession,
     required this.onMinimizeTimer,
     this.isRemoteControlled = false,
@@ -195,7 +200,8 @@ class HomeCinemaView extends StatelessWidget {
         onSwitchSubtask: onSwitchSubtask,
         onCompleteSubtaskAndSwitch: onCompleteSubtaskAndSwitch,
         onReset: onReset,
-        onCancelSession: onCancelSession,
+        onEndSession: onEndSession,
+        endLabel: endLabel,
         onSaveSession: onSaveSession,
         onMinimizeTimer: onMinimizeTimer,
         onNotifyFloatingTimer: onNotifyFloatingTimer,
@@ -232,7 +238,8 @@ class HomeCinemaView extends StatelessWidget {
         onSwitchSubtask: onSwitchSubtask,
         onCompleteSubtaskAndSwitch: onCompleteSubtaskAndSwitch,
         onReset: onReset,
-        onCancelSession: onCancelSession,
+        onEndSession: onEndSession,
+        endLabel: endLabel,
         onSaveSession: onSaveSession,
         onMinimizeTimer: onMinimizeTimer,
         onNotifyFloatingTimer: onNotifyFloatingTimer,
@@ -731,12 +738,12 @@ class HomeCinemaView extends StatelessWidget {
               ),
             if (narrow)
               IconButton(
-                tooltip: 'إنهاء الجلسة',
+                tooltip: endLabel,
                 padding: compactPadding,
                 constraints: compactConstraints,
                 visualDensity: compactDensity,
                 style: compactStyle,
-                onPressed: onCancelSession,
+                onPressed: onEndSession,
                 icon: Icon(
                   Icons.close_rounded,
                   color: palette.inkSecondary,
@@ -745,14 +752,14 @@ class HomeCinemaView extends StatelessWidget {
               )
             else
               TextButton.icon(
-                onPressed: onCancelSession,
+                onPressed: onEndSession,
                 icon: Icon(
                   Icons.close_rounded,
                   color: palette.inkSecondary,
                   size: 18,
                 ),
                 label: Text(
-                  'إنهاء الجلسة',
+                  endLabel,
                   style: TextStyle(color: palette.inkSecondary),
                 ),
               ),
