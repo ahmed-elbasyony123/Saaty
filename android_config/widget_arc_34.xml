@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The day's progress at step 34 of 48 (#168). Generated, not drawn: a
+     RemoteViews layout cannot render an arc, and a stepped drawable is what the
+     launcher can draw on its own. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:pathData="M50,8 A42,42 0 1,1 49.99,8"
+        android:strokeColor="#FF1E3A45"
+        android:strokeWidth="9"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M50.00,8.00 A42,42 0 1,1 9.43,60.87"
+        android:strokeColor="#FF2DD4BF"
+        android:strokeWidth="9"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+</vector>

@@ -114,10 +114,11 @@ class WidgetService {
         await HomeWidget.saveWidgetData<int>('saaty_focus_minutes', focusMinutes);
       }
 
-      // The watch face (#168). Painted here rather than in the provider: a
-      // RemoteViews layout cannot draw an arc, so the ring, its ticks, the
-      // day's progress and the hour dots leave as one PNG. Skipped on the
-      // background-isolate path, which has no engine to paint with.
+      // The watch face (#168). The arc is a stepped drawable the launcher
+      // draws itself: a RemoteViews layout cannot render an arc, and a bitmap
+      // has to travel through the binder to get there. The step is the day's
+      // progress in 48ths, a 30-minute resolution on the ring. Skipped on the
+      // background-isolate path, which has no rows to draw from.
       if (!preserveFocusWidget) {
         final face = watchFaceGeometry(
           loggedHours: todayEntries.map((e) => e.hour),
@@ -127,32 +128,14 @@ class WidgetService {
             ? '🔥 ابدأ سلسلتك النهارده'
             : '🔥 ${countWithUnit(streakDays, streakDays == 1 ? 'يوم' : 'أيام')} متتالية';
         await HomeWidget.saveWidgetData<int>(
+          'saaty_face_step',
+          (face.dayProgress * 47).round().clamp(0, 47),
+        );
+        await HomeWidget.saveWidgetData<int>(
           'saaty_hours_today',
           face.hoursToday,
         );
         await HomeWidget.saveWidgetData<String>('saaty_streak_text', streakLine);
-        // Painting is the one step that needs an engine. It is boxed off on
-        // purpose: a failure here must not take the rest of the push with it,
-        // or a widget whose face cannot be drawn would also stop updating its
-        // text - and every card would keep whatever it last showed.
-        try {
-          final large = await paintWatchFace(face: face, size: 264);
-          if (large != null) {
-            await HomeWidget.saveWidgetData<String>(
-              'saaty_face_png',
-              encodeWatchFace(large),
-            );
-          }
-          final small = await paintWatchFace(face: face, size: 176);
-          if (small != null) {
-            await HomeWidget.saveWidgetData<String>(
-              'saaty_face_png_small',
-              encodeWatchFace(small),
-            );
-          }
-        } catch (e, st) {
-          logError('paintWatchFace', e, st);
-        }
       }
 
       await HomeWidget.updateWidget(androidName: 'SaatyHomeWidgetProvider');
