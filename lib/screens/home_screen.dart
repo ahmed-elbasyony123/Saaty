@@ -34,6 +34,7 @@ import 'home/home_summary_banner.dart';
 import 'home/manual_pomodoro_modal.dart';
 import 'home/home_oled_aod_view.dart';
 import '../widgets/saaty_cutscene_overlay.dart';
+import '../widgets/session_completion_sheet.dart';
 
 /// Opens a trusted update link in the system browser. On Windows the installer
 /// asset downloads there, which is also where SmartScreen asks for confirmation.
@@ -173,6 +174,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late TextEditingController _taskCtrl;
   StreamSubscription<PomodoroCompletion>? _completions;
 
+  /// True while the completion sheet is open, so a rebuild cannot raise a
+  /// second copy of it (#166).
+  bool _decisionOpen = false;
+
   @override
   void initState() {
     _applyOrientation();
@@ -196,6 +201,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _onSessionChanged() {
     if (!mounted) return;
     _maybePollBattery();
+    _maybeShowDecision();
     // Handle Escape from MainShell clearing flipClockFullScreen externally.
     if (_lastSyncedFlipFullScreen &&
         (_flipClockMode || _horizonMode) &&
@@ -521,6 +527,66 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _toggleStartPause() {
     if (_running && _oledAodMode) _setOledAodMode(false);
     _session.toggleStartPause();
+  }
+
+  /// The completion screen for a finished focus phase (#166).
+  ///
+  /// With overtime on the session no longer counts up past zero: the clock
+  /// stops and this asks what to do. Extra time, the break, skipping it, or the
+  /// journal entry are all one tap away, and the session is recorded when the
+  /// user leaves the screen.
+  Future<void> _maybeShowDecision() async {
+    if (_decisionOpen || !mounted) return;
+    if (!widget.settings.overtimeEnabled) return;
+    if (!_session.awaitingDecision) return;
+    _decisionOpen = true;
+    final totalRounds = widget.settings.pomodoroRounds;
+    final roundIndex =
+        (_session.focusDoneInCycle + 1).clamp(1, totalRounds);
+    final next = PomodoroService.advance(
+      finished: PomodoroPhase.focus,
+      focusDoneInCycle: _session.focusDoneInCycle,
+      roundsPerCycle: totalRounds,
+    );
+    final nextMinutes = next.phase == PomodoroPhase.longBreak
+        ? widget.settings.longBreakMinutes
+        : widget.settings.shortBreakMinutes;
+    final minutesSoFar = PomodoroService.elapsedMinutes(
+      sessionTotalSec: _sessionTotalSec,
+      remainingSec: _remainingSec,
+    );
+    final decision = await showSessionCompletionSheet(
+      context,
+      minutesSoFar: minutesSoFar,
+      roundIndex: roundIndex,
+      totalRounds: totalRounds,
+      nextPhaseLabel: PomodoroService.phaseLabelArabic(next.phase),
+      nextPhaseMinutes: nextMinutes,
+    );
+    _decisionOpen = false;
+    if (!mounted || decision == null) return;
+    switch (decision.action) {
+      case SessionDecisionAction.extend:
+        await _session.extendFocus(decision.minutes);
+      case SessionDecisionAction.startBreak:
+        await _session.completeAwaiting(skipBreak: false);
+        if (!mounted) return;
+        _toggleStartPause();
+      case SessionDecisionAction.skipBreak:
+        await _session.completeAwaiting(skipBreak: true);
+      case SessionDecisionAction.journal:
+        final startedAt = DateTime.now().subtract(
+          Duration(minutes: minutesSoFar),
+        );
+        await _session.completeAwaiting(skipBreak: false);
+        if (!mounted) return;
+        _openSessionJournalCheckin(
+          taskText: widget.currentTask,
+          durationMinutes: minutesSoFar,
+          startedAt: startedAt,
+          goalId: widget.currentGoalId,
+        );
+    }
   }
 
   /// The end control on the full-screen timer, resolved the same way the

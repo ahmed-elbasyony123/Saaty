@@ -141,9 +141,12 @@ class PomodoroService {
       case PomodoroPhase.focus:
         final done = focusDoneInCycle + 1;
         if (done >= safeRounds) {
+          // The last round of a set is followed by the long break (#166). The
+          // counter resets when that break ends, not here, so the round that
+          // just finished still reads as the last one while the break runs.
           return (
-            phase: PomodoroPhase.focus,
-            focusDoneInCycle: 0,
+            phase: PomodoroPhase.longBreak,
+            focusDoneInCycle: focusDoneInCycle,
             cycleCompleted: true,
           );
         }
@@ -159,9 +162,10 @@ class PomodoroService {
           cycleCompleted: false,
         );
       case PomodoroPhase.longBreak:
+        // The set is over: the focus round after the long break is round 1.
         return (
           phase: PomodoroPhase.focus,
-          focusDoneInCycle: focusDoneInCycle,
+          focusDoneInCycle: 0,
           cycleCompleted: false,
         );
     }

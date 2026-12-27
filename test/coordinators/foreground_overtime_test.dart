@@ -108,17 +108,18 @@ void main() {
     expect(args['overtime'], isFalse);
   });
 
-  test('pausing from the notification keeps the overtime number', () async {
+  test('a notification pause cannot resurrect the count-up (#166)', () async {
     state.settings = state.settings.copyWith(
       overtimeEnabled: true,
       foregroundTimerServiceEnabled: true,
     );
     final timer = build();
     timer.start();
-    // Two minutes past the planned end.
     advance(state.settings.focusMinutes * 60 + 120);
     await timer.handleAppResumed();
-    expect(timer.remainingSec, lessThan(0));
+
+    expect(timer.remainingSec, 0);
+    expect(timer.awaitingDecision, isTrue);
 
     await writeAction({
       'action': 'pause',
@@ -126,16 +127,14 @@ void main() {
       'endTimeMs': 0,
       'ts': now.millisecondsSinceEpoch,
     });
-    expect(await timer.consumeForegroundTimerAction(), isTrue);
+    await timer.consumeForegroundTimerAction();
 
-    // Not clamped back to one second: the session is two minutes into overtime
-    // and the paused number has to say so.
-    expect(timer.remainingSec, -120);
-    expect(timer.running, isFalse);
+    expect(timer.remainingSec, 0, reason: 'nothing counts up any more');
+    expect(timer.awaitingDecision, isTrue);
   });
 
-  test('resuming from the notification restores a running overtime session',
-      () async {
+  test('a resume from the notification cannot restart a session that is '
+      'waiting for its decision (#166)', () async {
     state.settings = state.settings.copyWith(
       overtimeEnabled: true,
       foregroundTimerServiceEnabled: true,
@@ -145,9 +144,8 @@ void main() {
     advance(state.settings.focusMinutes * 60 + 120);
     await timer.handleAppResumed();
 
-    // The service's anchor is in the past during overtime, which is exactly
-    // what the count-up runs from. It used to be treated as a stale resume and
-    // ignored, leaving the app paused while the notification ran on.
+    expect(timer.awaitingDecision, isTrue);
+
     final endMs = now.subtract(const Duration(seconds: 120)).millisecondsSinceEpoch;
     await writeAction({
       'action': 'resume',
@@ -155,9 +153,14 @@ void main() {
       'endTimeMs': endMs,
       'ts': now.millisecondsSinceEpoch,
     });
-    expect(await timer.consumeForegroundTimerAction(), isTrue);
-    expect(timer.running, isTrue);
-    expect(timer.remainingSec, lessThan(0));
+    expect(
+      await timer.consumeForegroundTimerAction(),
+      isFalse,
+      reason: 'the notification action predates the decision and is refused',
+    );
+    expect(timer.running, isFalse);
+    expect(timer.remainingSec, 0);
+    expect(timer.awaitingDecision, isTrue);
   });
 
   test('a stale resume from a countdown is still ignored', () async {
@@ -248,8 +251,7 @@ void main() {
     expect(resumedArgs['overtime'], isTrue);
   });
 
-  test('backgrounding while already in foreground overtime stops the service '
-      '(#154)', () async {
+  test('reaching zero stops the foreground service (#154, #166)', () async {
     state.settings = state.settings.copyWith(
       overtimeEnabled: true,
       foregroundTimerServiceEnabled: true,
@@ -257,18 +259,18 @@ void main() {
     final timer = build();
     addTearDown(timer.dispose);
     timer.start();
-    advance(state.settings.focusMinutes * 60 + 30);
-    await timer.handleAppResumed();
     calls.clear();
 
-    await timer.handleAppPaused();
+    advance(state.settings.focusMinutes * 60 + 30);
+    await timer.handleAppResumed();
+
+    expect(timer.awaitingDecision, isTrue);
     expect(
       calls.any((c) => c.method == 'stopForegroundTimer'),
       isTrue,
-      reason: 'the lock-screen chronometer must not keep counting up in the '
-          'background',
+      reason: 'the lock-screen chronometer must not keep counting once the '
+          'session is waiting for the decision',
     );
-    expect(calls.any((c) => c.method == 'startForegroundTimer'), isFalse);
   });
 
   test('shade resume from before zero whose end passed while backgrounded does '

@@ -182,8 +182,8 @@ void main() {
     expect(row.totalPauseSec, 0);
   });
 
-  test('an overtime pause from the shade keeps the number and is counted',
-      () async {
+  test('a shade pause cannot disturb a session waiting for its decision '
+      '(#166)', () async {
     state.settings = state.settings.copyWith(
       overtimeEnabled: true,
       foregroundTimerServiceEnabled: true,
@@ -193,6 +193,8 @@ void main() {
     advance(plannedSec() + 120);
     await timer.handleAppResumed();
 
+    expect(timer.awaitingDecision, isTrue);
+
     final pausedAt = now.millisecondsSinceEpoch;
     await writeAction({
       'action': 'pause',
@@ -200,21 +202,12 @@ void main() {
       'endTimeMs': 0,
       'ts': pausedAt,
     });
-    expect(await timer.consumeForegroundTimerAction(), isTrue);
-    // #112's guarantee survives the telemetry call: two minutes of overtime is
-    // still two minutes, not one second.
-    expect(timer.remainingSec, -120);
-
-    advance(60);
-    final resumedAt = now.millisecondsSinceEpoch;
-    await writeAction({
-      'action': 'resume',
-      'remainingSec': -120,
-      'endTimeMs': resumedAt - 120000,
-      'ts': resumedAt,
-    });
-    expect(await timer.consumeForegroundTimerAction(), isTrue);
-    expect(timer.running, isTrue);
-    expect(timer.remainingSec, lessThan(0));
+    expect(
+      await timer.consumeForegroundTimerAction(),
+      isFalse,
+      reason: 'there is no running clock left for the shade to pause',
+    );
+    expect(timer.remainingSec, 0);
+    expect(timer.awaitingDecision, isTrue);
   });
 }

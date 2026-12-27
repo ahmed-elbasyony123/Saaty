@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:saaty_journal/models/app_models.dart';
 import 'package:saaty_journal/platform/platform.dart';
 import 'package:saaty_journal/state/app_session_state.dart';
 import 'package:saaty_journal/state/coordinators/timer_session_controller.dart';
@@ -7,13 +6,14 @@ import 'package:saaty_journal/services/pomodoro_service.dart';
 import 'package:saaty_journal/state/session_hooks.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Overtime in the live session (#98), in the style of
+/// The end of a focus session (#166), in the style of
 /// `timer_session_tick_test.dart`: a controllable clock, a fast tick, and
 /// assertions on what the loop actually did.
 ///
-/// The claim under test is that a session that runs past 00:00 is still one
-/// session: nothing completes at zero, the count-up is measured from the same
-/// end time, and the row it finally writes says how long it really ran.
+/// With overtime on the session no longer counts up past 00:00. The clock stops
+/// at zero and the completion screen asks what to do: extra time in whole
+/// minutes, the break, or skipping it. The row is written once, when the user
+/// leaves that screen, and it carries the extension minutes actually worked.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -72,12 +72,12 @@ void main() {
     }
   }
 
-  /// Drives the session 90 seconds past its planned end (a 50 minute Pomodoro).
-  Future<void> runNinetySecondsPastZero(
+  /// Runs the session to its planned end and lets the tick reach zero.
+  Future<void> runToZero(
     TimerSessionController session, {
     required int total,
   }) async {
-    now = now.add(Duration(seconds: total + 90));
+    now = now.add(Duration(seconds: total));
     await letItTick(5);
   }
 
@@ -94,8 +94,7 @@ void main() {
     expect(session.overtimeApplies, isFalse);
   });
 
-  test('ninety seconds past zero is still one session, with no completion',
-      () async {
+  test('reaching zero stops the clock and asks for a decision', () async {
     final session = build();
     addTearDown(session.dispose);
     final completions = <PomodoroCompletion>[];
@@ -103,258 +102,165 @@ void main() {
 
     session.startFocusSessionNow();
     final total = session.sessionTotalSec;
-    await runNinetySecondsPastZero(session, total: total);
+    await runToZero(session, total: total);
 
     expect(total, 50 * 60, reason: 'the configured Pomodoro length');
-    expect(state.pomodoroSessions, isEmpty, reason: 'zero records no row');
+    expect(state.pomodoroSessions, isEmpty, reason: 'nothing is recorded yet');
     expect(state.pomodorosToday, 0);
-    expect(completions, isEmpty, reason: 'nothing completed at zero');
+    expect(completions, isEmpty, reason: 'the decision is the surface here');
     expect(session.phase, PomodoroPhase.focus, reason: 'no phase advance');
-    expect(session.running, isTrue, reason: 'the session keeps running');
-    expect(session.remainingSec, -90, reason: 'the overtime is measured');
-    expect(
-      session.loggedFocusMinutes,
-      51,
-      reason: 'the ticks credit whole minutes, so 51:30 credits 51; the row '
-          'the session finally writes rounds that up to 52',
-    );
-    expect(
-      feedback.successes,
-      1,
-      reason: 'the cue at zero still happens, once',
-    );
+    expect(session.running, isFalse, reason: 'the clock stops at zero');
+    expect(session.remainingSec, 0);
+    expect(session.awaitingDecision, isTrue);
+    expect(feedback.successes, 1, reason: 'the cue at zero happens once');
   });
 
-  test('the cue at zero does not repeat on every later tick', () async {
+  test('nothing counts up while the decision is pending', () async {
     final session = build();
     addTearDown(session.dispose);
 
     session.startFocusSessionNow();
-    final total = session.sessionTotalSec;
-    now = now.add(Duration(seconds: total + 3));
-    await letItTick(3);
-    now = now.add(const Duration(seconds: 20));
-    await letItTick(3);
+    await runToZero(session, total: session.sessionTotalSec);
 
-    expect(session.remainingSec, lessThan(-20));
-    expect(feedback.successes, 1);
-  });
-
-  test('ending the session records exactly one row with the real minutes',
-      () async {
-    final session = build();
-    addTearDown(session.dispose);
-
-    session.startFocusSessionNow();
-    final total = session.sessionTotalSec; // 50 minutes by default
-    await runNinetySecondsPastZero(session, total: total);
-    await session.endSession();
-
-    final row = state.pomodoroSessions.single;
-    expect(row.durationMinutes, 52);
-    expect(row.plannedMinutes, 50);
-    expect(row.startedAt, DateTime(2026, 12, 24, 22).millisecondsSinceEpoch);
-    expect(row.date, '2026-12-24');
-    expect(row.isManual, isFalse);
-    expect(row.xpEarned, greaterThan(0), reason: 'a real session earns its XP');
-    expect(state.pomodorosToday, 1);
-    expect(session.phase, PomodoroPhase.shortBreak,
-        reason: 'ending the session advances the phase, as zero used to');
-    expect(session.running, isFalse);
-  });
-
-  test('a second end is a no-op', () async {
-    final session = build();
-    addTearDown(session.dispose);
-
-    session.startFocusSessionNow();
-    await runNinetySecondsPastZero(session, total: session.sessionTotalSec);
-    await session.endSession();
-    await session.endSession();
-    await session.endSession();
-
-    expect(state.pomodoroSessions, hasLength(1));
-    expect(state.pomodorosToday, 1);
-  });
-
-  test('ending a session before its planned end records the minutes spent',
-      () async {
-    final session = build();
-    addTearDown(session.dispose);
-
-    session.startFocusSessionNow();
-    now = now.add(const Duration(minutes: 30));
-    await letItTick();
-    await session.endSession();
-
-    final row = state.pomodoroSessions.single;
-    expect(row.durationMinutes, 30);
-    expect(row.plannedMinutes, 50);
-  });
-
-  test('the round counter advances when the session ends, not at zero',
-      () async {
-    final session = build();
-    addTearDown(session.dispose);
-
-    session.startFocusSessionNow();
-    final before = session.focusDoneInCycle;
-    await runNinetySecondsPastZero(session, total: session.sessionTotalSec);
-
-    expect(session.focusDoneInCycle, before,
-        reason: 'the cycle must not skip a round during overtime');
-
-    await session.endSession();
-    expect(session.focusDoneInCycle, before + 1);
-  });
-
-  test('pausing in overtime freezes the count-up and resuming carries it on',
-      () async {
-    final session = build();
-    addTearDown(session.dispose);
-
-    session.startFocusSessionNow();
-    final total = session.sessionTotalSec;
-    await runNinetySecondsPastZero(session, total: total);
-    expect(session.remainingSec, -90);
-
-    session.pause();
-    expect(session.remainingSec, -90);
-    expect(session.running, isFalse);
-    expect(session.timer.isPausedMidSession, isTrue,
-        reason: 'a session paused in overtime is still a session in progress');
-
-    now = now.add(const Duration(seconds: 30));
-    session.start();
-    now = now.add(const Duration(seconds: 10));
-    await letItTick();
-
-    expect(session.remainingSec, -100);
-  });
-
-  test('the alarm at zero is scheduled with the overtime copy', () async {
-    final session = build();
-    addTearDown(session.dispose);
-
-    session.startFocusSessionNow();
-
-    expect(alarm.scheduled, 1);
-    expect(alarm.lastOvertime, isTrue);
-    expect(alarm.lastPlannedMinutes, 50);
-  });
-
-  test('a break still ends at zero while overtime is on', () async {
-    final session = build();
-    addTearDown(session.dispose);
-
-    session.timer.advanceTo(PomodoroPhase.shortBreak, 5 * 60);
-    session.start();
-    now = now.add(const Duration(seconds: 5 * 60 + 5));
+    // Ten minutes of wall clock with the screen still open.
+    now = now.add(const Duration(minutes: 10));
     await letItTick(5);
 
-    expect(session.phase, PomodoroPhase.focus,
-        reason: 'the break finished and rolled on');
-    expect(session.remainingSec, greaterThan(0));
-    expect(state.pomodoroSessions, isEmpty,
-        reason: 'breaks are not recorded');
+    expect(session.remainingSec, 0, reason: 'no unattended count-up');
+    expect(session.awaitingDecision, isTrue);
+    expect(state.pomodoroSessions, isEmpty);
+    expect(session.loggedFocusMinutes, 50, reason: 'the planned length only');
   });
 
-  group('restore', () {
-    test('a snapshot whose planned end already passed completes with zero '
-        'overtime instead of resuming (#154)', () async {
-      final first = build();
-      first.startFocusSessionNow();
-      final total = first.sessionTotalSec;
-      now = now.add(Duration(seconds: total + 10));
-      await letItTick(3);
-      expect(first.remainingSec, lessThan(0));
-      await first.handleAppPaused();
-      first.dispose();
+  test('extra time resumes the same session and is recorded with it',
+      () async {
+    final session = build();
+    addTearDown(session.dispose);
 
-      // Reopened 20 seconds later: must complete at planned length, zero overtime.
-      now = now.add(const Duration(seconds: 20));
-      final second = build();
-      addTearDown(second.dispose);
-      await second.restorePersistedSession();
-      await pumpEventQueue();
+    session.startFocusSessionNow();
+    await runToZero(session, total: session.sessionTotalSec);
+    await session.extendFocus(5);
 
-      expect(second.timer.running, isFalse);
-      final row = state.pomodoroSessions.single;
-      expect(row.plannedMinutes, 50);
-      expect(row.durationMinutes, 50);
-      expect(row.endedReason, PomodoroSession.reasonCompleted);
-      expect(row.isManual, isFalse);
-    });
+    expect(session.awaitingDecision, isFalse);
+    expect(session.running, isTrue);
+    expect(session.remainingSec, 5 * 60, reason: 'the granted block counts down');
+    expect(session.sessionTotalSec, 55 * 60);
 
-    test('a snapshot whose end is two hours past completes at planned length '
-        'with zero overtime (#154)', () async {
-      final first = build();
-      final startedAt = now;
-      first.startFocusSessionNow();
-      final total = first.sessionTotalSec;
-      now = now.add(const Duration(seconds: 30));
-      await letItTick();
-      await first.handleAppPaused();
-      first.dispose();
+    // The extension runs out: the screen comes back, still unrecorded.
+    now = now.add(const Duration(minutes: 5));
+    await letItTick(5);
+    expect(session.awaitingDecision, isTrue);
+    expect(state.pomodoroSessions, isEmpty);
 
-      // Reopened exactly two hours after the planned end.
-      now = startedAt.add(Duration(seconds: total, hours: 2));
-      final second = build();
-      addTearDown(second.dispose);
-      await second.restorePersistedSession();
-      await pumpEventQueue();
+    await session.completeAwaiting(skipBreak: false);
 
-      expect(second.timer.running, isFalse);
-      final row = state.pomodoroSessions.single;
-      expect(row.plannedMinutes, 50);
-      expect(row.durationMinutes, 50);
-      expect(row.endedReason, PomodoroSession.reasonCompleted);
-      expect(row.isManual, isFalse);
-      expect(row.xpEarned, greaterThan(0));
-    });
-
-    test('with overtime off an end that went by also completes at planned '
-        'length (#154)', () async {
-      state.settings = state.settings.copyWith(overtimeEnabled: false);
-      final first = build(tickInterval: const Duration(milliseconds: 10));
-      first.startFocusSessionNow();
-      now = now.add(const Duration(minutes: 7));
-      await letItTick();
-      await first.handleAppPaused();
-      first.dispose();
-
-      now = now.add(const Duration(hours: 1));
-      final second = build();
-      addTearDown(second.dispose);
-      await second.restorePersistedSession();
-      await pumpEventQueue();
-
-      final row = state.pomodoroSessions.single;
-      expect(row.durationMinutes, 50);
-      expect(row.plannedMinutes, 50);
-      expect(row.endedReason, PomodoroSession.reasonCompleted);
-      expect(row.isManual, isFalse);
-      expect(second.timer.running, isFalse);
-    });
+    final row = state.pomodoroSessions.single;
+    expect(row.durationMinutes, 55, reason: 'planned 50 plus the 5 granted');
+    expect(row.plannedMinutes, 50, reason: 'the plan is still the plan');
+    expect(row.isManual, isFalse);
+    expect(row.xpEarned, greaterThan(0));
+    expect(row.breakSkipped, isNull, reason: 'no skip decision was made');
+    expect(state.pomodorosToday, 1);
   });
 
-  test('overtime off keeps the old end at zero', () async {
-    state.settings = AppSettings(overtimeEnabled: false);
+  test('a chip is permission for time, not a grant of minutes', () async {
+    final session = build();
+    addTearDown(session.dispose);
+
+    session.startFocusSessionNow();
+    await runToZero(session, total: session.sessionTotalSec);
+    await session.extendFocus(10);
+    // Four of the ten granted minutes are worked, then the user leaves.
+    now = now.add(const Duration(minutes: 4));
+    await letItTick(3);
+    // Leaving mid-extension is the end control's job, not the pending state's.
+    await session.endSession();
+
+    final row = state.pomodoroSessions.single;
+    expect(row.durationMinutes, 54, reason: 'the four minutes actually spent');
+  });
+
+  test('completing records the session and arms the break without starting it',
+      () async {
     final session = build();
     addTearDown(session.dispose);
     final completions = <PomodoroCompletion>[];
     session.completions.listen(completions.add);
 
     session.startFocusSessionNow();
-    final total = session.sessionTotalSec;
-    now = now.add(Duration(seconds: total + 5));
-    await letItTick(5);
+    await runToZero(session, total: session.sessionTotalSec);
+    await session.completeAwaiting(skipBreak: false);
 
-    expect(state.pomodoroSessions, hasLength(1));
+    expect(state.pomodoroSessions.single.durationMinutes, 50);
+    expect(session.phase, PomodoroPhase.shortBreak);
+    expect(session.running, isFalse, reason: 'the break waits for its tap');
+    expect(session.awaitingDecision, isFalse);
+    expect(
+      completions,
+      isEmpty,
+      reason: 'the completion screen is the surface, not the cutscene',
+    );
+  });
+
+  test('skipping the break arms the next focus round and marks the row',
+      () async {
+    final session = build();
+    addTearDown(session.dispose);
+
+    session.startFocusSessionNow();
+    await runToZero(session, total: session.sessionTotalSec);
+    await session.completeAwaiting(skipBreak: true);
+
+    final row = state.pomodoroSessions.single;
+    expect(row.breakSkipped, isTrue);
+    expect(session.phase, PomodoroPhase.focus);
+    expect(session.focusDoneInCycle, 1);
+    expect(session.running, isFalse);
+  });
+
+  test('ending while the decision is pending records the session', () async {
+    final session = build();
+    addTearDown(session.dispose);
+
+    session.startFocusSessionNow();
+    await runToZero(session, total: session.sessionTotalSec);
+    await session.endSession();
+
     final row = state.pomodoroSessions.single;
     expect(row.durationMinutes, 50);
-    expect(row.plannedMinutes, 50);
-    expect(completions, hasLength(1));
-    expect(alarm.lastOvertime, isFalse);
+    expect(session.phase, PomodoroPhase.shortBreak);
+    expect(session.awaitingDecision, isFalse);
+  });
+
+  test('discarding while the decision is pending records nothing', () async {
+    final session = build();
+    addTearDown(session.dispose);
+
+    session.startFocusSessionNow();
+    await runToZero(session, total: session.sessionTotalSec);
+    session.resetCurrentPhase();
+
+    expect(state.pomodoroSessions, isEmpty);
+    expect(session.awaitingDecision, isFalse);
+    expect(session.phase, PomodoroPhase.focus);
+  });
+
+  test('the last round of a set is followed by the long break', () async {
+    final session = build();
+    addTearDown(session.dispose);
+    state.settings = state.settings.copyWith(pomodoroRounds: 4);
+
+    for (var round = 1; round <= 4; round++) {
+      session.startFocusSessionNow();
+      await runToZero(session, total: session.sessionTotalSec);
+      final last = round == 4;
+      await session.completeAwaiting(skipBreak: false);
+      expect(
+        session.phase,
+        last ? PomodoroPhase.longBreak : PomodoroPhase.shortBreak,
+        reason: 'round $round',
+      );
+      if (!last) session.skipBreak();
+    }
   });
 }
