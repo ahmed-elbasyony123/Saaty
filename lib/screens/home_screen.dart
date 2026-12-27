@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
+import '../services/streak_service.dart';
 import '../theme/desktop_theme.dart';
 import '../theme/desktop_tokens.dart';
 import '../widgets/desktop/desktop_grid.dart';
@@ -633,12 +634,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _running || _remainingSec < _sessionTotalSec || _loggedFocusMinutes > 0;
     if (hasProgress && mounted) {
       HapticService.error();
+      // A session that has not reached the 25-minute floor is recorded as time
+      // and nothing else, and the confirmation has to say so before the tap
+      // rather than surprise him in the log afterwards.
+      final elapsedSec = (_sessionTotalSec - _remainingSec).clamp(0, 1 << 31);
+      final isShortSession =
+          elapsedSec < StreakService.minStreakSessionMinutes * 60;
       final confirm = await showDialog<bool>(
         context: context,
         builder: (dCtx) => AlertDialog(
           title: const Text('إلغاء جلسة البومودورو؟'),
-          content: const Text(
-            'لو ألغيت الجلسة الآن، هيضيع تقدمك في هذه الجلسة ولن يتم حفظها أو احتساب الـ XP لها.',
+          content: Text(
+            cancelSessionConfirmBody(isShortSession: isShortSession),
           ),
           actions: [
             TextButton(

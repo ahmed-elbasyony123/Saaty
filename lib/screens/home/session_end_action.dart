@@ -1,4 +1,6 @@
+import '../../models/app_models.dart';
 import '../../services/pomodoro_service.dart';
+import '../../services/streak_service.dart';
 
 /// What the end control does on a running session (#169).
 ///
@@ -46,3 +48,14 @@ String sessionEndLabelFor({
       return 'إلغاء الجلسة';
   }
 }
+
+/// The body of the cancel confirmation (#169, short-session rule).
+///
+/// A session that has not reached the 25-minute floor is still recorded, as
+/// time only: the confirmation has to say that before the tap instead of
+/// letting the log explain it afterwards. A longer one keeps the older copy.
+String cancelSessionConfirmBody({required bool isShortSession}) =>
+    isShortSession
+        ? 'الجلسة دي أقل من ${countWithUnit(StreakService.minStreakSessionMinutes, 'دقيقة')}، '
+            'فهتتسجل في سجل الجلسات كوقت بس — من غير XP ومن غير ما تلمس السلسلة.'
+        : 'لو ألغيت الجلسة الآن، هيضيع تقدمك في هذه الجلسة ولن يتم حفظها أو احتساب الـ XP لها.';
