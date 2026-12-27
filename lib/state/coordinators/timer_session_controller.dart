@@ -2733,6 +2733,23 @@ class TimerSessionController extends ChangeNotifier {
     );
   }
 
+  /// Test hook: puts the round counter where a test needs it (#171).
+  @visibleForTesting
+  void debugSetFocusDoneInCycle(int value) => _focusDoneInCycle = value;
+
+  /// Starts a fresh set at round 1 without touching the running session (#171).
+  ///
+  /// The counter is the only thing that moves: a session in progress keeps its
+  /// own timer, the rows already recorded keep their round, and the next break
+  /// after the reset is the short one because the phase machine is untouched.
+  Future<void> startNewSet() async {
+    if (isRemoteControlled) return;
+    if (_focusDoneInCycle == 0) return;
+    _focusDoneInCycle = 0;
+    await _persist();
+    _notify();
+  }
+
   void minimizeTimer() {
     if (!state.activeTimerRunning) return;
     state.timerMinimized = true;

@@ -34,6 +34,7 @@ import 'home/home_summary_banner.dart';
 import 'home/manual_pomodoro_modal.dart';
 import 'home/home_oled_aod_view.dart';
 import '../widgets/saaty_cutscene_overlay.dart';
+import '../widgets/new_set_sheet.dart';
 import '../widgets/session_completion_sheet.dart';
 
 /// Opens a trusted update link in the system browser. On Windows the installer
@@ -527,6 +528,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _toggleStartPause() {
     if (_running && _oledAodMode) _setOledAodMode(false);
     _session.toggleStartPause();
+  }
+
+  /// The new-set action behind the round indicator (#171).
+  ///
+  /// It confirms first, because the likeliest misreading is that starting a new
+  /// set cancels the session that is running. It does not: only the counter
+  /// moves, and the session keeps its own timer and its own row.
+  Future<void> _startNewSet() async {
+    final totalRounds = widget.settings.pomodoroRounds;
+    final roundIndex = (_session.focusDoneInCycle + 1).clamp(1, totalRounds);
+    final confirmed = await showNewSetSheet(
+      context,
+      roundIndex: roundIndex,
+      totalRounds: totalRounds,
+      sessionRunning: _session.sessionInProgress,
+    );
+    if (confirmed != true || !mounted) return;
+    await _session.startNewSet();
   }
 
   /// The completion screen for a finished focus phase (#166).
@@ -1247,6 +1266,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onSwitchSubtask: () => _switchSubtask(context),
       onCompleteSubtaskAndSwitch: () => _switchSubtask(context, markDone: true),
       onReset: _resetTimer,
+      onStartNewSet: _startNewSet,
       onEndSession: _endFocus,
       endLabel: sessionEndLabelFor(
         phase: _phase,
