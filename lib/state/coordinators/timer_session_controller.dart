@@ -361,6 +361,11 @@ class TimerSessionController extends ChangeNotifier {
   /// Focus rounds finished in the current cycle.
   int _focusDoneInCycle = 0;
 
+  /// True when a focus phase has reached its planned end and the session is
+  /// waiting for the user: extra time, the break, or skipping the break (#166).
+  /// The clock is stopped while this is set, so nothing counts up unattended.
+  bool _awaitingDecision = false;
+
   /// The day the cycle counter belongs to; it resets when the day turns over.
   late String _cycleDateKey = formatDateKey(_clock());
 
@@ -424,6 +429,9 @@ class TimerSessionController extends ChangeNotifier {
   );
 
   int get focusDoneInCycle => _focusDoneInCycle;
+
+  /// Whether the finished focus phase is waiting for the completion screen.
+  bool get awaitingDecision => _awaitingDecision;
 
   /// This device's role in the account-wide live Pomodoro session.
   CrossDeviceSessionRole get crossDeviceRole => _crossDeviceRole;
@@ -497,7 +505,14 @@ class TimerSessionController extends ChangeNotifier {
       state.settings.overtimeEnabled && timer.phase == PomodoroPhase.focus;
 
   /// The planned length of the phase on screen, in whole minutes.
-  int get plannedMinutes => (timer.sessionTotalSec / 60).round().clamp(1, 360);
+  /// The length the phase was planned for, which an extension does not change:
+  /// `sessionTotalSec` grows when the user grants extra time (#166), but the
+  /// row still says what the session was set up to be.
+  int get plannedMinutes =>
+      _plannedMinutesAtStart ?? (timer.sessionTotalSec / 60).round().clamp(1, 360);
+
+  /// Captured when a focus session starts, cleared when it ends.
+  int? _plannedMinutesAtStart;
 
   /// Minutes this session has logged on the subtask that is on screen now.
   int get segmentMinutes {
@@ -559,6 +574,7 @@ class TimerSessionController extends ChangeNotifier {
     // start, not when they came back to it.
     if (timer.phase == PomodoroPhase.focus && _sessionStartedAtMs == null) {
       _sessionStartedAtMs = nowMs;
+      _plannedMinutesAtStart = (timer.sessionTotalSec / 60).round().clamp(1, 360);
       _sessionId ??= PomodoroService.newSessionId();
       _handoffCount = 0;
       _beginTelemetry(nowMs);
@@ -622,6 +638,7 @@ class TimerSessionController extends ChangeNotifier {
   /// not recorded: cancelling is not completing.
   void resetCurrentPhase() {
     if (isRemoteControlled) return;
+    _awaitingDecision = false;
     // Everything the cancelled row needs, read before the phase is reset.
     final endedAtMs = _clock().millisecondsSinceEpoch;
     final startedAtMs = _sessionStartedAtMs;
@@ -649,6 +666,7 @@ class TimerSessionController extends ChangeNotifier {
     _sessionStartedAtMs = null;
     _sessionId = null;
     _handoffCount = 0;
+    _plannedMinutesAtStart = null;
     _hardModeBroken = false;
     _leftAppAtMs = null;
     _backgroundedAtMs = null;
@@ -877,9 +895,23 @@ class TimerSessionController extends ChangeNotifier {
         unawaited(completeCurrentPhase());
         return;
       }
-      // The cue at zero, once: the sound and the haptic that used to announce
-      // the end of the session now only say the planned time is up.
+      // The planned time is up (#166). With overtime on the session does not
+      // run on by itself any more: the clock stops at zero and the completion
+      // screen asks what to do. Extra time is granted there, in whole minutes,
+      // and only then does the clock move again.
       if (wasCountingDown) feedback.success();
+      if (!_awaitingDecision) {
+        timer.stopAt();
+        timer.setRemaining(0);
+        _awaitingDecision = true;
+        _stopTicker();
+        unawaited(HardModeService.stopForegroundTimer());
+        _syncKeepAwake();
+        unawaited(_persist());
+        _notifyFloatingTimer();
+        _notify();
+      }
+      return;
     }
     if (newRemaining == timer.remainingSec) return;
     if (newRemaining >= 1 && newRemaining <= 3) feedback.tick();
@@ -897,6 +929,49 @@ class TimerSessionController extends ChangeNotifier {
   /// session twice.
   Future<void> completeCurrentPhase() => _finishPhase(endedByUser: false);
 
+  /// Grants extra time on a finished focus phase (#166).
+  ///
+  /// The minutes are added to the same session's length and the clock counts
+  /// them down; when they run out the completion screen comes back, so extra
+  /// time is taken in blocks rather than as an open count-up. The session is
+  /// still unrecorded at this point: it is recorded once, when the user leaves
+  /// the completion screen.
+  Future<void> extendFocus(int minutes) async {
+    if (isRemoteControlled || !_awaitingDecision) return;
+    final add = minutes.clamp(1, 60) * 60;
+    _awaitingDecision = false;
+    // The session keeps its planned length as the row's `planned_minutes`;
+    // only the timer's total grows, which is what makes the elapsed minutes
+    // (and therefore the XP) include the extension.
+    timer.sessionTotalSec += add;
+    timer.setRemaining(add);
+    timer.startAt(_clock().millisecondsSinceEpoch);
+    feedback.tap();
+    _syncKeepAwake();
+    _startForegroundTimer();
+    _scheduleAlarm();
+    _startTicker();
+    await _persist();
+    _notifyFloatingTimer();
+    _notify();
+  }
+
+  /// Records the finished focus session and moves on (#166).
+  ///
+  /// [skipBreak] goes straight to the next focus round instead of the break,
+  /// and marks the row as a skipped break so the analytics stay honest.
+  Future<void> completeAwaiting({required bool skipBreak}) async {
+    if (isRemoteControlled || !_awaitingDecision) return;
+    _awaitingDecision = false;
+    // The completion sheet is the surface for this finish, so the victory
+    // cutscene is not raised on top of it.
+    await _finishPhase(
+      endedByUser: true,
+      breakSkipped: skipBreak,
+      silent: true,
+    );
+  }
+
   /// Ends the focus session on the user's word and records it exactly once.
   ///
   /// With overtime on nothing else can end a focus phase, so this is where the
@@ -906,13 +981,20 @@ class TimerSessionController extends ChangeNotifier {
   /// second time is a no-op: the first end already advanced the phase, so there
   /// is no session in progress left to record.
   Future<void> endSession() async {
-    if (isRemoteControlled || !sessionInProgress) return;
+    if (isRemoteControlled) return;
+    if (_awaitingDecision) {
+      await completeAwaiting(skipBreak: false);
+      return;
+    }
+    if (!sessionInProgress) return;
     await _finishPhase(endedByUser: true);
   }
 
   Future<void> _finishPhase({
     required bool endedByUser,
     int? endedAtMsOverride,
+    bool breakSkipped = false,
+    bool silent = false,
   }) async {
     if (_disposed || _completing || isRemoteControlled) return;
     if (endedByUser && timer.phase != PomodoroPhase.focus) return;
@@ -978,11 +1060,20 @@ class TimerSessionController extends ChangeNotifier {
       final goalTitle = _goalTitle(goalId);
       final totalRounds = state.settings.pomodoroRounds;
       final completedRoundIndex = _focusDoneInCycle + 1;
-      final next = PomodoroService.advance(
+      var next = PomodoroService.advance(
         finished: finished,
         focusDoneInCycle: _focusDoneInCycle,
         roundsPerCycle: totalRounds,
       );
+      if (breakSkipped && next.phase != PomodoroPhase.focus) {
+        // Skipping the break means the next thing armed is the focus round
+        // that would have followed it, so the phase machine is stepped twice.
+        next = PomodoroService.advance(
+          finished: next.phase,
+          focusDoneInCycle: next.focusDoneInCycle,
+          roundsPerCycle: totalRounds,
+        );
+      }
       _focusDoneInCycle = next.focusDoneInCycle;
       timer.advanceTo(
         next.phase,
@@ -1013,6 +1104,7 @@ class TimerSessionController extends ChangeNotifier {
           milestoneId: milestoneId,
           taskText: rawTask.isNotEmpty ? rawTask : (goalTitle ?? ''),
           isManual: false,
+          breakSkipped: breakSkipped,
           hardMode: effectiveHard,
           alreadyCountedMinutesInTodayStats: true,
           // What the session measured while it ran, closed at the instant it
@@ -1029,7 +1121,7 @@ class TimerSessionController extends ChangeNotifier {
       }
 
       _notify();
-      if (!_completions.isClosed) {
+      if (!silent && !_completions.isClosed) {
         _completions.add(
           PomodoroCompletion(
             finishedPhase: finished,
@@ -1526,6 +1618,7 @@ class TimerSessionController extends ChangeNotifier {
     _sessionStartedAtMs = null;
     _sessionId = null;
     _handoffCount = 0;
+    _plannedMinutesAtStart = null;
     _hardModeBroken = false;
     _leftAppAtMs = null;
     _backgroundedAtMs = null;
@@ -1631,6 +1724,10 @@ class TimerSessionController extends ChangeNotifier {
   /// Applies a start/pause/cancel the notification's actions asked for while
   /// the app was away. Returns true when one was consumed.
   Future<bool> consumeForegroundTimerAction({int? backgroundedAtMs}) async {
+    // A notification action from before the session reached zero would drag a
+    // negative number back in. Once the completion screen is due, the only
+    // things that move the session are the screen's own choices (#166).
+    if (_awaitingDecision) return false;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
@@ -2212,6 +2309,7 @@ class TimerSessionController extends ChangeNotifier {
     _sessionStartedAtMs = null;
     _sessionId = null;
     _handoffCount = 0;
+    _plannedMinutesAtStart = null;
     _hardModeBroken = false;
     _leftAppAtMs = null;
     _backgroundedAtMs = null;
@@ -2691,6 +2789,7 @@ class TimerSessionController extends ChangeNotifier {
     bool isManual = false,
     bool hardMode = false,
     String? endedReason,
+    bool breakSkipped = false,
     SessionSignals? signals,
     bool alreadyCountedMinutesInTodayStats = false,
     List<PomodoroSegment> segments = const [],
@@ -2762,6 +2861,9 @@ class TimerSessionController extends ChangeNotifier {
           signals == null || !hasAndroidTelemetry ? null : signals.awayCount,
       awaySec: signals == null || !hasAndroidTelemetry ? null : signals.awaySec,
       endedReason: reason,
+      // Null when no skip decision was made, so a row that never had one does
+      // not claim a false skip.
+      breakSkipped: breakSkipped ? true : null,
       localHour: beganAt.hour,
       dayOfWeek: beganAt.weekday,
       telemetrySource: isManual

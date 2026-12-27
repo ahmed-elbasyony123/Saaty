@@ -31,12 +31,15 @@ void main() {
         focusDoneInCycle: 3,
         roundsPerCycle: 4,
       );
-      expect(next.phase, PomodoroPhase.focus);
-      expect(next.focusDoneInCycle, 0);
+      // The last round is followed by the long break, and the counter resets
+      // when that break ends (#166).
+      expect(next.phase, PomodoroPhase.longBreak);
+      expect(next.focusDoneInCycle, 3);
       expect(next.cycleCompleted, isTrue);
     });
 
-    test('full cycle of 4 focus sessions has 3 short breaks between them', () {
+    test('full cycle of 4 focus sessions has 3 short breaks and a long one',
+        () {
       var phase = PomodoroPhase.focus;
       var done = 0;
       var breakCount = 0;
@@ -65,19 +68,32 @@ void main() {
       }
       expect(breakCount, 3);
       expect(completed, isTrue);
-      expect(phase, PomodoroPhase.focus);
-      expect(done, 0);
+      // The 4th round ends the set on the long break (#166).
+      expect(phase, PomodoroPhase.longBreak);
+      expect(done, 3, reason: 'the counter resets when the long break ends');
     });
 
-    test('single-round cycle completes immediately with zero breaks', () {
+    test('single-round cycle goes straight to the long break', () {
       final next = PomodoroService.advance(
         finished: PomodoroPhase.focus,
         focusDoneInCycle: 0,
         roundsPerCycle: 1,
       );
       expect(next.cycleCompleted, isTrue);
+      expect(next.phase, PomodoroPhase.longBreak);
+      // The counter resets when the long break ends, not before.
+      expect(next.focusDoneInCycle, 0);
+    });
+
+    test('the long break ends the set at round 1', () {
+      final next = PomodoroService.advance(
+        finished: PomodoroPhase.longBreak,
+        focusDoneInCycle: 3,
+        roundsPerCycle: 4,
+      );
       expect(next.phase, PomodoroPhase.focus);
       expect(next.focusDoneInCycle, 0);
+      expect(next.cycleCompleted, isFalse);
     });
 
     test('durations come from settings minutes', () {

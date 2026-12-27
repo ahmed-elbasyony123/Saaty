@@ -157,61 +157,43 @@ void main() {
       expect(prefs.getString('saaty_active_pomo_v1'), isNull);
     });
 
-    test('foreground overtime freezes while backgrounded and resumes cleanly '
-        'without absorbing a 10-hour gap', () async {
+    test('a session that reaches zero while backgrounded comes back waiting '
+        'for the decision, not counting up', () async {
       final session = build(tickInterval: const Duration(milliseconds: 10));
       addTearDown(session.dispose);
 
       final startedAt = now;
       session.start();
-      // Enter foreground overtime by 90 seconds (51:30 elapsed).
       now = startedAt.add(const Duration(minutes: 50, seconds: 90));
       await Future<void>.delayed(const Duration(milliseconds: 40));
-      expect(session.remainingSec, -90);
 
-      // Background for 10 hours.
-      await session.handleAppPaused();
-      now = now.add(const Duration(hours: 10));
-      await session.handleAppResumed();
-
-      expect(session.running, isTrue);
-      expect(session.remainingSec, -90,
-          reason: 'overtime must freeze at background instant');
+      // The clock stopped at zero and the completion screen is due (#166).
+      expect(session.running, isFalse);
+      expect(session.remainingSec, 0);
+      expect(session.awaitingDecision, isTrue);
       expect(state.pomodoroSessions, isEmpty);
 
-      // Ten more seconds in the foreground resume count-up smoothly.
-      now = now.add(const Duration(seconds: 10));
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-      expect(session.remainingSec, -100);
-
-      await session.endSession();
-      final row = (await data.getAllPomodoroSessions()).single;
-      expect(row.plannedMinutes, 50);
-      expect(row.durationMinutes, 52,
-          reason: '50m planned + 1m40s foreground overtime, rounded up');
-      expect(row.endedReason, PomodoroSession.reasonCompleted);
-    });
-
-    test('a break reaching zero while backgrounded advances without recording '
-        'a focus session', () async {
-      final session = build();
-      addTearDown(session.dispose);
-
-      session.timer.advanceTo(PomodoroPhase.shortBreak, 5 * 60);
-      session.start();
-      now = now.add(const Duration(minutes: 2));
+      // Background for 10 hours: nothing is absorbed, nothing counts up.
       await session.handleAppPaused();
       now = now.add(const Duration(hours: 10));
       await session.handleAppResumed();
-      await pumpEventQueue();
 
       expect(session.running, isFalse);
-      expect(session.phase, PomodoroPhase.focus);
-      expect(await data.getAllPomodoroSessions(), isEmpty);
+      expect(session.remainingSec, 0);
+      expect(session.awaitingDecision, isTrue);
+      expect(state.pomodoroSessions, isEmpty);
+
+      await session.completeAwaiting(skipBreak: false);
+      final row = (await data.getAllPomodoroSessions()).single;
+      expect(row.plannedMinutes, 50);
+      expect(
+        row.durationMinutes,
+        50,
+        reason: 'the ten hours were never worked and never granted',
+      );
     });
 
-    test('foreground overtime still counts up when the app stays open',
-        () async {
+    test('the app staying open does not count past zero', () async {
       final session = build(tickInterval: const Duration(milliseconds: 10));
       addTearDown(session.dispose);
 
@@ -219,9 +201,10 @@ void main() {
       now = now.add(const Duration(minutes: 50, seconds: 75));
       await Future<void>.delayed(const Duration(milliseconds: 40));
 
-      expect(session.running, isTrue);
+      expect(session.running, isFalse);
       expect(session.phase, PomodoroPhase.focus);
-      expect(session.remainingSec, -75);
+      expect(session.remainingSec, 0);
+      expect(session.awaitingDecision, isTrue);
       expect(await data.getAllPomodoroSessions(), isEmpty);
     });
   });
