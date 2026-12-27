@@ -49,6 +49,17 @@
             android:textSize="13sp"
             android:textStyle="bold" />
 
+        <Chronometer
+            android:id="@+id/focus_countdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:visibility="gone"
+            android:fontFamily="monospace"
+            android:textColor="#FF5EEAD4"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
         <TextView
             android:id="@+id/focus_subtask_title"
             android:layout_width="match_parent"

@@ -2,6 +2,7 @@ import 'package:home_widget/home_widget.dart';
 import '../models/app_models.dart';
 import '../platform/platform.dart';
 import 'app_log.dart';
+import 'focus_widget_state.dart';
 
 class WidgetService {
   static Future<void> updateHomeWidget({
@@ -119,6 +120,44 @@ class WidgetService {
       }
     } catch (e, st) {
       logError('updateHomeWidget', e, st);
+    }
+  }
+
+  /// Pushes the focus widget face (#168, display half).
+  ///
+  /// Only the display keys are written here, and only when the caller decided
+  /// the face actually changed: a running session pushes once on start and
+  /// then leaves the launcher's `Chronometer` to tick on its own.
+  static Future<void> syncFocusWidget(FocusWidgetSnapshot snapshot) async {
+    if (!AppDependencies.current.capabilities.supportsHomeWidgets) return;
+    try {
+      await HomeWidget.saveWidgetData<String>(
+        'saaty_focus_state',
+        snapshot.state.name,
+      );
+      await HomeWidget.saveWidgetData<String>(
+        'saaty_focus_kicker',
+        snapshot.kicker,
+      );
+      await HomeWidget.saveWidgetData<String>(
+        'saaty_focus_button',
+        snapshot.button,
+      );
+      await HomeWidget.saveWidgetData<int>(
+        'saaty_focus_end_ms',
+        snapshot.endEpochMs ?? 0,
+      );
+      await HomeWidget.saveWidgetData<int>(
+        'saaty_focus_remaining_sec',
+        snapshot.remainingSec,
+      );
+      await HomeWidget.saveWidgetData<int>(
+        'saaty_focus_show_countdown',
+        snapshot.showCountdown ? 1 : 0,
+      );
+      await HomeWidget.updateWidget(androidName: 'SaatyFocusWidgetProvider');
+    } catch (e, st) {
+      logError('syncFocusWidget', e, st);
     }
   }
 }

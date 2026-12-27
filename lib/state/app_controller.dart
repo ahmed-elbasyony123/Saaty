@@ -27,6 +27,7 @@ import '../services/sign_out_policy.dart';
 import '../services/streak_service.dart';
 import '../services/sync_status.dart';
 import '../services/update_check_service.dart';
+import '../services/focus_widget_state.dart';
 import '../services/widget_service.dart';
 
 /// Holds all app state and actions. The UI listens to this object.
@@ -289,7 +290,37 @@ class AppController extends ChangeNotifier {
   }
 
   void _notify() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    notifyListeners();
+    _syncFocusWidgetIfChanged();
+  }
+
+  /// Last face pushed to the focus widget (#168). Compared before every push
+  /// so a ticking session does not rewrite shared preferences once a second.
+  String? _focusWidgetSignature;
+
+  /// Pushes the focus widget face when the session state that the widget shows
+  /// actually changed: start, pause, resume, phase change, end, a handover to
+  /// another device, or a stale owner lease.
+  void _syncFocusWidgetIfChanged() {
+    if (!capabilities.supportsHomeWidgets) return;
+    try {
+      final snapshot = buildFocusWidgetSnapshot(
+        phase: timer.phase,
+        running: timer.running,
+        remainingSec: timer.remainingSec,
+        endEpochMs: timer.endTimeEpochMs,
+        sessionInProgress: timer.sessionInProgress,
+        remoteOwner: timer.isRemoteControlled,
+        remoteLeaseStale: timer.isRemoteLeaseStale,
+        focusMinutes: settings.focusMinutes,
+      );
+      if (snapshot.signature == _focusWidgetSignature) return;
+      _focusWidgetSignature = snapshot.signature;
+      unawaited(WidgetService.syncFocusWidget(snapshot));
+    } catch (e, st) {
+      logError('syncFocusWidgetIfChanged', e, st);
+    }
   }
 
   StreakSummary get streakSummary => state.streakSummary;

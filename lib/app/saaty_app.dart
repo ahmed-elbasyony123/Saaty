@@ -123,6 +123,11 @@ class _SaatyAppState extends State<SaatyApp> with WidgetsBindingObserver {
         AppDeepLinkRouter(
           onOpenRoom: _openFocusRoomByCode,
           onQuitRequested: _quitFromDeepLink,
+          // The widget's own taps land on the same handler the HomeWidget
+          // launch intents use, so both paths behave identically (#168).
+          onOpenFocus: ({required bool start}) => _controller.handleWidgetUri(
+            Uri.parse(start ? 'saaty://focus/start' : 'saaty://focus'),
+          ),
         );
 
     _ownsAuthBootstrap = widget.authBootstrap == null;
