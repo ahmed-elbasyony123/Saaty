@@ -41,6 +41,7 @@ class SettingsSyncCodec {
     'goalDeadlineReminderEnabled',
     'goalDeadlineHour',
     'goalDeadlineLeadDays',
+    'goalReviewIntervals',
     'smartDndEnabled',
     'friendQuestCode',
     'friendQuestPartner',
