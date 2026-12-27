@@ -25,6 +25,7 @@ import '../widgets/saaty_flip_clock.dart';
 import '../widgets/saaty_horizon_backdrop.dart';
 import 'home/focus_session_chrome.dart';
 import 'home/home_cinema_view.dart';
+import 'home/session_end_action.dart';
 import 'home/home_countdown_card.dart';
 import 'home/home_current_period_card.dart';
 import 'home/home_period_slots_list.dart';
@@ -522,6 +523,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _session.toggleStartPause();
   }
 
+  /// The end control on the full-screen timer, resolved the same way the
+  /// desktop card resolves its own (#169): during a break it skips the break,
+  /// with overtime on it ends and banks the session, and with overtime off the
+  /// phase has already ended by itself so ending early can only mean
+  /// discarding it. No control labelled "إنهاء الجلسة" may throw a session
+  /// away, which is what the full-screen X used to do.
+  Future<void> _endFocus() async {
+    switch (sessionEndActionFor(
+      phase: _phase,
+      overtimeEnabled: widget.settings.overtimeEnabled,
+    )) {
+      case SessionEndAction.skipBreak:
+        _skipBreak();
+      case SessionEndAction.endSession:
+        await _session.endSession();
+      case SessionEndAction.discardSession:
+        await _resetTimer();
+    }
+  }
+
   Future<void> _resetTimer() async {
     final hasProgress =
         _running || _remainingSec < _sessionTotalSec || _loggedFocusMinutes > 0;
@@ -954,21 +975,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           primaryLabel: isBreak
               ? (_running ? 'إيقاف الراحة' : 'ابدأ الراحة')
               : (_running ? 'إيقاف مؤقت' : 'ابدأ بومودورو'),
-          endLabel: isBreak
-              ? 'تخطّي الراحة'
-              : (widget.settings.overtimeEnabled
-                    ? 'إنهاء الجلسة'
-                    : 'إلغاء الجلسة'),
+          endLabel: sessionEndLabelFor(
+            phase: _phase,
+            overtimeEnabled: widget.settings.overtimeEnabled,
+          ),
           onToggle: _session.isRemoteControlled ? null : _toggleStartPause,
           onEnd: _session.isRemoteControlled
               ? null
-              : (isBreak
-                    ? _skipBreak
-                    : (canEndFocus
-                          ? (widget.settings.overtimeEnabled
-                                ? () => unawaited(_session.endSession())
-                                : _resetTimer)
-                          : null)),
+              : (isBreak || canEndFocus ? _endFocus : null),
           onTaskChanged:
               _session.isRemoteControlled ? null : widget.onTaskChanged,
           currentGoalId: widget.currentGoalId,
@@ -1167,7 +1181,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onSwitchSubtask: () => _switchSubtask(context),
       onCompleteSubtaskAndSwitch: () => _switchSubtask(context, markDone: true),
       onReset: _resetTimer,
-      onCancelSession: _resetTimer,
+      onEndSession: _endFocus,
+      endLabel: sessionEndLabelFor(
+        phase: _phase,
+        overtimeEnabled: widget.settings.overtimeEnabled,
+      ),
       onSaveSession: _saveSessionToJournal,
       onMinimizeTimer: _session.minimizeTimer,
       isRemoteControlled: _session.isRemoteControlled,

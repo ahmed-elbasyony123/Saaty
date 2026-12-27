@@ -37,7 +37,10 @@ class HomeHorizonView extends StatefulWidget {
   final VoidCallback onSwitchSubtask;
   final VoidCallback onCompleteSubtaskAndSwitch;
   final VoidCallback onReset;
-  final VoidCallback onCancelSession;
+  final VoidCallback onEndSession;
+
+  /// Text of the end control (#169).
+  final String endLabel;
   final VoidCallback onSaveSession;
   final VoidCallback? onMinimizeTimer;
   final VoidCallback onNotifyFloatingTimer;
@@ -77,7 +80,8 @@ class HomeHorizonView extends StatefulWidget {
     required this.onSwitchSubtask,
     required this.onCompleteSubtaskAndSwitch,
     required this.onReset,
-    required this.onCancelSession,
+    required this.onEndSession,
+    required this.endLabel,
     required this.onSaveSession,
     required this.onMinimizeTimer,
     required this.onNotifyFloatingTimer,
@@ -698,14 +702,14 @@ class _HomeHorizonViewState extends State<HomeHorizonView> {
                 ),
               if (narrow)
                 IconButton(
-                  tooltip: 'إنهاء الجلسة',
+                  tooltip: widget.endLabel,
                   padding: compactPadding,
                   constraints: compactConstraints,
                   visualDensity: compactDensity,
                   style: compactStyle,
                   onPressed: () {
                     _revealChrome();
-                    widget.onCancelSession();
+                    widget.onEndSession();
                   },
                   icon: Icon(
                     Icons.close_rounded,
@@ -717,7 +721,7 @@ class _HomeHorizonViewState extends State<HomeHorizonView> {
                 TextButton.icon(
                   onPressed: () {
                     _revealChrome();
-                    widget.onCancelSession();
+                    widget.onEndSession();
                   },
                   icon: Icon(
                     Icons.close_rounded,
@@ -725,7 +729,7 @@ class _HomeHorizonViewState extends State<HomeHorizonView> {
                     size: 18,
                   ),
                   label: Text(
-                    'إنهاء الجلسة',
+                    widget.endLabel,
                     style: TextStyle(color: palette.inkMuted),
                   ),
                 ),
