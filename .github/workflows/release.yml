@@ -37,12 +37,18 @@ jobs:
     permissions:
       contents: read
     steps:
-      # A pull request answers one question: does this change analyze and pass
-      # its tests? Nothing here builds an app. The Android debug APK and the
-      # Windows binary both used to run on every push and cost minutes each,
-      # and neither caught anything the main-push builds do not: build_android
-      # compiles the real APKs on every push to main, and build_windows runs
-      # there whenever a Windows-relevant path changes.
+      # A pull request answers one question: does this change analyze, pass its
+      # tests, and compile the Kotlin it touches? It still does not package an
+      # app. The Android debug APK and the Windows binary used to run on every
+      # push and cost minutes each, and neither caught anything the main-push
+      # builds do not.
+      #
+      # The Kotlin is the exception, and it earned it: android/ is generated at
+      # build time from android_config/, so a provider only ever gets compiled
+      # by the Android build - which runs on main and on tags. A rename in a
+      # provider passed every pull request and broke the v1.9.6 release build
+      # at :app:compileReleaseKotlin. Compiling the debug Kotlin here costs a
+      # couple of minutes and closes that hole without producing an APK.
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
@@ -61,6 +67,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends libsqlite3-dev
       - name: Run Flutter tests
         run: flutter test
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Generate the Android project
+        run: bash scripts/prepare_android.sh
+      - name: Compile the Android Kotlin
+        run: cd android && ./gradlew :app:compileDebugKotlin --console=plain
 
   windows_paths:
     name: Detect Windows-relevant changes

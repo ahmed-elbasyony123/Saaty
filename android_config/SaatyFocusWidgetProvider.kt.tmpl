@@ -57,7 +57,7 @@ class SaatyFocusWidgetProvider : HomeWidgetProvider() {
             }
             if (ids.isEmpty()) return
 
-            val openAppIntent = HomeWidgetLaunchIntent.getActivity(
+            val openFocusIntent = HomeWidgetLaunchIntent.getActivity(
                 context,
                 MainActivity::class.java,
                 Uri.parse("saaty://focus")
