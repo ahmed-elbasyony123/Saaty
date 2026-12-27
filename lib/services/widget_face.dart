@@ -137,7 +137,13 @@ Future<Uint8List?> paintWatchFace({
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   image.dispose();
   picture.dispose();
-  return data?.buffer.asUint8List();
+  if (data == null) {
+    // Not an exception, and easy to miss: the picture rasterised but the PNG
+    // encode gave nothing back. Saying so is the difference between "the face
+    // is missing" and knowing why.
+    throw StateError('paintWatchFace: PNG encode returned no bytes');
+  }
+  return data.buffer.asUint8List();
 }
 
 /// Base64 for the widget's shared preferences, where only strings survive.

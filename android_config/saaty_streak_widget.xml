@@ -18,6 +18,7 @@
         android:layout_height="match_parent"
         android:layout_gravity="center"
         android:scaleType="fitCenter"
+        android:src="@drawable/widget_face_ring"
         android:contentDescription="ساعات اليوم" />
 
     <LinearLayout
