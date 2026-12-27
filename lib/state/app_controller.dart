@@ -59,6 +59,11 @@ class AppController extends ChangeNotifier {
       state: this.state,
       hooks: _hooks,
     );
+    // The widget face follows the session itself, not the app-level notify:
+    // start, pause, finish and cancel do not all reach `_notify()`, and a
+    // session that starts while cinema mode is already on reached nothing at
+    // all (#168). The push is signature-guarded, so a tick costs no write.
+    timer.addListener(_syncFocusWidgetIfChanged);
     journal = JournalGoalsController(
       dependencies: this.dependencies,
       state: this.state,
@@ -282,6 +287,7 @@ class AppController extends ChangeNotifier {
     _widgetClickSub = null;
     dependencies.miniMode.clearStateChanged();
     desktopShell.dispose();
+    timer.removeListener(_syncFocusWidgetIfChanged);
     timer.dispose();
     sync.dispose();
     reminders.dispose();
