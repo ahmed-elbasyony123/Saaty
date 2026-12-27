@@ -132,6 +132,14 @@ abstract class MiniModeController {
   Future<void> setSurface(MiniModeSurface surface);
   Future<void> setAlwaysOnTop(bool alwaysOnTop);
 
+  /// Starts an OS window drag from the mini surface (#164). The mini window has
+  /// no title bar, so without this it cannot be moved at all.
+  Future<void> beginDrag() async {}
+
+  /// Clamps the mini window back inside the display it was dragged on and
+  /// remembers where it was left (#164).
+  Future<void> endDrag() async {}
+
   /// Called when the controller changes state outside a call the app made, so
   /// the shell can repaint.
   void onStateChanged(void Function() handler);
