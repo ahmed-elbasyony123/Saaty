@@ -73,6 +73,9 @@ class HomeCinemaView extends StatelessWidget {
   final VoidCallback onReset;
   final VoidCallback onEndSession;
 
+  /// Opens the new-set action on the round indicator (#171).
+  final VoidCallback? onStartNewSet;
+
   /// Text of the end control: "إنهاء الجلسة" when ending banks the session,
   /// "إلغاء الجلسة" when it discards it (#169).
   final String endLabel;
@@ -140,6 +143,7 @@ class HomeCinemaView extends StatelessWidget {
     required this.onCompleteSubtaskAndSwitch,
     required this.onReset,
     required this.onEndSession,
+    this.onStartNewSet,
     required this.endLabel,
     required this.onSaveSession,
     required this.onMinimizeTimer,
@@ -202,6 +206,7 @@ class HomeCinemaView extends StatelessWidget {
         onReset: onReset,
         onEndSession: onEndSession,
         endLabel: endLabel,
+        onStartNewSet: onStartNewSet,
         onSaveSession: onSaveSession,
         onMinimizeTimer: onMinimizeTimer,
         onNotifyFloatingTimer: onNotifyFloatingTimer,
@@ -240,6 +245,7 @@ class HomeCinemaView extends StatelessWidget {
         onReset: onReset,
         onEndSession: onEndSession,
         endLabel: endLabel,
+        onStartNewSet: onStartNewSet,
         onSaveSession: onSaveSession,
         onMinimizeTimer: onMinimizeTimer,
         onNotifyFloatingTimer: onNotifyFloatingTimer,
@@ -770,37 +776,16 @@ class HomeCinemaView extends StatelessWidget {
   }
 
   Widget _roundsRow(SaatyPalette palette) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Text(
-          'جولة ${(focusDoneInCycle + (phase == PomodoroPhase.focus ? 1 : 0)).clamp(1, settings.pomodoroRounds)} من ${settings.pomodoroRounds}',
-          style: TextStyle(
-            color: palette.inkSecondary,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(width: 8),
-        ...List.generate(settings.pomodoroRounds, (idx) {
-          final done = idx < focusDoneInCycle;
-          final active =
-              idx == focusDoneInCycle && phase == PomodoroPhase.focus;
-          return Container(
-            width: active ? 16 : 8,
-            height: 8,
-            margin: const EdgeInsets.symmetric(horizontal: 2.5),
-            decoration: BoxDecoration(
-              color: done
-                  ? const Color(0xFFFFC800)
-                  : (active
-                        ? palette.accent
-                        : palette.inkTertiary.withValues(alpha: 0.35)),
-              borderRadius: BorderRadius.circular(4),
-            ),
-          );
-        }),
-      ],
+    return FocusRoundsIndicator(
+      focusDoneInCycle: focusDoneInCycle,
+      totalRounds: settings.pomodoroRounds,
+      currentRoundOverride: (focusDoneInCycle +
+              (phase == PomodoroPhase.focus ? 1 : 0))
+          .clamp(1, settings.pomodoroRounds),
+      activeColor: palette.accent,
+      inactiveColor: palette.inkSecondary.withValues(alpha: 0.35),
+      labelColor: palette.inkSecondary,
+      onStartNewSet: onStartNewSet,
     );
   }
 

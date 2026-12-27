@@ -88,6 +88,11 @@ class OledBurnInShift extends StatelessWidget {
 }
 
 /// Progress dots + Arabic round label (`جولة X من Y`).
+///
+/// When [onStartNewSet] is given the whole strip becomes a control that starts
+/// a fresh set (#171). It is drawn as a pill with a caret so it reads as
+/// something to press: a tappable label that looks like a label is a trap, and
+/// the round indicator was plain text before this.
 class FocusRoundsIndicator extends StatelessWidget {
   const FocusRoundsIndicator({
     super.key,
@@ -96,6 +101,8 @@ class FocusRoundsIndicator extends StatelessWidget {
     required this.activeColor,
     required this.inactiveColor,
     required this.labelColor,
+    this.onStartNewSet,
+    this.currentRoundOverride,
   });
 
   final int focusDoneInCycle;
@@ -104,12 +111,35 @@ class FocusRoundsIndicator extends StatelessWidget {
   final Color inactiveColor;
   final Color labelColor;
 
+  /// Opens the "start a new set" action. Null makes the strip read-only.
+  final VoidCallback? onStartNewSet;
+
+  /// The round to show when the surface computes it itself, which the
+  /// full-screen views do because a break still belongs to the round that just
+  /// finished.
+  final int? currentRoundOverride;
+
   @override
   Widget build(BuildContext context) {
     final safeTotal = totalRounds <= 0 ? 4 : totalRounds;
-    final currentRound = (focusDoneInCycle % safeTotal) + 1;
+    final currentRound =
+        currentRoundOverride ?? (focusDoneInCycle % safeTotal) + 1;
     final activeIdx = currentRound - 1;
-    return Row(
+    final dots = <Widget>[
+      for (var i = 0; i < safeTotal; i++) ...[
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          width: i == activeIdx ? 16 : 6,
+          height: 6,
+          decoration: BoxDecoration(
+            color: i <= activeIdx ? activeColor : inactiveColor,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        if (i < safeTotal - 1) const SizedBox(width: 4),
+      ],
+    ];
+    final label = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
@@ -120,20 +150,34 @@ class FocusRoundsIndicator extends StatelessWidget {
             color: labelColor,
           ),
         ),
-        const SizedBox(width: 8),
-        for (var i = 0; i < safeTotal; i++) ...[
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            width: i == activeIdx ? 16 : 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: i <= activeIdx ? activeColor : inactiveColor,
-              borderRadius: BorderRadius.circular(3),
-            ),
-          ),
-          if (i < safeTotal - 1) const SizedBox(width: 4),
+        if (onStartNewSet != null) ...[
+          const SizedBox(width: 3),
+          Icon(Icons.expand_more_rounded, size: 14, color: labelColor),
         ],
+        const SizedBox(width: 8),
+        ...dots,
       ],
+    );
+    if (onStartNewSet == null) return label;
+    return Semantics(
+      button: true,
+      label: 'جولة $currentRound من $safeTotal — ابدأ مجموعة جديدة',
+      child: Tooltip(
+        message: 'ابدأ مجموعة جديدة',
+        child: InkWell(
+          onTap: onStartNewSet,
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: inactiveColor.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: label,
+          ),
+        ),
+      ),
     );
   }
 }

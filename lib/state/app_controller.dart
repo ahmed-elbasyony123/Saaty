@@ -681,6 +681,9 @@ class AppController extends ChangeNotifier {
   Future<void> suppressHourlyUntil(DateTime muteUntil) =>
       timer.suppressHourlyUntil(muteUntil);
 
+  /// Starts a fresh Pomodoro set at round 1 (#171).
+  Future<void> startNewSet() => timer.startNewSet();
+
   void minimizeTimer() => timer.minimizeTimer();
 
   void restoreFullTimer() => timer.restoreFullTimer();

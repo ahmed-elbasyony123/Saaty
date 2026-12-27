@@ -39,6 +39,9 @@ class HomeHorizonView extends StatefulWidget {
   final VoidCallback onReset;
   final VoidCallback onEndSession;
 
+  /// Opens the new-set action on the round indicator (#171).
+  final VoidCallback? onStartNewSet;
+
   /// Text of the end control (#169).
   final String endLabel;
   final VoidCallback onSaveSession;
@@ -81,6 +84,7 @@ class HomeHorizonView extends StatefulWidget {
     required this.onCompleteSubtaskAndSwitch,
     required this.onReset,
     required this.onEndSession,
+    this.onStartNewSet,
     required this.endLabel,
     required this.onSaveSession,
     required this.onMinimizeTimer,
@@ -872,6 +876,7 @@ class _HomeHorizonViewState extends State<HomeHorizonView> {
                   border: Border.all(color: glassBorder),
                 ),
                 child: FocusRoundsIndicator(
+                  onStartNewSet: widget.onStartNewSet,
                   focusDoneInCycle: widget.focusDoneInCycle,
                   totalRounds: widget.settings.pomodoroRounds,
                   activeColor: palette.accent,

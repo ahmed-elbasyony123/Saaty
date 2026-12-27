@@ -41,6 +41,9 @@ class HomeFlipClockView extends StatefulWidget {
   final VoidCallback onReset;
   final VoidCallback onEndSession;
 
+  /// Opens the new-set action on the round indicator (#171).
+  final VoidCallback? onStartNewSet;
+
   /// Text of the end control (#169).
   final String endLabel;
   final VoidCallback onSaveSession;
@@ -82,6 +85,7 @@ class HomeFlipClockView extends StatefulWidget {
     required this.onCompleteSubtaskAndSwitch,
     required this.onReset,
     required this.onEndSession,
+    this.onStartNewSet,
     required this.endLabel,
     required this.onSaveSession,
     required this.onMinimizeTimer,
@@ -949,38 +953,16 @@ class _HomeFlipClockViewState extends State<HomeFlipClockView> {
   }
 
   Widget _roundsPill(FlipClockPalette colors) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'جولة ${(widget.focusDoneInCycle + (widget.phase == PomodoroPhase.focus ? 1 : 0)).clamp(1, widget.settings.pomodoroRounds)} من ${widget.settings.pomodoroRounds}',
-          style: TextStyle(
-            color: colors.inkMuted,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(width: 8),
-        ...List.generate(widget.settings.pomodoroRounds, (idx) {
-          final done = idx < widget.focusDoneInCycle;
-          final active =
-              idx == widget.focusDoneInCycle &&
-              widget.phase == PomodoroPhase.focus;
-          return Container(
-            width: active ? 16 : 8,
-            height: 8,
-            margin: const EdgeInsets.symmetric(horizontal: 2.5),
-            decoration: BoxDecoration(
-              color: done
-                  ? const Color(0xFFFFC800)
-                  : (active
-                        ? colors.accent
-                        : colors.inkMuted.withValues(alpha: 0.35)),
-              borderRadius: BorderRadius.circular(4),
-            ),
-          );
-        }),
-      ],
+    return FocusRoundsIndicator(
+      focusDoneInCycle: widget.focusDoneInCycle,
+      totalRounds: widget.settings.pomodoroRounds,
+      currentRoundOverride: (widget.focusDoneInCycle +
+              (widget.phase == PomodoroPhase.focus ? 1 : 0))
+          .clamp(1, widget.settings.pomodoroRounds),
+      activeColor: colors.accent,
+      inactiveColor: colors.inkMuted.withValues(alpha: 0.35),
+      labelColor: colors.inkMuted,
+      onStartNewSet: widget.onStartNewSet,
     );
   }
 
