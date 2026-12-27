@@ -1,134 +1,105 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  The 4x2 widget: a watch face (#168, "watch face" direction).
+
+  The ring, its ticks, the day's progress and the hour dots are one PNG painted
+  in Dart (lib/services/widget_face.dart) and set here with setImageViewBitmap:
+  a RemoteViews layout cannot draw a dynamic arc. Everything that changes text
+  is a real TextView, and the one control is a real clickable.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
+    android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:padding="13dp"
+    android:padding="14dp"
     android:background="@drawable/widget_bg_dark">
 
-    <!-- Top Header: V2 Saaty + Status + Streak Pill -->
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
         android:gravity="center_vertical">
 
+        <TextView
+            android:id="@+id/widget_today_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:singleLine="true"
+            android:text="اليوم"
+            android:textColor="#FF5EEAD4"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_streak_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="🔥 0 أيام متتالية"
+            android:textColor="#FFFFC800"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_log_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:paddingTop="9dp"
+            android:paddingBottom="9dp"
+            android:singleLine="true"
+            android:background="@drawable/widget_btn_pill"
+            android:text="+ سجل الساعة"
+            android:textColor="#FF06231F"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_weight="0.9"
+        android:layout_height="match_parent"
+        android:layout_marginStart="10dp">
+
         <ImageView
-            android:id="@+id/widget_mascot"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:src="@drawable/widget_mascot_happy"
-            android:contentDescription="ساعو" />
+            android:id="@+id/widget_face"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center"
+            android:scaleType="fitCenter"
+            android:contentDescription="ساعات اليوم" />
 
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_weight="1"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="9dp"
-            android:layout_marginEnd="6dp"
-            android:orientation="vertical">
+            android:layout_gravity="center"
+            android:orientation="vertical"
+            android:gravity="center">
 
             <TextView
-                android:id="@+id/widget_mood_text"
-                android:layout_width="match_parent"
+                android:id="@+id/widget_hours"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:maxLines="2"
-                android:ellipsize="end"
-                android:text="عاش! سلسلتك مستمرة 🔥"
+                android:singleLine="true"
+                android:text="0"
                 android:textColor="#FFFFFFFF"
-                android:textSize="13sp"
+                android:textSize="30sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/widget_count"
-                android:layout_width="match_parent"
+                android:id="@+id/widget_hours_label"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
                 android:singleLine="true"
-                android:ellipsize="end"
-                android:text="0 ساعات مسجّلة • 0 د تركيز"
+                android:text="ساعات"
                 android:textColor="#FF94A3B8"
-                android:textSize="10.5sp" />
+                android:textSize="10sp" />
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/widget_streak"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:singleLine="true"
-            android:ellipsize="end"
-            android:paddingLeft="9dp"
-            android:paddingRight="9dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
-            android:background="@drawable/widget_badge_orange"
-            android:text="🔥 0 يوم"
-            android:textColor="#FFFFC800"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <!-- Frosted Inner Card: Last Logged Activity -->
-    <LinearLayout
-        android:id="@+id/widget_last_log_card"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="9dp"
-        android:paddingLeft="11dp"
-        android:paddingRight="11dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
-        android:background="@drawable/widget_card_inner"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/widget_last_log"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:text="اضغط لتسجيل إنجاز الساعة الماضية"
-            android:textColor="#FFE2E8F0"
-            android:textSize="11.5sp" />
-    </LinearLayout>
-
-    <!-- Footer: Next Check-in + Tactile Pill CTA -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="9dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
-
-        <TextView
-            android:id="@+id/widget_next_checkin"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:layout_height="wrap_content"
-            android:singleLine="true"
-            android:ellipsize="end"
-            android:layout_marginEnd="8dp"
-            android:text="التنبيه القادم قريباً"
-            android:textColor="#FF5EEAD4"
-            android:textSize="10.5sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widget_btn_log"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:singleLine="true"
-            android:gravity="center"
-            android:paddingLeft="14dp"
-            android:paddingRight="14dp"
-            android:paddingTop="7dp"
-            android:paddingBottom="7dp"
-            android:background="@drawable/widget_btn_pill"
-            android:text="+ سجّل الساعة"
-            android:textColor="#FFFFFFFF"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+    </FrameLayout>
 </LinearLayout>
