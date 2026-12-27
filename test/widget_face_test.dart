@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -61,31 +60,6 @@ void main() {
       expect(face.hoursToday, 0);
       expect(face.hourAngles, isEmpty);
       expect(face.dayProgress, greaterThan(0));
-    });
-  });
-
-  group('painting', () {
-    test('paints a PNG the provider can decode', () async {
-      final face = watchFaceGeometry(
-        loggedHours: const [8, 13, 19],
-        now: DateTime(2026, 12, 27, 20, 15),
-      );
-      final png = await paintWatchFace(face: face, size: 128);
-      expect(png, isNotNull);
-      // PNG signature.
-      expect(png!.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]);
-
-      final encoded = encodeWatchFace(png);
-      expect(base64Decode(encoded), png);
-      expect(encoded, isA<String>());
-    });
-
-    test('a zero size is refused rather than throwing', () async {
-      final face = watchFaceGeometry(
-        loggedHours: const [],
-        now: DateTime(2026, 12, 27),
-      );
-      expect(await paintWatchFace(face: face, size: 0), isNull);
     });
   });
 }

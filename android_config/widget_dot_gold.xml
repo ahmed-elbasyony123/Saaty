@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One logged hour on the face (#168): the launcher draws these, so the
+     count survives even when nothing else on the card can be painted. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#FFFFC800" />
+    <size
+        android:width="6dp"
+        android:height="6dp" />
+</shape>

@@ -3,9 +3,7 @@ package __PACKAGE_NAME__
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
-import android.graphics.BitmapFactory
 import android.os.Bundle
-import android.util.Base64
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
@@ -55,18 +53,19 @@ class SaatyStreakWidgetProvider : HomeWidgetProvider() {
             val openAppIntent = HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
             val hoursToday = widgetData.all["saaty_hours_today"]?.toString()?.toIntOrNull() ?: 0
             val streakShort = widgetData.getString("saaty_streak_short", null) ?: "🔥 0"
-            val face = decodeFace(
-                widgetData.getString("saaty_face_png_small", null)
-                    ?: widgetData.getString("saaty_face_png", null)
-            )
+            val face = pickFace(widgetData)
 
             ids.forEach { widgetId ->
                 val views = RemoteViews(context.packageName, R.layout.saaty_streak_widget).apply {
                     setTextViewText(R.id.streak_hours, hoursToday.toString())
                     setTextViewText(R.id.streak_badge, streakShort)
                     setOnClickPendingIntent(R.id.streak_widget_root, openAppIntent)
-                    if (face != null) {
-                        setImageViewBitmap(R.id.streak_face, face)
+                    setImageViewResource(R.id.streak_face, face)
+                    for (i in DOT_IDS.indices) {
+                        setViewVisibility(
+                            DOT_IDS[i],
+                            if (i < hoursToday) android.view.View.VISIBLE else android.view.View.GONE
+                        )
                     }
                 }
                 appWidgetManager.updateAppWidget(widgetId, views)
@@ -74,13 +73,72 @@ class SaatyStreakWidgetProvider : HomeWidgetProvider() {
         } catch (_: Exception) {}
     }
 
-    private fun decodeFace(encoded: String?): android.graphics.Bitmap? {
-        if (encoded.isNullOrEmpty()) return null
-        return try {
-            val bytes = Base64.decode(encoded, Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        } catch (_: Exception) {
-            null
-        }
+    private fun pickFace(widgetData: SharedPreferences): Int {
+        val step = (widgetData.all["saaty_face_step"]?.toString()?.toIntOrNull() ?: 0)
+            .coerceIn(0, ARC_DRAWABLES.size - 1)
+        return ARC_DRAWABLES[step]
+    }
+
+    private companion object {
+        /// The ring at 48 steps of the day (#168). A RemoteViews layout cannot
+        /// draw an arc, so the launcher draws one of these instead; the app
+        /// only says which step.
+        val DOT_IDS = intArrayOf(
+            R.id.streak_dot_1,
+            R.id.streak_dot_2,
+            R.id.streak_dot_3,
+            R.id.streak_dot_4
+        )
+
+        val ARC_DRAWABLES = intArrayOf(
+        R.drawable.widget_arc_00,
+        R.drawable.widget_arc_01,
+        R.drawable.widget_arc_02,
+        R.drawable.widget_arc_03,
+        R.drawable.widget_arc_04,
+        R.drawable.widget_arc_05,
+        R.drawable.widget_arc_06,
+        R.drawable.widget_arc_07,
+        R.drawable.widget_arc_08,
+        R.drawable.widget_arc_09,
+        R.drawable.widget_arc_10,
+        R.drawable.widget_arc_11,
+        R.drawable.widget_arc_12,
+        R.drawable.widget_arc_13,
+        R.drawable.widget_arc_14,
+        R.drawable.widget_arc_15,
+        R.drawable.widget_arc_16,
+        R.drawable.widget_arc_17,
+        R.drawable.widget_arc_18,
+        R.drawable.widget_arc_19,
+        R.drawable.widget_arc_20,
+        R.drawable.widget_arc_21,
+        R.drawable.widget_arc_22,
+        R.drawable.widget_arc_23,
+        R.drawable.widget_arc_24,
+        R.drawable.widget_arc_25,
+        R.drawable.widget_arc_26,
+        R.drawable.widget_arc_27,
+        R.drawable.widget_arc_28,
+        R.drawable.widget_arc_29,
+        R.drawable.widget_arc_30,
+        R.drawable.widget_arc_31,
+        R.drawable.widget_arc_32,
+        R.drawable.widget_arc_33,
+        R.drawable.widget_arc_34,
+        R.drawable.widget_arc_35,
+        R.drawable.widget_arc_36,
+        R.drawable.widget_arc_37,
+        R.drawable.widget_arc_38,
+        R.drawable.widget_arc_39,
+        R.drawable.widget_arc_40,
+        R.drawable.widget_arc_41,
+        R.drawable.widget_arc_42,
+        R.drawable.widget_arc_43,
+        R.drawable.widget_arc_44,
+        R.drawable.widget_arc_45,
+        R.drawable.widget_arc_46,
+        R.drawable.widget_arc_47
+        )
     }
 }
