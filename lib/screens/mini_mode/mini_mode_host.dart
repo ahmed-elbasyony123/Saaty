@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/app_models.dart';
+import '../../platform/app_dependencies.dart';
 import '../../platform/desktop/desktop_shell_policy.dart';
 import '../../services/pomodoro_service.dart';
 import '../../services/taxonomy_service.dart';
@@ -86,8 +87,16 @@ class MiniModeHost extends StatelessWidget {
             child: ExcludeSemantics(child: fullShell),
           ),
         ),
+        // The mini window has no title bar and the full shell behind it is
+        // inert, so this gesture is the only thing that can move it (#164).
+        // A tap still reaches the controls inside: a pan needs movement.
         Positioned.fill(
-          child: ValueListenableBuilder<int>(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onPanStart: (_) =>
+                AppDependencies.current.miniMode.beginDrag(),
+            onPanEnd: (_) => AppDependencies.current.miniMode.endDrag(),
+            child: ValueListenableBuilder<int>(
             valueListenable: c.floatingTimerRemainingSec,
             builder: (context, liveRemaining, _) {
               final remaining = liveRemaining > 0
@@ -121,7 +130,8 @@ class MiniModeHost extends StatelessWidget {
                 onSaveCheckin: _saveCheckin,
                 onUnlock: c.markUnlocked,
               );
-            },
+              },
+            ),
           ),
         ),
       ],
