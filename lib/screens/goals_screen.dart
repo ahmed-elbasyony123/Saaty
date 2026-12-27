@@ -291,8 +291,12 @@ class _GoalsScreenState extends State<GoalsScreen> {
     final overdue = schedule.daysOverdue(DateTime.now());
     final round = schedule.stage + 1;
     final total = schedule.intervals.length;
-    final base = 'المراجعة $round من $total';
-    return overdue > 0 ? '$base • متأخرة $overdue يوم' : base;
+    // Numbers travel with their unit so a launcher or a line break cannot
+    // split them (#170); the round is written as 2/3 for the same reason.
+    final base = 'المراجعة $round/$total';
+    return overdue > 0
+        ? '$base • متأخرة ${countWithUnit(overdue, 'يوم')}'
+        : base;
   }
 
   /// [entries] used to flag actively worked goals as stale.
