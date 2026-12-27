@@ -4,13 +4,25 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
 
+/**
+ * The focus widget (#168, display half).
+ *
+ * It renders a session it never changes: the face is decided in Dart
+ * (`lib/services/focus_widget_state.dart`) and written through
+ * `WidgetService.syncFocusWidget`, and this provider only draws it. The
+ * countdown is a `Chronometer`, so the launcher ticks it once a second with no
+ * widget update and no app process; `updatePeriodMillis` stays at the
+ * platform floor because it no longer carries the clock.
+ */
 class SaatyFocusWidgetProvider : HomeWidgetProvider() {
     override fun onAppWidgetOptionsChanged(
         context: Context,
@@ -55,7 +67,24 @@ class SaatyFocusWidgetProvider : HomeWidgetProvider() {
                 ?: "العمل على أهم مهمة اليوم"
             val subtaskTitle = widgetData.getString("saaty_current_subtask", "") ?: ""
             val focusMinutes = widgetData.all["saaty_focus_minutes"]?.toString()?.toIntOrNull() ?: 50
-            val subtitleText = if (subtaskTitle.isNotBlank()) {
+
+            // The session face, all of it decided in Dart.
+            val state = widgetData.getString("saaty_focus_state", "idle") ?: "idle"
+            val kicker = widgetData.getString("saaty_focus_kicker", null)
+                ?: "جلسة التركيز القادمة"
+            val buttonLabel = widgetData.getString("saaty_focus_button", null)
+                ?: "▶ ابدأ $focusMinutes د"
+            val endMs = widgetData.all["saaty_focus_end_ms"]?.toString()?.toLongOrNull() ?: 0L
+            val remainingSec = widgetData.all["saaty_focus_remaining_sec"]?.toString()?.toIntOrNull() ?: 0
+            val showCountdown =
+                (widgetData.all["saaty_focus_show_countdown"]?.toString()?.toIntOrNull() ?: 0) == 1
+            val counting = state == "running" || state == "remote"
+            val frozen = state == "paused"
+
+            // Idle keeps the old "⏱ 50 دقيقة تركيز" line; every other state
+            // replaces it with the countdown, so the widget never shows a
+            // duration and a countdown at once.
+            val idleSubtitle = if (subtaskTitle.isNotBlank()) {
                 "↳ $subtaskTitle"
             } else {
                 "⏱ $focusMinutes دقيقة تركيز"
@@ -69,14 +98,31 @@ class SaatyFocusWidgetProvider : HomeWidgetProvider() {
                 val views = RemoteViews(context.packageName, R.layout.saaty_focus_widget).apply {
                     setImageViewResource(R.id.focus_mascot, moodRes)
                     setTextViewText(R.id.focus_task_title, taskTitle)
-                    setTextViewText(R.id.focus_subtask_title, subtitleText)
-                    setTextViewText(
-                        R.id.focus_btn_start,
-                        if (isNarrow) "▶ $focusMinutes د" else "▶ ابدأ $focusMinutes د"
-                    )
+                    setTextViewText(R.id.focus_kicker, kicker)
+                    setTextViewText(R.id.focus_btn_start, buttonLabel)
                     setViewVisibility(R.id.focus_kicker, if (isNarrow) View.GONE else View.VISIBLE)
                     setOnClickPendingIntent(R.id.focus_widget_root, openFocusIntent)
                     setOnClickPendingIntent(R.id.focus_btn_start, quickStartIntent)
+
+                    if (showCountdown && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        // Chronometer runs on elapsedRealtime, which resets on
+                        // reboot: the base is recomputed on every update rather
+                        // than stored, and a running phase derives it from the
+                        // session's wall-clock end.
+                        val base = if (counting) {
+                            SystemClock.elapsedRealtime() + (endMs - System.currentTimeMillis())
+                        } else {
+                            SystemClock.elapsedRealtime() + remainingSec * 1000L
+                        }
+                        setChronometer(R.id.focus_countdown, base, null, counting)
+                        setChronometerCountDown(R.id.focus_countdown, true)
+                        setViewVisibility(R.id.focus_countdown, View.VISIBLE)
+                        setViewVisibility(R.id.focus_subtask_title, View.GONE)
+                    } else {
+                        setViewVisibility(R.id.focus_countdown, View.GONE)
+                        setViewVisibility(R.id.focus_subtask_title, View.VISIBLE)
+                        setTextViewText(R.id.focus_subtask_title, idleSubtitle)
+                    }
                 }
                 appWidgetManager.updateAppWidget(widgetId, views)
             }

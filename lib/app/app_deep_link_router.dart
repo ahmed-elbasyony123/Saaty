@@ -6,6 +6,10 @@ import 'dart:async';
 /// is not yet mounted so the code remains queued for a subsequent retry.
 typedef RoomLinkHandler = bool Function(String code);
 
+/// Handler for the focus widget's links (#168). `start` is true for
+/// `saaty://focus/start`, which means "open the timer and start a session".
+typedef FocusLinkHandler = void Function({required bool start});
+
 /// Pure-Dart router for incoming `saaty://` deep links.
 ///
 /// Guarantees:
@@ -15,7 +19,11 @@ typedef RoomLinkHandler = bool Function(String code);
 /// - `saaty://room/<code>` (or `saaty://room?code=<code>`) links are queued
 ///   until local initialization, onboarding, and PIN unlock have all completed.
 class AppDeepLinkRouter {
-  AppDeepLinkRouter({this.onOpenRoom, this.onQuitRequested});
+  AppDeepLinkRouter({
+    this.onOpenRoom,
+    this.onQuitRequested,
+    this.onOpenFocus,
+  });
 
   /// Canonical OAuth redirect URI allowlisted in Clerk and OS handlers.
   static const String oauthRedirectUri = 'saaty://oauth-callback';
@@ -24,6 +32,13 @@ class AppDeepLinkRouter {
 
   /// Runs when an installer or an upgrade asks the running app to leave.
   final void Function()? onQuitRequested;
+
+  /// Runs when the home-screen focus widget's tap reaches the app as a link.
+  ///
+  /// The widget already delivers taps through `HomeWidgetLaunchIntent`, but the
+  /// same URI can also arrive on the `app_links` stream, and it used to be
+  /// dropped there: the button opened the app and did nothing.
+  final FocusLinkHandler? onOpenFocus;
 
   final List<Uri> _oauthBuffer = <Uri>[];
   final Set<MultiStreamController<Uri?>> _oauthSubscribers =
@@ -52,6 +67,7 @@ class AppDeepLinkRouter {
   );
 
   String? _pendingRoomCode;
+  bool? _pendingFocusStart;
   bool _canOpenRoom = false;
   bool _disposed = false;
 
@@ -62,6 +78,19 @@ class AppDeepLinkRouter {
   /// `saaty://quit` is how a tray-hidden instance is asked to exit cleanly.
   static bool isQuitRequest(Uri? uri) =>
       uri != null && uri.scheme == 'saaty' && uri.host == 'quit';
+
+  static bool isFocusLink(Uri? uri) =>
+      uri != null && uri.scheme == 'saaty' && uri.host == 'focus';
+
+  /// True for `saaty://focus/start`, false for a bare `saaty://focus`.
+  static bool wantsFocusStart(Uri? uri) {
+    if (!isFocusLink(uri)) return false;
+    return uri!.pathSegments.isNotEmpty &&
+        uri.pathSegments.first.toLowerCase() == 'start';
+  }
+
+  /// The queued widget request, when the app was not ready to take it yet.
+  bool? get pendingFocusStart => _pendingFocusStart;
 
   static bool isOAuthCallback(Uri? uri) =>
       uri != null && uri.scheme == 'saaty' && uri.host == 'oauth-callback';
@@ -111,6 +140,11 @@ class AppDeepLinkRouter {
       _dispatchOAuthCallback(uri);
       return true;
     }
+    if (isFocusLink(uri)) {
+      _pendingFocusStart = wantsFocusStart(uri);
+      _drainPendingFocus();
+      return true;
+    }
     final roomCode = extractFocusRoomCode(uri);
     if (roomCode != null) {
       _pendingRoomCode = roomCode;
@@ -129,11 +163,22 @@ class AppDeepLinkRouter {
     if (_disposed) return;
     _canOpenRoom = !loading && onboardingDone && !isLocked;
     _drainPendingRoomCode();
+    _drainPendingFocus();
   }
 
   /// Retries dispatching a queued room deep link (e.g., after first frame).
   void flushPendingRoom() {
     _drainPendingRoomCode();
+    _drainPendingFocus();
+  }
+
+  void _drainPendingFocus() {
+    if (_disposed || !_canOpenRoom) return;
+    final start = _pendingFocusStart;
+    final handler = onOpenFocus;
+    if (start == null || handler == null) return;
+    _pendingFocusStart = null;
+    handler(start: start);
   }
 
   void _dispatchOAuthCallback(Uri uri) {
@@ -162,6 +207,7 @@ class AppDeepLinkRouter {
     if (_disposed) return;
     _disposed = true;
     _pendingRoomCode = null;
+    _pendingFocusStart = null;
     _oauthBuffer.clear();
     _linkSub?.cancel();
     _linkSub = null;
