@@ -198,6 +198,11 @@ class StreakService {
     bool hardMode = false,
     int currentStreak = 0,
   }) {
+    // A session under the streak floor records its time and nothing else: no
+    // XP, no streak day. One floor for both keeps the two rules from
+    // disagreeing about what counts as a real session, and the row itself is
+    // still written to the log — a short session is never dropped.
+    if (durationMinutes < minStreakSessionMinutes) return 0;
     final safeMin = durationMinutes.clamp(1, 360);
     int base = safeMin * 2;
     if (safeMin >= 60) {
