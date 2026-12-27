@@ -9,14 +9,14 @@ import 'app_log.dart';
 /// `--dart-define=APP_VERSION=...` in CI; unit-tested against pubspec.yaml).
 const String kCurrentAppVersion = String.fromEnvironment(
   'APP_VERSION',
-  defaultValue: '1.9.2',
+  defaultValue: '1.9.3',
 );
 
 /// Current build number of the app (kept in sync with pubspec.yaml via
 /// `--dart-define=APP_BUILD=...` in CI; unit-tested against pubspec.yaml).
 const String kCurrentAppBuild = String.fromEnvironment(
   'APP_BUILD',
-  defaultValue: '25',
+  defaultValue: '26',
 );
 
 /// GitHub repository (`owner/repo`) injected at build time via
