@@ -613,6 +613,128 @@ void main() {
     });
   });
 
+  group('minimum session length (#165)', () {
+    final yesterday = today.subtract(const Duration(days: 1));
+    final twoDaysAgo = today.subtract(const Duration(days: 2));
+
+    test('exactly the minimum keeps the streak', () {
+      final s = StreakService.compute(
+        entries: const [],
+        goals: const [],
+        totalPomodoros: 1,
+        bonusXp: 0,
+        pomodoroSessions: [
+          _session(
+            'p_min',
+            today,
+            durationMinutes: StreakService.minStreakSessionMinutes,
+          ),
+        ],
+      );
+      expect(s.currentStreak, 1);
+      expect(s.last7DaysCompleted.last, isTrue);
+    });
+
+    test('one minute under the minimum does not', () {
+      final s = StreakService.compute(
+        entries: const [],
+        goals: const [],
+        totalPomodoros: 1,
+        bonusXp: 0,
+        pomodoroSessions: [
+          _session('p_y', yesterday),
+          _session(
+            'p_short',
+            today,
+            durationMinutes: StreakService.minStreakSessionMinutes - 1,
+          ),
+        ],
+      );
+      // Yesterday still counts while today is empty, so the streak does not
+      // extend: it stays at yesterday's single day.
+      expect(s.currentStreak, 1);
+      expect(s.longestStreak, 1);
+      expect(s.last7DaysCompleted.last, isFalse);
+    });
+
+    test('the one-minute session does not keep the streak', () {
+      final s = StreakService.compute(
+        entries: const [],
+        goals: const [],
+        totalPomodoros: 1,
+        bonusXp: 0,
+        pomodoroSessions: [_session('p_tiny', today, durationMinutes: 1)],
+      );
+      expect(s.currentStreak, 0);
+      expect(s.longestStreak, 0);
+    });
+
+    test('a short session still earns its XP and counts as a session', () {
+      final s = StreakService.compute(
+        entries: const [],
+        goals: const [],
+        totalPomodoros: 1,
+        bonusXp: 0,
+        pomodoroSessions: [_session('p_short', today, durationMinutes: 10, xpEarned: 20)],
+      );
+      expect(s.totalXp, 20, reason: 'the XP economy does not move (#165)');
+      expect(s.currentStreak, 0);
+    });
+
+    test('short sessions never build a longest streak', () {
+      final s = StreakService.compute(
+        entries: const [],
+        goals: const [],
+        totalPomodoros: 3,
+        bonusXp: 0,
+        pomodoroSessions: [
+          for (var i = 0; i < 3; i++)
+            _session('p_$i', today.subtract(Duration(days: i)), durationMinutes: 10),
+        ],
+      );
+      expect(s.currentStreak, 0);
+      expect(s.longestStreak, 0);
+    });
+
+    test('a short session does not make the day repair-eligible', () {
+      final canRepair = StreakService.canRepairStreak(
+        entries: const [],
+        pomodoroSessions: [
+          _session('p_2', twoDaysAgo, durationMinutes: 10),
+        ],
+        lastRepairMonth: null,
+        now: today,
+      );
+      expect(canRepair, isFalse);
+    });
+
+    test('hasActivityOn ignores short sessions', () {
+      final key = formatDateKey(today);
+      expect(
+        StreakService.hasActivityOn(
+          dateKey: key,
+          entries: const [],
+          pomodoroSessions: [_session('p_ok', today)],
+        ),
+        isTrue,
+      );
+      expect(
+        StreakService.hasActivityOn(
+          dateKey: key,
+          entries: const [],
+          pomodoroSessions: [
+            _session(
+              'p_short',
+              today,
+              durationMinutes: StreakService.minStreakSessionMinutes - 1,
+            ),
+          ],
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('habits (#103)', () {
     HabitCheckin tick(String habitId, String date) =>
         HabitCheckin.forDay(habitId: habitId, date: date);
