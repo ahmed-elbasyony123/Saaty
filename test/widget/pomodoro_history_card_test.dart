@@ -124,14 +124,14 @@ void main() {
     ]);
 
     // One session of 25 minutes, not two of 35.
-    expect(find.textContaining('1 جلسة'), findsOneWidget);
+    expect(find.textContaining('1 جلسة'), findsOneWidget);
   });
 
   testWidgets('shows the session count and duration', (tester) async {
     await pumpCard(tester);
 
     expect(find.text('🍅 سجل جلسات البومودورو'), findsOneWidget);
-    expect(find.textContaining('25 د'), findsWidgets);
+    expect(find.textContaining('25 د'), findsWidgets);
   });
 
   testWidgets('deleting a session reports it to the caller', (tester) async {

@@ -15,7 +15,7 @@ void main() {
     expect(message.title, contains('مذاكرة الفصل'));
     expect(message.title, contains('النهاردة'));
     expect(message.body, contains('40%'));
-    expect(message.body, contains('6 ساعة'));
+    expect(message.body, contains('6 ساعة'));
   });
 
   test('a goal with under an hour left says so instead of 0', () {
@@ -35,7 +35,7 @@ void main() {
       hoursLeft: 20,
       daysLeft: 3,
     );
-    expect(three.title, contains('3 أيام'));
+    expect(three.title, contains('3 أيام'));
 
     final one = goalDeadlineMessage(
       goalTitle: 'هدف',

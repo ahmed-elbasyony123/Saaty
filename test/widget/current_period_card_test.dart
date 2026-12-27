@@ -33,7 +33,7 @@ void main() {
   ) async {
     await tester.pumpWidget(_host(_card(entries: const [])));
 
-    expect(find.textContaining('فاضل 24 دقيقة'), findsOneWidget);
+    expect(find.textContaining('فاضل 24 دقيقة'), findsOneWidget);
     expect(find.textContaining('دقيقة واحدة وتخلص'), findsNothing);
   });
 
