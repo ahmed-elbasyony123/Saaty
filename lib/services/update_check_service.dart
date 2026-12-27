@@ -16,7 +16,7 @@ const String kCurrentAppVersion = String.fromEnvironment(
 /// `--dart-define=APP_BUILD=...` in CI; unit-tested against pubspec.yaml).
 const String kCurrentAppBuild = String.fromEnvironment(
   'APP_BUILD',
-  defaultValue: '31',
+  defaultValue: '32',
 );
 
 /// GitHub repository (`owner/repo`) injected at build time via
