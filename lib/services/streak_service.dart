@@ -60,6 +60,14 @@ class StreakService {
   /// check-in rows rather than stored, so un-ticking removes it.
   static const int habitCheckinXp = 5;
 
+  /// The shortest completed session that keeps a streak (#165).
+  ///
+  /// Without a floor a one-minute session kept the day, which made the streak
+  /// something a user could tap once and walk away from. Shorter sessions still
+  /// count for focus minutes, XP, quests and analytics; they just cannot carry
+  /// the streak.
+  static const int minStreakSessionMinutes = 25;
+
   static bool _isStreakRepairEntry(JournalEntry e) =>
       e.id.startsWith('repair_') && e.source == JournalEntry.sourceAi;
 
@@ -78,7 +86,8 @@ class StreakService {
         for (final p in pomodoroSessions)
           if (p.countsAsSession &&
               !p.isManual &&
-              p.endedReason != PomodoroSession.reasonManual)
+              p.endedReason != PomodoroSession.reasonManual &&
+              p.durationMinutes >= minStreakSessionMinutes)
             p.date,
         for (final e in entries)
           if (_isStreakRepairEntry(e)) e.date,
