@@ -2695,16 +2695,32 @@ class TimerSessionController extends ChangeNotifier {
     if (state.floatingTimerRemainingSec.value != remainingSec) {
       state.floatingTimerRemainingSec.value = remainingSec;
     }
-    if (!prevRunning && running && remainingSec > 0) {
-      unawaited(
-        suppressHourlyUntil(
-          _clock().add(Duration(seconds: remainingSec + 60)),
-        ),
-      );
+    if (prevRunning != running) {
+      unawaited(_syncFocusQuiet());
     }
     if (structuralChange || prevMinimized != state.timerMinimized) {
       hooks.onChanged();
     }
+  }
+
+  /// Keeps Saaty's own reminders quiet for exactly as long as a focus phase is
+  /// running (#167).
+  ///
+  /// A running focus phase mutes every reminder kind the scheduler produces, on
+  /// this device and, because the follower applies the owner's state to its own
+  /// timer, on the other device too. The moment the phase stops, is paused, or
+  /// finishes, the mute is lifted: nothing stays silent once the work is over.
+  /// The session's own cues are separate notification ids and are never muted.
+  Future<void> _syncFocusQuiet() async {
+    // A follower counts too: the phone must stay quiet for a session the laptop
+    // owns, which is the whole point of the cross-device half of #167.
+    final quiet = timer.running && timer.phase == PomodoroPhase.focus;
+    final until = quiet
+        ? _clock().add(
+            Duration(seconds: timer.remainingSec.clamp(0, 24 * 3600) + 60),
+          )
+        : _clock();
+    await suppressHourlyUntil(until);
   }
 
   /// Suppresses hourly check-up notifications until [muteUntil] (e.g. while
