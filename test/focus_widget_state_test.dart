@@ -133,4 +133,45 @@ void main() {
       expect(a.signature, isNot(b.signature));
     });
   });
+
+  group('the widget preferences home_widget accepts', () {
+    test('the end time crosses as a string, never a 64-bit int', () {
+      // home_widget rejects a Dart int past 32 bits (it arrives as a Long and
+      // the platform call errors), which would drop the whole push.
+      final prefs = focusWidgetPrefs(
+        _snapshot(
+          running: true,
+          remainingSec: 1200,
+          endEpochMs: 1790000000000,
+          sessionInProgress: true,
+        ),
+      );
+      expect(prefs['saaty_focus_end_ms'], isA<String>());
+      expect(prefs['saaty_focus_end_ms'], '1790000000000');
+    });
+
+    test('every value is a type the plugin writes', () {
+      final prefs = focusWidgetPrefs(
+        _snapshot(remainingSec: 745, sessionInProgress: true),
+      );
+      for (final value in prefs.values) {
+        expect(value, isA<Object>());
+        expect(
+          value is String || value is int || value is bool || value is double,
+          isTrue,
+          reason: '$value has a type home_widget cannot save',
+        );
+        if (value is int) {
+          expect(value, lessThan(1 << 31));
+        }
+      }
+    });
+
+    test('idle writes a zero end time rather than nothing', () {
+      final prefs = focusWidgetPrefs(_snapshot());
+      expect(prefs['saaty_focus_end_ms'], '0');
+      expect(prefs['saaty_focus_show_countdown'], 0);
+      expect(prefs['saaty_focus_state'], 'idle');
+    });
+  });
 }

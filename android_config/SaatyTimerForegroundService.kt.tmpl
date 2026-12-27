@@ -2,9 +2,11 @@ package __PACKAGE_NAME__
 
 import android.app.Notification
 import android.app.NotificationChannel
+import android.appwidget.AppWidgetManager
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -20,6 +22,9 @@ class SaatyTimerForegroundService : Service() {
         const val NOTIF_ID = 904
         private const val POMODORO_DONE_NOTIF_ID = 901
         private const val PREFS_NAME = "FlutterSharedPreferences"
+        // home_widget's own store, and the provider that reads it (#168).
+        private const val WIDGET_PREFS = "HomeWidgetPreferences"
+        private const val FOCUS_WIDGET_PROVIDER = "SaatyFocusWidgetProvider"
         private const val ACTION_PREF_KEY = "flutter.saaty_fgs_timer_action"
 
         const val ACTION_START = "com.saaty.app.ACTION_START_TIMER_FGS"
@@ -76,6 +81,7 @@ class SaatyTimerForegroundService : Service() {
             ACTION_CANCEL -> {
                 cancelScheduledDoneNotif()
                 persistAction("cancel", 0, 0L)
+                syncFocusWidget("cancel", 0, 0L)
                 stopServiceClean()
                 return START_NOT_STICKY
             }
@@ -86,6 +92,7 @@ class SaatyTimerForegroundService : Service() {
                     handler.removeCallbacks(tickRunnable)
                     cancelScheduledDoneNotif()
                     persistAction("pause", pausedRemainingSec, 0L)
+                    syncFocusWidget("pause", pausedRemainingSec, 0L)
                     updateNotification(pausedRemainingSec)
                 }
                 return START_STICKY
@@ -98,6 +105,7 @@ class SaatyTimerForegroundService : Service() {
                     isPaused = false
                     endTimeMs = System.currentTimeMillis() + (pausedRemainingSec * 1000L)
                     persistAction("resume", pausedRemainingSec, endTimeMs)
+                    syncFocusWidget("resume", pausedRemainingSec, endTimeMs)
                     updateNotification(pausedRemainingSec)
                     handler.removeCallbacks(tickRunnable)
                     handler.postDelayed(tickRunnable, 1000L)
@@ -196,6 +204,60 @@ class SaatyTimerForegroundService : Service() {
                 put("ts", System.currentTimeMillis())
             }
             prefs.edit().putString(ACTION_PREF_KEY, obj.toString()).apply()
+        } catch (_: Exception) {}
+    }
+
+    /**
+     * Mirrors a notification action onto the focus widget (#168).
+     *
+     * The widget is a view of the session, and while the app is away nothing
+     * else pushes it: a pause taken from the shade would leave the widget
+     * counting down until the app came back. This writes display keys only —
+     * the session itself is still written by Dart, which overwrites all of
+     * this the moment it returns.
+     */
+    private fun syncFocusWidget(action: String, remainingSec: Int, newEndTimeMs: Long) {
+        try {
+            val prefs = getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
+            val editor = prefs.edit()
+            when (action) {
+                "pause" -> {
+                    editor.putString("saaty_focus_state", "paused")
+                    editor.putString("saaty_focus_kicker", "متوقفة")
+                    editor.putInt("saaty_focus_show_countdown", 1)
+                    editor.putInt("saaty_focus_remaining_sec", remainingSec)
+                    // A string, like Dart writes it: the plugin rejects a Long
+                    // and epoch milliseconds do not fit in an Int.
+                    editor.putString("saaty_focus_end_ms", "0")
+                }
+                "resume" -> {
+                    editor.putString("saaty_focus_state", "running")
+                    editor.putInt("saaty_focus_show_countdown", 1)
+                    editor.putInt("saaty_focus_remaining_sec", remainingSec)
+                    editor.putString("saaty_focus_end_ms", newEndTimeMs.toString())
+                }
+                "cancel" -> {
+                    editor.putString("saaty_focus_state", "idle")
+                    editor.putString("saaty_focus_kicker", "جلسة التركيز القادمة")
+                    editor.putInt("saaty_focus_show_countdown", 0)
+                    editor.putString("saaty_focus_end_ms", "0")
+                }
+            }
+            editor.apply()
+            refreshFocusWidget()
+        } catch (_: Exception) {}
+    }
+
+    private fun refreshFocusWidget() {
+        try {
+            val manager = AppWidgetManager.getInstance(this)
+            val provider = ComponentName(packageName, "$packageName.$FOCUS_WIDGET_PROVIDER")
+            val ids = manager.getAppWidgetIds(provider)
+            if (ids == null || ids.isEmpty()) return
+            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+            intent.component = provider
+            intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            sendBroadcast(intent)
         } catch (_: Exception) {}
     }
 

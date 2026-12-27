@@ -141,3 +141,20 @@ FocusWidgetSnapshot buildFocusWidgetSnapshot({
 
   return idle();
 }
+
+/// The shared-preference keys the focus widget is drawn from, in the value
+/// types `home_widget` actually accepts.
+///
+/// `home_widget` takes Boolean, Float, String, Double and Int. A Dart `int`
+/// past 32 bits arrives on the platform side as a `Long`, which it rejects
+/// with an error, and a rejected call aborts the whole push: the widget would
+/// simply never update. The end time is epoch milliseconds, so it goes across
+/// as a string and the provider parses it back.
+Map<String, Object> focusWidgetPrefs(FocusWidgetSnapshot snapshot) => {
+      'saaty_focus_state': snapshot.state.name,
+      'saaty_focus_kicker': snapshot.kicker,
+      'saaty_focus_button': snapshot.button,
+      'saaty_focus_end_ms': '${snapshot.endEpochMs ?? 0}',
+      'saaty_focus_remaining_sec': snapshot.remainingSec,
+      'saaty_focus_show_countdown': snapshot.showCountdown ? 1 : 0,
+    };

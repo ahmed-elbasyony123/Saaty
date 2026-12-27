@@ -51,11 +51,12 @@ String sessionEndLabelFor({
 
 /// The body of the cancel confirmation (#169, short-session rule).
 ///
-/// A session that has not reached the 25-minute floor is still recorded, as
-/// time only: the confirmation has to say that before the tap instead of
-/// letting the log explain it afterwards. A longer one keeps the older copy.
+/// Both branches say the same true thing — the row is written either way. A
+/// cancelled session is recorded as cancelled, so telling him it would not be
+/// saved was wrong; the difference between the branches is only that a short
+/// one is worth calling out by its length.
 String cancelSessionConfirmBody({required bool isShortSession}) =>
     isShortSession
         ? 'الجلسة دي أقل من ${countWithUnit(StreakService.minStreakSessionMinutes, 'دقيقة')}، '
             'فهتتسجل في سجل الجلسات كوقت بس — من غير XP ومن غير ما تلمس السلسلة.'
-        : 'لو ألغيت الجلسة الآن، هيضيع تقدمك في هذه الجلسة ولن يتم حفظها أو احتساب الـ XP لها.';
+        : 'لو ألغيت الجلسة الآن، هتتسجل في السجل كجلسة ملغية — من غير XP ومن غير ما تلمس السلسلة.';
