@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/streak_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="10dp"
+    android:background="@drawable/widget_bg_streak">
+
+    <ImageView
+        android:id="@+id/streak_mascot"
+        android:layout_width="50dp"
+        android:layout_height="50dp"
+        android:src="@drawable/widget_mascot_happy"
+        android:contentDescription="ساعو" />
+
+    <TextView
+        android:id="@+id/streak_big_num"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:singleLine="true"
+        android:text="🔥 0"
+        android:textColor="#FFFFC800"
+        android:textSize="21sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/streak_hours_today"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp"
+        android:background="@drawable/widget_badge_teal"
+        android:text="0 ساعات اليوم"
+        android:textColor="#FF5EEAD4"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/streak_mood_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:gravity="center"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:text="عاش! مستمر 🔥"
+        android:textColor="#FFE2E8F0"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+</LinearLayout>

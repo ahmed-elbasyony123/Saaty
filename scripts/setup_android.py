@@ -26,6 +26,7 @@ for d_file in sorted(cfg.glob("widget_*.xml")):
 for l_name in (
     "saaty_widget.xml",
     "saaty_streak_widget.xml",
+    "saaty_streak_widget_compact.xml",
     "saaty_focus_widget.xml",
 ):
     shutil.copy2(cfg / l_name, layout_dir / l_name)
