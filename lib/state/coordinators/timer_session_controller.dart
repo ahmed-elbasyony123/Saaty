@@ -331,6 +331,7 @@ class TimerSessionController extends ChangeNotifier {
   String? _connectedUserKey;
   String? _deviceId;
   CrossDeviceSessionRole _crossDeviceRole = CrossDeviceSessionRole.local;
+  String? _remoteEndedPlatform;
   ActivePomodoroRecord? _remoteRecord;
   String? _sessionId;
   int _handoffCount = 0;
@@ -456,6 +457,42 @@ class TimerSessionController extends ChangeNotifier {
       isRemoteControlled &&
       (_remoteRecord?.isLeaseStale(_clock().millisecondsSinceEpoch) ?? false);
 
+  /// How far past its planned end a running remote row may go, with no owner
+  /// heartbeat, before this device stops treating it as a live session.
+  ///
+  /// Overtime is a live state: it means the owner is still sitting in the
+  /// session. A row whose owner stopped heartbeating and whose end is already
+  /// behind us is a session that ended on a device that went away, and the
+  /// gap between its end and now is not time anyone spent focusing.
+  static const int deadRemoteGraceMs = 5 * 60 * 1000;
+
+  /// True when the followed row's planned end is far enough in the past that
+  /// only an abandoned session can produce it.
+  static bool _endedLongAgo(ActivePomodoroRecord record, int nowMs) {
+    final endMs = (record.state['endTimeEpochMs'] as num?)?.toInt();
+    if (endMs == null) return false;
+    return nowMs - endMs > deadRemoteGraceMs;
+  }
+
+  /// A running remote row with a stale lease and an end long past: the owner
+  /// is gone and the session is over, whatever the row still says.
+  static bool _isDeadRemoteRow(ActivePomodoroRecord record, int nowMs) {
+    if (record.isDeleted) return false;
+    if (record.state['running'] != true) return false;
+    if (!record.isLeaseStale(nowMs)) return false;
+    return _endedLongAgo(record, nowMs);
+  }
+
+  /// Platform of the other device whose dead session this device let go of,
+  /// or null when there is nothing to tell the user.
+  String? get remoteEndedPlatform => _remoteEndedPlatform;
+
+  void dismissRemoteEndedNote() {
+    if (_remoteEndedPlatform == null) return;
+    _remoteEndedPlatform = null;
+    _notify();
+  }
+
   String? get remoteOwnerPlatform => _remoteRecord?.ownerPlatform;
   int? get remoteOwnerHeartbeatAt => _remoteRecord?.ownerHeartbeatAt;
   ActivePomodoroRecord? get remoteActiveRecord => _remoteRecord;
@@ -503,6 +540,11 @@ class TimerSessionController extends ChangeNotifier {
   /// asks for one.
   bool get overtimeApplies =>
       state.settings.overtimeEnabled && timer.phase == PomodoroPhase.focus;
+
+  /// Overtime as a mirroring device may show it. A follower has no clock of
+  /// its own to trust: without a fresh owner heartbeat the only honest number
+  /// is the countdown's floor, never the age of the row.
+  bool get _mirrorOvertimeAllowed => overtimeApplies && !isRemoteLeaseStale;
 
   /// The planned length of the phase on screen, in whole minutes.
   /// The length the phase was planned for, which an extension does not change:
@@ -2065,7 +2107,7 @@ class TimerSessionController extends ChangeNotifier {
     final nextRem = PomodoroService.computeLiveSeconds(
       endTimeEpochMs: endMs,
       nowEpochMs: nowMs,
-      overtime: overtimeApplies,
+      overtime: _mirrorOvertimeAllowed,
     );
     if (nextRem != timer.remainingSec) {
       timer.setRemaining(nextRem);
@@ -2193,6 +2235,23 @@ class TimerSessionController extends ChangeNotifier {
     }
   }
 
+  /// Runs on app quit: a row this device owns must not outlive the app as a
+  /// live session when the session is already over. A running session with
+  /// time left keeps its row (the other device may still mirror it); a paused
+  /// one in progress keeps it too. Anything else is tombstoned so no other
+  /// device is left following a session nobody is holding.
+  Future<void> tombstoneOwnedIfOver() async {
+    if (_crossDeviceRole != CrossDeviceSessionRole.owner) return;
+    final current = _remoteRecord;
+    if (current == null || current.isDeleted) return;
+    final nowMs = _clock().millisecondsSinceEpoch;
+    final endMs = timer.endTimeEpochMs;
+    final liveRunning = timer.running && endMs != null && nowMs < endMs;
+    final pausedInProgress = !timer.running && sessionInProgress;
+    if (liveRunning || pausedInProgress) return;
+    await _tombstoneOwnedRemote(nowMs);
+  }
+
   Future<void> _tombstoneOwnedRemote(int nowMs) async {
     final service = _activeSession;
     final current = _remoteRecord;
@@ -2295,6 +2354,16 @@ class TimerSessionController extends ChangeNotifier {
       return;
     }
 
+    // A row left behind by a device that went away mid-session: stale lease,
+    // end long past. Mirroring it would show the row's age as overtime and
+    // offer a take-over that adopts the same runaway clock, so let it go.
+    if (deviceId != null &&
+        remote.ownerDevice != deviceId &&
+        _isDeadRemoteRow(remote, _clock().millisecondsSinceEpoch)) {
+      await _dropDeadRemote(remote);
+      return;
+    }
+
     // Owned by another device.
     final shouldYield =
         _crossDeviceRole == CrossDeviceSessionRole.owner ||
@@ -2347,9 +2416,11 @@ class TimerSessionController extends ChangeNotifier {
         ? PomodoroService.computeLiveSeconds(
             endTimeEpochMs: endMs,
             nowEpochMs: nowMs,
-            overtime:
-                state.settings.overtimeEnabled &&
-                mirroredPhase == PomodoroPhase.focus,
+            // Overtime needs a live owner. Without a heartbeat the gap past
+            // the end is the row's age, not time spent focusing.
+            overtime: state.settings.overtimeEnabled &&
+                mirroredPhase == PomodoroPhase.focus &&
+                !record.isLeaseStale(nowMs),
           )
         : savedRem;
     _sessionId = record.sessionId;
@@ -2395,7 +2466,27 @@ class TimerSessionController extends ChangeNotifier {
     await _clearPersisted();
   }
 
+  /// Lets go of a remote session that is already over on a device that went
+  /// away, and remembers which device it was so the user is told once.
+  Future<void> _dropDeadRemote(ActivePomodoroRecord record) async {
+    if (!isRemoteControlled || _sessionId != record.sessionId) return;
+    _stopMirrorTimer();
+    _remoteRecord = null;
+    _crossDeviceRole = CrossDeviceSessionRole.local;
+    _remoteEndedPlatform = record.ownerPlatform;
+    _sessionId = null;
+    _handoffCount = 0;
+    _sessionStartedAtMs = null;
+    timer.resetTo(phaseTotalSec());
+    _syncKeepAwake();
+    _notifyFloatingTimer();
+    hooks.scheduleCloudSync();
+    await _clearPersisted();
+    _notify();
+  }
+
   Future<void> _followRemote(ActivePomodoroRecord record) async {
+    _remoteEndedPlatform = null;
     final stayYielded =
         _crossDeviceRole == CrossDeviceSessionRole.yielded &&
         _remoteRecord?.sessionId == record.sessionId;
@@ -2427,6 +2518,7 @@ class TimerSessionController extends ChangeNotifier {
   }
 
   void _adoptOwnedRecord(ActivePomodoroRecord record, int nowMs) {
+    _remoteEndedPlatform = null;
     _stopMirrorTimer();
     _cancelHandoffTimeoutTimer();
     final map = record.state;
@@ -2573,6 +2665,9 @@ class TimerSessionController extends ChangeNotifier {
     if (service == null || current == null || !current.isHandoffRequested) {
       return false;
     }
+    // Same rule as a stale-lease take-over: never adopt a session whose end
+    // is long past, or the gap since then is credited as focus here.
+    if (_endedLongAgo(current, _clock().millisecondsSinceEpoch)) return false;
     try {
       final nowMs = _clock().millisecondsSinceEpoch;
       _deviceId ??= await service.identity.getOrCreateDeviceId();
@@ -2606,6 +2701,9 @@ class TimerSessionController extends ChangeNotifier {
     if (service == null || current == null || !isRemoteLeaseStale) {
       return false;
     }
+    // A session that ended long ago is not taken over: adopting it would
+    // credit the gap since its end as focus time on this device.
+    if (_endedLongAgo(current, _clock().millisecondsSinceEpoch)) return false;
     try {
       final nowMs = _clock().millisecondsSinceEpoch;
       _deviceId ??= await service.identity.getOrCreateDeviceId();

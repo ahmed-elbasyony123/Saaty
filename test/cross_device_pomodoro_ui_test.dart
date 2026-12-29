@@ -177,4 +177,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(tookBack, 1);
   });
+
+  testWidgets('an ended remote session shows a quiet line that can be dismissed',
+      (tester) async {
+    var dismissed = 0;
+    await tester.pumpWidget(
+      _host(
+        CrossDeviceSessionBanner(
+          role: CrossDeviceSessionRole.local,
+          canRequestHandoff: false,
+          isHandoffRequestedByMe: false,
+          canAcceptRemoteHandoff: false,
+          isRemoteLeaseStale: false,
+          remoteEndedPlatform: 'android',
+          onDismissRemoteEnded: () => dismissed += 1,
+        ),
+      ),
+    );
+
+    expect(find.text('انتهت الجلسة على الموبايل'), findsOneWidget);
+    expect(find.text('استلام الجلسة هنا'), findsNothing);
+    await tester.tap(find.byTooltip('إخفاء'));
+    await tester.pump();
+    expect(dismissed, 1);
+  });
 }

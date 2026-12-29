@@ -109,6 +109,7 @@ class AppController extends ChangeNotifier {
       readTaskText: () => this.state.currentTask,
       readRemainingSeconds: () => timer.timer.remainingSec,
       saveCloseToTrayChoice: _saveCloseToTrayChoice,
+      beforeQuit: () => timer.tombstoneOwnedIfOver(),
     );
     reminders = ReminderCoordinator(
       dependencies: this.dependencies,
