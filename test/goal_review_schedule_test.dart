@@ -141,4 +141,35 @@ void main() {
       );
     });
   });
+
+  group('a goal can be a plain goal (#175)', () {
+    test('switching the schedule off takes it out of the review list', () {
+      final scheduled = _goal(started: '2026-12-28');
+      expect(goalsDueForReview([scheduled], DateTime(2027, 1, 5)), hasLength(1));
+
+      final plain = scheduled.copyWith(clearReviewStartedDate: true);
+      expect(plain.hasReviewSchedule, isFalse);
+      expect(plain.reviewDueOn(DateTime(2027, 1, 5)), isFalse);
+      expect(goalsDueForReview([plain], DateTime(2027, 1, 5)), isEmpty);
+    });
+
+    test('a cleared goal reads back as unscheduled from the row', () {
+      final plain = _goal(started: '2026-12-28')
+          .copyWith(clearReviewStartedDate: true);
+      final back = Goal.fromDbMap(plain.toDbMap());
+      expect(back.hasReviewSchedule, isFalse);
+      expect(back.reviewStartedDate, isNull);
+    });
+
+    test('switching it back on starts a fresh schedule', () {
+      final plain = _goal(started: '2026-12-28')
+          .copyWith(clearReviewStartedDate: true);
+      final again = plain.copyWith(
+        reviewStartedDate: '2027-02-01',
+        reviewStage: 0,
+      );
+      expect(again.nextReviewDate, DateTime(2027, 2, 4));
+      expect(again.reviewDueOn(DateTime(2027, 2, 2)), isFalse);
+    });
+  });
 }

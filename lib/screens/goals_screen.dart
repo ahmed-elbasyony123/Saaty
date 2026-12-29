@@ -942,11 +942,19 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
   late String _category;
   String? _deadline;
 
+  /// Whether this goal takes part in spaced repetition (#175). A goal that
+  /// does not is simply a goal: it never enters the review strip and nothing
+  /// counts it.
+  late bool _reviewEnabled;
+
   @override
   void initState() {
     super.initState();
     final existing = widget.existing;
     _goalId = existing?.id ?? 'g_${DateTime.now().millisecondsSinceEpoch}';
+    // New goals start scheduled, so the feature is visible without hunting for
+    // it; a goal created as a plain goal can be switched off right here.
+    _reviewEnabled = existing?.hasReviewSchedule ?? true;
     _titleCtrl = TextEditingController(text: existing?.title ?? '');
     _hoursCtrl = TextEditingController(
       text: (existing?.targetHours ?? 10).toString(),
@@ -1124,7 +1132,24 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 6),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('مراجعة دورية'),
+                subtitle: Text(
+                  _reviewEnabled
+                      ? 'الهدف هيرجع للمراجعة بعد ${widget.reviewIntervals.join(' / ')} يوم'
+                      : 'هدف عادي — مش هيدخل جدول المراجعات',
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+                value: _reviewEnabled,
+                onChanged: (v) {
+                  HapticService.tap();
+                  setState(() => _reviewEnabled = v);
+                },
+              ),
+              const SizedBox(height: 8),
               TextField(
                 controller: _projectCtrl,
                 decoration: const InputDecoration(
@@ -1377,14 +1402,17 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
               milestones: _editableMilestones,
               // A new goal starts its review schedule today; an edited one
               // keeps whatever it already had (#175).
-              reviewStartedDate: existing?.reviewStartedDate ??
-                  (_goalId.isEmpty
-                      ? formatDateKey(DateTime.now())
-                      : existing?.reviewStartedDate),
+              reviewStartedDate: _reviewEnabled
+                  ? (existing?.reviewStartedDate ??
+                      formatDateKey(DateTime.now()))
+                  : null,
               reviewIntervals:
                   existing?.reviewIntervals ?? widget.reviewIntervals,
-              reviewStage: existing?.reviewStage ?? 0,
-              lastReviewedDate: existing?.lastReviewedDate,
+              // Switching the schedule off and on again starts a fresh one
+              // rather than resuming an old stage nobody remembers.
+              reviewStage: _reviewEnabled ? (existing?.reviewStage ?? 0) : 0,
+              lastReviewedDate:
+                  _reviewEnabled ? existing?.lastReviewedDate : null,
             );
             widget.onSaveGoal(goal);
             Navigator.of(context).pop();

@@ -692,6 +692,7 @@ class Goal {
     List<int>? reviewIntervals,
     int? reviewStage,
     String? reviewStartedDate,
+    bool clearReviewStartedDate = false,
     String? lastReviewedDate,
   }) {
     return Goal(
@@ -711,7 +712,9 @@ class Goal {
       deletedAt: deletedAt ?? this.deletedAt,
       reviewIntervals: reviewIntervals ?? this.reviewIntervals,
       reviewStage: reviewStage ?? this.reviewStage,
-      reviewStartedDate: reviewStartedDate ?? this.reviewStartedDate,
+      reviewStartedDate: clearReviewStartedDate
+          ? null
+          : (reviewStartedDate ?? this.reviewStartedDate),
       lastReviewedDate: lastReviewedDate ?? this.lastReviewedDate,
     );
   }
