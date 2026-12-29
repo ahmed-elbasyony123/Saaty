@@ -172,4 +172,37 @@ void main() {
       expect(again.reviewDueOn(DateTime(2027, 2, 2)), isFalse);
     });
   });
+
+  group('a goal can carry its own gaps (#175)', () {
+    test('its own list wins over the default', () {
+      final goal = _goal(
+        started: '2026-12-28',
+        intervals: const [3, 5, 12, 20],
+      );
+      expect(goal.nextReviewDate, DateTime(2026, 12, 31));
+      final after = advanceReview(goal, DateTime(2026, 12, 31));
+      expect(after.nextReviewDate, DateTime(2027, 1, 5)); // +5, not +7
+    });
+
+    test('changing the gaps keeps the stage and applies to what comes next', () {
+      var goal = _goal(started: '2026-12-28', intervals: const [3, 7, 21]);
+      goal = advanceReview(goal, DateTime(2026, 12, 31)); // stage 1, next +7
+      final edited = goal.copyWith(reviewIntervals: const [2, 4, 30]);
+      expect(edited.reviewStage, 1, reason: 'the stage is history, not a plan');
+      expect(edited.nextReviewDate, DateTime(2027, 1, 4)); // 12-31 + 4
+    });
+
+    test('a shorter list can finish a goal that is already under way', () {
+      var goal = _goal(started: '2026-12-28', intervals: const [3, 7, 21]);
+      goal = advanceReview(goal, DateTime(2026, 12, 31)); // stage 1
+      final edited = goal.copyWith(reviewIntervals: const [3]);
+      expect(edited.reviewSchedule.isComplete, isTrue);
+      expect(edited.reviewDueOn(DateTime(2030)), isFalse);
+    });
+
+    test('a goal with no list of its own follows the app default', () {
+      final goal = _goal(started: '2026-12-28', intervals: const []);
+      expect(goal.reviewSchedule.intervals, defaultReviewIntervals);
+    });
+  });
 }

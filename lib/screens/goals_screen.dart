@@ -947,6 +947,12 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
   /// counts it.
   late bool _reviewEnabled;
 
+  /// This goal's own gaps (#175), prefilled from the app default. A goal that
+  /// keeps the default still stores what was on screen when it was saved, so
+  /// changing the setting later does not silently reschedule goals that were
+  /// created before the change.
+  late final TextEditingController _intervalsCtrl;
+
   @override
   void initState() {
     super.initState();
@@ -955,6 +961,13 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
     // New goals start scheduled, so the feature is visible without hunting for
     // it; a goal created as a plain goal can be switched off right here.
     _reviewEnabled = existing?.hasReviewSchedule ?? true;
+    final startingIntervals = (existing != null &&
+            existing.reviewIntervals.isNotEmpty)
+        ? existing.reviewIntervals
+        : widget.reviewIntervals;
+    _intervalsCtrl = TextEditingController(
+      text: startingIntervals.join(' / '),
+    );
     _titleCtrl = TextEditingController(text: existing?.title ?? '');
     _hoursCtrl = TextEditingController(
       text: (existing?.targetHours ?? 10).toString(),
@@ -970,8 +983,17 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
     );
   }
 
+  /// The gaps typed in the editor, cleaned. Empty means "use the app default",
+  /// which is what the field's helper says.
+  List<int> _parsedIntervals() => <int>[
+        for (final part in _intervalsCtrl.text.split(RegExp(r'[^0-9]+')))
+          if (part.isNotEmpty && (int.tryParse(part) ?? 0) > 0)
+            int.parse(part),
+      ];
+
   @override
   void dispose() {
+    _intervalsCtrl.dispose();
     _titleCtrl.dispose();
     _hoursCtrl.dispose();
     _projectCtrl.dispose();
@@ -1149,6 +1171,20 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
                   setState(() => _reviewEnabled = v);
                 },
               ),
+              if (_reviewEnabled) ...[
+                const SizedBox(height: 4),
+                TextField(
+                  controller: _intervalsCtrl,
+                  keyboardType: TextInputType.text,
+                  decoration: const InputDecoration(
+                    labelText: 'فترات المراجعة لهذا الهدف (بالأيام)',
+                    hintText: '٣ / ٧ / ٢١',
+                    helperText: 'مفصولة بـ / أو فاصلة — سيبه فاضي لاستخدام الفترات العامة',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
               const SizedBox(height: 8),
               TextField(
                 controller: _projectCtrl,
@@ -1406,8 +1442,11 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
                   ? (existing?.reviewStartedDate ??
                       formatDateKey(DateTime.now()))
                   : null,
-              reviewIntervals:
-                  existing?.reviewIntervals ?? widget.reviewIntervals,
+              reviewIntervals: !_reviewEnabled
+                  ? (existing?.reviewIntervals ?? const <int>[])
+                  : _parsedIntervals().isEmpty
+                      ? widget.reviewIntervals
+                      : _parsedIntervals(),
               // Switching the schedule off and on again starts a fresh one
               // rather than resuming an old stage nobody remembers.
               reviewStage: _reviewEnabled ? (existing?.reviewStage ?? 0) : 0,
