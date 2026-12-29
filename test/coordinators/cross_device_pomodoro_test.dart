@@ -754,4 +754,99 @@ void main() {
     expect(await secondRestart.data.getAllPomodoroSessions(), isEmpty);
     secondRestart.controller.dispose();
   });
+
+  test('a remote row left running past its end is dropped, not mirrored',
+      () async {
+    phone.controller.start();
+    await _pump();
+    expect(laptop.controller.crossDeviceRole, CrossDeviceSessionRole.follower);
+
+    // The owner went away mid-session: its last heartbeat and the session's
+    // planned end are both hours behind the clock now, while the row still
+    // says running.
+    final endMs = laptop.controller.endTimeEpochMs!;
+    nowMs = endMs + 41 * 3600 * 1000;
+    hub.wireRow = hub.wireRow!.copyWith(
+      ownerHeartbeatAt: endMs - 60000,
+      rev: hub.wireRow!.rev + 1,
+    );
+    hub.broadcast();
+    await _pump();
+
+    expect(laptop.controller.crossDeviceRole, CrossDeviceSessionRole.local);
+    expect(laptop.controller.isRemoteControlled, isFalse);
+    expect(laptop.controller.remoteEndedPlatform, 'android');
+    expect(laptop.controller.remainingSec, greaterThanOrEqualTo(0));
+
+    laptop.controller.dismissRemoteEndedNote();
+    expect(laptop.controller.remoteEndedPlatform, isNull);
+  });
+
+  test('a follower floors a stale row at zero instead of counting overtime',
+      () async {
+    phone.controller.start();
+    await _pump();
+    final endMs = laptop.controller.endTimeEpochMs!;
+
+    // Two seconds past the end with no heartbeat: the gap is the row's age,
+    // not time the owner spent focusing, so it must not draw as overtime.
+    nowMs = endMs + 2000;
+    hub.wireRow = hub.wireRow!.copyWith(
+      ownerHeartbeatAt: nowMs - 10 * 60 * 1000,
+      rev: hub.wireRow!.rev + 1,
+    );
+    hub.broadcast();
+    await _pump();
+
+    expect(laptop.controller.crossDeviceRole, CrossDeviceSessionRole.follower);
+    expect(laptop.controller.isRemoteLeaseStale, isTrue);
+    expect(laptop.controller.remainingSec, 0);
+  });
+
+  test('a dead remote row cannot be taken over', () async {
+    phone.controller.start();
+    await _pump();
+    final endMs = laptop.controller.endTimeEpochMs!;
+
+    nowMs = endMs + 41 * 3600 * 1000;
+    expect(laptop.controller.isRemoteLeaseStale, isTrue);
+    expect(await laptop.controller.takeOverStaleLease(), isFalse);
+    expect(hub.wireRow!.ownerDevice, 'd_phone');
+    expect(hub.wireRow!.isDeleted, isFalse);
+  });
+
+  test('a briefly silent owner can still be taken over inside the grace window',
+      () async {
+    phone.controller.start();
+    await _pump();
+    final endMs = laptop.controller.endTimeEpochMs!;
+
+    nowMs = endMs + 60 * 1000;
+    expect(laptop.controller.isRemoteLeaseStale, isTrue);
+    expect(await laptop.controller.takeOverStaleLease(), isTrue);
+    expect(hub.wireRow!.ownerDevice, 'd_laptop');
+  });
+
+  test('quitting after the session end tombstones the owned row', () async {
+    phone.controller.start();
+    await _pump();
+    final endMs = phone.controller.endTimeEpochMs!;
+
+    nowMs = endMs + 60 * 1000;
+    await phone.controller.tombstoneOwnedIfOver();
+
+    expect(hub.wireRow!.isDeleted, isTrue);
+    expect(phone.controller.crossDeviceRole, CrossDeviceSessionRole.local);
+  });
+
+  test('quitting mid-session keeps the row for the other device', () async {
+    phone.controller.start();
+    await _pump();
+
+    nowMs = phone.controller.endTimeEpochMs! - 60 * 1000;
+    await phone.controller.tombstoneOwnedIfOver();
+
+    expect(hub.wireRow!.isDeleted, isFalse);
+    expect(phone.controller.crossDeviceRole, CrossDeviceSessionRole.owner);
+  });
 }

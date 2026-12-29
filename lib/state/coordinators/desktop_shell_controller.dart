@@ -25,6 +25,7 @@ class DesktopShellController {
     required this.saveCloseToTrayChoice,
     this.isCountdownEnabled,
     this.isInMiniMode,
+    this.beforeQuit,
   });
 
   final AppDependencies dependencies;
@@ -46,6 +47,10 @@ class DesktopShellController {
 
   /// Whether the window is currently in Mini Mode. Absent means false.
   final bool Function()? isInMiniMode;
+
+  /// Runs once on the way out, before the process ends: a chance to leave the
+  /// shared session in an honest state rather than a row nobody owns.
+  final Future<void> Function()? beforeQuit;
 
   Timer? _tooltipTicker;
   bool _closeToTray = true;
@@ -178,6 +183,11 @@ class DesktopShellController {
   /// Leaves cleanly: remember where the window was, then hand control back to
   /// the caller's quit path.
   Future<void> quit() async {
+    try {
+      await beforeQuit?.call();
+    } catch (e, st) {
+      logError('desktopShellBeforeQuit', e, st);
+    }
     try {
       final window = dependencies.window;
       if (window is DesktopWindowService && !dependencies.miniMode.isMiniMode) {

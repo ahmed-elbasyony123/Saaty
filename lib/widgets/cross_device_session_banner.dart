@@ -61,6 +61,8 @@ class CrossDeviceSessionBanner extends StatelessWidget {
     this.onAcceptHandoff,
     this.onTakeOverStale,
     this.onTakeBackYielded,
+    this.remoteEndedPlatform,
+    this.onDismissRemoteEnded,
     this.compact = false,
   });
 
@@ -77,6 +79,12 @@ class CrossDeviceSessionBanner extends StatelessWidget {
   final VoidCallback? onAcceptHandoff;
   final VoidCallback? onTakeOverStale;
   final VoidCallback? onTakeBackYielded;
+
+  /// Set when this device let go of a remote session that had already ended on
+  /// a device that went away. Shown once, quietly, so the user knows nothing
+  /// was recorded here rather than being left wondering.
+  final String? remoteEndedPlatform;
+  final VoidCallback? onDismissRemoteEnded;
   final bool compact;
 
   Future<void> _confirmAndTakeBack(BuildContext context) async {
@@ -93,6 +101,24 @@ class CrossDeviceSessionBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final deviceName = remotePlatformArabicLabel(remoteOwnerPlatform);
+
+    if (remoteEndedPlatform != null) {
+      final endedDevice = remotePlatformArabicLabel(remoteEndedPlatform);
+      return _statusCard(
+        context,
+        icon: Icons.devices_other_rounded,
+        title: 'انتهت الجلسة على $endedDevice',
+        subtitle: 'الجهاز التاني ساب الجلسة قبل ما تخلص، ومفيش دقايق اتسجلت هنا',
+        accent: cs.outline,
+        trailingAction: onDismissRemoteEnded == null
+            ? null
+            : IconButton(
+                onPressed: onDismissRemoteEnded,
+                icon: const Icon(Icons.close_rounded, size: 18),
+                tooltip: 'إخفاء',
+              ),
+      );
+    }
 
     if (role == CrossDeviceSessionRole.yielded) {
       return _statusCard(

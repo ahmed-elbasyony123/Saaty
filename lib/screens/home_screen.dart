@@ -690,6 +690,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   bool get _hasCrossDeviceBanner =>
+      _session.remoteEndedPlatform != null ||
       _session.isRemoteControlled ||
       _session.isHandoffRequestedByMe ||
       _session.canRequestHandoff;
@@ -714,6 +715,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       onAcceptHandoff: () => unawaited(_session.acceptHandoff()),
       onTakeOverStale: () => unawaited(_session.takeOverStaleLease()),
       onTakeBackYielded: () => unawaited(_session.takeBackYieldedSession()),
+      remoteEndedPlatform: _session.remoteEndedPlatform,
+      onDismissRemoteEnded: _session.dismissRemoteEndedNote,
     );
   }
 
