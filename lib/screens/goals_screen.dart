@@ -1161,7 +1161,7 @@ class _GoalEditorDialogState extends State<_GoalEditorDialog> {
                 title: const Text('مراجعة دورية'),
                 subtitle: Text(
                   _reviewEnabled
-                      ? 'الهدف هيرجع للمراجعة بعد ${widget.reviewIntervals.join(' / ')} يوم'
+                      ? 'هيرجع للمراجعة بعد: ${widget.reviewIntervals.map((d) => countWithUnit(d, 'يوم')).join(' / ')}'
                       : 'هدف عادي — مش هيدخل جدول المراجعات',
                   style: const TextStyle(fontSize: 11.5),
                 ),
