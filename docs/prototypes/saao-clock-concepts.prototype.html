@@ -1,0 +1,1813 @@
+<!--
+  Throwaway UI prototype — Round 3 (Studio 3/4 Volumetric Upgrade) for Saa'o (ساعو) (#206):
+  Directly matches Nano Banana 2.1's 3/4 volumetric Duolingo craft in 100% razor-sharp,
+  strictly lineless modular SVG (.vec-ready 5-layer Living Rig):
+  - Real 3/4 extruded case depth (back depth wall + front bezel + recessed inner lip + inflated Mask-Aqua dome + curved specular arc)
+  - Authentic 3/4 Duolingo facial composition (large vertical oval Snow White sclerae, 3/4 far-eye foreshortening, crisp top-left twinkle + soft dimpled smile — zero awkward nose clutter)
+  - Live mouse-tracking pupil gaze + organic 3-5s blink + idle breathing + volume-preserving tap squash-stretch + 50ms Shop accessory follow-through lag
+  - Plump 3/4 dome-shaded detached feet & sculpted hardware (bells, fluted pocket-watch crown, side watch-crown, snooze button, Duo flipper wings)
+  - All 7 moods including 30d Abandoned Relic (cracked glass, rusted gears, cobweb, broken hardware) + Full-Bleed Android Streak Widgets (2x2 & 4x2)
+-->
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Saa'o (ساعو) — 3/4 Volumetric Duolingo Studio Prototype (#206)</title>
+<style>
+  :root {
+    --font-ui: "Segoe UI", Roboto, "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Code", "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    --wb-bg: #0b1120;
+    --wb-border: rgba(148, 163, 184, 0.18);
+    --wb-ink: #f8fafc;
+    --wb-muted: #94a3b8;
+    --wb-accent: #14b8a6;
+    --wb-accent-ink: #04211e;
+
+    /* SaatyPalette.light */
+    --lt-canvas: #F6F5F1;
+    --lt-card: #FFFFFF;
+    --lt-ink: #0B1220;
+    --lt-accent: #0F766E;
+    --lt-border: #D8D3C6;
+
+    /* SaatyPalette.dark */
+    --dk-canvas: #0F172A;
+    --dk-card: #182337;
+    --dk-ink: #F8FAFC;
+    --dk-accent: #14B8A6;
+    --dk-border: #23334F;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-ui);
+    background:
+      radial-gradient(1000px 560px at 14% 8%, rgba(20, 184, 166, 0.16), transparent 60%),
+      radial-gradient(880px 520px at 88% 12%, rgba(255, 176, 32, 0.12), transparent 60%),
+      linear-gradient(180deg, #0b1120 0%, #0f172a 55%, #090e1a 100%);
+    color: var(--wb-ink);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wb-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    direction: ltr;
+    background: rgba(9, 14, 26, 0.94);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--wb-border);
+    padding: 8px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 7px;
+  }
+  .wb-brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    font-weight: 800;
+    margin-inline-end: auto;
+    white-space: nowrap;
+  }
+  .wb-pill {
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(20, 184, 166, 0.20);
+    color: #5eead4;
+    border: 1px solid rgba(20, 184, 166, 0.40);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .wb-group {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    background: rgba(30, 41, 59, 0.65);
+    padding: 2px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    flex-wrap: nowrap;
+  }
+  .wb-group-label {
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--wb-muted);
+    padding: 0 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .wb-btn {
+    border: 0;
+    background: transparent;
+    color: #cbd5e1;
+    font-family: var(--font-ui);
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 4px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 130ms ease;
+    white-space: nowrap;
+  }
+  .wb-btn:hover { background: rgba(255, 255, 255, 0.09); color: #fff; }
+  .wb-btn.active { background: var(--wb-accent); color: var(--wb-accent-ink); }
+  .wb-btn.abandoned-active { background: #ef4444; color: #fff; }
+  .wb-btn.warn-active { background: #f8fafc; color: #0b1220; }
+
+  .state-bar {
+    direction: ltr;
+    max-width: 1520px;
+    margin: 12px auto 0;
+    padding: 7px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid var(--wb-border);
+    border-radius: 10px;
+    font-size: 11px;
+    color: #cbd5e1;
+  }
+  .state-bar code {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    background: rgba(30, 41, 59, 0.92);
+    color: #5eead4;
+    padding: 1px 6px;
+    border-radius: 5px;
+  }
+  .state-hint { margin-inline-start: auto; color: #94a3b8; font-size: 11px; }
+
+  .main {
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 14px 18px 112px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  /* Head-to-head Nano Banana vs Live 3/4 Modular SVG Proof Banner */
+  .proof-banner {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    padding: 16px;
+    border-radius: 18px;
+    background: rgba(15, 23, 42, 0.76);
+    border: 1px solid rgba(20, 184, 166, 0.32);
+    align-items: stretch;
+  }
+  @media (max-width: 960px) { .proof-banner { grid-template-columns: 1fr; } }
+  .proof-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 14px;
+    background: rgba(30, 41, 59, 0.45);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+  }
+  .proof-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .proof-head h2 { margin: 0; font-size: 14px; font-weight: 800; color: #f8fafc; }
+  .proof-badge {
+    direction: ltr;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(20, 184, 166, 0.18);
+    color: #5eead4;
+    border: 1px solid rgba(20, 184, 166, 0.35);
+  }
+  .proof-badge.ref {
+    background: rgba(245, 158, 11, 0.16);
+    color: #fcd34d;
+    border-color: rgba(245, 158, 11, 0.34);
+  }
+  .proof-img-box {
+    border-radius: 12px;
+    overflow: hidden;
+    background: #EEF2F5;
+    aspect-ratio: 1 / 1;
+    max-height: 350px;
+    margin: 0 auto;
+    width: 100%;
+    max-width: 350px;
+  }
+  .proof-img-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .proof-svg-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    background: #EEF2F5;
+    border-radius: 12px;
+    overflow: hidden;
+    aspect-ratio: 1 / 1;
+    max-height: 350px;
+    width: 100%;
+    max-width: 350px;
+    margin: 0 auto;
+    direction: ltr;
+  }
+  .proof-svg-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  .proof-caption {
+    font-size: 11.5px;
+    color: #cbd5e1;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .compare-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(294px, 1fr));
+    gap: 15px;
+    align-items: stretch;
+  }
+  @media (max-width: 1300px) { .compare-grid { grid-template-columns: repeat(2, minmax(294px, 1fr)); } }
+  @media (max-width: 660px)  { .compare-grid { grid-template-columns: 1fr; } }
+
+  .concept-col {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    padding: 13px;
+    border-radius: 18px;
+    background: rgba(15, 23, 42, 0.76);
+    border: 1px solid var(--wb-border);
+    transition: border-color 180ms ease;
+    min-width: 0;
+  }
+  .concept-col:hover { border-color: rgba(20, 184, 166, 0.48); }
+
+  .concept-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .concept-tag {
+    direction: ltr;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.09);
+    color: #e2e8f0;
+    display: inline-block;
+    margin-bottom: 4px;
+  }
+  .concept-title { margin: 0; font-size: 14.5px; font-weight: 800; color: #f8fafc; }
+  .concept-sub { margin: 2px 0 0; font-size: 11px; color: #94a3b8; line-height: 1.4; }
+  .inspect-btn {
+    border: 1px solid rgba(20, 184, 166, 0.35);
+    background: rgba(20, 184, 166, 0.14);
+    color: #5eead4;
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 9px;
+    border-radius: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .inspect-btn:hover { background: rgba(20, 184, 166, 0.26); }
+
+  .palette-dots { direction: ltr; display: flex; align-items: center; gap: 5px; }
+  .swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.22); display: inline-block; }
+
+  .block-label {
+    direction: ltr;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #94a3b8;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 5px;
+  }
+
+  /* 5-Mood Turnaround Sheet */
+  .turnaround-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    background: #CBD5E1;
+    border-radius: 13px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    direction: ltr;
+  }
+  .turnaround-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #CBD5E1; }
+  .turnaround-cell {
+    background: #EEF2F5;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    aspect-ratio: 1 / 1;
+    transition: background 150ms ease;
+  }
+  .turnaround-cell.is-selected { background: #D9ECE9; box-shadow: inset 0 0 0 2px #0F766E; }
+  .turnaround-abandoned {
+    background: linear-gradient(135deg, #DDE2E7 0%, #CFD6DD 100%);
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    position: relative;
+  }
+  .turnaround-abandoned.is-selected {
+    box-shadow: inset 0 0 0 2px #DC2626;
+    background: linear-gradient(135deg, #E7DCDC 0%, #D9CCCC 100%);
+  }
+  .abandoned-meta { direction: rtl; text-align: right; flex: 1; color: #1E293B; }
+  .abandoned-title { font-size: 11px; font-weight: 800; color: #991B1B; display: flex; align-items: center; gap: 4px; }
+  .abandoned-desc { font-size: 10px; color: #475569; line-height: 1.35; margin-top: 2px; }
+  .quad-badge {
+    position: absolute;
+    bottom: 5px;
+    left: 5px;
+    font-size: 9px;
+    font-weight: 800;
+    padding: 1.5px 5.5px;
+    border-radius: 5px;
+    background: rgba(15, 23, 42, 0.74);
+    color: #f8fafc;
+    pointer-events: none;
+  }
+  .turnaround-cell.is-selected .quad-badge { background: #0F766E; }
+
+  /* Light & Dark Saaty UI Panels */
+  .surface-panel { border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .surface-light { background: var(--lt-canvas); color: var(--lt-ink); border: 1px solid var(--lt-border); }
+  .surface-dark  { background: var(--dk-canvas); color: var(--dk-ink); border: 1px solid var(--dk-border); }
+
+  .app-chip { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 12px; }
+  .surface-light .app-chip { background: var(--lt-card); border: 1px solid var(--lt-border); }
+  .surface-dark .app-chip  { background: var(--dk-card); border: 1px solid var(--dk-border); }
+  .chip-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+  .chip-title { font-size: 12px; font-weight: 800; }
+  .chip-sub { font-size: 10.5px; opacity: 0.72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip-badge {
+    margin-inline-start: auto;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    direction: ltr;
+    flex-shrink: 0;
+  }
+  .surface-light .chip-badge { background: rgba(15, 118, 110, 0.12); color: var(--lt-accent); }
+  .surface-dark .chip-badge  { background: rgba(20, 184, 166, 0.18); color: var(--dk-accent); }
+
+  .hero-stage {
+    border-radius: 12px;
+    padding: 8px 6px 7px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+  }
+  .surface-light .hero-stage { background: var(--lt-card); border: 1px solid var(--lt-border); }
+  .surface-dark .hero-stage  { background: var(--dk-card); border: 1px solid var(--dk-border); }
+  .hero-caption { font-size: 10px; font-weight: 700; opacity: 0.76; direction: ltr; }
+
+  body.layout-compact .full-only { display: none !important; }
+  body.layout-compact .surface-panel { padding: 8px; }
+
+  .silhouette-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 7px 8px;
+    border-radius: 11px;
+    background: #F6F5F1;
+    border: 1px solid #D8D3C6;
+    color: #0B1220;
+    direction: ltr;
+  }
+  .sil-item { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 8.5px; font-weight: 700; color: #4B596E; }
+
+  /* Full-Bleed Android Streak Widget Mood Surfaces */
+  .mood-safe {
+    background:
+      radial-gradient(120% 100% at 25% 15%, rgba(255, 224, 102, 0.52), transparent 55%),
+      linear-gradient(160deg, #ff9f0a 0%, #f07b00 58%, #d65a00 100%);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+  }
+  .mood-at_risk {
+    background:
+      radial-gradient(120% 100% at 50% 25%, rgba(255, 138, 138, 0.40), transparent 55%),
+      linear-gradient(160deg, #ff4f4f 0%, #e12d39 58%, #a6112d 100%);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  .mood-frozen {
+    background:
+      radial-gradient(120% 100% at 22% 16%, rgba(186, 230, 253, 0.48), transparent 55%),
+      linear-gradient(160deg, #22b8ff 0%, #0284c7 60%, #075985 100%);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+  }
+  .mood-resting {
+    background:
+      radial-gradient(110% 90% at 20% 12%, rgba(129, 140, 248, 0.34), transparent 55%),
+      linear-gradient(160deg, #312e81 0%, #1e1b4b 62%, #131131 100%);
+    color: #f8fafc;
+    border: 1px solid rgba(165, 180, 252, 0.22);
+  }
+  .mood-waiting {
+    background:
+      radial-gradient(115% 95% at 24% 16%, rgba(254, 240, 138, 0.44), transparent 56%),
+      linear-gradient(160deg, #0ea5a3 0%, #0b6e6a 56%, #074446 100%);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+  }
+  .mood-broken {
+    background:
+      radial-gradient(120% 90% at 50% 15%, rgba(148, 163, 184, 0.22), transparent 58%),
+      linear-gradient(160deg, #475569 0%, #334155 58%, #1e293b 100%);
+    color: #f1f5f9;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .mood-abandoned {
+    background:
+      radial-gradient(110% 90% at 50% 18%, rgba(180, 154, 128, 0.20), transparent 56%),
+      linear-gradient(160deg, #272b30 0%, #1c2024 60%, #111417 100%);
+    color: #e2e8f0;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  .widget-frame {
+    direction: rtl;
+    position: relative;
+    overflow: hidden;
+    border-radius: 24px;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34), 0 2px 6px rgba(0, 0, 0, 0.2);
+    user-select: none;
+  }
+  .w-2x2 {
+    width: 166px;
+    height: 166px;
+    padding: 11px 12px 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  .w-2x2-top { width: 100%; display: flex; align-items: center; justify-content: space-between; z-index: 2; }
+  .w-2x2-bleed { position: absolute; bottom: -16px; left: 50%; transform: translateX(-50%); z-index: 1; }
+  .w-4x2 {
+    width: 328px;
+    height: 166px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .w-4x2-bleed { position: absolute; left: 6px; bottom: -14px; z-index: 1; }
+  .w-4x2-scaled-slot { width: 266px; height: 135px; margin: 0 auto; position: relative; }
+  .w-4x2-scaled-slot .w-4x2 {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%) scale(0.81);
+    transform-origin: top center;
+  }
+  .w-top-pill {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.26);
+    color: rgba(255, 255, 255, 0.96);
+    white-space: nowrap;
+  }
+  .w-streak-num {
+    font-size: 28px;
+    font-weight: 900;
+    line-height: 1;
+    direction: ltr;
+    unicode-bidi: isolate;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+  }
+  .w-streak-sub { font-size: 11px; font-weight: 700; opacity: 0.94; }
+  .w-4x2-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; z-index: 2; max-width: 175px; }
+  .w-cta-chip {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.24);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.30);
+  }
+  .widget-center-row { display: flex; justify-content: center; align-items: center; }
+
+  /* Living Rig Physics + Smooth Live Gaze */
+  .saao-rig-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transform-origin: center bottom;
+  }
+  .saao-rig-wrap svg { display: block; overflow: visible; }
+  .rig-anim-root { transform-origin: 100px 168px; }
+  .rig-pupils { transition: transform 110ms ease-out; }
+
+  .saao-rig-wrap:not(.sil-pure)[data-mood="safe"] .rig-anim-root,
+  .saao-rig-wrap:not(.sil-pure)[data-mood="waiting"] .rig-anim-root,
+  .saao-rig-wrap:not(.sil-pure)[data-mood="frozen"] .rig-anim-root {
+    animation: saaoBreathe 2.8s ease-in-out infinite;
+  }
+  .saao-rig-wrap:not(.sil-pure)[data-mood="at_risk"] .rig-anim-root {
+    animation: saaoAlertShake 0.95s ease-in-out infinite;
+  }
+  .saao-rig-wrap:not(.sil-pure)[data-mood="resting"] .rig-anim-root {
+    animation: saaoSleepBreathe 4.4s ease-in-out infinite;
+  }
+  .saao-rig-wrap[data-concept="C2"] .rig-anim-root { animation-delay: 0.35s; }
+  .saao-rig-wrap[data-concept="C3"] .rig-anim-root { animation-delay: 0.7s; }
+  .saao-rig-wrap[data-concept="C4"] .rig-anim-root { animation-delay: 1.05s; }
+
+  @keyframes saaoBreathe {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    50%      { transform: translateY(-3.2px) scale(0.986, 1.014); }
+  }
+  @keyframes saaoAlertShake {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    25%      { transform: translateY(-3.5px) rotate(-2deg); }
+    75%      { transform: translateY(-3.5px) rotate(2deg); }
+  }
+  @keyframes saaoSleepBreathe {
+    0%, 100% { transform: translateY(2px) scale(1.02, 0.98); }
+    50%      { transform: translateY(0px) scale(1.04, 0.96); }
+  }
+
+  .rig-acc-lag-behind,
+  .rig-acc-lag-front { transform-origin: 100px 92px; }
+  .saao-rig-wrap.is-bouncing { animation: saaoSquashBounce 460ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .saao-rig-wrap.is-bouncing .rig-acc-lag-behind,
+  .saao-rig-wrap.is-bouncing .rig-acc-lag-front {
+    animation: saaoAccLag 460ms cubic-bezier(0.22, 1, 0.36, 1) 50ms;
+  }
+  @keyframes saaoSquashBounce {
+    0%   { transform: scale(1, 1) translateY(0); }
+    22%  { transform: scale(1.14, 0.878) translateY(2px); }
+    48%  { transform: scale(0.90, 1.111) translateY(-11px); }
+    74%  { transform: scale(1.04, 0.962) translateY(0); }
+    100% { transform: scale(1, 1) translateY(0); }
+  }
+  @keyframes saaoAccLag {
+    0%   { transform: translateY(0) rotate(0deg); }
+    30%  { transform: translateY(3px) rotate(-2deg); }
+    58%  { transform: translateY(-5px) rotate(2deg); }
+    100% { transform: translateY(0) rotate(0deg); }
+  }
+
+  .rig-blink-lid {
+    transform-box: fill-box;
+    transform-origin: center top;
+    transform: scaleY(0);
+    animation: saaoBlink 4.1s infinite;
+  }
+  .saao-rig-wrap[data-concept="C2"] .rig-blink-lid { animation-duration: 3.6s; animation-delay: 0.8s; }
+  .saao-rig-wrap[data-concept="C3"] .rig-blink-lid { animation-duration: 4.5s; animation-delay: 1.5s; }
+  .saao-rig-wrap[data-concept="C4"] .rig-blink-lid { animation-duration: 3.9s; animation-delay: 0.3s; }
+  .saao-rig-wrap.is-bouncing .rig-blink-lid { animation: saaoMicroBlink 260ms ease !important; }
+  @keyframes saaoBlink {
+    0%, 92%, 100% { transform: scaleY(0); }
+    95%, 97%      { transform: scaleY(1); }
+  }
+  @keyframes saaoMicroBlink {
+    0%, 100% { transform: scaleY(0); }
+    40%, 60% { transform: scaleY(1); }
+  }
+
+  .rig-sleep-z { animation: saaoFloatZ 3.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center center; }
+  @keyframes saaoFloatZ {
+    0%, 100% { transform: translateY(0); opacity: 0.58; }
+    50%      { transform: translateY(-4px); opacity: 0.94; }
+  }
+
+  body.silhouette-on .saao-rig-wrap .rig-body-group,
+  body.silhouette-on .saao-rig-wrap .rig-head,
+  body.silhouette-on .saao-rig-wrap .rig-acc-lag-behind,
+  body.silhouette-on .saao-rig-wrap .rig-acc-lag-front { filter: brightness(0) saturate(100%); }
+  body.silhouette-on .saao-rig-wrap .rig-ground-shadow,
+  body.silhouette-on .saao-rig-wrap .rig-sleep-z { opacity: 0 !important; }
+
+  .sil-pure .rig-body-group,
+  .sil-pure .rig-head,
+  .sil-pure .rig-acc-lag-behind,
+  .sil-pure .rig-acc-lag-front { filter: brightness(0) saturate(100%); }
+  .sil-pure .rig-ground-shadow,
+  .sil-pure .rig-sleep-z { opacity: 0 !important; }
+
+  /* Studio Deep-Dive */
+  .studio-grid { display: grid; grid-template-columns: 386px 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 980px) { .studio-grid { grid-template-columns: 1fr; } }
+  .studio-card {
+    padding: 16px;
+    border-radius: 18px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid var(--wb-border);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .studio-section-title {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .tradeoff-list { margin: 0; padding: 0 18px 0 0; font-size: 12px; line-height: 1.65; color: #cbd5e1; }
+  .sizes-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 720px) { .sizes-row { grid-template-columns: 1fr; } }
+  .cutscene-stage {
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .surface-light .cutscene-stage {
+    background: radial-gradient(circle at 50% 42%, rgba(15, 118, 110, 0.10), transparent 64%), var(--lt-card);
+    border: 1px solid var(--lt-border);
+  }
+  .surface-dark .cutscene-stage {
+    background: radial-gradient(circle at 50% 42%, rgba(20, 184, 166, 0.16), transparent 64%), var(--dk-card);
+    border: 1px solid var(--dk-border);
+  }
+  .mood-7-grid { display: grid; grid-template-columns: repeat(4, max-content); gap: 12px; justify-content: start; }
+  .mood-4-grid { display: grid; grid-template-columns: repeat(2, max-content); gap: 14px; justify-content: start; }
+  @media (max-width: 1200px) {
+    .mood-7-grid { grid-template-columns: repeat(2, max-content); }
+    .mood-4-grid { grid-template-columns: 1fr; }
+  }
+
+  .mini-tradeoffs {
+    font-size: 11px;
+    color: #cbd5e1;
+    line-height: 1.48;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(30, 41, 59, 0.45);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    margin-top: auto;
+  }
+  .mini-tradeoffs strong { color: #5eead4; }
+
+  .floating-switcher {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 80;
+    direction: ltr;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 999px;
+    background: rgba(248, 250, 252, 0.97);
+    color: #0f172a;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(15, 23, 42, 0.12);
+    backdrop-filter: blur(10px);
+    white-space: nowrap;
+  }
+  .fs-arrow {
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    border: 0;
+    background: #0f172a;
+    color: #f8fafc;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 110ms ease, background 130ms ease;
+  }
+  .fs-arrow:hover { background: #0f766e; }
+  .fs-arrow:active { transform: scale(0.92); }
+  .fs-label { min-width: 215px; text-align: center; font-size: 12px; font-weight: 800; padding: 0 6px; }
+  .fs-keys { font-family: var(--font-mono); font-size: 9.5px; color: #475569; padding-inline-end: 4px; }
+</style>
+</head>
+<body>
+
+<header class="wb-header">
+  <div class="wb-brand">
+    <span>Saa'o (ساعو) Studio 3/4 Lab</span>
+    <span class="wb-pill">3/4 Volumetric SVG · Live Gaze</span>
+  </div>
+
+  <div class="wb-group" role="group" aria-label="Mood selector">
+    <span class="wb-group-label">Mood</span>
+    <button class="wb-btn" data-mood="safe">Safe</button>
+    <button class="wb-btn" data-mood="at_risk">At Risk</button>
+    <button class="wb-btn" data-mood="resting">Resting</button>
+    <button class="wb-btn" data-mood="broken">Broken</button>
+    <button class="wb-btn" data-mood="abandoned">30d Abandoned</button>
+    <button class="wb-btn" data-mood="frozen">Frozen</button>
+    <button class="wb-btn" data-mood="waiting">Waiting</button>
+  </div>
+
+  <div class="wb-group" role="group" aria-label="App theme mode">
+    <span class="wb-group-label">Theme</span>
+    <button class="wb-btn" data-theme="split">Split</button>
+    <button class="wb-btn" data-theme="light">Light</button>
+    <button class="wb-btn" data-theme="dark">Dark</button>
+  </div>
+
+  <div class="wb-group" role="group" aria-label="Shop accessory selector">
+    <span class="wb-group-label">Shop</span>
+    <button class="wb-btn" data-acc="none">None</button>
+    <button class="wb-btn" data-acc="crown">Crown</button>
+    <button class="wb-btn" data-acc="headphones">Headphones</button>
+    <button class="wb-btn" data-acc="shades">Shades</button>
+    <button class="wb-btn" data-acc="grad_cap">Grad Cap</button>
+    <button class="wb-btn" data-acc="halo">Halo</button>
+  </div>
+
+  <div class="wb-group" role="group" aria-label="Layout density">
+    <span class="wb-group-label">Layout</span>
+    <button class="wb-btn" data-layout="full">Full Studio</button>
+    <button class="wb-btn" data-layout="compact">Compact</button>
+  </div>
+
+  <div class="wb-group" role="group" aria-label="Silhouette test">
+    <button class="wb-btn" id="btn-silhouette">48px Silhouette</button>
+  </div>
+</header>
+
+<div class="state-bar" id="state-bar">
+  <span>variant: <code id="st-variant">ALL</code></span>
+  <span>mood: <code id="st-mood">safe</code></span>
+  <span>theme: <code id="st-theme">split</code></span>
+  <span>accessory: <code id="st-acc">none</code></span>
+  <span>layout: <code id="st-layout">full</code></span>
+  <span>silhouetteTest: <code id="st-sil">false</code></span>
+  <span>lastTapEvent: <code id="st-tap">—</code></span>
+  <span class="state-hint">Move your mouse to test live pupil gaze · Click any clock for squash-stretch + 50ms hat lag</span>
+</div>
+
+<main class="main" id="app-root"></main>
+
+<nav class="floating-switcher" aria-label="Variant Switcher">
+  <button class="fs-arrow" id="fs-prev" title="Previous variant (←)">←</button>
+  <span class="fs-label" id="fs-label">ALL — Side-by-Side Clocks</span>
+  <button class="fs-arrow" id="fs-next" title="Next variant (→)">→</button>
+  <span class="fs-keys">← →</span>
+</nav>
+
+<script>
+(() => {
+  const VARIANTS = [
+    { key: "ALL", label: "ALL — Side-by-Side Clocks" },
+    { key: "C1",  label: "C1 — Classic Duo-Clock" },
+    { key: "C2",  label: "C2 — Squircle Watch" },
+    { key: "C3",  label: "C3 — Pocket-Watch Chrono" },
+    { key: "C4",  label: "C4 — Arch Desk-Clock" },
+  ];
+
+  const MOODS = {
+    safe:      { ar: "محمية",      en: "Safe / Confident", streak: 14, pill: "محمية اليوم",   cta: "شوف سلسلتك",  sub: "أنجزت جلسة تركيز كاملة" },
+    at_risk:   { ar: "في خطر",     en: "At Risk / Panic",  streak: 14, pill: "تنبيه السلسلة", cta: "أنقذها الآن", sub: "متبقٍ ساعتين لحمايتها" },
+    resting:   { ar: "استراحة",    en: "Resting / Sleep",  streak: 14, pill: "وقت الراحة",    cta: "جاهز للغد",   sub: "سلسلتك محفوظة لليلة" },
+    broken:    { ar: "انقطعت",     en: "Broken / Deflated",streak: 0,  pill: "بداية جديدة",   cta: "ابدأ جلسة",   sub: "جلسة 25 د ترجع الروح" },
+    abandoned: { ar: "شهر غياب",   en: "30d Abandoned",    streak: 0,  pill: "شهر بدون تسجيل", cta: "أعد إحياء ساعو", sub: "ساعو صدأ وتوقفت تروسه!" },
+    frozen:    { ar: "مجمّدة",     en: "Frozen Shield",    streak: 14, pill: "درع التجميد",   cta: "واصل التقدم", sub: "تم إنقاذ اليوم بالتجميد" },
+    waiting:   { ar: "في انتظارك", en: "Waiting Calmly",   streak: 14, pill: "في انتظارك",    cta: "ابدأ التركيز", sub: "25 دقيقة تحمي سلسلتك" },
+  };
+
+  const CONCEPTS = {
+    C1: {
+      key: "C1",
+      code: "Clock C1",
+      nameEn: "Classic Duo-Clock",
+      nameAr: "ساعو الكلاسيكي",
+      archetype: "3/4 Sculpted Pear Alarm-Clock · Twin Gold Bells",
+      palette: ["#0E9D91", "#16BCAE", "#53E3D5", "#FFFFFF", "#F8AE1A"],
+      summary: "True 3/4 extruded pear-shaped alarm clock with recessed Mask-Aqua face, sculpted twin golden dome bells + top hammer pin, 3/4 Snow White eyes, dimpled smile, and plump dome-shaded gold feet.",
+      abandonedDesc: "جرس مكسور ومائل، زجاج متشقق، ترس صدئ ظاهر، وعنكبوت",
+      tradeoffShort: "Closest <strong>classic «ساعو» DNA reborn in 3/4 Duolingo craft</strong> — iconic bells & warm charm.",
+      pros: [
+        "Real 3/4 extruded teal side wall + recessed bezel lip gives authentic inflated 2.5D volume with zero raster grain.",
+        "Twin sculpted dome bells + center hammer pin read instantly as a living alarm clock at 44px through 200px.",
+        "Plump shaded dome feet + smooth curved dimpled smile match Nano Banana's exact warmth."
+      ],
+      cons: [
+        "Wide hats (Grad Cap) nest neatly between the twin bells."
+      ],
+      accAnchor: { y: 40, scale: 0.94, headY: 96, earX: 54, shadeY: 94, shadeScale: 1.06, haloY: 16 }
+    },
+    C2: {
+      key: "C2",
+      code: "Clock C2",
+      nameEn: "Squircle Watch",
+      nameAr: "ساعو الذكي",
+      archetype: "3/4 Extruded Smartwatch · Gold Crown · Floating Hands",
+      palette: ["#0D988C", "#18BCAF", "#56E5D7", "#FFFFFF", "#F59E0B"],
+      summary: "3/4 extruded rounded-squircle smartwatch case with recessed Mask-Aqua face, sculpted 3D golden side crown, expressive floating capsule hands, soft curved brows, and plump shaded teal dome feet.",
+      abandonedDesc: "زجاج متشقق، تاج جانبي مائل، يدين متدليتين، وترس مكسور",
+      tradeoffShort: "Most <strong>modern & clean-tech</strong>; 3/4 floating hands + flat top fit every Shop hat cleanly.",
+      pros: [
+        "Thick 3/4 extruded squircle side wall + curved specular arc feels like a tactile Braun/Duolingo object.",
+        "Floating oval hands + plump detached dome feet deliver lively gesturing across every mood.",
+        "Clean flat top bezel accepts every Shop accessory with zero collision."
+      ],
+      cons: [
+        "Relies on the side gold crown to read as 'clock' in pure 48px monochrome silhouette."
+      ],
+      accAnchor: { y: 34, scale: 1.04, headY: 96, earX: 58, shadeY: 92, shadeScale: 1.08, haloY: 14 }
+    },
+    C3: {
+      key: "C3",
+      code: "Clock C3",
+      nameEn: "Pocket-Watch Chrono",
+      nameAr: "ساعو الجيب",
+      archetype: "3/4 Gold-Rimmed Pocket-Watch · Confident Dry Wit",
+      palette: ["#D98810", "#F7AF24", "#55E4D6", "#FFFFFF", "#162A38"],
+      summary: "Distinguished 3/4 sculpted golden pocket-watch with extruded warm-amber side rim, ornate fluted top crown & curved bow-ring, Mask-Aqua face, signature mature half-lidded confident expression, and plump gold dome feet.",
+      abandonedDesc: "حلقة علوية ملتوية، شبكة عنكبوت متدلية، ومينا متشققة بتروس صدئة",
+      tradeoffShort: "Most <strong>mature & iconic Duolingo personality</strong> (confident half-lidded smirk + luxury horology silhouette).",
+      pros: [
+        "Half-lidded confident smirk gives unmistakable Duolingo adult charm (like Lily/Duo's dry wit — zero childishness!).",
+        "3/4 thick sculpted gold outer case + top bow-ring reads unmistakably as a watch even at 44px.",
+        "Bent bow-ring with hanging cobweb makes the 30-day Abandoned state unforgettable."
+      ],
+      cons: [
+        "Top bow-ring cleanly hides whenever Crown/Grad Cap/Halo are equipped."
+      ],
+      accAnchor: { y: 40, scale: 0.98, headY: 102, earX: 56, shadeY: 98, shadeScale: 1.08, haloY: 14 }
+    },
+    C4: {
+      key: "C4",
+      code: "Clock C4",
+      nameEn: "Arch Desk-Clock",
+      nameAr: "ساعو المكتبي",
+      archetype: "3/4 Arch-Top Buddy · Amber Snooze Bar + Flippers",
+      palette: ["#0E9B8F", "#19BFAF", "#57E6D8", "#FFFFFF", "#FF9512"],
+      summary: "Grounded 3/4 extruded arch-top desk clock with sculpted amber top snooze button, soft Duo-style teardrop side flipper wings, recessed Mask-Aqua face, curved specular arc, and plump teal dome feet.",
+      abandonedDesc: "زر الغفوة طالع مائل، شق داكن بتروس صدئة، زعانف متدلية، وعنكبوت",
+      tradeoffShort: "Strongest <strong>3/4 Duo body acting</strong> (teardrop flipper wings + sculpted snooze button + plump feet).",
+      pros: [
+        "3/4 extruded arch wall on the right gives crisp sculptural depth and stability.",
+        "Teardrop side flippers mirror Duo's wings for expressive posture across all 7 moods.",
+        "Amber top snooze button adds unmistakable clock identity without twin bells."
+      ],
+      cons: [
+        "Top snooze bar cleanly hides under Crown/Grad Cap/Halo."
+      ],
+      accAnchor: { y: 34, scale: 1.0, headY: 96, earX: 56, shadeY: 94, shadeScale: 1.08, haloY: 12 }
+    }
+  };
+
+  const params = new URLSearchParams(window.location.search);
+  const initialVariant = VARIANTS.some(v => v.key === (params.get("variant") || "").toUpperCase())
+    ? params.get("variant").toUpperCase()
+    : "ALL";
+
+  const state = {
+    variant: initialVariant,
+    mood: "safe",
+    theme: "split",
+    accessory: "none",
+    layout: "full",
+    silhouette: false,
+    lastTap: "—"
+  };
+
+  function getBodyPoseTransform(mood) {
+    if (mood === "at_risk")   return "translate(0, -5) scale(0.96, 1.05) rotate(4 100 135)";
+    if (mood === "resting")   return "translate(0, 11) scale(1.06, 0.90)";
+    if (mood === "broken")    return "translate(0, 10) scale(1.06, 0.90) rotate(-5 100 148)";
+    if (mood === "abandoned") return "translate(0, 9) scale(1.03, 0.93) rotate(-7 100 148)";
+    return "";
+  }
+
+  // --- Plump 3/4 Dome-Shaded Detached Feet (exact Nano Banana tactile pebble shape!) ---
+  function renderPlumpFeet(mood, main, shade, x1 = 76, x2 = 128, y = 166) {
+    if (mood === "resting") {
+      return `
+        <g transform="translate(${x1}, ${y - 2})">
+          <path d="M -14 3 C -14 -5, 14 -5, 14 3 C 14 8, -14 8, -14 3 Z" fill="${shade}"/>
+          <path d="M -12 2 C -12 -4, 10 -4, 10 2 C 10 5, -12 5, -12 2 Z" fill="${main}"/>
+        </g>
+        <g transform="translate(${x2}, ${y - 2})">
+          <path d="M -14 3 C -14 -5, 14 -5, 14 3 C 14 8, -14 8, -14 3 Z" fill="${shade}"/>
+          <path d="M -12 2 C -12 -4, 10 -4, 10 2 C 10 5, -12 5, -12 2 Z" fill="${main}"/>
+        </g>
+      `;
+    }
+    const lift = mood === "at_risk" ? -4 : 0;
+    const r1 = mood === "at_risk" ? -14 : mood === "broken" || mood === "abandoned" ? -10 : -5;
+    const r2 = mood === "at_risk" ? 14 : mood === "broken" || mood === "abandoned" ? 10 : 5;
+    const drawFoot = (fx, fy, rot) => `
+      <g transform="translate(${fx}, ${fy}) rotate(${rot})">
+        <path d="M -16 4 C -16 -8, 16 -8, 16 4 C 16 10, -16 10, -16 4 Z" fill="${shade}"/>
+        <path d="M -15 2 C -15 -7, 13 -7, 13 2 C 13 6, -15 6, -15 2 Z" fill="${main}"/>
+        <ellipse cx="-5" cy="-2.2" rx="5.5" ry="2.2" transform="rotate(-12 -5 -2.2)" fill="#FFFFFF" opacity="0.46"/>
+      </g>
+    `;
+    return drawFoot(x1, y + lift, r1) + drawFoot(x2, y + lift - 2, r2);
+  }
+
+  // --- Studio 3/4 Duolingo Eyes (Clean vertical Snow White ovals, ZERO awkward nose clutter, live gaze!) ---
+  function renderStudioEyes({ mood, lx, rx, ey, lidColor, maskColor, halfLidSafe = false, brows = false, browColor = "#0C9C8F", sweat = false }) {
+    const ink = "#162A38";
+    // Tall, expressive 3/4 Snow White sclera ovals (matching Nano Banana's exact proportions!)
+    const swL = 14.5, shL = 19.5;
+    const swR = 12.8, shR = 18.2;
+
+    if (mood === "abandoned") {
+      return `
+        <g class="rig-eyes">
+          <ellipse cx="${lx}" cy="${ey}" rx="${swL * 0.90}" ry="${shL * 0.84}" fill="#262E37"/>
+          <ellipse cx="${rx}" cy="${ey}" rx="${swR * 0.90}" ry="${shR * 0.84}" fill="#262E37"/>
+          <g fill="#A8B0B9">
+            <rect x="${lx - 8.5}" y="${ey - 2.2}" width="17" height="4.4" rx="2.2" transform="rotate(42 ${lx} ${ey})"/>
+            <rect x="${lx - 8.5}" y="${ey - 2.2}" width="17" height="4.4" rx="2.2" transform="rotate(-42 ${lx} ${ey})"/>
+            <rect x="${rx - 7.5}" y="${ey - 2.1}" width="15" height="4.2" rx="2.1" transform="rotate(42 ${rx} ${ey})"/>
+            <rect x="${rx - 7.5}" y="${ey - 2.1}" width="15" height="4.2" rx="2.1" transform="rotate(-42 ${rx} ${ey})"/>
+          </g>
+        </g>
+      `;
+    }
+
+    if (mood === "resting") {
+      return `
+        <g class="rig-eyes">
+          <path d="M ${lx - 13.5} ${ey + 2} Q ${lx} ${ey + 15} ${lx + 13.5} ${ey + 2} Q ${lx} ${ey + 7.5} ${lx - 13.5} ${ey + 2} Z" fill="${ink}"/>
+          <path d="M ${rx - 12.2} ${ey + 2} Q ${rx} ${ey + 14} ${rx + 12.2} ${ey + 2} Q ${rx} ${ey + 7} ${rx - 12.2} ${ey + 2} Z" fill="${ink}"/>
+        </g>
+      `;
+    }
+
+    if (mood === "broken") {
+      return `
+        <g class="rig-eyes">
+          <ellipse cx="${lx}" cy="${ey + 1}" rx="${swL}" ry="${shL * 0.88}" fill="#FFFFFF"/>
+          <ellipse cx="${rx}" cy="${ey + 1}" rx="${swR}" ry="${shR * 0.88}" fill="#FFFFFF"/>
+          <g class="rig-pupils">
+            <ellipse cx="${lx + 1.5}" cy="${ey + 5}" rx="7.2" ry="9.2" fill="${ink}"/>
+            <ellipse cx="${rx - 0.5}" cy="${ey + 5}" rx="6.5" ry="8.4" fill="${ink}"/>
+            <circle cx="${lx - 1.5}" cy="${ey + 1.5}" r="2.8" fill="#FFFFFF"/>
+            <circle cx="${rx - 3.0}" cy="${ey + 1.5}" r="2.5" fill="#FFFFFF"/>
+          </g>
+          <!-- Heavy sad slanted lids -->
+          <path d="M ${lx - 17} ${ey - 2} L ${lx + 16} ${ey - 13} L ${lx + 16} ${ey - 23} L ${lx - 17} ${ey - 23} Z" fill="${lidColor}"/>
+          <path d="M ${rx + 16} ${ey - 2} L ${rx - 15} ${ey - 13} L ${rx - 15} ${ey - 23} L ${rx + 16} ${ey - 23} Z" fill="${lidColor}"/>
+        </g>
+      `;
+    }
+
+    const isRisk = mood === "at_risk";
+    const isSafe = mood === "safe";
+    const pwL = isRisk ? 6.6 : 8.4, phL = isRisk ? 8.2 : 12.2;
+    const pwR = isRisk ? 5.9 : 7.5, phR = isRisk ? 7.5 : 11.2;
+    const py = isRisk ? ey + 1.2 : ey + 0.6;
+
+    // Signature C3 mature half-lidded confident expression (just like Nano Banana bottom-left!)
+    const halfLidOverlay = (halfLidSafe && (isSafe || mood === "waiting" || mood === "frozen"))
+      ? `<path d="M ${lx - 16} ${ey - 22} L ${lx + 16} ${ey - 22} L ${lx + 16} ${ey - 3.5} Q ${lx} ${ey - 1.5} ${lx - 16} ${ey - 4.5} Z" fill="${maskColor}"/>
+         <path d="M ${lx - 15} ${ey - 4.5} Q ${lx} ${ey - 1.5} ${lx + 15} ${ey - 3.5} L ${lx + 15} ${ey - 6.8} Q ${lx} ${ey - 4.8} ${lx - 15} ${ey - 7.8} Z" fill="${lidColor}"/>
+         <path d="M ${rx - 15} ${ey - 22} L ${rx + 15} ${ey - 22} L ${rx + 15} ${ey - 4.5} Q ${rx} ${ey - 1.5} ${rx - 15} ${ey - 3.5} Z" fill="${maskColor}"/>
+         <path d="M ${rx - 14} ${ey - 3.5} Q ${rx} ${ey - 1.5} ${rx + 14} ${ey - 4.5} L ${rx + 14} ${ey - 7.8} Q ${rx} ${ey - 4.8} ${rx - 14} ${ey - 6.8} Z" fill="${lidColor}"/>`
+      : "";
+
+    const riskLids = isRisk
+      ? `<path d="M ${lx - 16} ${ey - 22} L ${lx + 17} ${ey - 4} L ${lx + 17} ${ey - 23} Z" fill="${lidColor}"/>
+         <path d="M ${rx + 15} ${ey - 21} L ${rx - 16} ${ey - 4} L ${rx - 16} ${ey - 22} Z" fill="${lidColor}"/>`
+      : "";
+
+    const softBrows = (brows && !isRisk && !halfLidSafe)
+      ? `<path d="M ${lx - 11} ${ey - 24} Q ${lx} ${ey - 29} ${lx + 10} ${ey - 24} Q ${lx} ${ey - 25.5} ${lx - 11} ${ey - 24} Z" fill="${browColor}"/>
+         <path d="M ${rx - 9} ${ey - 24} Q ${rx} ${ey - 29} ${rx + 10} ${ey - 24} Q ${rx} ${ey - 25.5} ${rx - 9} ${ey - 24} Z" fill="${browColor}"/>`
+      : "";
+
+    const sweatDrop = (isRisk && sweat)
+      ? `<path d="M ${rx + 19} ${ey - 22} C ${rx + 25} ${ey - 13}, ${rx + 25} ${ey - 6}, ${rx + 19} ${ey - 6} C ${rx + 13} ${ey - 6}, ${rx + 13} ${ey - 13}, ${rx + 19} ${ey - 22} Z" fill="#1CB0F6"/>
+         <circle cx="${rx + 17.4}" cy="${ey - 11}" r="1.8" fill="#FFFFFF" opacity="0.88"/>`
+      : "";
+
+    return `
+      <g class="rig-eyes">
+        <!-- Soft inner eye socket shadow for 2.5D depth -->
+        <ellipse cx="${lx - 1}" cy="${ey + 1.5}" rx="${swL + 1.2}" ry="${shL + 1.2}" fill="#0B8B80" opacity="0.22"/>
+        <ellipse cx="${rx - 1}" cy="${ey + 1.5}" rx="${swR + 1.2}" ry="${shR + 1.2}" fill="#0B8B80" opacity="0.22"/>
+        <!-- Snow White 3/4 vertical ovals -->
+        <ellipse cx="${lx}" cy="${ey}" rx="${swL}" ry="${shL}" fill="#FFFFFF"/>
+        <ellipse cx="${rx}" cy="${ey}" rx="${swR}" ry="${shR}" fill="#FFFFFF"/>
+        <!-- Live cursor-tracking pupils with locked top-left twinkle -->
+        <g class="rig-pupils">
+          <ellipse cx="${lx + 2.0}" cy="${py}" rx="${pwL}" ry="${phL}" fill="${ink}"/>
+          <ellipse cx="${rx + 0.4}" cy="${py}" rx="${pwR}" ry="${phR}" fill="${ink}"/>
+          <circle cx="${lx - 1.2}" cy="${py - phL * 0.36}" r="3.4" fill="#FFFFFF"/>
+          <circle cx="${rx - 2.4}" cy="${py - phR * 0.36}" r="3.1" fill="#FFFFFF"/>
+          <circle cx="${lx + 4.4}" cy="${py + phL * 0.32}" r="1.3" fill="#FFFFFF" opacity="0.45"/>
+          <circle cx="${rx + 2.6}" cy="${py + phR * 0.32}" r="1.2" fill="#FFFFFF" opacity="0.45"/>
+        </g>
+        ${halfLidOverlay}
+        ${riskLids}
+        ${softBrows}
+        <g class="rig-eyelids">
+          <rect class="rig-blink-lid" x="${lx - swL - 2}" y="${ey - shL - 2}" width="${swL * 2 + 4}" height="${shL * 2 + 4}" rx="8" fill="${lidColor}"/>
+          <rect class="rig-blink-lid" x="${rx - swR - 2}" y="${ey - shR - 2}" width="${swR * 2 + 4}" height="${shR * 2 + 4}" rx="8" fill="${lidColor}"/>
+        </g>
+        ${sweatDrop}
+      </g>
+    `;
+  }
+
+  // --- Soft Organic Dimpled Duolingo Smile (matches Nano Banana JPG cleanly!) ---
+  function renderStudioMouth(mood, cx = 107, my = 123) {
+    const ink = "#0D6E66";
+    const darkInk = "#162A38";
+    if (mood === "abandoned") {
+      return `<path d="M ${cx - 12} ${my + 1} Q ${cx - 6} ${my - 3} ${cx} ${my + 1} Q ${cx + 6} ${my + 5} ${cx + 12} ${my + 1} L ${cx + 11} ${my + 4.5} Q ${cx + 5} ${my + 8} ${cx} ${my + 4.5} Q ${cx - 6} ${my + 1} ${cx - 11} ${my + 4.5} Z" fill="#4B5563"/>`;
+    }
+    if (mood === "at_risk") {
+      return `
+        <rect x="${cx - 11}" y="${my - 4}" width="22" height="12" rx="6" fill="${darkInk}"/>
+        <rect x="${cx - 7}" y="${my - 2.2}" width="14" height="3.2" rx="1.6" fill="#FFFFFF"/>
+      `;
+    }
+    if (mood === "resting") {
+      return `<ellipse cx="${cx}" cy="${my + 1}" rx="4.5" ry="3.2" fill="${ink}" opacity="0.72"/>`;
+    }
+    if (mood === "broken") {
+      return `<path d="M ${cx - 11} ${my + 5} Q ${cx} ${my - 4} ${cx + 11} ${my + 5} Q ${cx} ${my + 0.5} ${cx - 11} ${my + 5} Z" fill="${darkInk}"/>`;
+    }
+    // Signature warm Duolingo curved smile with soft rounded ends & tiny dimple caps
+    return `
+      <path d="M ${cx - 14} ${my - 2} C ${cx - 8} ${my + 9}, ${cx + 8} ${my + 9}, ${cx + 14} ${my - 2} C ${cx + 15} ${my - 3.8}, ${cx + 17.5} ${my - 2}, ${cx + 16} ${my + 0.5} C ${cx + 9} ${my + 12.5}, ${cx - 9} ${my + 12.5}, ${cx - 16} ${my + 0.5} C ${cx - 17.5} ${my - 2}, ${cx - 15} ${my - 3.8}, ${cx - 14} ${my - 2} Z" fill="${ink}"/>
+      <ellipse cx="${cx - 15.5}" cy="${my - 2}" rx="2.8" ry="1.6" transform="rotate(-24 ${cx - 15.5} ${my - 2})" fill="${ink}" opacity="0.55"/>
+      <ellipse cx="${cx + 15.5}" cy="${my - 2}" rx="2.8" ry="1.6" transform="rotate(24 ${cx + 15.5} ${my - 2})" fill="${ink}" opacity="0.55"/>
+    `;
+  }
+
+  function renderAbandonedRelicFX(cx, cy) {
+    return `
+      <path d="M ${cx + 18} ${cy + 15} C ${cx + 32} ${cy + 15}, ${cx + 38} ${cy + 29}, ${cx + 30} ${cy + 39} C ${cx + 20} ${cy + 45}, ${cx + 8} ${cy + 37}, ${cx + 10} ${cy + 25} Z" fill="#181D22"/>
+      <g transform="translate(${cx + 22}, ${cy + 28})">
+        <circle cx="0" cy="0" r="8.2" fill="#9A5B32"/>
+        <rect x="-2" y="-10.5" width="4" height="21" rx="1.5" fill="#9A5B32"/>
+        <rect x="-10.5" y="-2" width="21" height="4" rx="1.5" fill="#9A5B32"/>
+        <rect x="-2" y="-10.5" width="4" height="21" rx="1.5" transform="rotate(45)" fill="#9A5B32"/>
+        <rect x="-2" y="-10.5" width="4" height="21" rx="1.5" transform="rotate(-45)" fill="#9A5B32"/>
+        <circle cx="0" cy="0" r="3.8" fill="#181D22"/>
+      </g>
+      <path d="M ${cx - 38} ${cy - 24} L ${cx - 22} ${cy - 14} L ${cx - 26} ${cy - 2} L ${cx - 19} ${cy - 15} L ${cx - 36} ${cy - 26} Z" fill="#475569" opacity="0.72"/>
+      <path d="M ${cx - 44} ${cy - 34} Q ${cx - 30} ${cy - 32} ${cx - 22} ${cy - 44} Q ${cx - 34} ${cy - 26} ${cx - 44} ${cy - 22} Z" fill="#E2E8F0" opacity="0.62"/>
+      <path d="M ${cx - 42} ${cy - 38} L ${cx - 26} ${cy - 36} L ${cx - 42} ${cy - 35} Z" fill="#FFFFFF" opacity="0.74"/>
+    `;
+  }
+
+  function renderAlertSparks() {
+    return `
+      <g fill="#FFC800">
+        <rect x="22" y="38" width="14" height="5" rx="2.5" transform="rotate(28 29 40)"/>
+        <rect x="164" y="38" width="14" height="5" rx="2.5" transform="rotate(-28 171 40)"/>
+        <circle cx="174" cy="62" r="3.5" fill="#FF9600"/>
+      </g>
+    `;
+  }
+
+  function renderSleepPills(color, ox = 0, oy = 0) {
+    return `
+      <g class="rig-sleep-z" fill="${color}" transform="translate(${ox}, ${oy})">
+        <rect x="148" y="34" width="15" height="3.2" rx="1.6"/>
+        <path d="M 159 36 L 149 47 L 152.5 47 L 162.5 36 Z"/>
+        <rect x="148" y="45.5" width="15" height="3.2" rx="1.6"/>
+        <circle cx="141" cy="54" r="2.6" opacity="0.72"/>
+      </g>
+    `;
+  }
+
+  function renderAccessory(acc, layer, anchor) {
+    if (!acc || acc === "none") return "";
+    const { y, scale, earX, shadeY, shadeScale, haloY } = anchor;
+
+    if (layer === "behind") {
+      if (acc === "halo") {
+        return `<g class="rig-acc-lag-behind"><g class="rig-acc-behind" transform="translate(104, ${haloY}) scale(${scale})">
+          <ellipse cx="0" cy="0" rx="28" ry="8" fill="#D98B14"/>
+          <ellipse cx="0" cy="-1.6" rx="25" ry="6" fill="#FBBF24"/>
+          <ellipse cx="0" cy="-1.6" rx="18" ry="3.2" fill="#FFF8DC" opacity="0.58"/>
+        </g></g>`;
+      }
+      if (acc === "headphones") {
+        return `<g class="rig-acc-lag-behind"><g class="rig-acc-behind" transform="translate(102, ${anchor.headY})">
+          <path d="M ${-earX - 2} -6 C ${-earX - 6} -66, ${earX + 6} -66, ${earX + 2} -6 L ${earX - 5} -6 C ${earX - 9} -56, ${-earX + 9} -56, ${-earX + 5} -6 Z" fill="#1E293B"/>
+          <path d="M -22 -54 Q 0 -60 22 -54 L 20 -48 Q 0 -53 -20 -48 Z" fill="#14B8A6"/>
+        </g></g>`;
+      }
+      return "";
+    }
+
+    if (acc === "crown") {
+      return `<g class="rig-acc-lag-front"><g class="rig-acc-front" transform="translate(104, ${y}) scale(${scale})">
+        <path d="M -21 4 L -24 -16 L -9 -6 L 0 -24 L 9 -6 L 24 -16 L 21 4 Z" fill="#F59E0B"/>
+        <path d="M 0 -24 L 9 -6 L 24 -16 L 21 4 L 0 4 Z" fill="#D97706"/>
+        <rect x="-22" y="1" width="44" height="8" rx="4" fill="#FBBF24"/>
+        <rect x="-12" y="3" width="14" height="2.4" rx="1.2" fill="#FFFFFF" opacity="0.48"/>
+        <circle cx="0" cy="-21" r="3" fill="#FEF3C7"/>
+        <circle cx="-22" cy="-15" r="2.6" fill="#FEF3C7"/>
+        <circle cx="22" cy="-15" r="2.6" fill="#FEF3C7"/>
+      </g></g>`;
+    }
+    if (acc === "headphones") {
+      return `<g class="rig-acc-lag-front"><g class="rig-acc-front" transform="translate(102, ${anchor.headY})">
+        <rect x="${-earX - 10}" y="-14" width="14" height="28" rx="7" fill="#334155"/>
+        <rect x="${-earX - 10}" y="-14" width="6" height="28" rx="3" fill="#475569"/>
+        <rect x="${-earX - 2}" y="-10" width="5" height="20" rx="2.5" fill="#14B8A6"/>
+        <rect x="${earX - 4}" y="-14" width="14" height="28" rx="7" fill="#1E293B"/>
+        <rect x="${earX + 4}" y="-14" width="6" height="28" rx="3" fill="#334155"/>
+        <rect x="${earX - 3}" y="-10" width="5" height="20" rx="2.5" fill="#0F766E"/>
+      </g></g>`;
+    }
+    if (acc === "shades") {
+      return `<g class="rig-acc-lag-front"><g class="rig-acc-front" transform="translate(107, ${shadeY}) scale(${shadeScale})">
+        <rect x="-34" y="-11" width="30" height="21" rx="8" fill="#0F172A"/>
+        <rect x="4" y="-11" width="30" height="21" rx="8" fill="#0F172A"/>
+        <rect x="-6" y="-4" width="12" height="5" rx="2.5" fill="#0F172A"/>
+        <rect x="-37" y="-6" width="5" height="4" rx="2" fill="#334155"/>
+        <rect x="32" y="-6" width="5" height="4" rx="2" fill="#334155"/>
+        <path d="M -27 -7 L -19 -7 L -25 5 L -30 5 Z" fill="#FFFFFF" opacity="0.28"/>
+        <path d="M 11 -7 L 19 -7 L 13 5 L 8 5 Z" fill="#FFFFFF" opacity="0.28"/>
+      </g></g>`;
+    }
+    if (acc === "grad_cap") {
+      return `<g class="rig-acc-lag-front"><g class="rig-acc-front" transform="translate(104, ${y + 2}) scale(${scale})">
+        <rect x="-18" y="-2" width="36" height="13" rx="4" fill="#1E293B"/>
+        <rect x="0" y="-2" width="18" height="13" rx="4" fill="#0F172A"/>
+        <path d="M 0 -22 L 38 -8 L 0 4 L -38 -8 Z" fill="#334155"/>
+        <path d="M 0 -22 L 38 -8 L 0 4 Z" fill="#1E293B"/>
+        <path d="M -20 -11 L -2 -17 L 10 -12 L -8 -7 Z" fill="#FFFFFF" opacity="0.16"/>
+        <rect x="26" y="-6" width="3.5" height="22" rx="1.75" fill="#F59E0B"/>
+        <circle cx="27.75" cy="17" r="4" fill="#FBBF24"/>
+      </g></g>`;
+    }
+    return "";
+  }
+
+  // --- CLOCK C1: 3/4 Volumetric Classic Duo-Clock (matches Nano Banana Top-Left!) ---
+  function renderClockC1(mood, acc, opts = {}) {
+    const isAb = mood === "abandoned", isBroken = mood === "broken", isFrozen = mood === "frozen", isRisk = mood === "at_risk", isRest = mood === "resting";
+    const depth = isAb ? "#444E52" : isFrozen ? "#107B98" : isBroken ? "#395459" : "#0D988C";
+    const bezel = isAb ? "#5D696D" : isFrozen ? "#1CA8C7" : isBroken ? "#4D6D72" : "#18BCAF";
+    const lip   = isAb ? "#4D585C" : isFrozen ? "#148CAB" : isBroken ? "#3F5B60" : "#0FA79B";
+    const face  = isAb ? "#9AA5A8" : isFrozen ? "#78D3FA" : isBroken ? "#7D989D" : "#53E3D5";
+    const faceHi = "#FFFFFF";
+    const gold  = isAb ? "#826A57" : isFrozen ? "#38BDF8" : isBroken ? "#94A3B8" : "#F8AE1A";
+    const goldDk = isAb ? "#5C493C" : isFrozen ? "#0284C7" : isBroken ? "#64748B" : "#D68204";
+
+    const pose = getBodyPoseTransform(mood);
+    const bellLift = isRisk ? -7 : isBroken ? 5 : 0;
+    const hidePin = acc === "crown" || acc === "grad_cap";
+    const shadow = opts.noShadow ? "" : `<ellipse class="rig-ground-shadow" cx="100" cy="186" rx="54" ry="8.5" fill="${opts.shadowColor || 'rgba(15,23,42,0.16)'}"/>`;
+
+    return `
+      ${shadow}
+      <g class="rig-anim-root">
+        ${isRisk ? renderAlertSparks() : ""}
+        <g transform="${pose}">
+          ${renderAccessory(acc, "behind", CONCEPTS.C1.accAnchor)}
+          <g class="rig-body-group">
+            ${renderPlumpFeet(mood, gold, goldDk, 74, 130, 168)}
+            <!-- Center golden hammer pin (matches Nano Banana!) -->
+            ${hidePin ? "" : `
+              <rect x="97" y="34" width="7" height="16" rx="3.5" fill="${goldDk}"/>
+              <rect x="89" y="29" width="23" height="9" rx="4.5" fill="${gold}"/>
+              <rect x="93" y="31" width="9" height="2.4" rx="1.2" fill="#FFFFFF" opacity="0.45"/>
+            `}
+            <!-- Left 3/4 sculpted dome ear-bell -->
+            <g transform="translate(0, ${bellLift}) rotate(${isRisk ? -12 : isBroken ? -10 : 0} 62 56)">
+              <rect x="61" y="42" width="9" height="17" rx="4.5" transform="rotate(-34 65 50)" fill="${goldDk}"/>
+              <path d="M 33 62 C 29 36, 56 20, 81 36 C 72 52, 54 62, 33 62 Z" fill="${goldDk}"/>
+              <path d="M 35 58 C 32 36, 57 22, 79 36 C 68 48, 52 56, 35 58 Z" fill="${gold}"/>
+              <path d="M 43 43 C 47 35, 56 31, 64 33 C 58 37, 50 40, 43 43 Z" fill="#FFFFFF" opacity="0.52"/>
+            </g>
+            <!-- Right 3/4 sculpted dome ear-bell (snapped crooked in 30d Abandoned!) -->
+            <g transform="${isAb ? 'translate(10, 18) rotate(44 138 56)' : `translate(0, ${bellLift}) rotate(${isRisk ? 12 : isBroken ? 10 : 0} 138 56)`}">
+              <rect x="132" y="42" width="9" height="17" rx="4.5" transform="rotate(34 136 50)" fill="${goldDk}"/>
+              <path d="M 167 60 C 171 36, 146 20, 121 36 C 130 50, 148 59, 167 60 Z" fill="${goldDk}"/>
+              <path d="M 164 55 C 167 35, 144 22, 123 36 C 134 47, 148 54, 164 55 Z" fill="${gold}"/>
+              <path d="M 136 33 C 145 31, 154 35, 158 43 C 151 39, 143 36, 136 33 Z" fill="#FFFFFF" opacity="0.45"/>
+            </g>
+            <!-- 3/4 Extruded back depth wall (shifted -10px left for real volumetric thickness!) -->
+            <path d="M 94 42 C 132 42, 156 68, 157 108 C 158 144, 135 162, 95 162 C 56 162, 34 144, 35 108 C 36 68, 57 42, 94 42 Z" fill="${depth}"/>
+            <!-- Front sculpted bezel shell (shifted slightly right) -->
+            <path d="M 106 42 C 141 42, 162 68, 163 108 C 164 144, 142 162, 106 162 C 70 162, 49 144, 50 108 C 51 68, 71 42, 106 42 Z" fill="${bezel}"/>
+            <!-- Top-left bezel rim sheen -->
+            <path d="M 62 72 C 69 55, 86 46, 104 46 C 88 50, 74 59, 62 72 Z" fill="#FFFFFF" opacity="0.34"/>
+            <!-- Inner recessed shadow lip -->
+            <ellipse cx="106" cy="103" rx="46" ry="47" fill="${lip}"/>
+          </g>
+          <g class="rig-head">
+            <!-- Inflated Mask-Aqua face dome -->
+            <ellipse cx="108" cy="104" rx="43" ry="44" fill="${face}"/>
+            <!-- Crisp curved white dome specular arc (exact Duolingo inflated vector polish!) -->
+            <path d="M 73 84 C 77 69, 92 61, 108 62 C 94 67, 82 75, 73 84 Z" fill="${faceHi}" opacity="0.46"/>
+            ${renderStudioEyes({ mood, lx: 89, rx: 127, ey: 96, lidColor: bezel, maskColor: face, sweat: true })}
+            <g class="rig-mouth">${renderStudioMouth(mood, 108, 125)}</g>
+            ${isAb ? renderAbandonedRelicFX(108, 104) : ""}
+          </g>
+          ${renderAccessory(acc, "front", CONCEPTS.C1.accAnchor)}
+          ${isRest ? renderSleepPills(gold, 8, -8) : ""}
+        </g>
+      </g>
+    `;
+  }
+
+  // --- CLOCK C2: 3/4 Volumetric Squircle Watch (matches Nano Banana Top-Right!) ---
+  function renderClockC2(mood, acc, opts = {}) {
+    const isAb = mood === "abandoned", isBroken = mood === "broken", isFrozen = mood === "frozen", isRisk = mood === "at_risk", isRest = mood === "resting";
+    const depth = isAb ? "#414B4F" : isFrozen ? "#107B98" : isBroken ? "#375055" : "#0D9589";
+    const bezel = isAb ? "#5A6569" : isFrozen ? "#1CA8C7" : isBroken ? "#4A696E" : "#17BBAE";
+    const lip   = isAb ? "#4A5458" : isFrozen ? "#148CAB" : isBroken ? "#3E5A5F" : "#0FA79B";
+    const face  = isAb ? "#9AA5A8" : isFrozen ? "#78D3FA" : isBroken ? "#7D989D" : "#55E5D7";
+    const gold  = isAb ? "#826A57" : isFrozen ? "#38BDF8" : isBroken ? "#94A3B8" : "#F59E0B";
+    const goldDk = isAb ? "#5C493C" : isFrozen ? "#0284C7" : isBroken ? "#64748B" : "#C97A04";
+
+    const pose = getBodyPoseTransform(mood);
+    const handY = isRisk ? -22 : isRest ? 14 : isBroken || isAb ? 20 : 0;
+    const shadow = opts.noShadow ? "" : `<ellipse class="rig-ground-shadow" cx="100" cy="186" rx="54" ry="8.5" fill="${opts.shadowColor || 'rgba(15,23,42,0.16)'}"/>`;
+
+    return `
+      ${shadow}
+      <g class="rig-anim-root">
+        ${isRisk ? renderAlertSparks() : ""}
+        <g transform="${pose}">
+          ${renderAccessory(acc, "behind", CONCEPTS.C2.accAnchor)}
+          <g class="rig-body-group">
+            ${renderPlumpFeet(mood, bezel, depth, 76, 128, 168)}
+            <!-- Plump angled floating oval pill hands (just like Nano Banana top-right!) -->
+            <g transform="translate(24, ${96 + handY}) rotate(${isRisk ? 35 : isRest ? -20 : 28})">
+              <ellipse cx="0" cy="0" rx="16" ry="8.5" fill="${depth}"/>
+              <ellipse cx="-1" cy="-1.5" rx="14.5" ry="6.5" fill="${bezel}"/>
+              <ellipse cx="-4" cy="-3.5" rx="5" ry="1.8" fill="#FFFFFF" opacity="0.38"/>
+            </g>
+            <g transform="translate(174, ${118 + handY}) rotate(${isRisk ? -42 : isRest ? 18 : 48})">
+              <ellipse cx="0" cy="0" rx="16" ry="8.5" fill="${depth}"/>
+              <ellipse cx="0" cy="-1.5" rx="14.5" ry="6.5" fill="${bezel}"/>
+              <ellipse cx="-4" cy="-3.5" rx="5" ry="1.8" fill="#FFFFFF" opacity="0.38"/>
+            </g>
+            <!-- 3/4 Extruded squircle back depth wall (shifted +10px right for real 3/4 block!) -->
+            <rect x="46" y="38" width="114" height="120" rx="34" fill="${depth}"/>
+            <!-- Front sculpted squircle bezel (shifted slightly left) -->
+            <rect x="38" y="39" width="112" height="118" rx="33" fill="${bezel}"/>
+            <path d="M 56 44 L 96 44 C 82 47, 66 49, 56 54 Z" fill="#FFFFFF" opacity="0.38"/>
+            <!-- Sculpted 3D golden side crown dial -->
+            <g transform="${isAb ? 'rotate(24 156 84)' : ''}">
+              <rect x="148" y="68" width="14" height="28" rx="7" fill="${goldDk}"/>
+              <ellipse cx="158" cy="82" rx="7.5" ry="13.5" fill="${gold}"/>
+              <ellipse cx="156" cy="76" rx="2.5" ry="4.5" fill="#FFFFFF" opacity="0.46"/>
+            </g>
+            <!-- Recessed inner lip -->
+            <rect x="47" y="49" width="94" height="98" rx="26" fill="${lip}"/>
+          </g>
+          <g class="rig-head">
+            <!-- Inflated Mask-Aqua rounded-squircle face -->
+            <rect x="49" y="51" width="90" height="94" rx="24" fill="${face}"/>
+            <path d="M 58 68 C 60 59, 68 55, 86 55 C 74 58, 65 62, 58 68 Z" fill="#FFFFFF" opacity="0.45"/>
+            ${renderStudioEyes({ mood, lx: 77, rx: 115, ey: 96, lidColor: bezel, maskColor: face, brows: true, browColor: depth, sweat: true })}
+            <g class="rig-mouth">${renderStudioMouth(mood, 96, 125)}</g>
+            ${isAb ? renderAbandonedRelicFX(96, 98) : ""}
+          </g>
+          ${renderAccessory(acc, "front", CONCEPTS.C2.accAnchor)}
+          ${isRest ? renderSleepPills(gold, 6, -10) : ""}
+        </g>
+      </g>
+    `;
+  }
+
+  // --- CLOCK C3: 3/4 Volumetric Pocket-Watch Chrono (matches Nano Banana Bottom-Left!) ---
+  function renderClockC3(mood, acc, opts = {}) {
+    const isAb = mood === "abandoned", isBroken = mood === "broken", isFrozen = mood === "frozen", isRisk = mood === "at_risk", isRest = mood === "resting";
+    const goldDepth = isAb ? "#5C493C" : isFrozen ? "#0284C7" : isBroken ? "#64748B" : "#D4840C";
+    const goldFront = isAb ? "#846C58" : isFrozen ? "#38BDF8" : isBroken ? "#94A3B8" : "#F7B126";
+    const lip       = isAb ? "#4B565A" : isFrozen ? "#148CAB" : isBroken ? "#3E5A5F" : "#0FA79B";
+    const face      = isAb ? "#9AA5A8" : isFrozen ? "#78D3FA" : isBroken ? "#7D989D" : "#54E4D6";
+
+    const hideBow = acc === "crown" || acc === "grad_cap" || acc === "halo";
+    const pose = getBodyPoseTransform(mood);
+    const shadow = opts.noShadow ? "" : `<ellipse class="rig-ground-shadow" cx="100" cy="186" rx="52" ry="8.5" fill="${opts.shadowColor || 'rgba(15,23,42,0.16)'}"/>`;
+
+    return `
+      ${shadow}
+      <g class="rig-anim-root">
+        ${isRisk ? renderAlertSparks() : ""}
+        <g transform="${pose}">
+          ${renderAccessory(acc, "behind", CONCEPTS.C3.accAnchor)}
+          <g class="rig-body-group">
+            ${renderPlumpFeet(mood, goldFront, goldDepth, 76, 128, 172)}
+            <!-- Ornate sculpted top pocket-watch bow-ring & fluted crown -->
+            ${hideBow ? "" : `
+              <g transform="${isAb ? 'translate(6, 5) rotate(28 102 44)' : ''}">
+                <path fill-rule="evenodd" d="M 102 10 C 120 10, 130 22, 127 37 C 125 46, 115 48, 102 48 C 89 48, 79 46, 77 37 C 74 22, 84 10, 102 10 Z M 102 18 C 91 18, 86 24, 87 33 C 88 39, 93 40, 102 40 C 111 40, 116 39, 117 33 C 118 24, 113 18, 102 18 Z" fill="${goldDepth}"/>
+                <path fill-rule="evenodd" d="M 103 10 C 120 10, 129 21, 126 35 C 124 44, 115 46, 103 46 C 91 46, 82 44, 80 35 C 77 21, 86 10, 103 10 Z M 103 18 C 93 18, 88 23, 89 32 C 90 38, 95 39, 103 39 C 111 39, 116 38, 117 32 C 118 23, 113 18, 103 18 Z" fill="${goldFront}"/>
+                <!-- Fluted watch crown stem -->
+                <rect x="86" y="32" width="32" height="16" rx="6" fill="${goldDepth}"/>
+                <rect x="89" y="34" width="26" height="11" rx="5" fill="${goldFront}"/>
+                <rect x="94" y="36" width="12" height="2.6" rx="1.3" fill="#FFFFFF" opacity="0.48"/>
+              </g>
+            `}
+            <!-- 3/4 Extruded warm-gold left depth wall -->
+            <circle cx="96" cy="106" r="59" fill="${goldDepth}"/>
+            <!-- Front sculpted bright-gold watch case -->
+            <circle cx="105" cy="106" r="57" fill="${goldFront}"/>
+            <path d="M 64 70 C 74 56, 90 50, 106 51 C 92 55, 76 62, 64 70 Z" fill="#FFFFFF" opacity="0.42"/>
+            <!-- Recessed inner teal lip -->
+            <circle cx="106" cy="106" r="45" fill="${lip}"/>
+          </g>
+          <g class="rig-head">
+            <!-- Inflated Mask-Aqua dial -->
+            <circle cx="108" cy="106" r="42" fill="${face}"/>
+            <path d="M 74 86 C 78 72, 92 65, 108 66 C 95 70, 83 78, 74 86 Z" fill="#FFFFFF" opacity="0.48"/>
+            <!-- Signature mature half-lidded dry-wit confidence (matches Nano Banana bottom-left!) -->
+            ${renderStudioEyes({ mood, lx: 89, rx: 127, ey: 100, lidColor: lip, maskColor: face, halfLidSafe: true, sweat: true })}
+            <g class="rig-mouth">${renderStudioMouth(mood, 108, 128)}</g>
+            ${isAb ? renderAbandonedRelicFX(108, 106) : ""}
+          </g>
+          ${renderAccessory(acc, "front", CONCEPTS.C3.accAnchor)}
+          ${isRest ? renderSleepPills(goldFront, 6, -4) : ""}
+        </g>
+      </g>
+    `;
+  }
+
+  // --- CLOCK C4: 3/4 Volumetric Arch Desk-Clock (matches Nano Banana Bottom-Right!) ---
+  function renderClockC4(mood, acc, opts = {}) {
+    const isAb = mood === "abandoned", isBroken = mood === "broken", isFrozen = mood === "frozen", isRisk = mood === "at_risk", isRest = mood === "resting";
+    const depth = isAb ? "#414B4F" : isFrozen ? "#107B98" : isBroken ? "#375055" : "#0D978B";
+    const bezel = isAb ? "#5A6569" : isFrozen ? "#1CA8C7" : isBroken ? "#4A6A6F" : "#18BCAE";
+    const lip   = isAb ? "#4A5458" : isFrozen ? "#148CAB" : isBroken ? "#3E5A5F" : "#0FA79B";
+    const face  = isAb ? "#9AA5A8" : isFrozen ? "#78D3FA" : isBroken ? "#7D989D" : "#56E5D7";
+    const amber = isAb ? "#826A57" : isFrozen ? "#38BDF8" : isBroken ? "#94A3B8" : "#FF9512";
+    const amberDk = isAb ? "#5C493C" : isFrozen ? "#0284C7" : isBroken ? "#64748B" : "#D67002";
+
+    const hideSnooze = acc === "crown" || acc === "grad_cap" || acc === "halo";
+    const snoozeY = isRisk ? -7 : isRest ? 5 : 0;
+    const pose = getBodyPoseTransform(mood);
+    const flipAngle = isRisk ? -38 : isRest ? 14 : isBroken || isAb ? 22 : 0;
+    const shadow = opts.noShadow ? "" : `<ellipse class="rig-ground-shadow" cx="100" cy="186" rx="56" ry="8.5" fill="${opts.shadowColor || 'rgba(15,23,42,0.16)'}"/>`;
+
+    return `
+      ${shadow}
+      <g class="rig-anim-root">
+        ${isRisk ? renderAlertSparks() : ""}
+        <g transform="${pose}">
+          ${renderAccessory(acc, "behind", CONCEPTS.C4.accAnchor)}
+          <g class="rig-body-group">
+            ${renderPlumpFeet(mood, bezel, depth, 76, 128, 170)}
+            <!-- Sculpted 3/4 amber top snooze bar -->
+            ${hideSnooze ? "" : `
+              <g transform="${isAb ? 'translate(5, -5) rotate(20 102 36)' : `translate(0, ${snoozeY})`}">
+                <path d="M 76 37 C 78 24, 126 24, 128 37 L 128 45 L 76 45 Z" fill="${amberDk}"/>
+                <path d="M 78 35 C 80 25, 122 25, 124 35 C 110 38, 92 38, 78 35 Z" fill="${amber}"/>
+                <rect x="86" y="28" width="20" height="3" rx="1.5" fill="#FFFFFF" opacity="0.48"/>
+              </g>
+            `}
+            <!-- Duo-style teardrop side flipper wings -->
+            <path d="M 46 106 C 22 114, 14 134, 24 146 C 32 152, 46 144, 52 128 Z" transform="rotate(${flipAngle} 46 116)" fill="${depth}"/>
+            <path d="M 46 108 C 25 116, 18 132, 26 142 C 33 147, 45 140, 50 126 Z" transform="rotate(${flipAngle} 46 116)" fill="${bezel}"/>
+            <path d="M 154 106 C 178 114, 186 134, 176 146 C 168 152, 154 144, 148 128 Z" transform="rotate(${-flipAngle} 154 116)" fill="${depth}"/>
+            <path d="M 154 108 C 174 116, 181 132, 173 142 C 166 147, 154 140, 150 126 Z" transform="rotate(${-flipAngle} 154 116)" fill="${bezel}"/>
+            <!-- 3/4 Extruded arch-top depth wall (shifted +10px right) -->
+            <path d="M 106 37 C 145 37, 163 64, 163 106 L 163 144 C 163 156, 152 162, 136 162 L 66 162 C 50 162, 44 155, 44 144 L 44 106 C 44 64, 67 37, 106 37 Z" fill="${depth}"/>
+            <!-- Front sculpted arch bezel (shifted slightly left) -->
+            <path d="M 96 38 C 133 38, 150 64, 150 106 L 150 144 C 150 155, 141 161, 126 161 L 62 161 C 48 161, 40 155, 40 144 L 40 106 C 40 64, 59 38, 96 38 Z" fill="${bezel}"/>
+            <path d="M 52 74 C 60 54, 78 44, 96 44 C 81 48, 66 58, 52 74 Z" fill="#FFFFFF" opacity="0.38"/>
+            <!-- Recessed inner arch lip -->
+            <path d="M 96 50 C 125 50, 139 69, 139 102 L 139 138 C 139 146, 132 151, 122 151 L 68 151 C 58 151, 51 146, 51 138 L 51 102 C 51 69, 67 50, 96 50 Z" fill="${lip}"/>
+          </g>
+          <g class="rig-head">
+            <!-- Inflated Mask-Aqua arch face -->
+            <path d="M 97 53 C 124 53, 137 71, 137 102 L 137 136 C 137 143, 131 148, 122 148 L 70 148 C 61 148, 55 143, 55 136 L 55 102 C 55 71, 70 53, 97 53 Z" fill="${face}"/>
+            <path d="M 63 82 C 67 68, 80 59, 97 59 C 84 64, 72 72, 63 82 Z" fill="#FFFFFF" opacity="0.48"/>
+            ${renderStudioEyes({ mood, lx: 78, rx: 116, ey: 96, lidColor: bezel, maskColor: face, sweat: true })}
+            <g class="rig-mouth">${renderStudioMouth(mood, 97, 126)}</g>
+            ${isAb ? renderAbandonedRelicFX(97, 102) : ""}
+          </g>
+          ${renderAccessory(acc, "front", CONCEPTS.C4.accAnchor)}
+          ${isRest ? renderSleepPills(amber, 6, -12) : ""}
+        </g>
+      </g>
+    `;
+  }
+
+  function renderRig(conceptKey, mood, acc, sizePx, opts = {}) {
+    let inner = "";
+    if (conceptKey === "C1") inner = renderClockC1(mood, acc, opts);
+    else if (conceptKey === "C2") inner = renderClockC2(mood, acc, opts);
+    else if (conceptKey === "C3") inner = renderClockC3(mood, acc, opts);
+    else inner = renderClockC4(mood, acc, opts);
+
+    const cls = opts.pureSil ? "saao-rig-wrap sil-pure" : "saao-rig-wrap";
+    return `<span class="${cls}" data-concept="${conceptKey}" data-mood="${mood}" role="button" tabindex="0" aria-label="Saa'o ${conceptKey} ${mood}">
+      <svg viewBox="0 0 200 200" width="${sizePx}" height="${sizePx}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>
+    </span>`;
+  }
+
+  function renderTurnaroundSheet(conceptKey, sizePx = 108) {
+    const c = CONCEPTS[conceptKey];
+    const items = [
+      { key: "safe", label: "Safe" },
+      { key: "at_risk", label: "At Risk" },
+      { key: "resting", label: "Resting" },
+      { key: "broken", label: "Broken" },
+    ];
+    return `
+      <div class="turnaround-wrap">
+        <div class="turnaround-grid">
+          ${items.map(it => `
+            <div class="turnaround-cell ${state.mood === it.key ? 'is-selected' : ''}">
+              ${renderRig(conceptKey, it.key, state.accessory, sizePx, { noShadow: true })}
+              <span class="quad-badge">${it.label}</span>
+            </div>
+          `).join("")}
+        </div>
+        <div class="turnaround-abandoned ${state.mood === 'abandoned' ? 'is-selected' : ''}">
+          ${renderRig(conceptKey, "abandoned", state.accessory, Math.round(sizePx * 0.88), { noShadow: true })}
+          <div class="abandoned-meta">
+            <div class="abandoned-title">🕸️ شهر غياب (30d Abandoned)</div>
+            <div class="abandoned-desc">${c.abandonedDesc}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderThemePanel(conceptKey, themeKey, heroSize) {
+    const isLight = themeKey === "light";
+    const m = MOODS[state.mood];
+    const shadowColor = isLight ? "rgba(15, 23, 42, 0.14)" : "rgba(0, 0, 0, 0.42)";
+    return `
+      <div class="surface-panel ${isLight ? 'surface-light' : 'surface-dark'}">
+        <div class="block-label" style="margin-bottom:0;color:${isLight ? '#4B596E' : '#8FA0B8'}">
+          <span>${isLight ? 'Light UI · SaatyPalette.light' : 'Dark UI · SaatyPalette.dark'}</span>
+          <span>44px${state.layout === 'full' ? ` + ${heroSize}px` : ''}</span>
+        </div>
+        <div class="app-chip">
+          ${renderRig(conceptKey, state.mood, state.accessory, 44, { shadowColor })}
+          <div class="chip-text">
+            <span class="chip-title">ساعو · ${m.ar}</span>
+            <span class="chip-sub">${m.sub}</span>
+          </div>
+          <span class="chip-badge">${m.streak}d</span>
+        </div>
+        <div class="hero-stage full-only">
+          ${renderRig(conceptKey, state.mood, state.accessory, heroSize, { shadowColor })}
+          <span class="hero-caption">${heroSize}px · ${m.en}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderStreak2x2(conceptKey, moodKey) {
+    const m = MOODS[moodKey];
+    return `
+      <div class="widget-frame w-2x2 mood-${moodKey}">
+        <div class="w-2x2-top">
+          <span class="w-top-pill">${m.pill}</span>
+          <span class="w-streak-num">${m.streak}</span>
+        </div>
+        <div class="w-2x2-bleed">
+          ${renderRig(conceptKey, moodKey, "none", 136, { noShadow: true })}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderStreak4x2(conceptKey, moodKey, scaled = false) {
+    const m = MOODS[moodKey];
+    const card = `
+      <div class="widget-frame w-4x2 mood-${moodKey}">
+        <div class="w-4x2-copy">
+          <span class="w-top-pill">ساعتي — السلسلة</span>
+          <div style="display:flex;align-items:baseline;gap:6px">
+            <span class="w-streak-num" style="font-size:38px">${m.streak}</span>
+            <span class="w-streak-sub" style="font-size:14px">يوم متواصل</span>
+          </div>
+          <span class="w-cta-chip">${m.cta}</span>
+        </div>
+        <div class="w-4x2-bleed">
+          ${renderRig(conceptKey, moodKey, "none", 156, { noShadow: true })}
+        </div>
+      </div>
+    `;
+    return scaled ? `<div class="w-4x2-scaled-slot">${card}</div>` : card;
+  }
+
+  function renderSilhouetteStrip(conceptKey) {
+    const keys = ["safe", "at_risk", "resting", "abandoned"];
+    return `
+      <div class="silhouette-row">
+        ${keys.map(k => `
+          <div class="sil-item">
+            ${renderRig(conceptKey, k, state.accessory, 46, { pureSil: true, noShadow: true })}
+            <span>${k === 'abandoned' ? '30d' : k.replace('_', ' ')}</span>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+
+  function renderAllView() {
+    const themes = state.theme === "split" ? ["light", "dark"] : [state.theme];
+    return `
+      <section class="proof-banner">
+        <div class="proof-pane">
+          <div class="proof-head">
+            <h2>⚡ تنفيذ الفيكتور الحي 3/4 (Live Modular SVG — يتبع الماوس!)</h2>
+            <span class="proof-badge">Vector .vec · 60fps · 0 KB Raster</span>
+          </div>
+          <div class="proof-svg-grid">
+            <div class="proof-svg-cell">${renderRig("C1", state.mood, state.accessory, 152, { noShadow: true })}</div>
+            <div class="proof-svg-cell">${renderRig("C2", state.mood, state.accessory, 152, { noShadow: true })}</div>
+            <div class="proof-svg-cell">${renderRig("C3", state.mood, state.accessory, 152, { noShadow: true })}</div>
+            <div class="proof-svg-cell">${renderRig("C4", state.mood, state.accessory, 152, { noShadow: true })}</div>
+          </div>
+          <div class="proof-caption">حرّك الماوس لترى العيون تتابعك حيّاً + اضغط على أي ساعة لتجربة القفز ورمشة العين وتأخير الإكسسوارات</div>
+        </div>
+        <div class="proof-pane">
+          <div class="proof-head">
+            <h2>🎨 المرجع الفني — Nano Banana 2.1 (صورة ثابتة)</h2>
+            <span class="proof-badge ref">Art-Direction Reference JPG</span>
+          </div>
+          <div class="proof-img-box">
+            <img src="./saao-concepts/clock-concepts-nano-banana.jpg" alt="Nano Banana 2.1 Reference Sheet" />
+          </div>
+          <div class="proof-caption">قارن مباشرة جنباً إلى جنب: نفس عمق الـ 3/4 والإطار الغائر والأقدام المجسّمة والابتسامة الدافئة — لكن كـ Vector حي!</div>
+        </div>
+      </section>
+
+      <div class="compare-grid">
+        ${["C1", "C2", "C3", "C4"].map(k => {
+          const c = CONCEPTS[k];
+          return `
+            <article class="concept-col">
+              <div class="concept-head">
+                <div>
+                  <span class="concept-tag">${c.code}</span>
+                  <h2 class="concept-title">${c.nameEn} · ${c.nameAr}</h2>
+                  <p class="concept-sub">${c.archetype}</p>
+                </div>
+                <button class="inspect-btn" data-goto="${c.key}">Deep Dive</button>
+              </div>
+
+              <div class="palette-dots">
+                ${c.palette.map(hex => `<span class="swatch" style="background:${hex}" title="${hex}"></span>`).join("")}
+                <span style="font-size:10px;color:#94a3b8;margin-inline-start:4px">3/4 Volumetric 2.5D</span>
+              </div>
+
+              <div>
+                <div class="block-label"><span>5-Mood Turnaround (Full-Body Poses)</span><span>#EEF2F5</span></div>
+                ${renderTurnaroundSheet(c.key, 108)}
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:9px">
+                ${themes.map(t => renderThemePanel(c.key, t, 118)).join("")}
+
+                <div class="full-only">
+                  <div class="block-label"><span>48×48px Silhouette Readability</span><span>Rule 6</span></div>
+                  ${renderSilhouetteStrip(c.key)}
+                </div>
+
+                <div>
+                  <div class="block-label"><span>Full-Bleed Streak Widget · 2×2</span><span>${state.mood}</span></div>
+                  <div class="widget-center-row">${renderStreak2x2(c.key, state.mood)}</div>
+                </div>
+
+                <div>
+                  <div class="block-label"><span>Full-Bleed Streak Widget · 4×2 (0.81×)</span><span>${state.mood}</span></div>
+                  ${renderStreak4x2(c.key, state.mood, true)}
+                </div>
+              </div>
+
+              <div class="mini-tradeoffs">${c.tradeoffShort}</div>
+            </article>
+          `;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  function renderStudioView(conceptKey) {
+    const c = CONCEPTS[conceptKey];
+    const themes = state.theme === "split" ? ["light", "dark"] : [state.theme];
+    const allMoods = ["safe", "at_risk", "resting", "broken", "abandoned", "frozen", "waiting"];
+
+    return `
+      <section class="proof-banner" style="grid-template-columns:1fr;padding:14px 18px">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+          <div>
+            <span class="concept-tag">${c.code} · Studio 3/4 Deep-Dive</span>
+            <h1 style="margin:0;font-size:18px;font-weight:800">${c.nameEn} — ${c.nameAr}</h1>
+            <p style="margin:4px 0 0;font-size:12.5px;color:#cbd5e1">${c.summary}</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            ${c.palette.map(hex => {
+              const isBright = ["#FFFFFF","#53E3D5","#56E5D7","#55E4D6","#57E6D8","#F8AE1A","#F59E0B","#F7AF24","#FF9512"].includes(hex.toUpperCase());
+              return `<span class="proof-badge" style="background:${hex};color:${isBright ? '#0B1220' : '#FFFFFF'};border-color:rgba(255,255,255,0.2)">${hex}</span>`;
+            }).join("")}
+            <button class="inspect-btn" data-goto="ALL">← Back to Side-by-Side</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="studio-grid">
+        <aside class="studio-card">
+          <h2 class="studio-section-title">
+            <span>5-Mood Vector Turnaround</span>
+            <span class="concept-tag" style="margin:0">#EEF2F5 Studio</span>
+          </h2>
+          ${renderTurnaroundSheet(c.key, 128)}
+          <div>
+            <div class="block-label"><span>Strengths</span></div>
+            <ul class="tradeoff-list">${c.pros.map(p => `<li>${p}</li>`).join("")}</ul>
+          </div>
+          <div>
+            <div class="block-label"><span>Watch-outs / Trade-offs</span></div>
+            <ul class="tradeoff-list">${c.cons.map(p => `<li>${p}</li>`).join("")}</ul>
+          </div>
+        </aside>
+
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <section class="studio-card">
+            <h2 class="studio-section-title">
+              <span>App Context Sizes — 44px Chip · 120px Card · 200px Cutscene</span>
+              <span class="concept-tag" style="margin:0">Mood: ${state.mood} · Shop: ${state.accessory}</span>
+            </h2>
+            <div class="sizes-row">
+              ${themes.map(t => `
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  ${renderThemePanel(c.key, t, 120)}
+                  <div class="surface-panel ${t === 'light' ? 'surface-light' : 'surface-dark'}">
+                    <div class="cutscene-stage">
+                      ${renderRig(c.key, state.mood, state.accessory, 200, { shadowColor: t === 'light' ? 'rgba(15,23,42,0.14)' : 'rgba(0,0,0,0.42)' })}
+                      <span class="hero-caption">200px Cutscene Stage · ${t === 'light' ? 'Light' : 'Dark'}</span>
+                    </div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+            <div>
+              <div class="block-label"><span>48×48px Monochrome Silhouette Check (Style-Bible Rule 6)</span></div>
+              ${renderSilhouetteStrip(c.key)}
+            </div>
+          </section>
+
+          <section class="studio-card">
+            <h2 class="studio-section-title">
+              <span>All 7 Full-Bleed Android Streak Widgets (incl. 30d Abandoned)</span>
+              <span class="concept-tag" style="margin:0">166×166 & 328×166</span>
+            </h2>
+            <div class="mood-7-grid">
+              ${allMoods.map(mk => renderStreak2x2(c.key, mk)).join("")}
+            </div>
+            <div class="mood-4-grid" style="margin-top:4px">
+              ${["safe", "at_risk", "abandoned", "resting"].map(mk => renderStreak4x2(c.key, mk, false)).join("")}
+            </div>
+          </section>
+        </div>
+      </div>
+    `;
+  }
+
+  function syncUi() {
+    document.body.classList.toggle("silhouette-on", state.silhouette);
+    document.body.classList.toggle("layout-compact", state.layout === "compact");
+
+    document.querySelectorAll("[data-mood]").forEach(b => {
+      const isActive = b.dataset.mood === state.mood;
+      b.classList.toggle("active", isActive && state.mood !== "abandoned");
+      b.classList.toggle("abandoned-active", isActive && state.mood === "abandoned");
+    });
+    document.querySelectorAll("[data-theme]").forEach(b => b.classList.toggle("active", b.dataset.theme === state.theme));
+    document.querySelectorAll("[data-acc]").forEach(b => b.classList.toggle("active", b.dataset.acc === state.accessory));
+    document.querySelectorAll("[data-layout]").forEach(b => b.classList.toggle("active", b.dataset.layout === state.layout));
+    document.getElementById("btn-silhouette").classList.toggle("warn-active", state.silhouette);
+
+    const vObj = VARIANTS.find(v => v.key === state.variant) || VARIANTS[0];
+    document.getElementById("fs-label").textContent = vObj.label;
+    document.getElementById("st-variant").textContent = state.variant;
+    document.getElementById("st-mood").textContent = state.mood;
+    document.getElementById("st-theme").textContent = state.theme;
+    document.getElementById("st-acc").textContent = state.accessory;
+    document.getElementById("st-layout").textContent = state.layout;
+    document.getElementById("st-sil").textContent = String(state.silhouette);
+    document.getElementById("st-tap").textContent = state.lastTap;
+
+    const root = document.getElementById("app-root");
+    root.innerHTML = state.variant === "ALL" ? renderAllView() : renderStudioView(state.variant);
+
+    root.querySelectorAll("[data-goto]").forEach(btn => {
+      btn.addEventListener("click", () => setVariant(btn.dataset.goto));
+    });
+    root.querySelectorAll(".saao-rig-wrap").forEach(el => {
+      el.addEventListener("click", () => {
+        el.classList.remove("is-bouncing");
+        void el.offsetWidth;
+        el.classList.add("is-bouncing");
+        state.lastTap = `${el.dataset.concept} (${el.dataset.mood}) @ ${new Date().toLocaleTimeString([], { hour12: false })}`;
+        document.getElementById("st-tap").textContent = state.lastTap;
+      });
+    });
+  }
+
+  // Smooth live mouse-tracking pupil gaze across all visible rigs (Duolingo Lily/Duo Rive feel!)
+  let gazeRaf = 0;
+  window.addEventListener("pointermove", (e) => {
+    if (gazeRaf) return;
+    gazeRaf = requestAnimationFrame(() => {
+      gazeRaf = 0;
+      const nx = (e.clientX / window.innerWidth - 0.5) * 2;  // -1..1
+      const ny = (e.clientY / window.innerHeight - 0.5) * 2; // -1..1
+      const dx = (nx * 3.2).toFixed(2);
+      const dy = (ny * 2.6).toFixed(2);
+      document.querySelectorAll(".rig-pupils").forEach(g => {
+        g.style.transform = `translate(${dx}px, ${dy}px)`;
+      });
+    });
+  }, { passive: true });
+
+  function setVariant(key) {
+    state.variant = key;
+    const url = new URL(window.location.href);
+    url.searchParams.set("variant", key);
+    window.history.replaceState({}, "", url.toString());
+    syncUi();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function stepVariant(delta) {
+    const idx = VARIANTS.findIndex(v => v.key === state.variant);
+    const next = VARIANTS[(idx + delta + VARIANTS.length) % VARIANTS.length];
+    setVariant(next.key);
+  }
+
+  document.querySelectorAll("[data-mood]").forEach(b => b.addEventListener("click", () => { state.mood = b.dataset.mood; syncUi(); }));
+  document.querySelectorAll("[data-theme]").forEach(b => b.addEventListener("click", () => { state.theme = b.dataset.theme; syncUi(); }));
+  document.querySelectorAll("[data-acc]").forEach(b => b.addEventListener("click", () => { state.accessory = b.dataset.acc; syncUi(); }));
+  document.querySelectorAll("[data-layout]").forEach(b => b.addEventListener("click", () => { state.layout = b.dataset.layout; syncUi(); }));
+  document.getElementById("btn-silhouette").addEventListener("click", () => { state.silhouette = !state.silhouette; syncUi(); });
+  document.getElementById("fs-prev").addEventListener("click", () => stepVariant(-1));
+  document.getElementById("fs-next").addEventListener("click", () => stepVariant(1));
+
+  window.addEventListener("keydown", (e) => {
+    const tag = (e.target && e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || (e.target && e.target.isContentEditable)) return;
+    if (e.key === "ArrowLeft") stepVariant(-1);
+    else if (e.key === "ArrowRight") stepVariant(1);
+  });
+
+  syncUi();
+})();
+</script>
+</body>
+</html>

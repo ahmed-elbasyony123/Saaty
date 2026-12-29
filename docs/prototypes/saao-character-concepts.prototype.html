@@ -1,0 +1,1788 @@
+<!--
+  Throwaway UI prototype for Saa'o (ساعو) Character Concepts (#206):
+  4 structurally distinct, mature, Duolingo-grade "Inflated 2.5D Vector" character concepts
+  (A: Chrono-Owl, B: Tactile Chrono-Bot, C: Desert Fox, D: Hourglass Totem),
+  switchable via ?variant=ALL|A|B|C|D and floating bottom bar.
+
+  Honors Map #202, Issue #205, ADR 0001, ADR 0002, and GLOSSARY.md:
+  - 100% pure-vector, self-contained, file:/// double-click safe (zero external fetches, zero broken images).
+  - Strictly lineless SVG geometry (zero stroke outlines), max 1 darker shade step per base color + crisp specular pills.
+  - 5-layer Semi-Modular Living Rig DOM structure (ground shadow, body pose, head base, decoupled living face w/ idle breathing, organic blinks & top-left twinkle, Head-Transform accessory slots behind/front w/ 50ms follow-through lag).
+  - Native 2x2 Vector Turnaround Mood Sheets on neutral #E8ECEF studio backdrop (Safe, At Risk, Resting, Broken).
+  - Real SaatyPalette.light & SaatyPalette.dark tokens (lib/theme/desktop_tokens.dart).
+  - Exact Android Streak Widget 2x2 (166x166) & 4x2 (328x166) mood-driven surfaces (independent of system Light/Dark).
+-->
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Saa'o (ساعو) Character Concepts — Pure Vector Studio (#206)</title>
+<style>
+  :root {
+    --font-ui: "Segoe UI", Roboto, "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Code", "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    /* Workbench chrome */
+    --wb-bg: #0b1120;
+    --wb-border: rgba(148, 163, 184, 0.18);
+    --wb-ink: #f8fafc;
+    --wb-muted: #94a3b8;
+    --wb-accent: #14b8a6;
+    --wb-accent-ink: #04211e;
+
+    /* SaatyPalette.light (exact from lib/theme/desktop_tokens.dart) */
+    --lt-canvas: #F6F5F1;
+    --lt-sidebar: #EAE7DE;
+    --lt-card: #FFFFFF;
+    --lt-ink: #0B1220;
+    --lt-ink-2: #263449;
+    --lt-ink-3: #4B596E;
+    --lt-accent: #0F766E;
+    --lt-border: #D8D3C6;
+
+    /* SaatyPalette.dark (exact from lib/theme/desktop_tokens.dart) */
+    --dk-canvas: #0F172A;
+    --dk-sidebar: #141E33;
+    --dk-card: #182337;
+    --dk-ink: #F8FAFC;
+    --dk-ink-2: #CBD5E1;
+    --dk-ink-3: #8FA0B8;
+    --dk-accent: #14B8A6;
+    --dk-border: #23334F;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-ui);
+    background:
+      radial-gradient(1000px 560px at 14% 8%, rgba(20, 184, 166, 0.14), transparent 60%),
+      radial-gradient(880px 520px at 88% 12%, rgba(244, 162, 38, 0.10), transparent 60%),
+      linear-gradient(180deg, #0b1120 0%, #0f172a 55%, #090e1a 100%);
+    color: var(--wb-ink);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Sticky workbench header */
+  .wb-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    direction: ltr;
+    background: rgba(9, 14, 26, 0.94);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--wb-border);
+    padding: 8px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 7px;
+  }
+  .wb-brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    font-weight: 800;
+    margin-inline-end: auto;
+    white-space: nowrap;
+  }
+  .wb-pill {
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.36);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .wb-group {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    background: rgba(30, 41, 59, 0.65);
+    padding: 2px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    flex-wrap: nowrap;
+  }
+  .wb-group-label {
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--wb-muted);
+    padding: 0 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .wb-btn {
+    border: 0;
+    background: transparent;
+    color: #cbd5e1;
+    font-family: var(--font-ui);
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 4px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 130ms ease;
+    white-space: nowrap;
+  }
+  .wb-btn:hover { background: rgba(255, 255, 255, 0.09); color: #fff; }
+  .wb-btn.active { background: var(--wb-accent); color: var(--wb-accent-ink); }
+  .wb-btn.warn-active { background: #f8fafc; color: #0b1220; }
+
+  .state-bar {
+    direction: ltr;
+    max-width: 1520px;
+    margin: 12px auto 0;
+    padding: 7px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid var(--wb-border);
+    border-radius: 10px;
+    font-size: 11px;
+    color: #cbd5e1;
+  }
+  .state-bar code {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    background: rgba(30, 41, 59, 0.92);
+    color: #5eead4;
+    padding: 1px 6px;
+    border-radius: 5px;
+  }
+  .state-hint {
+    margin-inline-start: auto;
+    color: #94a3b8;
+    font-size: 11px;
+  }
+
+  .main {
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 14px 18px 112px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .intro-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 18px;
+    border-radius: 16px;
+    background: rgba(15, 23, 42, 0.64);
+    border: 1px solid var(--wb-border);
+  }
+  .intro-banner h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+  .intro-banner p {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    color: #cbd5e1;
+    line-height: 1.5;
+  }
+  .intro-rules {
+    direction: ltr;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .rule-chip {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(20, 184, 166, 0.14);
+    color: #5eead4;
+    border: 1px solid rgba(20, 184, 166, 0.28);
+  }
+
+  /* Side-by-side 4-column comparison grid */
+  .compare-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(294px, 1fr));
+    gap: 15px;
+    align-items: stretch;
+  }
+  @media (max-width: 1300px) {
+    .compare-grid { grid-template-columns: repeat(2, minmax(294px, 1fr)); }
+  }
+  @media (max-width: 660px) {
+    .compare-grid { grid-template-columns: 1fr; }
+  }
+
+  .concept-col {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    padding: 13px;
+    border-radius: 18px;
+    background: rgba(15, 23, 42, 0.74);
+    border: 1px solid var(--wb-border);
+    transition: border-color 180ms ease;
+    min-width: 0;
+  }
+  .concept-col:hover { border-color: rgba(20, 184, 166, 0.45); }
+
+  .concept-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .concept-tag {
+    direction: ltr;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #e2e8f0;
+    display: inline-block;
+    margin-bottom: 4px;
+  }
+  .concept-title {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 800;
+    color: #f8fafc;
+  }
+  .concept-sub {
+    margin: 2px 0 0;
+    font-size: 11px;
+    color: #94a3b8;
+    line-height: 1.4;
+  }
+  .inspect-btn {
+    border: 1px solid rgba(20, 184, 166, 0.35);
+    background: rgba(20, 184, 166, 0.14);
+    color: #5eead4;
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 9px;
+    border-radius: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .inspect-btn:hover { background: rgba(20, 184, 166, 0.26); }
+
+  .palette-dots {
+    direction: ltr;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    display: inline-block;
+  }
+
+  .block-label {
+    direction: ltr;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #94a3b8;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 5px;
+  }
+
+  /* Native 2x2 Vector Turnaround Mood Sheet (#E8ECEF neutral studio backdrop) */
+  .turnaround-sheet {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 1px;
+    background: #D6DCE1;
+    border-radius: 13px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    direction: ltr;
+  }
+  .turnaround-cell {
+    background: #E8ECEF;
+    padding: 8px 6px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    aspect-ratio: 1 / 1;
+    transition: background 150ms ease;
+  }
+  .turnaround-cell.is-selected {
+    background: #DCE8E7;
+    box-shadow: inset 0 0 0 2px #0F766E;
+  }
+  .quad-badge {
+    position: absolute;
+    bottom: 5px;
+    left: 5px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    padding: 1.5px 5.5px;
+    border-radius: 5px;
+    background: rgba(15, 23, 42, 0.72);
+    color: #f8fafc;
+    pointer-events: none;
+  }
+  .turnaround-cell.is-selected .quad-badge {
+    background: #0F766E;
+  }
+
+  /* Theme Preview Panels (Exact SaatyPalette.light & SaatyPalette.dark) */
+  .surface-panel {
+    border-radius: 14px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .surface-light {
+    background: var(--lt-canvas);
+    color: var(--lt-ink);
+    border: 1px solid var(--lt-border);
+  }
+  .surface-dark {
+    background: var(--dk-canvas);
+    color: var(--dk-ink);
+    border: 1px solid var(--dk-border);
+  }
+
+  /* Real 44px Header Chip preview */
+  .app-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 9px;
+    border-radius: 12px;
+  }
+  .surface-light .app-chip { background: var(--lt-card); border: 1px solid var(--lt-border); }
+  .surface-dark .app-chip  { background: var(--dk-card); border: 1px solid var(--dk-border); }
+  .chip-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+  .chip-title { font-size: 12px; font-weight: 800; }
+  .chip-sub { font-size: 10.5px; opacity: 0.72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip-badge {
+    margin-inline-start: auto;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    direction: ltr;
+    flex-shrink: 0;
+  }
+  .surface-light .chip-badge { background: rgba(15, 118, 110, 0.12); color: var(--lt-accent); }
+  .surface-dark .chip-badge  { background: rgba(20, 184, 166, 0.18); color: var(--dk-accent); }
+
+  /* 120px Home/Streaks card preview */
+  .hero-stage {
+    border-radius: 12px;
+    padding: 8px 6px 7px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+  }
+  .surface-light .hero-stage { background: var(--lt-card); border: 1px solid var(--lt-border); }
+  .surface-dark .hero-stage  { background: var(--dk-card); border: 1px solid var(--dk-border); }
+  .hero-caption {
+    font-size: 10px;
+    font-weight: 700;
+    opacity: 0.76;
+    direction: ltr;
+  }
+
+  /* Compact layout hides secondary hero stage & silhouette strip for quick scanning */
+  body.layout-compact .full-only { display: none !important; }
+  body.layout-compact .surface-panel { padding: 8px; }
+
+  /* 48x48 Monochrome silhouette strip */
+  .silhouette-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 7px 9px;
+    border-radius: 11px;
+    background: #F6F5F1;
+    border: 1px solid #D8D3C6;
+    color: #0B1220;
+    direction: ltr;
+  }
+  .sil-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 8.5px;
+    font-weight: 700;
+    color: #4B596E;
+  }
+
+  /* Streak Widget Cards (exact mood-driven backgrounds from android-widgets.prototype.html) */
+  .mood-safe {
+    background:
+      radial-gradient(120% 100% at 25% 15%, rgba(255, 224, 102, 0.48), transparent 55%),
+      linear-gradient(160deg, #ff9f0a 0%, #f07b00 58%, #d65a00 100%);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+  }
+  .mood-at_risk {
+    background:
+      radial-gradient(120% 100% at 50% 25%, rgba(255, 138, 138, 0.36), transparent 55%),
+      linear-gradient(160deg, #ff4f4f 0%, #e12d39 58%, #a6112d 100%);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  .mood-frozen {
+    background:
+      radial-gradient(120% 100% at 22% 16%, rgba(186, 230, 253, 0.48), transparent 55%),
+      linear-gradient(160deg, #22b8ff 0%, #0284c7 60%, #075985 100%);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+  }
+  .mood-resting {
+    background:
+      radial-gradient(110% 90% at 20% 12%, rgba(129, 140, 248, 0.34), transparent 55%),
+      linear-gradient(160deg, #312e81 0%, #1e1b4b 62%, #131131 100%);
+    color: #f8fafc;
+    border: 1px solid rgba(165, 180, 252, 0.22);
+  }
+  .mood-waiting {
+    background:
+      radial-gradient(115% 95% at 24% 16%, rgba(254, 240, 138, 0.44), transparent 56%),
+      linear-gradient(160deg, #0ea5a3 0%, #0b6e6a 56%, #074446 100%);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+  }
+  .mood-broken {
+    background:
+      radial-gradient(120% 90% at 50% 15%, rgba(148, 163, 184, 0.22), transparent 58%),
+      linear-gradient(160deg, #475569 0%, #334155 58%, #1e293b 100%);
+    color: #f1f5f9;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .widget-frame {
+    direction: rtl;
+    position: relative;
+    overflow: hidden;
+    border-radius: 24px;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34), 0 2px 6px rgba(0, 0, 0, 0.2);
+    user-select: none;
+  }
+  .w-2x2 {
+    width: 166px;
+    height: 166px;
+    padding: 11px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .w-4x2 {
+    width: 328px;
+    height: 166px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  /* Clean scaled slot inside 4-column ALL comparison grid: zero horizontal scrollbar, zero clipping */
+  .w-4x2-scaled-slot {
+    width: 266px;
+    height: 135px;
+    margin: 0 auto;
+    position: relative;
+  }
+  .w-4x2-scaled-slot .w-4x2 {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%) scale(0.81);
+    transform-origin: top center;
+  }
+  .w-top-pill {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.22);
+    color: rgba(255, 255, 255, 0.96);
+    white-space: nowrap;
+  }
+  .w-streak-num {
+    font-size: 31px;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    direction: ltr;
+    unicode-bidi: isolate;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  }
+  .w-streak-sub {
+    font-size: 11px;
+    font-weight: 700;
+    opacity: 0.92;
+  }
+  .w-4x2-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+  }
+  .w-cta-chip {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+  }
+  .widget-center-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  /* Living Rig Physics: idle breath + organic blink + volume-preserving squash-stretch + 50ms accessory lag */
+  .saao-rig-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transform-origin: center bottom;
+  }
+  .saao-rig-wrap svg {
+    display: block;
+    overflow: visible;
+  }
+  .rig-anim-root {
+    transform-origin: 100px 168px;
+  }
+  /* Idle living breath per mood */
+  .saao-rig-wrap:not(.sil-pure)[data-mood="safe"] .rig-anim-root,
+  .saao-rig-wrap:not(.sil-pure)[data-mood="waiting"] .rig-anim-root,
+  .saao-rig-wrap:not(.sil-pure)[data-mood="frozen"] .rig-anim-root {
+    animation: saaoBreathe 3.2s ease-in-out infinite;
+  }
+  .saao-rig-wrap:not(.sil-pure)[data-mood="at_risk"] .rig-anim-root {
+    animation: saaoAlertPulse 1.6s ease-in-out infinite;
+  }
+  .saao-rig-wrap:not(.sil-pure)[data-mood="resting"] .rig-anim-root {
+    animation: saaoSleepBreathe 4.6s ease-in-out infinite;
+  }
+  .saao-rig-wrap[data-concept="B"] .rig-anim-root { animation-delay: 0.4s; }
+  .saao-rig-wrap[data-concept="C"] .rig-anim-root { animation-delay: 0.8s; }
+  .saao-rig-wrap[data-concept="D"] .rig-anim-root { animation-delay: 1.2s; }
+
+  @keyframes saaoBreathe {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    50%      { transform: translateY(-2.4px) scale(0.988, 1.012); }
+  }
+  @keyframes saaoAlertPulse {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    50%      { transform: translateY(-3.2px) scale(0.982, 1.018); }
+  }
+  @keyframes saaoSleepBreathe {
+    0%, 100% { transform: translateY(1px) scale(1, 1); }
+    50%      { transform: translateY(-1.2px) scale(1.015, 0.986); }
+  }
+
+  .rig-head {
+    transform-origin: 100px 92px;
+    transition: transform 190ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  /* 40-60ms secondary follow-through lag on outer wrapper (keeps inner SVG transform intact) */
+  .rig-acc-lag-behind,
+  .rig-acc-lag-front {
+    transform-origin: 100px 92px;
+  }
+  .saao-rig-wrap.is-bouncing {
+    animation: saaoSquashBounce 460ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .saao-rig-wrap.is-bouncing .rig-acc-lag-behind,
+  .saao-rig-wrap.is-bouncing .rig-acc-lag-front {
+    animation: saaoAccLag 460ms cubic-bezier(0.22, 1, 0.36, 1) 50ms;
+  }
+  @keyframes saaoSquashBounce {
+    0%   { transform: scale(1, 1) translateY(0); }
+    22%  { transform: scale(1.13, 0.885) translateY(2px); }
+    48%  { transform: scale(0.91, 1.099) translateY(-10px); }
+    74%  { transform: scale(1.04, 0.962) translateY(0); }
+    100% { transform: scale(1, 1) translateY(0); }
+  }
+  @keyframes saaoAccLag {
+    0%   { transform: translateY(0) rotate(0deg); }
+    30%  { transform: translateY(3px) rotate(-2deg); }
+    58%  { transform: translateY(-5px) rotate(2deg); }
+    100% { transform: translateY(0) rotate(0deg); }
+  }
+
+  /* Organic 3-5s blink on open moods */
+  .rig-blink-lid {
+    transform-box: fill-box;
+    transform-origin: center top;
+    transform: scaleY(0);
+    animation: saaoBlink 4.2s infinite;
+  }
+  .saao-rig-wrap[data-concept="B"] .rig-blink-lid { animation-duration: 3.7s; animation-delay: 0.9s; }
+  .saao-rig-wrap[data-concept="C"] .rig-blink-lid { animation-duration: 4.8s; animation-delay: 1.8s; }
+  .saao-rig-wrap[data-concept="D"] .rig-blink-lid { animation-duration: 4.0s; animation-delay: 0.4s; }
+  .saao-rig-wrap.is-bouncing .rig-blink-lid {
+    animation: saaoMicroBlink 260ms ease !important;
+  }
+  @keyframes saaoBlink {
+    0%, 92%, 100% { transform: scaleY(0); }
+    95%, 97%      { transform: scaleY(1); }
+  }
+  @keyframes saaoMicroBlink {
+    0%, 100% { transform: scaleY(0); }
+    40%, 60% { transform: scaleY(1); }
+  }
+
+  /* Subtle floating sleep Z dots for resting mood */
+  .rig-sleep-z {
+    animation: saaoFloatZ 3.4s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center center;
+  }
+  @keyframes saaoFloatZ {
+    0%, 100% { transform: translateY(0); opacity: 0.55; }
+    50%      { transform: translateY(-4px); opacity: 0.92; }
+  }
+
+  /* Monochrome #000000 silhouette test mode (Style-Bible Rule 6) */
+  body.silhouette-on .saao-rig-wrap .rig-body-group,
+  body.silhouette-on .saao-rig-wrap .rig-head,
+  body.silhouette-on .saao-rig-wrap .rig-acc-behind,
+  body.silhouette-on .saao-rig-wrap .rig-acc-front {
+    filter: brightness(0) saturate(100%);
+  }
+  body.silhouette-on .saao-rig-wrap .rig-ground-shadow,
+  body.silhouette-on .saao-rig-wrap .rig-sleep-z {
+    opacity: 0 !important;
+  }
+  .sil-pure .rig-body-group,
+  .sil-pure .rig-head,
+  .sil-pure .rig-acc-behind,
+  .sil-pure .rig-acc-front {
+    filter: brightness(0) saturate(100%);
+  }
+  .sil-pure .rig-ground-shadow,
+  .sil-pure .rig-sleep-z { opacity: 0 !important; }
+
+  /* Deep-dive single concept studio layout */
+  .studio-grid {
+    display: grid;
+    grid-template-columns: 376px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .studio-grid { grid-template-columns: 1fr; }
+  }
+  .studio-card {
+    padding: 16px;
+    border-radius: 18px;
+    background: rgba(15, 23, 42, 0.76);
+    border: 1px solid var(--wb-border);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .studio-section-title {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .tradeoff-list {
+    margin: 0;
+    padding: 0 18px 0 0;
+    font-size: 12px;
+    line-height: 1.65;
+    color: #cbd5e1;
+  }
+  .sizes-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 720px) {
+    .sizes-row { grid-template-columns: 1fr; }
+  }
+  .cutscene-stage {
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .surface-light .cutscene-stage {
+    background: radial-gradient(circle at 50% 42%, rgba(15, 118, 110, 0.10), transparent 64%), var(--lt-card);
+    border: 1px solid var(--lt-border);
+  }
+  .surface-dark .cutscene-stage {
+    background: radial-gradient(circle at 50% 42%, rgba(20, 184, 166, 0.16), transparent 64%), var(--dk-card);
+    border: 1px solid var(--dk-border);
+  }
+  .mood-6-grid {
+    display: grid;
+    grid-template-columns: repeat(3, max-content);
+    gap: 14px;
+    justify-content: start;
+  }
+  .mood-4-grid {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    gap: 14px;
+    justify-content: start;
+  }
+  @media (max-width: 1120px) {
+    .mood-6-grid { grid-template-columns: repeat(2, max-content); }
+    .mood-4-grid { grid-template-columns: 1fr; }
+  }
+
+  .mini-tradeoffs {
+    font-size: 11px;
+    color: #cbd5e1;
+    line-height: 1.48;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(30, 41, 59, 0.45);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    margin-top: auto;
+  }
+  .mini-tradeoffs strong { color: #5eead4; }
+
+  /* Floating bottom variant switcher (prototype/UI.md) */
+  .floating-switcher {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 80;
+    direction: ltr;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 999px;
+    background: rgba(248, 250, 252, 0.97);
+    color: #0f172a;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(15, 23, 42, 0.12);
+    backdrop-filter: blur(10px);
+    white-space: nowrap;
+  }
+  .fs-arrow {
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    border: 0;
+    background: #0f172a;
+    color: #f8fafc;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 110ms ease, background 130ms ease;
+  }
+  .fs-arrow:hover { background: #0f766e; }
+  .fs-arrow:active { transform: scale(0.92); }
+  .fs-label {
+    min-width: 196px;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    padding: 0 6px;
+  }
+  .fs-keys {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: #475569;
+    padding-inline-end: 4px;
+  }
+</style>
+</head>
+<body>
+
+<header class="wb-header">
+  <div class="wb-brand">
+    <span>Saa'o (ساعو) Concept Lab</span>
+    <span class="wb-pill">Pure Vector Prototype #206</span>
+  </div>
+
+  <div class="wb-group" role="group" aria-label="Mood selector">
+    <span class="wb-group-label">Mood</span>
+    <button class="wb-btn" data-mood="safe">Safe</button>
+    <button class="wb-btn" data-mood="at_risk">At Risk</button>
+    <button class="wb-btn" data-mood="resting">Resting</button>
+    <button class="wb-btn" data-mood="broken">Broken</button>
+    <button class="wb-btn" data-mood="frozen">Frozen</button>
+    <button class="wb-btn" data-mood="waiting">Waiting</button>
+  </div>
+
+  <div class="wb-group" role="group" aria-label="App theme mode">
+    <span class="wb-group-label">Theme</span>
+    <button class="wb-btn" data-theme="split">Split</button>
+    <button class="wb-btn" data-theme="light">Light</button>
+    <button class="wb-btn" data-theme="dark">Dark</button>
+  </div>
+
+  <div class="wb-group" role="group" aria-label="Shop accessory selector">
+    <span class="wb-group-label">Shop</span>
+    <button class="wb-btn" data-acc="none">None</button>
+    <button class="wb-btn" data-acc="crown">Crown</button>
+    <button class="wb-btn" data-acc="headphones">Headphones</button>
+    <button class="wb-btn" data-acc="shades">Shades</button>
+    <button class="wb-btn" data-acc="grad_cap">Grad Cap</button>
+    <button class="wb-btn" data-acc="halo">Halo</button>
+  </div>
+
+  <div class="wb-group" role="group" aria-label="Layout density">
+    <span class="wb-group-label">Layout</span>
+    <button class="wb-btn" data-layout="full">Full Studio</button>
+    <button class="wb-btn" data-layout="compact">Compact Grid</button>
+  </div>
+
+  <div class="wb-group" role="group" aria-label="Silhouette test">
+    <button class="wb-btn" id="btn-silhouette">48px Silhouette</button>
+  </div>
+</header>
+
+<div class="state-bar" id="state-bar">
+  <span>variant: <code id="st-variant">ALL</code></span>
+  <span>mood: <code id="st-mood">safe</code></span>
+  <span>theme: <code id="st-theme">split</code></span>
+  <span>accessory: <code id="st-acc">none</code></span>
+  <span>layout: <code id="st-layout">full</code></span>
+  <span>silhouetteTest: <code id="st-sil">false</code></span>
+  <span>lastTapEvent: <code id="st-tap">—</code></span>
+  <span class="state-hint">Tap any Saa'o rig for squash-stretch + micro-blink + 50ms accessory lag</span>
+</div>
+
+<main class="main" id="app-root"></main>
+
+<nav class="floating-switcher" aria-label="Variant Switcher">
+  <button class="fs-arrow" id="fs-prev" title="Previous variant (←)">←</button>
+  <span class="fs-label" id="fs-label">ALL — Side-by-Side</span>
+  <button class="fs-arrow" id="fs-next" title="Next variant (→)">→</button>
+  <span class="fs-keys">← →</span>
+</nav>
+
+<script>
+(() => {
+  const VARIANTS = [
+    { key: "ALL", label: "ALL — Side-by-Side" },
+    { key: "A",   label: "A — Chrono-Owl" },
+    { key: "B",   label: "B — Tactile Chrono-Bot" },
+    { key: "C",   label: "C — Desert Fox" },
+    { key: "D",   label: "D — Hourglass Totem" },
+  ];
+
+  const MOODS = {
+    safe:    { ar: "محمية",      en: "Safe / Confident", streak: 14, pill: "محمية اليوم",   cta: "شوف سلسلتك",  sub: "أنجزت جلسة تركيز كاملة" },
+    at_risk: { ar: "في خطر",     en: "At Risk / Alert",  streak: 14, pill: "تنبيه السلسلة", cta: "أنقذها الآن", sub: "متبقٍ ساعتين لحمايتها" },
+    resting: { ar: "استراحة",    en: "Resting / Sleep",  streak: 14, pill: "وقت الراحة",    cta: "جاهز للغد",   sub: "سلسلتك محفوظة لليلة" },
+    broken:  { ar: "انقطعت",     en: "Broken / Tired",   streak: 0,  pill: "بداية جديدة",   cta: "ابدأ جلسة",   sub: "جلسة 25 د ترجع الروح" },
+    frozen:  { ar: "مجمّدة",     en: "Frozen Shield",    streak: 14, pill: "درع التجميد",   cta: "واصل التقدم", sub: "تم إنقاذ اليوم بالتجميد" },
+    waiting: { ar: "في انتظارك", en: "Waiting Calmly",   streak: 14, pill: "في انتظارك",    cta: "ابدأ التركيز", sub: "25 دقيقة تحمي سلسلتك" },
+  };
+
+  const CONCEPTS = {
+    A: {
+      key: "A",
+      code: "Concept A",
+      nameEn: "Chrono-Owl",
+      nameAr: "ساعو الصقر الهادئ",
+      archetype: "Editorial Geometric Bird of Focus",
+      palette: ["#1B8A7E", "#136B63", "#F7F3E9", "#E8A838", "#152232"],
+      summary: "Sleek tapered nocturnal falcon/owl silhouette with interlocking heart-shield brow arches, ~30° watch-hand V-tufts, and folded wing-cape.",
+      tradeoffShort: "Strongest <strong>Duolingo warmth & facial contrast</strong>; V-tufts need z-order care with wide hats.",
+      pros: [
+        "Most immediately expressive face plane — alabaster heart-shield disc pops crisply on Light, Dark, and all 6 widget colors.",
+        "Twin V-shaped ear-tufts subtly echo 10:10 clock hands without feeling like a cartoon alarm clock.",
+        "Rich wing-flaring animation vocabulary for cutscenes (streakFlame, pomodoroVictory)."
+      ],
+      cons: [
+        "Closest archetype to Duolingo's own owl — relies on its sleek falcon-tapered silhouette to stay distinct.",
+        "V-shaped ear-tufts require careful z-order placement with Grad Cap, Crown, and Headphones."
+      ],
+      accAnchor: { y: 40, scale: 0.94, headY: 74, earX: 43, shadeY: 74, shadeScale: 1.0, haloY: 18 }
+    },
+    B: {
+      key: "B",
+      code: "Concept B",
+      nameEn: "Tactile Chrono-Bot",
+      nameAr: "ساعو النبض",
+      archetype: "Minimalist Industrial Horology Companion",
+      palette: ["#EDEAE2", "#C8C1B4", "#0E1624", "#2DD4BF", "#E07A38"],
+      summary: "Braun / Teenage Engineering-inspired matte ceramic monolith with chamfered rim, precision-bezel obsidian visor, and knurled terracotta watch-crown dial.",
+      tradeoffShort: "Most <strong>mature & non-childish</strong>; visor LED colors swap moods cleanly at zero asset cost.",
+      pros: [
+        "Unmistakably adult, sleek, industrial-design charm — zero risk of looking childish or derivative.",
+        "Obsidian visor guarantees razor-sharp eye contrast on every background (#1E1B4B indigo to #FF9600 amber).",
+        "Clean flat squircle crown makes all 9 Shop accessories snap on cleanly with zero collision."
+      ],
+      cons: [
+        "Warm matte stone body relies on its dark bezel/visor and slate feet to anchor against pure #FFFFFF Light UI cards.",
+        "Slightly less organic warmth than a creature if you want strong emotional streak-guilt empathy."
+      ],
+      accAnchor: { y: 34, scale: 1.06, headY: 82, earX: 54, shadeY: 84, shadeScale: 1.04, haloY: 13 }
+    },
+    C: {
+      key: "C",
+      code: "Concept C",
+      nameEn: "Desert Fox",
+      nameAr: "ساعو الثعلب",
+      archetype: "Sculpted Editorial Fennec/Lynx Companion",
+      palette: ["#E4BD7E", "#C69B59", "#FAF6EE", "#1B2838", "#14B8A6"],
+      summary: "Poised sitting geometric fennec fox with tall beveled caramel ears, porcelain-ivory hourglass face & chest blaze, and banded wrap-around tail.",
+      tradeoffShort: "Strongest <strong>regional soul & originality</strong>; amber safe widget needs shade-edge separation.",
+      pros: [
+        "Distinctive, warm, culturally resonant silhouette (fennec/desert fox) completely original among productivity apps.",
+        "Porcelain hourglass facial blaze hides a clever Saaty brand nod while anchoring eye contrast.",
+        "Tall beveled ears telegraph mood clearly even inside the 48×48 monochrome silhouette test."
+      ],
+      cons: [
+        "Sand-gold fur (#E4BD7E) sits near the #FF9600 amber Streak Widget hue — darker ear/cheek bevels are vital.",
+        "Tall angled ears tighten horizontal clearance for wide Shop accessories (Headphones, Grad Cap)."
+      ],
+      accAnchor: { y: 39, scale: 0.90, headY: 74, earX: 44, shadeY: 78, shadeScale: 0.98, haloY: 11 }
+    },
+    D: {
+      key: "D",
+      code: "Concept D",
+      nameEn: "Hourglass Totem",
+      nameAr: "ساعو السَّاعة",
+      archetype: "Abstract Brand-Native Time-Keeper Sculpture",
+      palette: ["#1C3B4E", "#132938", "#FBF9F4", "#F4A226", "#13202E"],
+      summary: "Continuous pinched figure-8 monolith with deep-petrol architectural hood rim, porcelain upper face dome, luminous sand waist core, and floating side fins.",
+      tradeoffShort: "Most <strong>brand-native & timeless</strong>; effortless 40px legibility and bespoke accessory fit.",
+      pros: [
+        "100% ownable Saaty IP — instantly communicates 'time' with zero cartoonish alarm bells or clock hands.",
+        "Mood-reactive hourglass waist core (#F4A226 → coral → moonlit blue → slate) amplifies status reads at a glance.",
+        "Deep-petrol architectural rim keeps the porcelain dome crisp even on pure #FFFFFF Light UI cards."
+      ],
+      cons: [
+        "More sculptural/abstract than a bird or fox — leans more heavily on living eye/brow choreography for warmth.",
+        "Top zenith finial auto-hides whenever top hats/crown/halo are equipped so accessories stay clean."
+      ],
+      accAnchor: { y: 30, scale: 0.96, headY: 66, earX: 39, shadeY: 68, shadeScale: 0.96, haloY: 9 }
+    }
+  };
+
+  const params = new URLSearchParams(window.location.search);
+  const initialVariant = VARIANTS.some(v => v.key === (params.get("variant") || "").toUpperCase())
+    ? params.get("variant").toUpperCase()
+    : "ALL";
+
+  const state = {
+    variant: initialVariant,
+    mood: "safe",
+    theme: "split",     // split | light | dark
+    accessory: "none",  // none | crown | headphones | shades | grad_cap | halo
+    layout: "full",     // full | compact
+    silhouette: false,
+    lastTap: "—"
+  };
+
+  // --- Modular Lineless Shop Accessory Layers (Head-Transform bound, zero outlines) ---
+  function renderAccessory(acc, layer, anchor) {
+    if (!acc || acc === "none") return "";
+    const { y, scale, earX, shadeY, shadeScale, haloY } = anchor;
+
+    if (layer === "behind") {
+      if (acc === "halo") {
+        return `<g class="rig-acc-lag-behind"><g class="rig-acc-behind" transform="translate(100, ${haloY}) scale(${scale})">
+          <ellipse cx="0" cy="0" rx="28" ry="8" fill="#D98B14"/>
+          <ellipse cx="0" cy="-1.6" rx="25" ry="6" fill="#FBBF24"/>
+          <ellipse cx="0" cy="-1.6" rx="18" ry="3.2" fill="#FFF8DC" opacity="0.58"/>
+        </g></g>`;
+      }
+      if (acc === "headphones") {
+        return `<g class="rig-acc-lag-behind"><g class="rig-acc-behind" transform="translate(100, ${anchor.headY})">
+          <path d="M ${-earX - 2} -4 C ${-earX - 4} -50, ${earX + 4} -50, ${earX + 2} -4 L ${earX - 5} -4 C ${earX - 7} -40, ${-earX + 7} -40, ${-earX + 5} -4 Z" fill="#1E293B"/>
+          <path d="M -20 -40 Q 0 -46 20 -40 L 18 -34 Q 0 -39 -18 -34 Z" fill="#14B8A6"/>
+        </g></g>`;
+      }
+      return "";
+    }
+
+    if (acc === "crown") {
+      return `<g class="rig-acc-lag-front"><g class="rig-acc-front" transform="translate(100, ${y}) scale(${scale})">
+        <path d="M -21 4 L -24 -16 L -9 -6 L 0 -24 L 9 -6 L 24 -16 L 21 4 Z" fill="#F59E0B"/>
+        <path d="M 0 -24 L 9 -6 L 24 -16 L 21 4 L 0 4 Z" fill="#D97706"/>
+        <rect x="-22" y="1" width="44" height="8" rx="4" fill="#FBBF24"/>
+        <rect x="-12" y="3" width="14" height="2.4" rx="1.2" fill="#FFFFFF" opacity="0.48"/>
+        <circle cx="0" cy="-21" r="3" fill="#FEF3C7"/>
+        <circle cx="-22" cy="-15" r="2.6" fill="#FEF3C7"/>
+        <circle cx="22" cy="-15" r="2.6" fill="#FEF3C7"/>
+      </g></g>`;
+    }
+    if (acc === "headphones") {
+      return `<g class="rig-acc-lag-front"><g class="rig-acc-front" transform="translate(100, ${anchor.headY})">
+        <rect x="${-earX - 10}" y="-14" width="14" height="28" rx="7" fill="#334155"/>
+        <rect x="${-earX - 10}" y="-14" width="6" height="28" rx="3" fill="#475569"/>
+        <rect x="${-earX - 2}" y="-10" width="5" height="20" rx="2.5" fill="#14B8A6"/>
+        <rect x="${earX - 4}" y="-14" width="14" height="28" rx="7" fill="#1E293B"/>
+        <rect x="${earX + 4}" y="-14" width="6" height="28" rx="3" fill="#334155"/>
+        <rect x="${earX - 3}" y="-10" width="5" height="20" rx="2.5" fill="#0F766E"/>
+      </g></g>`;
+    }
+    if (acc === "shades") {
+      return `<g class="rig-acc-lag-front"><g class="rig-acc-front" transform="translate(100, ${shadeY}) scale(${shadeScale})">
+        <rect x="-32" y="-9" width="28" height="19" rx="7" fill="#0F172A"/>
+        <rect x="4" y="-9" width="28" height="19" rx="7" fill="#0F172A"/>
+        <rect x="-6" y="-4" width="12" height="5" rx="2.5" fill="#0F172A"/>
+        <rect x="-35" y="-6" width="5" height="4" rx="2" fill="#334155"/>
+        <rect x="30" y="-6" width="5" height="4" rx="2" fill="#334155"/>
+        <path d="M -25 -5 L -17 -5 L -23 5 L -28 5 Z" fill="#FFFFFF" opacity="0.28"/>
+        <path d="M 11 -5 L 19 -5 L 13 5 L 8 5 Z" fill="#FFFFFF" opacity="0.28"/>
+      </g></g>`;
+    }
+    if (acc === "grad_cap") {
+      return `<g class="rig-acc-lag-front"><g class="rig-acc-front" transform="translate(100, ${y + 2}) scale(${scale})">
+        <rect x="-18" y="-2" width="36" height="13" rx="4" fill="#1E293B"/>
+        <rect x="0" y="-2" width="18" height="13" rx="4" fill="#0F172A"/>
+        <path d="M 0 -22 L 38 -8 L 0 4 L -38 -8 Z" fill="#334155"/>
+        <path d="M 0 -22 L 38 -8 L 0 4 Z" fill="#1E293B"/>
+        <path d="M -20 -11 L -2 -17 L 10 -12 L -8 -7 Z" fill="#FFFFFF" opacity="0.16"/>
+        <rect x="26" y="-6" width="3.5" height="22" rx="1.75" fill="#F59E0B"/>
+        <circle cx="27.75" cy="17" r="4" fill="#FBBF24"/>
+      </g></g>`;
+    }
+    return "";
+  }
+
+  // --- Shared Expressive Living Eyes (phantom 3rd-oval spacing + top-left twinkle + mood eyelids) ---
+  function renderLivingEyes({ mood, lx, rx, ey, ew, eh, irisColor, lidColor, twinkle = true }) {
+    if (mood === "resting") {
+      return `
+        <path d="M ${lx - ew * 1.12} ${ey} Q ${lx} ${ey + eh * 1.16} ${lx + ew * 1.12} ${ey} Q ${lx} ${ey + eh * 0.28} ${lx - ew * 1.12} ${ey} Z" fill="${irisColor}"/>
+        <path d="M ${rx - ew * 1.05} ${ey} Q ${rx} ${ey + eh * 1.12} ${rx + ew * 1.05} ${ey} Q ${rx} ${ey + eh * 0.26} ${rx - ew * 1.05} ${ey} Z" fill="${irisColor}"/>
+      `;
+    }
+    if (mood === "broken") {
+      return `
+        <ellipse cx="${lx}" cy="${ey + eh * 0.12}" rx="${ew * 0.98}" ry="${eh * 0.72}" fill="${irisColor}"/>
+        <ellipse cx="${rx}" cy="${ey + eh * 0.14}" rx="${ew * 0.92}" ry="${eh * 0.68}" fill="${irisColor}"/>
+        <!-- Heavy horizontal tired half-lids -->
+        <rect x="${lx - ew - 1}" y="${ey - eh * 0.78}" width="${ew * 2 + 2}" height="${eh * 0.86}" rx="2" fill="${lidColor}"/>
+        <rect x="${rx - ew - 1}" y="${ey - eh * 0.76}" width="${ew * 2 + 2}" height="${eh * 0.84}" rx="2" fill="${lidColor}"/>
+        <rect x="${lx - ew * 0.95}" y="${ey + 0.1}" width="${ew * 1.9}" height="2.2" rx="1.1" fill="${irisColor}" opacity="0.32"/>
+        <rect x="${rx - ew * 0.9}" y="${ey + 0.1}" width="${ew * 1.8}" height="2.2" rx="1.1" fill="${irisColor}" opacity="0.32"/>
+      `;
+    }
+    const pupilShiftY = mood === "at_risk" ? -0.8 : 0;
+    const ry = mood === "at_risk" ? eh * 1.08 : eh;
+    // Expressive mood-specific eyelid cuts
+    const moodLids = mood === "safe"
+      ? `<!-- Subtle warm cheek-lift lower lid arc (Duolingo poise, zero blush noise) -->
+         <path d="M ${lx - ew - 1} ${ey + ry * 0.62} Q ${lx} ${ey + ry * 0.36} ${lx + ew + 1} ${ey + ry * 0.62} L ${lx + ew + 1} ${ey + ry + 3} L ${lx - ew - 1} ${ey + ry + 3} Z" fill="${lidColor}"/>
+         <path d="M ${rx - ew - 1} ${ey + ry * 0.64} Q ${rx} ${ey + ry * 0.38} ${rx + ew + 1} ${ey + ry * 0.64} L ${rx + ew + 1} ${ey + ry + 3} L ${rx - ew - 1} ${ey + ry + 3} Z" fill="${lidColor}"/>`
+      : mood === "at_risk"
+      ? `<!-- Crisp angled upper-lid determination cut -->
+         <path d="M ${lx - ew - 2} ${ey - ry - 2} L ${lx + ew + 2} ${ey - ry * 0.28} L ${lx + ew + 2} ${ey - ry - 3} Z" fill="${lidColor}"/>
+         <path d="M ${rx + ew + 2} ${ey - ry - 2} L ${rx - ew - 2} ${ey - ry * 0.28} L ${rx - ew - 2} ${ey - ry - 3} Z" fill="${lidColor}"/>`
+      : "";
+
+    return `
+      <g class="rig-eyes">
+        <ellipse cx="${lx}" cy="${ey + pupilShiftY}" rx="${ew}" ry="${ry}" fill="${irisColor}"/>
+        <ellipse cx="${rx}" cy="${ey + pupilShiftY}" rx="${ew * 0.94}" ry="${ry * 0.96}" fill="${irisColor}"/>
+        ${twinkle ? `
+          <circle cx="${lx - ew * 0.32}" cy="${ey + pupilShiftY - ry * 0.30}" r="${Math.max(2.0, ew * 0.30)}" fill="#FFFFFF"/>
+          <circle cx="${rx - ew * 0.28}" cy="${ey + pupilShiftY - ry * 0.28}" r="${Math.max(1.9, ew * 0.28)}" fill="#FFFFFF"/>
+        ` : ""}
+        ${moodLids}
+        <g class="rig-eyelids">
+          <rect class="rig-blink-lid" x="${lx - ew - 2}" y="${ey - ry - 2}" width="${ew * 2 + 4}" height="${ry * 2 + 4}" rx="4" fill="${lidColor}"/>
+          <rect class="rig-blink-lid" x="${rx - ew - 2}" y="${ey - ry - 2}" width="${ew * 2 + 4}" height="${ry * 2 + 4}" rx="4" fill="${lidColor}"/>
+        </g>
+      </g>
+    `;
+  }
+
+  // Subtle geometric lineless sleep Z pills for resting mood
+  function renderSleepPills(color, ox = 0, oy = 0) {
+    return `
+      <g class="rig-sleep-z" fill="${color}" transform="translate(${ox}, ${oy})">
+        <rect x="148" y="34" width="15" height="3.2" rx="1.6"/>
+        <path d="M 159 36 L 149 47 L 152.5 47 L 162.5 36 Z"/>
+        <rect x="148" y="45.5" width="15" height="3.2" rx="1.6"/>
+        <circle cx="141" cy="54" r="2.6" opacity="0.72"/>
+      </g>
+    `;
+  }
+
+  // --- CONCEPT A: Chrono-Owl (Editorial Geometric Bird of Focus) ---
+  function renderConceptA(mood, acc, opts = {}) {
+    const isBroken = mood === "broken";
+    const isFrozen = mood === "frozen";
+    const isRest = mood === "resting";
+    const isRisk = mood === "at_risk";
+    const teal = isFrozen ? "#2297A8" : isBroken ? "#4E6A70" : "#1B8A7E";
+    const tealShade = isFrozen ? "#177182" : isBroken ? "#3B5258" : "#136B63";
+    const disc = isFrozen ? "#EEF9FC" : isBroken ? "#E3E4E1" : "#F7F3E9";
+    const discShade = isFrozen ? "#D6EDF5" : isBroken ? "#CFCFC9" : "#EAE2D2";
+    const ink = "#152232";
+    const brass = isFrozen ? "#7DD3FC" : isBroken ? "#8A8F94" : isRisk ? "#FF7A59" : "#E8A838";
+
+    const tilt = isRisk ? "rotate(4.5 100 132)" : isBroken ? "rotate(-4.5 100 138)" : "";
+    const wingSpread = isRisk ? 11 : isRest ? -7 : 0;
+    const tuftDroop = isBroken ? 11 : isRest ? 5 : 0;
+    const shadow = opts.noShadow ? "" : `<ellipse class="rig-ground-shadow" cx="100" cy="180" rx="46" ry="9" fill="${opts.shadowColor || 'rgba(15,23,42,0.16)'}"/>`;
+
+    const brows = isRisk
+      ? `<path d="M 64 58 L 93 68 L 91 72.5 L 62 63.5 Z" fill="${brass}"/><path d="M 136 58 L 107 68 L 109 72.5 L 138 63.5 Z" fill="${brass}"/>`
+      : isBroken
+      ? `<path d="M 65 66 L 91 60 L 92 64.5 L 66 70.5 Z" fill="${brass}"/><path d="M 135 66 L 109 60 L 108 64.5 L 134 70.5 Z" fill="${brass}"/>`
+      : isRest
+      ? ""
+      : `<path d="M 65 59 Q 79 52 92 59 L 90 63.5 Q 79 57.5 67 63 Z" fill="${brass}"/><path d="M 135 59 Q 121 52 108 59 L 110 63.5 Q 121 57.5 133 63 Z" fill="${brass}"/>`;
+
+    const beakY = isRisk ? 86 : isRest ? 88 : 85;
+    const beak = `
+      <path d="M 100 ${beakY - 5} L 109.5 ${beakY + 3.5} L 100 ${beakY + 12.5} L 90.5 ${beakY + 3.5} Z" fill="${brass}"/>
+      <path d="M 100 ${beakY - 5} L 109.5 ${beakY + 3.5} L 100 ${beakY + 12.5} Z" fill="${ink}" opacity="0.22"/>
+    `;
+
+    return `
+      ${shadow}
+      <g class="rig-anim-root">
+        <g transform="${tilt}">
+          ${renderAccessory(acc, "behind", CONCEPTS.A.accAnchor)}
+          <g class="rig-body-group">
+            <!-- Minimal flat-bottomed perched feet -->
+            <rect x="78" y="164" width="16" height="10" rx="5" fill="${brass}"/>
+            <rect x="106" y="164" width="16" height="10" rx="5" fill="${brass}"/>
+            <!-- Sleek folded-wing cape (tucks closer in resting, flares in at_risk) -->
+            <path d="M ${49 - wingSpread} 94 C ${32 - wingSpread} 120, ${38 - wingSpread} 152, 62 162 L 74 102 Z" fill="${tealShade}"/>
+            <path d="M ${151 + wingSpread} 94 C ${168 + wingSpread} 120, ${162 + wingSpread} 152, 138 162 L 126 102 Z" fill="${tealShade}"/>
+            <!-- Tapered falcon/owl shield-teardrop torso -->
+            <path d="M 100 37 C 138 37, 152 68, 146 118 C 142 154, 124 170, 100 170 C 76 170, 58 154, 54 118 C 48 68, 62 37, 100 37 Z" fill="${teal}"/>
+            <!-- 1-step side shade block -->
+            <path d="M 100 37 C 138 37, 152 68, 146 118 C 142 154, 124 170, 100 170 L 100 37 Z" fill="${tealShade}" opacity="0.46"/>
+            <!-- Subtle chest feather chevron -->
+            <path d="M 74 128 Q 100 116 126 128 C 122 150, 112 159, 100 159 C 88 159, 78 150, 74 128 Z" fill="${discShade}" opacity="0.34"/>
+            <path d="M 83 142 Q 100 134 117 142 C 114 152, 107 156, 100 156 C 93 156, 86 152, 83 142 Z" fill="${teal}" opacity="0.36"/>
+            <!-- Clean specular pill -->
+            <rect x="61" y="96" width="5.5" height="22" rx="2.75" transform="rotate(-12 64 107)" fill="#FFFFFF" opacity="0.26"/>
+          </g>
+          <g class="rig-head">
+            <!-- Sweeping ~30° V-crest clock-hand ear tufts -->
+            <path d="M 65 49 L 47 ${26 + tuftDroop} Q 68 29 84 42 Z" fill="${teal}"/>
+            <path d="M 135 49 L 153 ${26 + tuftDroop} Q 132 29 116 42 Z" fill="${tealShade}"/>
+            <!-- Interlocking twin oval brow arches forming alabaster heart-shield facial disc -->
+            <path d="M 100 54 C 112 43, 138 47, 138 74 C 138 97, 118 110, 100 113 C 82 110, 62 97, 62 74 C 62 47, 88 43, 100 54 Z" fill="${disc}"/>
+            <path d="M 100 54 C 112 43, 138 47, 138 74 C 138 97, 118 110, 100 113 Z" fill="${discShade}" opacity="0.46"/>
+            ${renderLivingEyes({ mood, lx: 82, rx: 118, ey: 76, ew: 7.4, eh: 8.6, irisColor: ink, lidColor: disc })}
+            <g class="rig-brows">${brows}</g>
+            <g class="rig-mouth">${beak}</g>
+          </g>
+          ${renderAccessory(acc, "front", CONCEPTS.A.accAnchor)}
+          ${isRest ? renderSleepPills(brass) : ""}
+        </g>
+      </g>
+    `;
+  }
+
+  // --- CONCEPT B: Tactile Chrono-Bot (Minimalist Industrial Horology Companion) ---
+  function renderConceptB(mood, acc, opts = {}) {
+    const isBroken = mood === "broken";
+    const isFrozen = mood === "frozen";
+    const isRest = mood === "resting";
+    const isRisk = mood === "at_risk";
+    const stone = isFrozen ? "#E2F2F8" : isBroken ? "#D2D5D9" : "#EDEAE2";
+    const stoneShade = isFrozen ? "#B9D6E6" : isBroken ? "#B4BAC2" : "#C8C1B4";
+    const bezel = "#243248";
+    const visor = "#0E1624";
+    const crownDial = isFrozen ? "#38BDF8" : isBroken ? "#7D8590" : "#E07A38";
+    const crownShade = isFrozen ? "#0284C7" : isBroken ? "#5E6570" : "#B85D25";
+    const glow = isRisk ? "#FF7A59" : isRest ? "#A5B4FC" : isBroken ? "#94A3B8" : isFrozen ? "#7DD3FC" : "#2DD4BF";
+
+    const tilt = isRisk ? "rotate(4 100 132)" : isBroken ? "rotate(-6 100 140)" : "";
+    const shadow = opts.noShadow ? "" : `<ellipse class="rig-ground-shadow" cx="100" cy="180" rx="52" ry="9" fill="${opts.shadowColor || 'rgba(15,23,42,0.16)'}"/>`;
+
+    const brows = isRisk
+      ? `<path d="M 67 64 L 93 73 L 91 77 L 65 69 Z" fill="${glow}"/><path d="M 133 64 L 107 73 L 109 77 L 135 69 Z" fill="${glow}"/>`
+      : "";
+
+    const mouth = isRisk
+      ? `<rect x="91" y="102" width="18" height="4.5" rx="2.25" fill="${glow}"/>`
+      : isRest
+      ? `<path d="M 94 103 Q 100 106 106 103" fill="${glow}" opacity="0.58"/>`
+      : isBroken
+      ? `<rect x="82" y="101" width="36" height="5" rx="2.5" fill="#2A384D"/><rect x="82" y="101" width="10" height="5" rx="2.5" fill="#94A3B8"/>`
+      : `<path d="M 89 101 Q 100 109.5 111 101 Q 100 104 89 101 Z" fill="${glow}"/>`;
+
+    return `
+      ${shadow}
+      <g class="rig-anim-root">
+        <g transform="${tilt}">
+          ${renderAccessory(acc, "behind", CONCEPTS.B.accAnchor)}
+          <g class="rig-body-group">
+            <!-- Grounded slate base feet -->
+            <rect x="64" y="156" width="24" height="16" rx="8" fill="#334155"/>
+            <rect x="112" y="156" width="24" height="16" rx="8" fill="#1E293B"/>
+            <!-- Matte ceramic squircle monolith -->
+            <rect x="44" y="38" width="112" height="126" rx="34" fill="${stone}"/>
+            <!-- Single curated lower/right bevel shade for Light UI separation -->
+            <path d="M 124 38 C 142 38, 156 52, 156 72 L 156 130 C 156 149, 142 164, 122 164 L 74 164 C 58 164, 48 156, 46 145 L 118 145 C 135 145, 141 137, 141 118 L 141 42 Z" fill="${stoneShade}"/>
+            <!-- Subtle dark rim trim along bottom edge for crisp #FFFFFF card definition -->
+            <rect x="64" y="158" width="72" height="5" rx="2.5" fill="#1E293B" opacity="0.16"/>
+            <!-- Two-ring knurled terracotta watch-crown dial -->
+            <rect x="151" y="54" width="6" height="36" rx="3" fill="${crownShade}"/>
+            <rect x="155" y="56" width="13" height="32" rx="5.5" fill="${crownDial}"/>
+            <rect x="155" y="74" width="13" height="14" rx="5" fill="${crownShade}"/>
+            <rect x="158" y="61" width="7" height="2.4" rx="1.2" fill="#FFFFFF" opacity="0.42"/>
+            <rect x="158" y="66.5" width="7" height="2.4" rx="1.2" fill="#FFFFFF" opacity="0.28"/>
+            <!-- Minimalist chin status LED bar -->
+            <rect x="79" y="135" width="42" height="10" rx="5" fill="#1E293B" opacity="0.14"/>
+            <rect x="92" y="138.2" width="16" height="3.6" rx="1.8" fill="${glow}"/>
+            <!-- Chamfered upper-rim white highlight pill -->
+            <rect x="55" y="45" width="32" height="5.5" rx="2.75" fill="#FFFFFF" opacity="0.58"/>
+          </g>
+          <g class="rig-head">
+            <!-- Precision recessed outer bezel -->
+            <rect x="53" y="55" width="94" height="66" rx="24" fill="${bezel}"/>
+            <!-- Obsidian glass capsule visor -->
+            <rect x="57" y="59" width="86" height="58" rx="20" fill="${visor}"/>
+            <!-- Crisp diagonal glass reflection -->
+            <path d="M 69 62 L 88 62 L 73 114 L 62 114 Z" fill="#FFFFFF" opacity="0.06"/>
+            <path d="M 94 62 L 100 62 L 85 114 L 80 114 Z" fill="#FFFFFF" opacity="0.04"/>
+            ${renderLivingEyes({ mood, lx: 82, rx: 118, ey: 86, ew: 7.6, eh: 9.2, irisColor: glow, lidColor: visor })}
+            <g class="rig-brows">${brows}</g>
+            <g class="rig-mouth">${mouth}</g>
+          </g>
+          ${renderAccessory(acc, "front", CONCEPTS.B.accAnchor)}
+          ${isRest ? renderSleepPills(glow) : ""}
+        </g>
+      </g>
+    `;
+  }
+
+  // --- CONCEPT C: Desert Fox (Sculpted Editorial Fennec/Lynx Companion) ---
+  function renderConceptC(mood, acc, opts = {}) {
+    const isBroken = mood === "broken";
+    const isFrozen = mood === "frozen";
+    const isRest = mood === "resting";
+    const isRisk = mood === "at_risk";
+    const sand = isFrozen ? "#8ECAE6" : isBroken ? "#9AA0A6" : "#E4BD7E";
+    const sandShade = isFrozen ? "#65A9C8" : isBroken ? "#7A8087" : "#C69B59";
+    const ivory = isFrozen ? "#F0F9FF" : isBroken ? "#E5E7EB" : "#FAF6EE";
+    const dark = "#1B2838";
+    const iris = isRisk ? "#FF6B4A" : isFrozen ? "#0EA5E9" : "#14B8A6";
+
+    const earAngle = isRisk ? 17 : isRest ? 18 : isBroken ? 32 : 0;
+    const tilt = isRisk ? "rotate(4 100 132)" : isBroken ? "rotate(-4.5 100 140)" : "";
+    const shadow = opts.noShadow ? "" : `<ellipse class="rig-ground-shadow" cx="100" cy="180" rx="54" ry="9" fill="${opts.shadowColor || 'rgba(15,23,42,0.16)'}"/>`;
+
+    const brows = isRisk
+      ? `<path d="M 69 65 L 91 74 L 89 78 L 67 70 Z" fill="${dark}"/><path d="M 131 65 L 109 74 L 111 78 L 133 70 Z" fill="${dark}"/>`
+      : isBroken
+      ? `<path d="M 70 72 L 90 67 L 91 71 L 71 76 Z" fill="${dark}"/><path d="M 130 72 L 110 67 L 109 71 L 129 76 Z" fill="${dark}"/>`
+      : "";
+
+    // Banded wrap-around tail (snuggles over paws in resting)
+    const tailSvg = isRest
+      ? `<path d="M 112 167 C 154 167, 166 138, 146 122 C 134 134, 114 148, 86 154 C 76 156, 72 166, 86 167 Z" fill="${sandShade}"/>
+         <path d="M 86 154 C 76 156, 72 166, 86 167 L 98 167 C 96 158, 94 155, 86 154 Z" fill="${ivory}"/>
+         <circle cx="80" cy="161.5" r="5" fill="${dark}"/>`
+      : `<path d="M 118 164 C 158 164, 168 128, 149 108 C 143 102, 132 106, 130 120 C 128 136, 122 146, 108 152 Z" fill="${sandShade}"/>
+         <path d="M 149 108 C 143 102, 132 106, 130 120 C 139 118, 147 122, 153 128 C 157 120, 155 113, 149 108 Z" fill="${ivory}"/>
+         <path d="M 149 108 C 145 104, 140 104, 137 109 L 146 116 C 151 116, 153 112, 149 108 Z" fill="${dark}"/>`;
+
+    return `
+      ${shadow}
+      <g class="rig-anim-root">
+        <g transform="${tilt}">
+          ${renderAccessory(acc, "behind", CONCEPTS.C.accAnchor)}
+          <g class="rig-body-group">
+            ${tailSvg}
+            <!-- Compact sitting torso -->
+            <path d="M 74 106 L 126 106 C 135 134, 134 166, 118 168 L 82 168 C 66 166, 65 134, 74 106 Z" fill="${sand}"/>
+            <path d="M 100 106 L 126 106 C 135 134, 134 166, 118 168 L 100 168 Z" fill="${sandShade}" opacity="0.54"/>
+            <!-- Ivory hourglass chest blaze -->
+            <path d="M 85 106 L 115 106 L 106 132 L 117 164 L 83 164 L 94 132 Z" fill="${ivory}"/>
+            <!-- Crisp dark paws -->
+            <rect x="78" y="160" width="16" height="10" rx="5" fill="${dark}"/>
+            <rect x="106" y="160" width="16" height="10" rx="5" fill="${dark}"/>
+          </g>
+          <g class="rig-head">
+            <!-- Tall beveled fennec ears -->
+            <g transform="rotate(${-earAngle} 74 62)">
+              <path d="M 55 70 L 47 21 C 47 13, 59 12, 67 19 L 90 48 Z" fill="${sand}"/>
+              <path d="M 47 21 C 47 13, 53 13, 57 17 L 66 56 L 55 70 Z" fill="${sandShade}" opacity="0.46"/>
+              <path d="M 60 58 L 56 29 C 56 25, 62 24, 67 28 L 80 47 Z" fill="${dark}"/>
+            </g>
+            <g transform="rotate(${earAngle} 126 62)">
+              <path d="M 145 70 L 153 21 C 153 13, 141 12, 133 19 L 110 48 Z" fill="${sandShade}"/>
+              <path d="M 140 58 L 144 29 C 144 25, 138 24, 133 28 L 120 47 Z" fill="${dark}"/>
+            </g>
+            <!-- Sculpted diamond-wedge fox head -->
+            <path d="M 100 44 C 134 44, 148 66, 143 85 C 136 105, 114 115, 100 115 C 86 115, 64 105, 57 85 C 52 66, 66 44, 100 44 Z" fill="${sand}"/>
+            <path d="M 100 44 C 134 44, 148 66, 143 85 C 136 105, 114 115, 100 115 Z" fill="${sandShade}" opacity="0.38"/>
+            <!-- Crisp porcelain hourglass facial mask -->
+            <path d="M 100 66 C 110 53, 131 56, 139 79 C 132 103, 112 115, 100 115 C 88 115, 68 103, 61 79 C 69 56, 90 53, 100 66 Z" fill="${ivory}"/>
+            <rect x="74" y="48" width="18" height="4.5" rx="2.25" transform="rotate(-14 83 50)" fill="#FFFFFF" opacity="0.42"/>
+            ${renderLivingEyes({ mood, lx: 82, rx: 118, ey: 80, ew: 6.9, eh: 7.9, irisColor: dark, lidColor: ivory, twinkle: false })}
+            ${(mood !== "resting" && mood !== "broken") ? `
+              <circle cx="80" cy="77.4" r="2.2" fill="${iris}"/>
+              <circle cx="116" cy="77.4" r="2.1" fill="${iris}"/>
+              <circle cx="83.6" cy="76.4" r="1.4" fill="#FFFFFF"/>
+              <circle cx="119.3" cy="76.4" r="1.3" fill="#FFFFFF"/>
+            ` : ""}
+            <g class="rig-brows">${brows}</g>
+            <!-- Minimal diamond nose -->
+            <g class="rig-mouth">
+              <path d="M 100 88.5 L 107.5 94.5 L 100 100.5 L 92.5 94.5 Z" fill="${dark}"/>
+              <rect x="97.5" y="90.8" width="4" height="2" rx="1" fill="#FFFFFF" opacity="0.48"/>
+            </g>
+          </g>
+          ${renderAccessory(acc, "front", CONCEPTS.C.accAnchor)}
+          ${isRest ? renderSleepPills(dark, 10, -16) : ""}
+        </g>
+      </g>
+    `;
+  }
+
+  // --- CONCEPT D: Hourglass Totem (Abstract Brand-Native Time-Keeper Sculpture) ---
+  function renderConceptD(mood, acc, opts = {}) {
+    const isBroken = mood === "broken";
+    const isFrozen = mood === "frozen";
+    const isRest = mood === "resting";
+    const isRisk = mood === "at_risk";
+    const petrol = isFrozen ? "#0F4C75" : isBroken ? "#475569" : "#1C3B4E";
+    const petrolShade = isFrozen ? "#0A3654" : isBroken ? "#334155" : "#132938";
+    const dome = isFrozen ? "#EEF9FF" : isBroken ? "#E2E6EA" : "#FBF9F4";
+    const domeShade = isFrozen ? "#D4ECF8" : isBroken ? "#CCD2D8" : "#EAE4D7";
+    const core = isRisk ? "#FF6B4A" : isRest ? "#93A8D8" : isBroken ? "#64748B" : isFrozen ? "#38BDF8" : "#F4A226";
+    const coreLight = isRisk ? "#FFB3A1" : isRest ? "#CBD5F0" : isBroken ? "#94A3B8" : isFrozen ? "#BAE6FD" : "#FDE68A";
+    const ink = "#13202E";
+
+    const tilt = isRisk ? "rotate(7.5 100 120)" : isBroken ? "rotate(-8.5 100 130)" : "";
+    const finY = isRisk ? -11 : isRest ? 12 : isBroken ? 17 : 0;
+    const hideFinial = acc === "crown" || acc === "grad_cap" || acc === "halo" || acc === "headphones";
+    const shadow = opts.noShadow ? "" : `<ellipse class="rig-ground-shadow" cx="100" cy="180" rx="44" ry="8.5" fill="${opts.shadowColor || 'rgba(15,23,42,0.16)'}"/>`;
+
+    const brows = isRisk
+      ? `<path d="M 69 57 L 92 65 L 90 69 L 67 62 Z" fill="${ink}"/><path d="M 131 57 L 108 65 L 110 69 L 133 62 Z" fill="${ink}"/>`
+      : isBroken
+      ? `<path d="M 70 63 L 91 58 L 92 62 L 71 67 Z" fill="${ink}"/><path d="M 130 63 L 109 58 L 108 62 L 129 67 Z" fill="${ink}"/>`
+      : "";
+
+    const mouth = isRisk
+      ? `<path d="M 92 85 Q 100 80 108 85" fill="${ink}"/>`
+      : isRest || isBroken
+      ? `<rect x="94" y="82.5" width="12" height="3.2" rx="1.6" fill="${ink}" opacity="0.62"/>`
+      : `<path d="M 91 81.5 Q 100 87.5 109 81.5 Q 100 84.5 91 81.5 Z" fill="${ink}"/>`;
+
+    return `
+      ${shadow}
+      <g class="rig-anim-root">
+        <g transform="${tilt}">
+          ${renderAccessory(acc, "behind", CONCEPTS.D.accAnchor)}
+          <g class="rig-body-group">
+            <!-- Floating geometric side capsule-fins -->
+            <rect x="33" y="${92 + finY}" width="13.5" height="36" rx="6.75" transform="rotate(${isRisk ? -20 : isBroken ? 15 : -6} 40 ${110 + finY})" fill="${petrol}"/>
+            <rect x="153.5" y="${92 + finY}" width="13.5" height="36" rx="6.75" transform="rotate(${isRisk ? 20 : isBroken ? -15 : 6} 160 ${110 + finY})" fill="${petrolShade}"/>
+            <!-- Continuous architectural concave-waist lower base vessel -->
+            <path d="M 74 103 C 68 118, 56 132, 62 152 C 66 164, 82 168, 100 168 C 118 168, 134 164, 138 152 C 144 132, 132 118, 126 103 Z" fill="${petrol}"/>
+            <path d="M 100 103 L 126 103 C 132 118, 144 132, 138 152 C 134 164, 118 168, 100 168 Z" fill="${petrolShade}"/>
+            <!-- Sand mound + falling sand pill inside lower vessel -->
+            ${(!isBroken && !isRest) ? `<rect x="98.3" y="109" width="3.4" height="28" rx="1.7" fill="${coreLight}" opacity="0.72"/>` : ""}
+            <path d="M 74 155 Q 100 128 126 155 Q 100 165 74 155 Z" fill="${core}" opacity="${isBroken ? '0.34' : isRest ? '0.48' : '0.92'}"/>
+            <rect x="66" y="137" width="5" height="16" rx="2.5" transform="rotate(-14 68 145)" fill="#FFFFFF" opacity="0.22"/>
+            <!-- Brushed-gold hourglass waist collar ring -->
+            <rect x="68" y="96" width="64" height="14" rx="7" fill="${core}"/>
+            <rect x="75" y="99" width="24" height="4.2" rx="2.1" fill="${coreLight}" opacity="0.78"/>
+          </g>
+          <g class="rig-head">
+            <!-- Deep-petrol architectural hood/rim framing the upper dome (ensures crisp Light UI contrast!) -->
+            <path d="M 100 29 C 138 29, 148 56, 138 88 C 134 98, 124 102, 100 102 C 76 102, 66 98, 62 88 C 52 56, 62 29, 100 29 Z" fill="${petrol}"/>
+            <!-- Porcelain ivory sculpted upper face dome inset -->
+            <path d="M 100 37 C 130 37, 138 60, 131 85 C 127 94, 120 97, 100 97 C 80 97, 73 94, 69 85 C 62 60, 70 37, 100 37 Z" fill="${dome}"/>
+            <path d="M 100 37 C 130 37, 138 60, 131 85 C 127 94, 120 97, 100 97 Z" fill="${domeShade}" opacity="0.48"/>
+            <!-- Subtle specular pill on upper dome -->
+            <rect x="71" y="50" width="5" height="16" rx="2.5" transform="rotate(14 73.5 58)" fill="#FFFFFF" opacity="0.78"/>
+            <!-- Optional warm-gold floating zenith crescent finial (auto-hidden when top hats equipped) -->
+            ${hideFinial ? "" : `<path d="M 88 21 Q 100 11 112 21 Q 100 17.5 88 21 Z" fill="${core}"/>`}
+            ${renderLivingEyes({ mood, lx: 84, rx: 116, ey: 70, ew: 6.4, eh: 8.0, irisColor: ink, lidColor: dome })}
+            <g class="rig-brows">${brows}</g>
+            <g class="rig-mouth">${mouth}</g>
+          </g>
+          ${renderAccessory(acc, "front", CONCEPTS.D.accAnchor)}
+          ${isRest ? renderSleepPills(core) : ""}
+        </g>
+      </g>
+    `;
+  }
+
+  function renderRig(conceptKey, mood, acc, sizePx, opts = {}) {
+    let inner = "";
+    if (conceptKey === "A") inner = renderConceptA(mood, acc, opts);
+    else if (conceptKey === "B") inner = renderConceptB(mood, acc, opts);
+    else if (conceptKey === "C") inner = renderConceptC(mood, acc, opts);
+    else inner = renderConceptD(mood, acc, opts);
+
+    const cls = opts.pureSil ? "saao-rig-wrap sil-pure" : "saao-rig-wrap";
+    return `<span class="${cls}" data-concept="${conceptKey}" data-mood="${mood}" role="button" tabindex="0" aria-label="Saa'o Concept ${conceptKey} ${mood}">
+      <svg viewBox="0 0 200 200" width="${sizePx}" height="${sizePx}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>
+    </span>`;
+  }
+
+  function renderTurnaroundSheet(conceptKey, sizePx = 112) {
+    const items = [
+      { key: "safe", label: "Safe" },
+      { key: "at_risk", label: "At Risk" },
+      { key: "resting", label: "Resting" },
+      { key: "broken", label: "Broken" },
+    ];
+    return `
+      <div class="turnaround-sheet">
+        ${items.map(it => `
+          <div class="turnaround-cell ${state.mood === it.key ? 'is-selected' : ''}">
+            ${renderRig(conceptKey, it.key, state.accessory, sizePx, { noShadow: true })}
+            <span class="quad-badge">${it.label}</span>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+
+  function renderThemePanel(conceptKey, themeKey, heroSize) {
+    const isLight = themeKey === "light";
+    const m = MOODS[state.mood];
+    const shadowColor = isLight ? "rgba(15, 23, 42, 0.14)" : "rgba(0, 0, 0, 0.42)";
+    return `
+      <div class="surface-panel ${isLight ? 'surface-light' : 'surface-dark'}">
+        <div class="block-label" style="margin-bottom:0;color:${isLight ? '#4B596E' : '#8FA0B8'}">
+          <span>${isLight ? 'Light UI · SaatyPalette.light' : 'Dark UI · SaatyPalette.dark'}</span>
+          <span>44px${state.layout === 'full' ? ` + ${heroSize}px` : ''}</span>
+        </div>
+        <div class="app-chip">
+          ${renderRig(conceptKey, state.mood, state.accessory, 44, { shadowColor })}
+          <div class="chip-text">
+            <span class="chip-title">ساعو · ${m.ar}</span>
+            <span class="chip-sub">${m.sub}</span>
+          </div>
+          <span class="chip-badge">${m.streak}d</span>
+        </div>
+        <div class="hero-stage full-only">
+          ${renderRig(conceptKey, state.mood, state.accessory, heroSize, { shadowColor })}
+          <span class="hero-caption">${heroSize}px · ${m.en}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderStreak2x2(conceptKey, moodKey) {
+    const m = MOODS[moodKey];
+    return `
+      <div class="widget-frame w-2x2 mood-${moodKey}">
+        <span class="w-top-pill">${m.pill}</span>
+        ${renderRig(conceptKey, moodKey, "none", 86, { noShadow: true })}
+        <div style="text-align:center;line-height:1.1">
+          <div class="w-streak-num">${m.streak}</div>
+          <div class="w-streak-sub">سلسلة أيام</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderStreak4x2(conceptKey, moodKey, scaled = false) {
+    const m = MOODS[moodKey];
+    const card = `
+      <div class="widget-frame w-4x2 mood-${moodKey}">
+        <div class="w-4x2-copy">
+          <span class="w-top-pill">ساعتي — السلسلة</span>
+          <div style="display:flex;align-items:baseline;gap:6px">
+            <span class="w-streak-num" style="font-size:38px">${m.streak}</span>
+            <span class="w-streak-sub" style="font-size:14px">يوم متواصل</span>
+          </div>
+          <span class="w-cta-chip">${m.cta}</span>
+        </div>
+        ${renderRig(conceptKey, moodKey, "none", 122, { noShadow: true })}
+      </div>
+    `;
+    return scaled ? `<div class="w-4x2-scaled-slot">${card}</div>` : card;
+  }
+
+  function renderSilhouetteStrip(conceptKey) {
+    const keys = ["safe", "at_risk", "resting", "broken"];
+    return `
+      <div class="silhouette-row">
+        ${keys.map(k => `
+          <div class="sil-item">
+            ${renderRig(conceptKey, k, state.accessory, 48, { pureSil: true, noShadow: true })}
+            <span>${k.replace('_', ' ')}</span>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+
+  function renderAllView() {
+    const themes = state.theme === "split" ? ["light", "dark"] : [state.theme];
+    return `
+      <section class="intro-banner">
+        <div>
+          <h1>مقارنة 4 هويات بصرية جديدة لـ «ساعو» (Saa'o)</h1>
+          <p>نموذج تفاعلي Pure Vector مطابق لمعمارية ADR 0002 — بدون خطوط حدود، ظلال من درجة واحدة، حركات تنفس ورمش طبيعية، واختبار كامل لإكسسوارات المتجر وويدجت السلسلة.</p>
+        </div>
+        <div class="intro-rules">
+          <span class="rule-chip">Zero Outlines</span>
+          <span class="rule-chip">1-Step Shading</span>
+          <span class="rule-chip">5-Layer Living Rig</span>
+          <span class="rule-chip">48px Silhouette QA</span>
+        </div>
+      </section>
+
+      <div class="compare-grid">
+        ${["A", "B", "C", "D"].map(k => {
+          const c = CONCEPTS[k];
+          return `
+            <article class="concept-col">
+              <div class="concept-head">
+                <div>
+                  <span class="concept-tag">${c.code}</span>
+                  <h2 class="concept-title">${c.nameEn} · ${c.nameAr}</h2>
+                  <p class="concept-sub">${c.archetype}</p>
+                </div>
+                <button class="inspect-btn" data-goto="${c.key}">Deep Dive</button>
+              </div>
+
+              <div class="palette-dots" title="Restricted concept palette">
+                ${c.palette.map(hex => `<span class="swatch" style="background:${hex}" title="${hex}"></span>`).join("")}
+                <span style="font-size:10px;color:#94a3b8;margin-inline-start:4px">5-color cap</span>
+              </div>
+
+              <div>
+                <div class="block-label"><span>2×2 Vector Turnaround Sheet</span><span>#E8ECEF</span></div>
+                ${renderTurnaroundSheet(c.key, 108)}
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:9px">
+                ${themes.map(t => renderThemePanel(c.key, t, 118)).join("")}
+
+                <div class="full-only">
+                  <div class="block-label"><span>48×48px Silhouette Readability</span><span>Rule 6</span></div>
+                  ${renderSilhouetteStrip(c.key)}
+                </div>
+
+                <div>
+                  <div class="block-label"><span>Android Streak Widget · 2×2</span><span>${state.mood}</span></div>
+                  <div class="widget-center-row">${renderStreak2x2(c.key, state.mood)}</div>
+                </div>
+
+                <div>
+                  <div class="block-label"><span>Android Streak Widget · 4×2 (0.81× fit)</span><span>${state.mood}</span></div>
+                  ${renderStreak4x2(c.key, state.mood, true)}
+                </div>
+              </div>
+
+              <div class="mini-tradeoffs">${c.tradeoffShort}</div>
+            </article>
+          `;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  function renderStudioView(conceptKey) {
+    const c = CONCEPTS[conceptKey];
+    const themes = state.theme === "split" ? ["light", "dark"] : [state.theme];
+    const allMoods = ["safe", "at_risk", "resting", "broken", "frozen", "waiting"];
+
+    return `
+      <section class="intro-banner">
+        <div>
+          <span class="concept-tag">${c.code} · Studio Deep-Dive</span>
+          <h1>${c.nameEn} — ${c.nameAr}</h1>
+          <p>${c.summary}</p>
+        </div>
+        <div class="intro-rules">
+          ${c.palette.map(hex => {
+            const isBright = ["#F7F3E9","#EDEAE2","#FAF6EE","#FBF9F4","#E4BD7E","#F4A226","#E8A838","#2DD4BF","#C8C1B4"].includes(hex.toUpperCase());
+            return `<span class="rule-chip" style="background:${hex};color:${isBright ? '#0B1220' : '#FFFFFF'};border-color:rgba(255,255,255,0.2)">${hex}</span>`;
+          }).join("")}
+          <button class="inspect-btn" data-goto="ALL">← Back to Side-by-Side</button>
+        </div>
+      </section>
+
+      <div class="studio-grid">
+        <aside class="studio-card">
+          <h2 class="studio-section-title">
+            <span>2×2 Vector Turnaround Sheet</span>
+            <span class="concept-tag" style="margin:0">#E8ECEF Studio</span>
+          </h2>
+          ${renderTurnaroundSheet(c.key, 134)}
+          <div>
+            <div class="block-label"><span>Strengths</span></div>
+            <ul class="tradeoff-list">${c.pros.map(p => `<li>${p}</li>`).join("")}</ul>
+          </div>
+          <div>
+            <div class="block-label"><span>Watch-outs / Trade-offs</span></div>
+            <ul class="tradeoff-list">${c.cons.map(p => `<li>${p}</li>`).join("")}</ul>
+          </div>
+        </aside>
+
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <section class="studio-card">
+            <h2 class="studio-section-title">
+              <span>App Context Sizes — 44px Chip · 120px Card · 200px Cutscene</span>
+              <span class="concept-tag" style="margin:0">Mood: ${state.mood} · Shop: ${state.accessory}</span>
+            </h2>
+            <div class="sizes-row">
+              ${themes.map(t => `
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  ${renderThemePanel(c.key, t, 120)}
+                  <div class="surface-panel ${t === 'light' ? 'surface-light' : 'surface-dark'}">
+                    <div class="cutscene-stage">
+                      ${renderRig(c.key, state.mood, state.accessory, 200, { shadowColor: t === 'light' ? 'rgba(15,23,42,0.14)' : 'rgba(0,0,0,0.42)' })}
+                      <span class="hero-caption">200px Cutscene Stage · ${t === 'light' ? 'Light' : 'Dark'}</span>
+                    </div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+            <div>
+              <div class="block-label"><span>48×48px Monochrome Silhouette Check (Style-Bible Rule 6)</span></div>
+              ${renderSilhouetteStrip(c.key)}
+            </div>
+          </section>
+
+          <section class="studio-card">
+            <h2 class="studio-section-title">
+              <span>All 6 Android Streak Widget Backgrounds (1:1 — 166×166 & 328×166)</span>
+              <span class="concept-tag" style="margin:0">Independent of System Light/Dark</span>
+            </h2>
+            <div class="mood-6-grid">
+              ${allMoods.map(mk => renderStreak2x2(c.key, mk)).join("")}
+            </div>
+            <div class="mood-4-grid" style="margin-top:4px">
+              ${["safe", "at_risk", "resting", "broken"].map(mk => renderStreak4x2(c.key, mk, false)).join("")}
+            </div>
+          </section>
+        </div>
+      </div>
+    `;
+  }
+
+  function syncUi() {
+    document.body.classList.toggle("silhouette-on", state.silhouette);
+    document.body.classList.toggle("layout-compact", state.layout === "compact");
+
+    document.querySelectorAll("[data-mood]").forEach(b => b.classList.toggle("active", b.dataset.mood === state.mood));
+    document.querySelectorAll("[data-theme]").forEach(b => b.classList.toggle("active", b.dataset.theme === state.theme));
+    document.querySelectorAll("[data-acc]").forEach(b => b.classList.toggle("active", b.dataset.acc === state.accessory));
+    document.querySelectorAll("[data-layout]").forEach(b => b.classList.toggle("active", b.dataset.layout === state.layout));
+    document.getElementById("btn-silhouette").classList.toggle("warn-active", state.silhouette);
+
+    const vObj = VARIANTS.find(v => v.key === state.variant) || VARIANTS[0];
+    document.getElementById("fs-label").textContent = vObj.label;
+    document.getElementById("st-variant").textContent = state.variant;
+    document.getElementById("st-mood").textContent = state.mood;
+    document.getElementById("st-theme").textContent = state.theme;
+    document.getElementById("st-acc").textContent = state.accessory;
+    document.getElementById("st-layout").textContent = state.layout;
+    document.getElementById("st-sil").textContent = String(state.silhouette);
+    document.getElementById("st-tap").textContent = state.lastTap;
+
+    const root = document.getElementById("app-root");
+    root.innerHTML = state.variant === "ALL" ? renderAllView() : renderStudioView(state.variant);
+
+    root.querySelectorAll("[data-goto]").forEach(btn => {
+      btn.addEventListener("click", () => setVariant(btn.dataset.goto));
+    });
+    root.querySelectorAll(".saao-rig-wrap").forEach(el => {
+      el.addEventListener("click", () => {
+        el.classList.remove("is-bouncing");
+        void el.offsetWidth;
+        el.classList.add("is-bouncing");
+        state.lastTap = `Concept ${el.dataset.concept} (${el.dataset.mood}) @ ${new Date().toLocaleTimeString([], { hour12: false })}`;
+        document.getElementById("st-tap").textContent = state.lastTap;
+      });
+    });
+  }
+
+  function setVariant(key) {
+    state.variant = key;
+    const url = new URL(window.location.href);
+    url.searchParams.set("variant", key);
+    window.history.replaceState({}, "", url.toString());
+    syncUi();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function stepVariant(delta) {
+    const idx = VARIANTS.findIndex(v => v.key === state.variant);
+    const next = VARIANTS[(idx + delta + VARIANTS.length) % VARIANTS.length];
+    setVariant(next.key);
+  }
+
+  document.querySelectorAll("[data-mood]").forEach(b => b.addEventListener("click", () => { state.mood = b.dataset.mood; syncUi(); }));
+  document.querySelectorAll("[data-theme]").forEach(b => b.addEventListener("click", () => { state.theme = b.dataset.theme; syncUi(); }));
+  document.querySelectorAll("[data-acc]").forEach(b => b.addEventListener("click", () => { state.accessory = b.dataset.acc; syncUi(); }));
+  document.querySelectorAll("[data-layout]").forEach(b => b.addEventListener("click", () => { state.layout = b.dataset.layout; syncUi(); }));
+  document.getElementById("btn-silhouette").addEventListener("click", () => { state.silhouette = !state.silhouette; syncUi(); });
+  document.getElementById("fs-prev").addEventListener("click", () => stepVariant(-1));
+  document.getElementById("fs-next").addEventListener("click", () => stepVariant(1));
+
+  window.addEventListener("keydown", (e) => {
+    const tag = (e.target && e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || (e.target && e.target.isContentEditable)) return;
+    if (e.key === "ArrowLeft") stepVariant(-1);
+    else if (e.key === "ArrowRight") stepVariant(1);
+  });
+
+  syncUi();
+})();
+</script>
+</body>
+</html>
