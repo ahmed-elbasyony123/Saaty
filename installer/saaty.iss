@@ -61,12 +61,15 @@ WizardImageFile=assets\wizard_side.bmp
 WizardSmallImageFile=assets\wizard_small.bmp
 WizardImageStretch=yes
 WizardSizePercent=115,110
-WizardResizable=no
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 MinVersion=10.0
-ArchitecturesAllowed=x64
+; Inno Setup 6.3 renamed the architecture identifiers: "x64" is deprecated
+; and silently substituted with "x64os". x64os is spelled out because it is
+; the exact behaviour the installer had - an x64 OS only, not the ARM64
+; emulation "x64compatible" would newly allow.
+ArchitecturesAllowed=x64os
 ; Restart Manager closes whatever still holds a file in {app}. Saaty hides to
 ; the tray on WM_CLOSE, so PrepareToInstall stops it explicitly first; this
 ; stays on as the safety net for anything else holding the folder.

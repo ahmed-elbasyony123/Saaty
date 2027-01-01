@@ -269,7 +269,7 @@ jobs:
           SENTRY_PROJECT: saaty
         with:
           environment: production
-          version: ${{ steps.app_meta.outputs.sentry_release }}
+          release: ${{ steps.app_meta.outputs.sentry_release }}
           set_commits: auto
       - name: Upload Android ProGuard Mapping to Sentry (if present)
         if: startsWith(github.ref, 'refs/tags/v') && steps.app_meta.outputs.has_sentry_token == 'true'
